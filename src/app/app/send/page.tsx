@@ -1,31 +1,5 @@
-import Link from "next/link";
 import { SendTransferForm } from "@/components/send/SendTransferForm";
 
 export default function SendPage() {
-  return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
-      <header className="mx-auto flex w-full max-w-4xl items-center justify-between border-b border-border pb-6">
-        <Link href="/" className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
-          />
-          <span className="font-mono text-sm font-semibold tracking-wider text-zinc-100 uppercase">
-            Gateward
-          </span>
-        </Link>
-        <span className="font-mono text-xs text-muted">
-          OUTBOUND MAGIC LINK
-        </span>
-      </header>
-
-      <main className="mx-auto my-10 w-full max-w-4xl">
-        <SendTransferForm />
-      </main>
-
-      <footer className="mx-auto w-full max-w-4xl border-t border-border pt-6 text-xs text-muted">
-        Gateward — A Pineforge Digital product
-      </footer>
-    </div>
-  );
+  return <SendTransferForm />;
 }

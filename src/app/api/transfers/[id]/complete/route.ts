@@ -1,3 +1,4 @@
+import { getCurrentSession } from "@/lib/auth/session";
 import { withTransaction } from "@/lib/db";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
@@ -19,6 +20,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const session = await getCurrentSession();
+  if (!session) {
+    return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return jsonNoStore({ error: "Invalid transfer identifier." }, 400);
@@ -56,10 +62,11 @@ export async function POST(
        SET encrypted_metadata = $2,
            status = 'active'
        WHERE id = $1
+         AND sender_id = $3
          AND status = 'pending'
          AND expires_at > NOW()
        RETURNING id, expires_at, burn_after_view`,
-      [id, encryptedMetadata],
+      [id, encryptedMetadata, session.user.id],
     );
 
     const row = updateResult.rows[0];
@@ -68,9 +75,9 @@ export async function POST(
     }
 
     await client.query(
-      `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-       VALUES ($1, 'created', $2)`,
-      [row.id, ipHash],
+      `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
+       VALUES ($1, $2, 'created', $3)`,
+      [row.id, session.user.id, ipHash],
     );
 
     return row;

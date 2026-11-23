@@ -1,6 +1,11 @@
 import Link from "next/link";
+import { getCurrentSession } from "@/lib/auth/session";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const session = await getCurrentSession();
+
   return (
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
       <header className="mx-auto flex w-full max-w-4xl items-center justify-between border-b border-border pb-6">
@@ -13,12 +18,32 @@ export default function HomePage() {
             Gateward
           </span>
         </div>
-        <Link
-          href="/app/send"
-          className="rounded-md border border-border bg-elevated px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-accent/60 hover:text-accent"
-        >
-          Send Transfer
-        </Link>
+
+        <nav className="flex items-center gap-3">
+          {session ? (
+            <Link
+              href="/app/send"
+              className="rounded-md border border-border bg-elevated px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-accent/60 hover:text-accent"
+            >
+              Open App
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-zinc-50"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/signup"
+                className="rounded-md border border-border bg-elevated px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-accent/60 hover:text-accent"
+              >
+                Create Account
+              </Link>
+            </>
+          )}
+        </nav>
       </header>
 
       <main className="mx-auto my-16 w-full max-w-4xl">
@@ -37,10 +62,10 @@ export default function HomePage() {
 
           <div className="mt-7 flex flex-wrap items-center gap-4">
             <Link
-              href="/app/send"
+              href={session ? "/app/send" : "/signup"}
               className="inline-flex items-center justify-center rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              Create Encrypted Transfer
+              {session ? "Create Encrypted Transfer" : "Create Account"}
             </Link>
             <span className="font-mono text-xs text-muted">
               No recipient account required
@@ -82,4 +107,3 @@ export default function HomePage() {
     </div>
   );
 }
-

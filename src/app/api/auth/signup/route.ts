@@ -1,0 +1,106 @@
+import { encodeBase64Url, decodeBase64Url } from "@/lib/crypto";
+import { withTransaction } from "@/lib/db";
+import { hashAuthVerifier } from "@/lib/auth/password";
+import { createSession, setSessionCookie } from "@/lib/auth/session";
+import { signupSchema } from "@/lib/auth/validation";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+interface InsertedUserRow {
+  id: string;
+  email: string;
+  public_key: Buffer;
+  created_at: Date;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = signupSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error: parsed.error.issues[0]?.message ?? "Invalid signup parameters.",
+      },
+      400,
+    );
+  }
+
+  const {
+    email,
+    auth_verifier,
+    kdf_salt,
+    public_key,
+    encrypted_private_key,
+    recovery_encrypted_private_key,
+  } = parsed.data;
+
+  const passwordVerifierHash = await hashAuthVerifier(auth_verifier);
+
+  let createdUser: InsertedUserRow | undefined;
+  try {
+    createdUser = await withTransaction(async (client) => {
+      const result = await client.query<InsertedUserRow>(
+        `INSERT INTO users (
+           email,
+           password_verifier_hash,
+           kdf_salt,
+           public_key,
+           encrypted_private_key,
+           recovery_encrypted_private_key
+         )
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, email, public_key, created_at`,
+        [
+          email,
+          passwordVerifierHash,
+          Buffer.from(decodeBase64Url(kdf_salt)),
+          Buffer.from(decodeBase64Url(public_key)),
+          Buffer.from(decodeBase64Url(encrypted_private_key)),
+          Buffer.from(decodeBase64Url(recovery_encrypted_private_key)),
+        ],
+      );
+      return result.rows[0];
+    });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "23505"
+    ) {
+      return jsonNoStore(
+        { error: "An account with this email already exists." },
+        409,
+      );
+    }
+    throw error;
+  }
+
+  if (!createdUser) {
+    return jsonNoStore({ error: "Failed to create account." }, 500);
+  }
+
+  const session = await createSession(createdUser.id);
+  const response = jsonNoStore(
+    {
+      user: {
+        id: createdUser.id,
+        email: createdUser.email,
+        publicKeyBase64Url: encodeBase64Url(
+          new Uint8Array(createdUser.public_key),
+        ),
+        createdAt: createdUser.created_at.toISOString(),
+      },
+    },
+    201,
+  );
+  setSessionCookie(response, session.token, session.expiresAt);
+  return response;
+}

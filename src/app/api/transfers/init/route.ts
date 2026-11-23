@@ -1,3 +1,4 @@
+import { getCurrentSession } from "@/lib/auth/session";
 import { withTransaction } from "@/lib/db";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -11,6 +12,11 @@ interface InitRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const session = await getCurrentSession();
+  if (!session) {
+    return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -49,18 +55,19 @@ export async function POST(request: Request): Promise<Response> {
          expires_at
        )
        VALUES (
-         NULL,
-         'outbound_link',
          $1,
+         'outbound_link',
          $2,
          $3,
          $4,
          $5,
+         $6,
          'pending',
-         NOW() + make_interval(secs => $6)
+         NOW() + make_interval(secs => $7)
        )
        RETURNING id, expires_at`,
       [
+        session.user.id,
         Buffer.alloc(0),
         chunk_count,
         total_size_bytes,

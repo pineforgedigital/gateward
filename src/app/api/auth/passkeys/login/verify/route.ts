@@ -1,0 +1,127 @@
+import {
+  verifyAuthenticationResponse,
+  type AuthenticationResponseJSON,
+  type AuthenticatorTransport,
+} from "@simplewebauthn/server";
+import { encodeBase64Url } from "@/lib/crypto";
+import { createSession, setSessionCookie } from "@/lib/auth/session";
+import { passkeyLoginVerifySchema } from "@/lib/auth/validation";
+import {
+  consumeWebAuthnChallenge,
+  getWebAuthnConfig,
+} from "@/lib/auth/webauthn";
+import { query } from "@/lib/db";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+interface PasskeyLoginRow {
+  credential_id: string;
+  credential_public_key: Buffer;
+  counter: string;
+  transports: string[] | null;
+  user_id: string;
+  email: string;
+  user_public_key: Buffer;
+  encrypted_private_key: Buffer;
+  user_created_at: Date;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = passkeyLoginVerifySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore({ error: "Invalid passkey login payload." }, 400);
+  }
+
+  const expectedChallenge = await consumeWebAuthnChallenge(
+    parsed.data.challenge_id,
+    "login",
+  );
+  if (!expectedChallenge) {
+    return jsonNoStore(
+      { error: "Passkey login challenge expired or invalid." },
+      401,
+    );
+  }
+
+  const authResponse = parsed.data.response as AuthenticationResponseJSON;
+  const lookup = await query<PasskeyLoginRow>(
+    `SELECT
+       p.id AS credential_id,
+       p.public_key AS credential_public_key,
+       p.counter,
+       p.transports,
+       u.id AS user_id,
+       u.email,
+       u.public_key AS user_public_key,
+       u.encrypted_private_key,
+       u.created_at AS user_created_at
+     FROM passkeys p
+     JOIN users u ON u.id = p.user_id
+     WHERE p.id = $1
+     LIMIT 1`,
+    [authResponse.id],
+  );
+
+  const row = lookup.rows[0];
+  if (!row) {
+    return jsonNoStore({ error: "Passkey not recognized." }, 401);
+  }
+
+  const config = getWebAuthnConfig();
+  let verification;
+  try {
+    verification = await verifyAuthenticationResponse({
+      response: authResponse,
+      expectedChallenge,
+      expectedOrigin: config.origin,
+      expectedRPID: config.rpID,
+      credential: {
+        id: row.credential_id,
+        publicKey: new Uint8Array(row.credential_public_key),
+        counter: Number(row.counter),
+        transports: (row.transports ?? undefined) as
+          | AuthenticatorTransport[]
+          | undefined,
+      },
+      requireUserVerification: false,
+    });
+  } catch {
+    return jsonNoStore({ error: "Passkey authentication failed." }, 401);
+  }
+
+  if (!verification.verified) {
+    return jsonNoStore({ error: "Passkey authentication failed." }, 401);
+  }
+
+  await query(
+    `UPDATE passkeys
+     SET counter = $2,
+         last_used_at = NOW()
+     WHERE id = $1`,
+    [row.credential_id, verification.authenticationInfo.newCounter],
+  );
+
+  const session = await createSession(row.user_id);
+  const response = jsonNoStore({
+    user: {
+      id: row.user_id,
+      email: row.email,
+      publicKeyBase64Url: encodeBase64Url(new Uint8Array(row.user_public_key)),
+      createdAt: row.user_created_at.toISOString(),
+    },
+    public_key: encodeBase64Url(new Uint8Array(row.user_public_key)),
+    encrypted_private_key: encodeBase64Url(
+      new Uint8Array(row.encrypted_private_key),
+    ),
+  });
+  setSessionCookie(response, session.token, session.expiresAt);
+  return response;
+}
