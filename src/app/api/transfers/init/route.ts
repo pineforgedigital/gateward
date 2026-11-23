@@ -1,4 +1,6 @@
+import { hashAuthVerifier } from "@/lib/auth/password";
 import { getCurrentSession } from "@/lib/auth/session";
+import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -38,8 +40,21 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const { chunk_count, total_size_bytes, ttl_seconds, burn_after_view } =
-    parsed.data;
+  const {
+    chunk_count,
+    total_size_bytes,
+    ttl_seconds,
+    burn_after_view,
+    pin_salt,
+    pin_auth_verifier,
+  } = parsed.data;
+
+  const pinSaltBuffer = pin_salt
+    ? Buffer.from(decodeBase64Url(pin_salt))
+    : null;
+  const pinVerifierHash = pin_auth_verifier
+    ? await hashAuthVerifier(pin_auth_verifier)
+    : null;
 
   const created = await withTransaction(async (client) => {
     const result = await client.query<InitRow>(
@@ -51,6 +66,8 @@ export async function POST(request: Request): Promise<Response> {
          total_size_bytes,
          burn_after_view,
          max_downloads,
+         pin_salt,
+         pin_verifier_hash,
          status,
          expires_at
        )
@@ -62,8 +79,10 @@ export async function POST(request: Request): Promise<Response> {
          $4,
          $5,
          $6,
+         $7,
+         $8,
          'pending',
-         NOW() + make_interval(secs => $7)
+         NOW() + make_interval(secs => $9)
        )
        RETURNING id, expires_at`,
       [
@@ -73,6 +92,8 @@ export async function POST(request: Request): Promise<Response> {
         total_size_bytes,
         burn_after_view,
         burn_after_view ? 1 : null,
+        pinSaltBuffer,
+        pinVerifierHash,
         ttl_seconds,
       ],
     );

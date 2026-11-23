@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RevealTransferClient } from "@/components/reveal/RevealTransferClient";
+import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 interface AvailabilityRow {
   burn_after_view: boolean;
+  pin_salt: Buffer | null;
+  pin_required: boolean;
 }
 
 export default async function RevealPage({
@@ -18,11 +21,16 @@ export default async function RevealPage({
 
   let initialAvailable = false;
   let initialBurnAfterView = false;
+  let initialPinRequired = false;
+  let initialPinSalt: string | null = null;
 
   if (transferIdSchema.safeParse(id).success) {
     // Bot-proof read-only availability check: never fetches ciphertext or alters counters.
     const result = await query<AvailabilityRow>(
-      `SELECT burn_after_view
+      `SELECT
+         burn_after_view,
+         pin_salt,
+         (pin_verifier_hash IS NOT NULL AND pin_salt IS NOT NULL) AS pin_required
        FROM transfers
        WHERE id = $1
          AND status = 'active'
@@ -34,6 +42,10 @@ export default async function RevealPage({
     if (row) {
       initialAvailable = true;
       initialBurnAfterView = row.burn_after_view;
+      initialPinRequired = row.pin_required;
+      initialPinSalt = row.pin_salt
+        ? encodeBase64Url(new Uint8Array(row.pin_salt))
+        : null;
     }
   }
 
@@ -59,6 +71,8 @@ export default async function RevealPage({
           transferId={id}
           initialAvailable={initialAvailable}
           initialBurnAfterView={initialBurnAfterView}
+          initialPinRequired={initialPinRequired}
+          initialPinSalt={initialPinSalt}
         />
       </main>
 

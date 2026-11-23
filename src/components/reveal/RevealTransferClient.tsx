@@ -7,7 +7,9 @@ import {
   decodeMasterTransferKey,
   decryptChunks,
   decryptMetadata,
+  deriveSplitPinKeys,
   deriveTransferKeys,
+  encodeBase64Url,
   type TransferMetadata,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
@@ -47,18 +49,26 @@ interface RevealTransferClientProps {
   transferId: string;
   initialAvailable: boolean;
   initialBurnAfterView: boolean;
+  initialPinRequired: boolean;
+  initialPinSalt: string | null;
 }
 
 export function RevealTransferClient({
   transferId,
   initialAvailable,
   initialBurnAfterView,
+  initialPinRequired,
+  initialPinSalt,
 }: RevealTransferClientProps) {
   const hasInitializedRef = useRef(false);
   const mtkRef = useRef<Uint8Array | null>(null);
   const fileUrlRef = useRef<string | null>(null);
 
   const [state, setState] = useState<RevealViewState>({ kind: "initializing" });
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState<{ attemptsRemaining: number } | null>(
+    null,
+  );
   const [showSecret, setShowSecret] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
 
@@ -124,19 +134,68 @@ export function RevealTransferClient({
       return;
     }
 
+    if (initialPinRequired && pinInput.length === 0) {
+      return;
+    }
+
+    setPinError(null);
     setState({
       kind: "decrypting",
       completedChunks: 0,
       totalChunks: 1,
-      label: "Requesting encrypted payload...",
+      label: initialPinRequired
+        ? "Deriving 2FA PIN verifier locally..."
+        : "Requesting encrypted payload...",
     });
 
+    let pinKey: Uint8Array | null = null;
     try {
-      const revealRes = await fetch(`/api/transfers/${transferId}/reveal`, {
-        method: "POST",
-      });
+      let revealRes: Response;
+      if (initialPinRequired) {
+        if (!initialPinSalt) {
+          throw new Error("Transfer PIN metadata is incomplete.");
+        }
+        const splitPin = await deriveSplitPinKeys(
+          pinInput,
+          decodeBase64Url(initialPinSalt),
+        );
+        pinKey = splitPin.pinKey;
+        setState({
+          kind: "decrypting",
+          completedChunks: 0,
+          totalChunks: 1,
+          label: "Verifying 2FA PIN...",
+        });
+        revealRes = await fetch(`/api/transfers/${transferId}/reveal`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pin_auth_verifier: encodeBase64Url(splitPin.pinAuthVerifier),
+          }),
+        });
+      } else {
+        revealRes = await fetch(`/api/transfers/${transferId}/reveal`, {
+          method: "POST",
+        });
+      }
+
+      if (revealRes.status === 401) {
+        const errPayload = (await revealRes.json().catch(() => null)) as {
+          attempts_remaining?: number;
+        } | null;
+        setPinInput("");
+        setPinError({
+          attemptsRemaining:
+            typeof errPayload?.attempts_remaining === "number"
+              ? errPayload.attempts_remaining
+              : 1,
+        });
+        setState({ kind: "ready" });
+        return;
+      }
 
       if (revealRes.status === 410 || revealRes.status === 404) {
+        setPinInput("");
         setState({ kind: "unavailable" });
         return;
       }
@@ -149,7 +208,9 @@ export function RevealTransferClient({
       const { metadataKey, payloadKey } = await deriveTransferKeys(
         mtk,
         revealData.transfer_uuid,
+        pinKey ?? undefined,
       );
+      setPinInput("");
 
       const metadata = await decryptMetadata(
         decodeBase64Url(revealData.encrypted_metadata),
@@ -270,6 +331,10 @@ export function RevealTransferClient({
           ? error.message
           : "Decryption failed. The key may be invalid or the payload tampered with.";
       setState({ kind: "error", message });
+    } finally {
+      if (pinKey) {
+        pinKey.fill(0);
+      }
     }
   }
 
@@ -328,7 +393,13 @@ export function RevealTransferClient({
 
   if (state.kind === "ready") {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleRevealClick();
+        }}
+        className="rounded-lg border border-border bg-surface p-8"
+      >
         <p className="font-mono text-xs tracking-widest text-accent uppercase">
           Zero-Knowledge Handoff
         </p>
@@ -347,19 +418,47 @@ export function RevealTransferClient({
           </div>
         )}
 
+        {initialPinRequired && (
+          <div className="mt-5 space-y-2">
+            <label
+              htmlFor="reveal-pin-input"
+              className="block font-mono text-xs text-muted uppercase"
+            >
+              2FA PIN Required
+            </label>
+            <input
+              id="reveal-pin-input"
+              type="password"
+              required
+              autoComplete="off"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="Enter sender-provided PIN"
+              className="w-full rounded-md border border-border bg-canvas px-3.5 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+            />
+            {pinError && (
+              <p role="alert" className="text-xs font-medium text-danger">
+                Incorrect PIN. {pinError.attemptsRemaining}{" "}
+                {pinError.attemptsRemaining === 1 ? "attempt" : "attempts"}{" "}
+                remaining before this transfer auto-burns.
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
           <span className="font-mono text-xs text-muted">
             ID: {transferId}
           </span>
           <button
-            type="button"
-            onClick={handleRevealClick}
-            className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            type="submit"
+            disabled={initialPinRequired && pinInput.length === 0}
+            className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
           >
             Reveal &amp; Decrypt
           </button>
         </div>
-      </div>
+      </form>
     );
   }
 

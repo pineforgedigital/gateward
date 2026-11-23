@@ -8,6 +8,7 @@ import {
   toBufferSource,
 } from "./constants";
 import { decodeBase64Url, encodeBase64Url } from "./encoding";
+import { PIN_KEY_BYTES } from "./pin";
 
 export interface TransferSubkeys {
   readonly metadataKey: CryptoKey;
@@ -51,22 +52,49 @@ export function decodeMasterTransferKey(
 
 /**
  * Derives isolated, non-extractable AES-256-GCM subkeys (`metadataKey` and `payloadKey`)
- * from a 256-bit `MTK` using HKDF-SHA-256 with `transferUuid` as salt.
+ * from a 256-bit `MTK` (optionally mixed with a 256-bit `pinKey`) using HKDF-SHA-256
+ * with `transferUuid` as salt.
  */
 export async function deriveTransferKeys(
   mtk: Uint8Array,
   transferUuid: string,
+  pinKey?: Uint8Array,
 ): Promise<TransferSubkeys> {
   assertMasterTransferKey(mtk);
   assertTransferUuid(transferUuid);
 
-  const baseKey = await globalThis.crypto.subtle.importKey(
-    "raw",
-    toBufferSource(mtk),
-    "HKDF",
-    false,
-    ["deriveKey"],
-  );
+  let baseKey: CryptoKey;
+  if (pinKey !== undefined) {
+    if (pinKey.byteLength !== PIN_KEY_BYTES) {
+      throw new GatewardCryptoError(
+        "INVALID_KEY",
+        `PIN key must be exactly ${PIN_KEY_BYTES} bytes (received ${pinKey.byteLength}).`,
+      );
+    }
+
+    const mixedIkm = new Uint8Array(MTK_BYTES + PIN_KEY_BYTES);
+    mixedIkm.set(mtk, 0);
+    mixedIkm.set(pinKey, MTK_BYTES);
+    try {
+      baseKey = await globalThis.crypto.subtle.importKey(
+        "raw",
+        mixedIkm,
+        "HKDF",
+        false,
+        ["deriveKey"],
+      );
+    } finally {
+      mixedIkm.fill(0);
+    }
+  } else {
+    baseKey = await globalThis.crypto.subtle.importKey(
+      "raw",
+      toBufferSource(mtk),
+      "HKDF",
+      false,
+      ["deriveKey"],
+    );
+  }
 
   const salt = textEncoder.encode(transferUuid);
   const derivedKeyType: AesDerivedKeyParams = { name: "AES-GCM", length: 256 };

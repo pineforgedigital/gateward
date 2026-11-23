@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
+  deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
   encodeMasterTransferKey,
   encryptChunks,
   encryptMetadata,
   generateMasterTransferKey,
+  generatePinSalt,
   type TransferMetadata,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
@@ -80,6 +82,7 @@ interface CompletedTransfer {
   transferUuid: string;
   expiresAt: string;
   burnAfterView: boolean;
+  pinProtected: boolean;
 }
 
 export function SendTransferForm() {
@@ -90,6 +93,9 @@ export function SendTransferForm() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [presetId, setPresetId] = useState<ExpirationPresetId>("24h");
+  const [pinEnabled, setPinEnabled] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [showPin, setShowPin] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
@@ -114,6 +120,7 @@ export function SendTransferForm() {
 
   const canSubmit =
     !isSubmitting &&
+    (!pinEnabled || pinInput.length >= 6) &&
     ((mode === "secret" && secretText.length > 0) ||
       (mode === "file" && selectedFile !== null));
 
@@ -125,6 +132,9 @@ export function SendTransferForm() {
   function handleReset() {
     setSecretText("");
     setSelectedFile(null);
+    setPinEnabled(false);
+    setPinInput("");
+    setShowPin(false);
     setProgress(null);
     setErrorMessage(null);
     setCompleted(null);
@@ -156,9 +166,12 @@ export function SendTransferForm() {
     setProgress({
       completedChunks: 0,
       totalChunks: Math.max(1, plannedChunks),
-      statusMessage: "Initializing encrypted transfer slot...",
+      statusMessage: pinEnabled
+        ? "Deriving 2FA PIN key locally..."
+        : "Initializing encrypted transfer slot...",
     });
 
+    let pinKey: Uint8Array | null = null;
     try {
       const secretBytes =
         mode === "secret" ? new TextEncoder().encode(secretText) : null;
@@ -166,6 +179,25 @@ export function SendTransferForm() {
       const totalSizeBytes =
         mode === "secret" ? secretBytes!.byteLength : selectedFile!.size;
       const chunkCount = calculateChunkCount(totalSizeBytes);
+
+      let pinSaltB64: string | undefined;
+      let pinAuthVerifierB64: string | undefined;
+      if (pinEnabled) {
+        if (pinInput.length < 6) {
+          throw new Error("2FA PIN must be at least 6 characters.");
+        }
+        const pinSalt = generatePinSalt();
+        const splitPin = await deriveSplitPinKeys(pinInput, pinSalt);
+        pinKey = splitPin.pinKey;
+        pinSaltB64 = encodeBase64Url(pinSalt);
+        pinAuthVerifierB64 = encodeBase64Url(splitPin.pinAuthVerifier);
+      }
+
+      setProgress({
+        completedChunks: 0,
+        totalChunks: Math.max(1, plannedChunks),
+        statusMessage: "Initializing encrypted transfer slot...",
+      });
 
       const initRes = await fetch("/api/transfers/init", {
         method: "POST",
@@ -175,6 +207,12 @@ export function SendTransferForm() {
           total_size_bytes: totalSizeBytes,
           ttl_seconds: selectedPreset.ttlSeconds,
           burn_after_view: selectedPreset.burnAfterView,
+          ...(pinSaltB64 && pinAuthVerifierB64
+            ? {
+                pin_salt: pinSaltB64,
+                pin_auth_verifier: pinAuthVerifierB64,
+              }
+            : {}),
         }),
       });
 
@@ -196,6 +234,7 @@ export function SendTransferForm() {
       const { metadataKey, payloadKey } = await deriveTransferKeys(
         mtk,
         initData.transfer_uuid,
+        pinKey ?? undefined,
       );
 
       const metadata: TransferMetadata =
@@ -294,9 +333,13 @@ export function SendTransferForm() {
         transferUuid: initData.transfer_uuid,
         expiresAt: initData.expires_at,
         burnAfterView: selectedPreset.burnAfterView,
+        pinProtected: pinEnabled,
       });
       setSecretText("");
       setSelectedFile(null);
+      setPinInput("");
+      setPinEnabled(false);
+      setShowPin(false);
       setProgress(null);
     } catch (error) {
       const message =
@@ -306,6 +349,9 @@ export function SendTransferForm() {
       setErrorMessage(message);
       setProgress(null);
     } finally {
+      if (pinKey) {
+        pinKey.fill(0);
+      }
       setIsSubmitting(false);
     }
   }
@@ -322,15 +368,22 @@ export function SendTransferForm() {
               Share your zero-knowledge link
             </h1>
           </div>
-          {completed.burnAfterView ? (
-            <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
-              BURN AFTER VIEWING
-            </span>
-          ) : (
-            <span className="rounded border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-xs text-accent">
-              ACTIVE
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {completed.pinProtected && (
+              <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
+                2FA PIN PROTECTED
+              </span>
+            )}
+            {completed.burnAfterView ? (
+              <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
+                BURN AFTER VIEWING
+              </span>
+            ) : (
+              <span className="rounded border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-xs text-accent">
+                ACTIVE
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="mt-6">
@@ -363,6 +416,15 @@ export function SendTransferForm() {
           Gateward does not store this link&apos;s decryption key. If you close
           this window before copying it, you will need to create a new transfer.
         </div>
+
+        {completed.pinProtected && (
+          <div className="mt-3 rounded-md border border-accent/30 bg-accent/10 p-4 text-sm text-emerald-200">
+            Share the 2FA PIN with your recipient via a{" "}
+            <strong className="font-semibold">separate channel</strong> (e.g.,
+            SMS or phone call). This transfer permanently auto-burns after 5
+            failed PIN attempts.
+          </div>
+        )}
 
         <dl className="mt-6 grid gap-3 border-t border-border pt-5 text-xs sm:grid-cols-2">
           <div>
@@ -586,6 +648,63 @@ export function SendTransferForm() {
           })}
         </div>
       </fieldset>
+
+      <div className="mt-6 rounded-md border border-border bg-canvas p-4">
+        <label className="flex items-center justify-between gap-4">
+          <div>
+            <span className="font-mono text-xs font-medium text-zinc-200 uppercase">
+              Require 2FA PIN / Passcode (Optional)
+            </span>
+            <p className="mt-0.5 text-xs text-muted">
+              Binds payload encryption to an out-of-band PIN and auto-burns
+              after 5 failed attempts.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            disabled={isSubmitting}
+            checked={pinEnabled}
+            onChange={(e) => {
+              setPinEnabled(e.target.checked);
+              if (!e.target.checked) {
+                setPinInput("");
+              }
+            }}
+            className="h-4 w-4 rounded border-border bg-surface accent-accent"
+          />
+        </label>
+
+        {pinEnabled && (
+          <div className="mt-4 border-t border-border pt-4">
+            <label
+              htmlFor="transfer-pin-input"
+              className="block font-mono text-xs text-muted uppercase"
+            >
+              2FA PIN (minimum 6 characters)
+            </label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="transfer-pin-input"
+                type={showPin ? "text" : "password"}
+                autoComplete="off"
+                minLength={6}
+                disabled={isSubmitting}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Enter 6+ digit PIN or passcode"
+                className="w-full rounded-md border border-border bg-surface px-3.5 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((prev) => !prev)}
+                className="shrink-0 rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-500"
+              >
+                {showPin ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {progress && (
         <div

@@ -8,6 +8,7 @@ import {
   initTransferSchema,
   MAX_TTL_SECONDS,
   MIN_TTL_SECONDS,
+  revealTransferSchema,
   transferIdSchema,
 } from "@/lib/transfers/validation";
 
@@ -97,6 +98,46 @@ describe("Transfer API Zod validation", () => {
       transferIdSchema.safeParse("550e8400-e29b-41d4-a716-446655440000").success,
     ).toBe(true);
     expect(transferIdSchema.safeParse("not-a-uuid").success).toBe(false);
+  });
+
+  it("enforces paired pin_salt and pin_auth_verifier on init and optional verifier on reveal", () => {
+    const pinSalt = encodeBase64Url(new Uint8Array(16).fill(1));
+    const pinVerifier = encodeBase64Url(new Uint8Array(32).fill(2));
+
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 128,
+        pin_salt: pinSalt,
+        pin_auth_verifier: pinVerifier,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 128,
+        pin_salt: pinSalt,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 128,
+        pin_auth_verifier: pinVerifier,
+      }).success,
+    ).toBe(false);
+
+    expect(revealTransferSchema.parse({})).toEqual({});
+    expect(
+      revealTransferSchema.safeParse({ pin_auth_verifier: pinVerifier }).success,
+    ).toBe(true);
+    expect(
+      revealTransferSchema.safeParse({
+        pin_auth_verifier: encodeBase64Url(new Uint8Array(31)),
+      }).success,
+    ).toBe(false);
   });
 });
 

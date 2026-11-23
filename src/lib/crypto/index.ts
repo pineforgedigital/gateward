@@ -85,3 +85,13 @@ export {
   wrapMtkForRecipient,
   type WrappedMtkResult,
 } from "./asymmetric";
+
+export {
+  deriveSplitPinKeys,
+  generatePinSalt,
+  PIN_AUTH_VERIFIER_BYTES,
+  PIN_KDF_ITERATIONS,
+  PIN_KEY_BYTES,
+  PIN_SALT_BYTES,
+  type SplitPinKeys,
+} from "./pin";
