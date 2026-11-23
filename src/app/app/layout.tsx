@@ -43,6 +43,12 @@ export default async function AuthenticatedAppLayout({
               Send
             </Link>
             <Link
+              href="/app/dropboxes"
+              className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
+            >
+              Dropboxes
+            </Link>
+            <Link
               href="/app/audit"
               className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
             >

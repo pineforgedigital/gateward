@@ -32,7 +32,7 @@ export async function POST(
     `SELECT id, chunk_count, status, storage_purged_at
      FROM transfers
      WHERE id = $1
-       AND sender_id = $2
+       AND (sender_id = $2 OR recipient_id = $2)
      LIMIT 1`,
     [id, session.user.id],
   );
@@ -56,7 +56,7 @@ export async function POST(
     `UPDATE transfers
      SET status = 'burned'
      WHERE id = $1
-       AND sender_id = $2
+       AND (sender_id = $2 OR recipient_id = $2)
        AND status IN ('pending', 'active', 'burned')
      RETURNING status`,
     [row.id, session.user.id],

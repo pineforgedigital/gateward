@@ -77,3 +77,11 @@ export {
   wrapPrivateKeyWithRecoveryKey,
   X25519_PUBLIC_KEY_BYTES,
 } from "./account";
+
+export {
+  HKDF_INFO_MTK_WRAP,
+  unwrapMtkForRecipient,
+  WRAPPED_MTK_BYTES,
+  wrapMtkForRecipient,
+  type WrappedMtkResult,
+} from "./asymmetric";
