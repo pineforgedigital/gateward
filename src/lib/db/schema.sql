@@ -1,0 +1,98 @@
+-- Gateward PostgreSQL 18 Schema
+-- Source: docs/05-DATABASE-API.md
+-- Zero-knowledge boundary: no plaintext filenames, secrets, decryption keys, or raw IP addresses.
+
+-- 1. Users & Zero-Knowledge Account Keys
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL UNIQUE,
+  password_verifier_hash TEXT,               -- Argon2id hash of client-derived auth verifier (nullable for Passkey-only)
+  kdf_salt BYTEA,                            -- 16-byte random salt for client-side PBKDF2
+  public_key BYTEA NOT NULL,                 -- X25519 public key (32 bytes)
+  encrypted_private_key BYTEA NOT NULL,      -- Primary wrapped X25519 private key (IV || ciphertext || tag)
+  recovery_encrypted_private_key BYTEA NOT NULL, -- Recovery-key wrapped X25519 private key
+  org_name TEXT,                             -- Optional B2B branding
+  brand_logo_url TEXT,                       -- Optional B2B branding
+  brand_accent_hex TEXT,                     -- Optional B2B branding (e.g., '#0F766E')
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. WebAuthn Passkeys
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY,                       -- Base64URL WebAuthn Credential ID
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key BYTEA NOT NULL,                 -- COSE public key
+  counter BIGINT NOT NULL DEFAULT 0,
+  transports TEXT[],                         -- e.g., {'internal', 'hybrid'}
+  prf_supported BOOLEAN NOT NULL DEFAULT FALSE,
+  label TEXT,                                -- e.g., "HP OmniBook" or "Pixel 10 Pro"
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_used_at TIMESTAMPTZ
+);
+
+-- 3. Inbound Encrypted Dropboxes ("Request a File")
+CREATE TABLE IF NOT EXISTS dropboxes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,                       -- Neutral label shown to uploader (e.g., "Q4 Tax Documents")
+  max_size_bytes BIGINT NOT NULL DEFAULT 536870912, -- Default 512 MiB
+  max_submissions INT NOT NULL DEFAULT 10,
+  submission_count INT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 4. Encrypted Transfers (Outbound Magic Links, Inbound Dropboxes & Verified Contact Drops)
+CREATE TABLE IF NOT EXISTS transfers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sender_id UUID REFERENCES users(id) ON DELETE SET NULL,     -- NULL for accountless inbound dropbox uploads
+  recipient_id UUID REFERENCES users(id) ON DELETE SET NULL,  -- Set for Inbound Dropboxes & Verified Contacts
+  dropbox_id UUID REFERENCES dropboxes(id) ON DELETE SET NULL,
+  direction TEXT NOT NULL CHECK (direction IN ('outbound_link', 'inbound_dropbox', 'contact_drop')),
+  encrypted_metadata BYTEA NOT NULL,         -- AES-256-GCM (IV || ciphertext || tag)
+  ephemeral_public_key BYTEA,                -- X25519 ephPub (32 bytes; required for dropbox/contact drops)
+  wrapped_mtk BYTEA,                         -- AES-256-GCM wrapped MTK (required for dropbox/contact drops)
+  chunk_count INT NOT NULL CHECK (chunk_count >= 1),
+  total_size_bytes BIGINT NOT NULL CHECK (total_size_bytes >= 0),
+  burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
+  max_downloads INT,                         -- 1 if burn_after_view = TRUE, NULL if unlimited until expires_at
+  download_count INT NOT NULL DEFAULT 0,
+  pin_salt BYTEA,                            -- 16-byte salt if 2FA PIN enabled
+  pin_verifier_hash TEXT,                    -- Argon2id hash of client-derived pinAuthVerifier
+  failed_pin_attempts INT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'burned')),
+  expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 7 days
+  storage_purged_at TIMESTAMPTZ,             -- Set once MinIO/R2 chunks are confirmed deleted
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_transfers_sender ON transfers(sender_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_recipient ON transfers(recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_reaper ON transfers(status, expires_at) WHERE storage_purged_at IS NULL;
+
+-- 5. Verified Contacts (Account-to-Account X25519 Pairing)
+CREATE TABLE IF NOT EXISTS contacts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'revoked')),
+  fingerprint_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, contact_user_id)
+);
+
+-- 6. Tamper-Evident Audit Events
+CREATE TABLE IF NOT EXISTS audit_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID REFERENCES transfers(id) ON DELETE SET NULL,
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL CHECK (event_type IN (
+    'created', 'revealed', 'downloaded', 'failed_pin', 'burned_manual', 'burned_auto', 'expired_purged'
+  )),
+  ip_hash TEXT NOT NULL,                     -- HMAC-SHA-256(ip, rotating_pepper) — never raw IP
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_transfer ON audit_events(transfer_id, created_at DESC);

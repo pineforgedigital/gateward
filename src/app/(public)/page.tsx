@@ -1,0 +1,67 @@
+export default function HomePage() {
+  return (
+    <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
+      <header className="mx-auto flex w-full max-w-4xl items-center justify-between border-b border-border pb-6">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
+          />
+          <span className="font-mono text-sm font-semibold tracking-wider text-zinc-100 uppercase">
+            Gateward
+          </span>
+        </div>
+        <span className="rounded border border-border bg-surface px-2.5 py-1 font-mono text-xs text-accent">
+          MILESTONE 1 · SCAFFOLD
+        </span>
+      </header>
+
+      <main className="mx-auto my-16 w-full max-w-4xl">
+        <div className="rounded-lg border border-border bg-surface p-8 sm:p-10">
+          <p className="font-mono text-xs tracking-widest text-accent uppercase">
+            Zero-Knowledge Transfer Platform
+          </p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">
+            Ephemeral, client-side encrypted handoffs.
+          </h1>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
+            Payloads are encrypted locally in your browser using native Web
+            Crypto AES-256-GCM before a single byte leaves your device. Keys
+            never reach Gateward servers.
+          </p>
+
+          <dl className="mt-8 grid gap-4 border-t border-border pt-6 sm:grid-cols-3">
+            <div className="rounded border border-border bg-elevated/60 p-4">
+              <dt className="font-mono text-xs text-muted uppercase">
+                Encryption
+              </dt>
+              <dd className="mt-1 font-mono text-sm text-zinc-100">
+                AES-256-GCM (5 MiB chunks)
+              </dd>
+            </div>
+            <div className="rounded border border-border bg-elevated/60 p-4">
+              <dt className="font-mono text-xs text-muted uppercase">
+                Default TTL
+              </dt>
+              <dd className="mt-1 font-mono text-sm text-zinc-100">
+                24 hours (7d hard ceiling)
+              </dd>
+            </div>
+            <div className="rounded border border-border bg-elevated/60 p-4">
+              <dt className="font-mono text-xs text-muted uppercase">
+                Key Transport
+              </dt>
+              <dd className="mt-1 font-mono text-sm text-zinc-100">
+                URL #fragment only
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </main>
+
+      <footer className="mx-auto w-full max-w-4xl border-t border-border pt-6 text-xs text-muted">
+        Gateward — A Pineforge Digital product
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gateward}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gateward_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-gateward}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 stores PGDATA under /var/lib/postgresql (not /var/lib/postgresql/data)
+      - gateward_pgdata:/var/lib/postgresql
+      - ./src/lib/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gateward} -d ${POSTGRES_DB:-gateward}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    # Official minio/minio & minio/mc images were removed from Docker Hub; pgsty/* provides drop-in builds
+    image: pgsty/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-gateward_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-gateward_minio_dev_password}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - gateward_miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live || wget -qO- http://127.0.0.1:9000/minio/health/live >/dev/null || mc ready local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: pgsty/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-gateward_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-gateward_minio_dev_password}
+      S3_BUCKET: ${S3_BUCKET:-gateward-transfers}
+    entrypoint: ["/bin/sh", "-eu", "-c"]
+    command:
+      - |
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do
+          sleep 1
+        done
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+        mc anonymous set none "local/$$S3_BUCKET"
+        # Note: MinIO configures CORS server-wide via MINIO_API_CORS_ALLOW_ORIGIN above (PutBucketCors is not implemented).
+        echo "MinIO bucket '$$S3_BUCKET' initialized as private."
+
+volumes:
+  gateward_pgdata:
+  gateward_miniodata:
