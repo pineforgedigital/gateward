@@ -390,7 +390,24 @@ export function SignupForm() {
             className="mt-0.5 h-4 w-4 rounded border-border bg-surface accent-accent"
           />
           <span>
-            I agree to the Gateward Terms of Service and Acceptable Use Policy
+            I agree to the{" "}
+            <a
+              href="/legal/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline hover:text-emerald-300"
+            >
+              Terms of Service
+            </a>{" "}
+            and{" "}
+            <a
+              href="/legal/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline hover:text-emerald-300"
+            >
+              Privacy Policy
+            </a>{" "}
             operated by Pineforge Digital LLC, and acknowledge that Gateward is
             an ephemeral transfer service (not HIPAA-compliant or intended for
             Protected Health Information).
