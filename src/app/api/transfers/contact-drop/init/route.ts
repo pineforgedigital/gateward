@@ -1,0 +1,133 @@
+import { getCurrentSession } from "@/lib/auth/session";
+import { hasAcceptedContactPair } from "@/lib/contacts/queries";
+import { contactDropInitSchema } from "@/lib/contacts/validation";
+import { withTransaction } from "@/lib/db";
+import { createPresignedPutUrls } from "@/lib/storage/s3";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+interface InitContactDropRow {
+  id: string;
+  expires_at: Date;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const session = await getCurrentSession();
+  if (!session) {
+    return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = contactDropInitSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          "Invalid contact drop initialization parameters.",
+      },
+      400,
+    );
+  }
+
+  const {
+    recipient_id,
+    chunk_count,
+    total_size_bytes,
+    ttl_seconds,
+    burn_after_view,
+  } = parsed.data;
+
+  if (recipient_id === session.user.id) {
+    return jsonNoStore(
+      { error: "Cannot send a contact drop to yourself." },
+      403,
+    );
+  }
+
+  const isAccepted = await hasAcceptedContactPair(session.user.id, recipient_id);
+  if (!isAccepted) {
+    return jsonNoStore(
+      { error: "Direct drops require an accepted contact pairing." },
+      403,
+    );
+  }
+
+  const created = await withTransaction(async (client) => {
+    const stillAccepted = await hasAcceptedContactPair(
+      session.user.id,
+      recipient_id,
+      client,
+    );
+    if (!stillAccepted) {
+      return null;
+    }
+
+    const inserted = await client.query<InitContactDropRow>(
+      `INSERT INTO transfers (
+         sender_id,
+         recipient_id,
+         dropbox_id,
+         direction,
+         encrypted_metadata,
+         chunk_count,
+         total_size_bytes,
+         burn_after_view,
+         max_downloads,
+         status,
+         expires_at
+       )
+       VALUES (
+         $1,
+         $2,
+         NULL,
+         'contact_drop',
+         $3,
+         $4,
+         $5,
+         $6,
+         $7,
+         'pending',
+         NOW() + make_interval(secs => $8)
+       )
+       RETURNING id, expires_at`,
+      [
+        session.user.id,
+        recipient_id,
+        Buffer.alloc(0),
+        chunk_count,
+        total_size_bytes,
+        burn_after_view,
+        burn_after_view ? 1 : null,
+        ttl_seconds,
+      ],
+    );
+
+    return inserted.rows[0] ?? null;
+  });
+
+  if (!created) {
+    return jsonNoStore(
+      { error: "Direct drops require an accepted contact pairing." },
+      403,
+    );
+  }
+
+  const uploadUrls = await createPresignedPutUrls(created.id, chunk_count);
+
+  return jsonNoStore(
+    {
+      transfer_uuid: created.id,
+      expires_at: created.expires_at.toISOString(),
+      upload_urls: uploadUrls,
+    },
+    201,
+  );
+}

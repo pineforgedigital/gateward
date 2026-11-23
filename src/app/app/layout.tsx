@@ -49,6 +49,12 @@ export default async function AuthenticatedAppLayout({
               Dropboxes
             </Link>
             <Link
+              href="/app/contacts"
+              className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
+            >
+              Contacts
+            </Link>
+            <Link
               href="/app/audit"
               className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
             >

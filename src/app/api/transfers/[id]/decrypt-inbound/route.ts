@@ -10,11 +10,13 @@ export const dynamic = "force-dynamic";
 
 interface InboundDecryptRow {
   id: string;
+  direction: "inbound_dropbox" | "contact_drop";
   encrypted_metadata: Buffer;
   ephemeral_public_key: Buffer;
   wrapped_mtk: Buffer;
   chunk_count: number;
   total_size_bytes: string;
+  burn_after_view: boolean;
   expires_at: Date;
 }
 
@@ -66,21 +68,24 @@ export async function POST(
   const outcome = await withTransaction(async (client) => {
     const activeRes = await client.query<InboundDecryptRow>(
       `UPDATE transfers
-       SET download_count = download_count + 1
+       SET download_count = download_count + 1,
+           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END
        WHERE id = $1
          AND recipient_id = $2
-         AND direction = 'inbound_dropbox'
+         AND direction IN ('inbound_dropbox', 'contact_drop')
          AND status = 'active'
          AND expires_at > NOW()
          AND ephemeral_public_key IS NOT NULL
          AND wrapped_mtk IS NOT NULL
        RETURNING
          id,
+         direction,
          encrypted_metadata,
          ephemeral_public_key,
          wrapped_mtk,
          chunk_count,
          total_size_bytes,
+         burn_after_view,
          expires_at`,
       [id, session.user.id],
     );
@@ -100,7 +105,7 @@ export async function POST(
        SET status = 'expired'
        WHERE id = $1
          AND recipient_id = $2
-         AND direction = 'inbound_dropbox'
+         AND direction IN ('inbound_dropbox', 'contact_drop')
          AND status = 'active'
          AND expires_at <= NOW()
        RETURNING chunk_count`,
@@ -128,6 +133,7 @@ export async function POST(
 
   return jsonNoStore({
     transfer_uuid: outcome.row.id,
+    direction: outcome.row.direction,
     encrypted_metadata: encodeBase64Url(
       new Uint8Array(outcome.row.encrypted_metadata),
     ),
@@ -137,6 +143,7 @@ export async function POST(
     wrapped_mtk: encodeBase64Url(new Uint8Array(outcome.row.wrapped_mtk)),
     chunk_count: outcome.row.chunk_count,
     total_size_bytes: Number(outcome.row.total_size_bytes),
+    burn_after_view: outcome.row.burn_after_view,
     expires_at: outcome.row.expires_at.toISOString(),
     download_urls: downloadUrls,
   });
