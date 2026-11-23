@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
@@ -11,9 +13,12 @@ export default function HomePage() {
             Gateward
           </span>
         </div>
-        <span className="rounded border border-border bg-surface px-2.5 py-1 font-mono text-xs text-accent">
-          MILESTONE 1 · SCAFFOLD
-        </span>
+        <Link
+          href="/app/send"
+          className="rounded-md border border-border bg-elevated px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-accent/60 hover:text-accent"
+        >
+          Send Transfer
+        </Link>
       </header>
 
       <main className="mx-auto my-16 w-full max-w-4xl">
@@ -29,6 +34,18 @@ export default function HomePage() {
             Crypto AES-256-GCM before a single byte leaves your device. Keys
             never reach Gateward servers.
           </p>
+
+          <div className="mt-7 flex flex-wrap items-center gap-4">
+            <Link
+              href="/app/send"
+              className="inline-flex items-center justify-center rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Create Encrypted Transfer
+            </Link>
+            <span className="font-mono text-xs text-muted">
+              No recipient account required
+            </span>
+          </div>
 
           <dl className="mt-8 grid gap-4 border-t border-border pt-6 sm:grid-cols-3">
             <div className="rounded border border-border bg-elevated/60 p-4">
@@ -65,3 +82,4 @@ export default function HomePage() {
     </div>
   );
 }
+

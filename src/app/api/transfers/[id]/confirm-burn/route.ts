@@ -1,0 +1,68 @@
+import { query, withTransaction } from "@/lib/db";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { deleteTransferChunks } from "@/lib/storage/s3";
+import { jsonNoStore } from "@/lib/transfers/responses";
+import { transferIdSchema } from "@/lib/transfers/validation";
+
+export const dynamic = "force-dynamic";
+
+interface BurnStatusRow {
+  chunk_count: number;
+  burn_after_view: boolean;
+  status: string;
+  storage_purged_at: Date | null;
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const { id } = await context.params;
+  if (!transferIdSchema.safeParse(id).success) {
+    return jsonNoStore({ error: "Invalid transfer identifier." }, 400);
+  }
+
+  const lookup = await query<BurnStatusRow>(
+    `SELECT chunk_count, burn_after_view, status, storage_purged_at
+     FROM transfers
+     WHERE id = $1
+     LIMIT 1`,
+    [id],
+  );
+
+  const row = lookup.rows[0];
+  if (!row || !row.burn_after_view || row.status !== "burned") {
+    return jsonNoStore(
+      { error: "Transfer is not eligible for burn purge." },
+      409,
+    );
+  }
+
+  if (row.storage_purged_at !== null) {
+    return jsonNoStore({ purged: true });
+  }
+
+  await deleteTransferChunks(id, row.chunk_count);
+
+  const ipHash = hashClientIp(request);
+  await withTransaction(async (client) => {
+    const purged = await client.query<{ id: string }>(
+      `UPDATE transfers
+       SET storage_purged_at = NOW()
+       WHERE id = $1
+         AND storage_purged_at IS NULL
+       RETURNING id`,
+      [id],
+    );
+
+    if (purged.rowCount === 1) {
+      await client.query(
+        `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
+         VALUES ($1, 'burned_auto', $2)`,
+        [id, ipHash],
+      );
+    }
+  });
+
+  return jsonNoStore({ purged: true });
+}
