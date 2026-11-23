@@ -3,6 +3,7 @@ import {
   dropboxInitSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -24,6 +25,9 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.dropboxInit);
+  if (limited) return limited;
+
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);

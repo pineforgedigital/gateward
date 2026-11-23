@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { loginSaltSchema } from "@/lib/auth/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,9 @@ function synthesizeFakeSalt(email: string): Uint8Array {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
+  if (limited) return limited;
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();

@@ -132,3 +132,16 @@ CREATE TABLE IF NOT EXISTS recovery_challenges (
 );
 
 CREATE INDEX IF NOT EXISTS idx_recovery_challenges_expires ON recovery_challenges(expires_at);
+
+-- 10. Sliding-Window Rate Limiting (Keyed by salted ip_hash or user_id; never raw IPs)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  id BIGSERIAL PRIMARY KEY,
+  bucket_key TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_bucket_created
+  ON rate_limits(bucket_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_expires
+  ON rate_limits(expires_at);

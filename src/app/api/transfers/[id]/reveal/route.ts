@@ -2,6 +2,7 @@ import { verifyAuthVerifier } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
@@ -57,6 +58,9 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.reveal);
+  if (limited) return limited;
+
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return unavailableResponse();

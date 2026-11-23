@@ -79,6 +79,11 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  const expiredRateLimitsRes = await query(
+    `DELETE FROM rate_limits WHERE expires_at <= NOW()`,
+  );
+  const rateLimitsPurged = expiredRateLimitsRes.rowCount ?? 0;
+
   return jsonNoStore({
     ok: true,
     purged_count: purgedCount,
@@ -86,5 +91,6 @@ export async function POST(request: Request): Promise<Response> {
     expired_purged: expiredPurged,
     burned_purged: burnedPurged,
     failed_count: failedCount,
+    rate_limits_purged: rateLimitsPurged,
   });
 }

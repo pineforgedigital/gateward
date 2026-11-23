@@ -3,6 +3,7 @@ import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { recoveryCompleteSchema } from "@/lib/auth/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ interface ChallengeRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
+  if (limited) return limited;
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();

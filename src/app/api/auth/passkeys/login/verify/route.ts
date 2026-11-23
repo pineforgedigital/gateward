@@ -11,6 +11,7 @@ import {
   getWebAuthnConfig,
 } from "@/lib/auth/webauthn";
 import { query } from "@/lib/db";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,9 @@ interface PasskeyLoginRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
+  if (limited) return limited;
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();

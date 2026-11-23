@@ -2,6 +2,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropInitSchema } from "@/lib/contacts/validation";
 import { withTransaction } from "@/lib/db";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -17,6 +18,12 @@ export async function POST(request: Request): Promise<Response> {
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
+
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    RATE_LIMITS.transferInit,
+  );
+  if (limited) return limited;
 
   let rawBody: unknown;
   try {

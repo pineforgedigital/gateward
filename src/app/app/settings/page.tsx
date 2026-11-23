@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { BrandingEditor } from "@/components/settings/BrandingEditor";
 import {
   PasskeyManager,
   type PasskeySummary,
@@ -5,6 +7,10 @@ import {
 import { getCurrentSession } from "@/lib/auth/session";
 import { computePublicKeyFingerprint, decodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import {
+  buildBrandAccentCss,
+  sanitizeStoredBranding,
+} from "@/lib/settings/branding";
 
 export const dynamic = "force-dynamic";
 
@@ -16,23 +22,40 @@ interface PasskeyRow {
   last_used_at: Date | null;
 }
 
+interface BrandingRow {
+  org_name: string | null;
+  brand_logo_url: string | null;
+  brand_accent_hex: string | null;
+}
+
 export default async function SettingsPage() {
   const session = await getCurrentSession();
   if (!session) {
     return null;
   }
 
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   const fingerprint = await computePublicKeyFingerprint(
     decodeBase64Url(session.user.publicKeyBase64Url),
   );
 
-  const passkeysResult = await query<PasskeyRow>(
-    `SELECT id, label, prf_supported, created_at, last_used_at
-     FROM passkeys
-     WHERE user_id = $1
-     ORDER BY created_at DESC`,
-    [session.user.id],
-  );
+  const [passkeysResult, brandingResult] = await Promise.all([
+    query<PasskeyRow>(
+      `SELECT id, label, prf_supported, created_at, last_used_at
+       FROM passkeys
+       WHERE user_id = $1
+       ORDER BY created_at DESC`,
+      [session.user.id],
+    ),
+    query<BrandingRow>(
+      `SELECT org_name, brand_logo_url, brand_accent_hex
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [session.user.id],
+    ),
+  ]);
 
   const initialPasskeys: PasskeySummary[] = passkeysResult.rows.map((row) => ({
     id: row.id,
@@ -42,8 +65,19 @@ export default async function SettingsPage() {
     lastUsedAt: row.last_used_at ? row.last_used_at.toISOString() : null,
   }));
 
+  const initialBranding = brandingResult.rows[0]
+    ? sanitizeStoredBranding(brandingResult.rows[0])
+    : { orgName: null, brandLogoUrl: null, brandAccentHex: null };
+
+  const previewAccentCss = buildBrandAccentCss(
+    initialBranding.brandAccentHex,
+    ".brand-preview-scope",
+  );
+
   return (
     <div className="space-y-6">
+      {previewAccentCss && <style nonce={nonce}>{previewAccentCss}</style>}
+
       <section className="rounded-lg border border-border bg-surface p-6 sm:p-8">
         <p className="font-mono text-xs tracking-widest text-accent uppercase">
           Account &amp; Identity Keys
@@ -77,6 +111,8 @@ export default async function SettingsPage() {
           </div>
         </dl>
       </section>
+
+      <BrandingEditor initialBranding={initialBranding} />
 
       <PasskeyManager initialPasskeys={initialPasskeys} />
     </div>

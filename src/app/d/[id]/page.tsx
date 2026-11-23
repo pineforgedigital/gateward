@@ -1,7 +1,13 @@
-import Link from "next/link";
+import { headers } from "next/headers";
+import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
 import { RevealTransferClient } from "@/components/reveal/RevealTransferClient";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import {
+  buildBrandAccentCss,
+  sanitizeStoredBranding,
+  type BrandingConfig,
+} from "@/lib/settings/branding";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +16,9 @@ interface AvailabilityRow {
   burn_after_view: boolean;
   pin_salt: Buffer | null;
   pin_required: boolean;
+  org_name: string | null;
+  brand_logo_url: string | null;
+  brand_accent_hex: string | null;
 }
 
 export default async function RevealPage({
@@ -18,23 +27,30 @@ export default async function RevealPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   let initialAvailable = false;
   let initialBurnAfterView = false;
   let initialPinRequired = false;
   let initialPinSalt: string | null = null;
+  let branding: BrandingConfig | null = null;
 
   if (transferIdSchema.safeParse(id).success) {
     // Bot-proof read-only availability check: never fetches ciphertext or alters counters.
+    // Branding is loaded only when the transfer is active and unexpired (never leaked on 410).
     const result = await query<AvailabilityRow>(
       `SELECT
-         burn_after_view,
-         pin_salt,
-         (pin_verifier_hash IS NOT NULL AND pin_salt IS NOT NULL) AS pin_required
-       FROM transfers
-       WHERE id = $1
-         AND status = 'active'
-         AND expires_at > NOW()
+         t.burn_after_view,
+         t.pin_salt,
+         (t.pin_verifier_hash IS NOT NULL AND t.pin_salt IS NOT NULL) AS pin_required,
+         u.org_name,
+         u.brand_logo_url,
+         u.brand_accent_hex
+       FROM transfers t
+       LEFT JOIN users u ON u.id = t.sender_id
+       WHERE t.id = $1
+         AND t.status = 'active'
+         AND t.expires_at > NOW()
        LIMIT 1`,
       [id],
     );
@@ -46,25 +62,22 @@ export default async function RevealPage({
       initialPinSalt = row.pin_salt
         ? encodeBase64Url(new Uint8Array(row.pin_salt))
         : null;
+      branding = sanitizeStoredBranding(row);
     }
   }
 
+  const brandAccentCss = branding
+    ? buildBrandAccentCss(branding.brandAccentHex, ":root")
+    : null;
+
   return (
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border pb-6">
-        <Link href="/" className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
-          />
-          <span className="font-mono text-sm font-semibold tracking-wider text-zinc-100 uppercase">
-            Gateward
-          </span>
-        </Link>
-        <span className="font-mono text-xs text-muted">
-          ACCOUNTLESS REVEAL
-        </span>
-      </header>
+      {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
+
+      <BrandedPortalHeader
+        branding={branding}
+        badgeLabel="ACCOUNTLESS REVEAL"
+      />
 
       <main className="mx-auto my-12 w-full max-w-3xl">
         <RevealTransferClient
