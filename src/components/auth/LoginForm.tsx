@@ -65,7 +65,7 @@ export function LoginForm() {
         throw new Error(err?.error ?? "Passkey authentication failed.");
       }
 
-      router.push("/app/send");
+      router.push("/app");
       router.refresh();
     } catch (error) {
       setErrorMessage(
@@ -130,7 +130,7 @@ export function LoginForm() {
       unwrapped.fill(0);
 
       setPassword("");
-      router.push("/app/send");
+      router.push("/app");
       router.refresh();
     } catch (error) {
       setErrorMessage(

@@ -31,16 +31,28 @@ export default async function AuthenticatedAppLayout({
 
           <nav aria-label="App navigation" className="flex items-center gap-4">
             <Link
+              href="/app"
+              className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
+            >
+              Dashboard
+            </Link>
+            <Link
               href="/app/send"
               className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
             >
               Send
             </Link>
             <Link
+              href="/app/audit"
+              className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
+            >
+              Audit Log
+            </Link>
+            <Link
               href="/app/settings"
               className="text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
             >
-              Settings &amp; Passkeys
+              Settings
             </Link>
           </nav>
         </div>

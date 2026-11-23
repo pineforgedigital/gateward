@@ -187,7 +187,7 @@ export function SignupForm() {
         throw new Error(err?.error ?? "Signup failed.");
       }
 
-      router.push("/app/send");
+      router.push("/app");
       router.refresh();
     } catch (error) {
       setErrorMessage(
