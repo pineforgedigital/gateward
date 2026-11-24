@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
 import {
@@ -36,11 +36,12 @@ interface TeamOrgLookupRow {
   active_recipient_count: number;
 }
 
-export async function GET(): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+export async function GET(request: Request): Promise<Response> {
+  const authResult = await resolveAuthContext(request, "dropboxes:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const workspace = await loadOwnerDropboxesWorkspace(session.user.id);
   return jsonNoStore({
@@ -52,10 +53,11 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "dropboxes:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   let rawBody: unknown;
   try {

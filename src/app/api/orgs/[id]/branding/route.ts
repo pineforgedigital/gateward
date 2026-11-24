@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import {
   checkBrandingUpdateEntitlement,
@@ -31,10 +31,11 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "orgs:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const { id: orgId } = await context.params;
   if (!orgIdSchema.safeParse(orgId).success) {

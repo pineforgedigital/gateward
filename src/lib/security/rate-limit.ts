@@ -20,6 +20,9 @@ export const RATE_LIMITS = {
   labelUpdate: { prefix: "label_update", maxRequests: 60, windowSeconds: 300 },
   orgMemberInvite: { prefix: "org_member_invite", maxRequests: 20, windowSeconds: 3600 },
   passkeyPrfEnroll: { prefix: "passkey_prf_enroll", maxRequests: 20, windowSeconds: 3600 },
+  apiKeyRequest: { prefix: "api_key_req", maxRequests: 120, windowSeconds: 60 },
+  developerManage: { prefix: "dev_manage", maxRequests: 30, windowSeconds: 300 },
+  transferInfo: { prefix: "transfer_info", maxRequests: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {
@@ -194,6 +197,23 @@ export async function enforceTransferRateLimit(
 ): Promise<Response | null> {
   const decision = await checkRateLimit({
     bucketKey: `${policy.prefix}:${transferId}`,
+    maxRequests: policy.maxRequests,
+    windowSeconds: policy.windowSeconds,
+  });
+  return decision.allowed
+    ? null
+    : rateLimitExceededResponse(decision.retryAfterSeconds);
+}
+
+/**
+ * Checks an API-key-scoped rate limit (`api_key_id`) and returns a `429` response if exceeded.
+ */
+export async function enforceApiKeyRateLimit(
+  apiKeyId: string,
+  policy: RateLimitPolicy,
+): Promise<Response | null> {
+  const decision = await checkRateLimit({
+    bucketKey: `${policy.prefix}:${apiKeyId}`,
     maxRequests: policy.maxRequests,
     windowSeconds: policy.windowSeconds,
   });

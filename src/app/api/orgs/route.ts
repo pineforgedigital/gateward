@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import {
   checkOrgCreateEntitlement,
@@ -22,11 +22,12 @@ interface CreatedOrgRow {
 
 class SlugConflictError extends Error {}
 
-export async function GET(): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+export async function GET(request: Request): Promise<Response> {
+  const authResult = await resolveAuthContext(request, "orgs:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const workspace = await loadUserOrganizationsWorkspace(session.user.id);
   return jsonNoStore({
@@ -36,10 +37,11 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "orgs:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const entitlementViolation = checkOrgCreateEntitlement(session.user.planTier);
   if (entitlementViolation) {

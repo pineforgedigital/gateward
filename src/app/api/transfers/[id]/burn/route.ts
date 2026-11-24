@@ -1,15 +1,20 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
 interface OwnedTransferRow {
   id: string;
+  sender_id: string | null;
+  recipient_id: string | null;
+  direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  organization_id: string | null;
   chunk_count: number;
   status: string;
   storage_purged_at: Date | null;
@@ -19,10 +24,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
@@ -30,7 +36,15 @@ export async function POST(
   }
 
   const lookup = await query<OwnedTransferRow>(
-    `SELECT t.id, t.chunk_count, t.status, t.storage_purged_at
+    `SELECT
+       t.id,
+       t.sender_id,
+       t.recipient_id,
+       t.direction,
+       d.organization_id,
+       t.chunk_count,
+       t.status,
+       t.storage_purged_at
      FROM transfers t
      LEFT JOIN dropboxes d ON d.id = t.dropbox_id
      WHERE t.id = $1
@@ -133,6 +147,17 @@ export async function POST(
         actorUserId: session.user.id,
         eventType: "burned_manual",
         ipHash,
+      });
+
+      await enqueueWebhookEvent(client, {
+        userId: row.sender_id ?? row.recipient_id,
+        organizationId: row.organization_id,
+        eventType: "transfer.burned",
+        data: {
+          transfer_id: row.id,
+          direction: row.direction,
+          reason: "manual_burn",
+        },
       });
     }
 

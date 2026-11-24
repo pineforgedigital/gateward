@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { hashAuthVerifier } from "@/lib/auth/password";
-import { getCurrentSession } from "@/lib/auth/session";
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import {
@@ -21,10 +21,11 @@ interface InitRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const limited = await enforceUserRateLimit(
     session.user.id,

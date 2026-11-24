@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -13,6 +13,7 @@ import {
   decodeEncryptedMetadataBase64Url,
   transferIdSchema,
 } from "@/lib/transfers/validation";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +33,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
@@ -127,6 +129,16 @@ export async function POST(
       actorUserId: session.user.id,
       eventType: "created",
       ipHash,
+    });
+    await enqueueWebhookEvent(client, {
+      userId: session.user.id,
+      eventType: "transfer.created",
+      data: {
+        transfer_id: row.id,
+        direction: "outbound_link",
+        burn_after_view: row.burn_after_view,
+        expires_at: row.expires_at.toISOString(),
+      },
     });
 
     return row;

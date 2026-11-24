@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropCompleteSchema } from "@/lib/contacts/validation";
 import { decodeBase64Url } from "@/lib/crypto";
@@ -18,6 +18,7 @@ import {
   decodeEncryptedMetadataBase64Url,
   transferIdSchema,
 } from "@/lib/transfers/validation";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -58,10 +59,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
@@ -197,6 +199,17 @@ export async function POST(
         actorUserId: session.user.id,
         eventType: "created",
         ipHash,
+      });
+      await enqueueWebhookEvent(client, {
+        userId: session.user.id,
+        eventType: "transfer.created",
+        data: {
+          transfer_id: updatedRow.id,
+          direction: "contact_drop",
+          recipient_id: updatedRow.recipient_id,
+          burn_after_view: updatedRow.burn_after_view,
+          expires_at: updatedRow.expires_at.toISOString(),
+        },
       });
 
       return updatedRow;

@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -29,10 +29,11 @@ interface TransferListRow {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "transfers:read");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const url = new URL(request.url);
   const parsedQuery = transferListQuerySchema.safeParse({

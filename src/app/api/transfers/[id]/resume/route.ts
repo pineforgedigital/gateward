@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -23,13 +23,14 @@ interface PendingTransferRow {
 }
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const limited = await enforceUserRateLimit(
     session.user.id,

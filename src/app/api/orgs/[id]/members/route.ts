@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderOrgInviteEmail } from "@/lib/email/templates";
@@ -56,10 +56,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "orgs:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const limited = await enforceUserRateLimit(
     session.user.id,

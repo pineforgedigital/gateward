@@ -2,6 +2,9 @@
   "name": "gateward",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "gateward": "./bin/gateward.mjs"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node scripts/e2e-verify.mjs",
-    "db:migrate": "node scripts/migrate.mjs"
+    "db:migrate": "node scripts/migrate.mjs",
+    "cli": "node bin/gateward.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",

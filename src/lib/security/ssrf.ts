@@ -1,0 +1,364 @@
+import { lookup } from "node:dns/promises";
+import { isIPv4, isIPv6 } from "node:net";
+
+export type DnsLookupFn = (
+  hostname: string,
+) => Promise<{ address: string; family: number }[]>;
+
+export interface SsrfValidationOptions {
+  readonly allowDevLoopback?: boolean;
+  readonly isProduction?: boolean;
+  readonly lookupFn?: DnsLookupFn;
+}
+
+export interface SsrfValidationResult {
+  readonly ok: boolean;
+  readonly normalizedUrl?: string;
+  readonly error?: string;
+}
+
+const LOOPBACK_APP_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const BLOCKED_HOSTNAMES = new Set([
+  "metadata",
+  "metadata.google.internal",
+  "metadata.goog",
+]);
+const BLOCKED_SUFFIXES = [".local", ".internal", ".localhost", ".arpa"];
+
+/**
+ * Permits `http://127.0.0.1` / `http://[::1]` webhook targets ONLY when explicitly
+ * opted in via `ALLOW_DEV_LOOPBACK_WEBHOOKS=true` AND `NEXT_PUBLIC_APP_URL` is local.
+ * Fails closed on any non-localhost production domain.
+ */
+export function isDevLoopbackWebhooksAllowed(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (env.ALLOW_DEV_LOOPBACK_WEBHOOKS?.trim().toLowerCase() !== "true") {
+    return false;
+  }
+
+  const rawAppUrl = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!rawAppUrl) {
+    return env.NODE_ENV !== "production";
+  }
+
+  try {
+    const parsed = new URL(rawAppUrl);
+    return LOOPBACK_APP_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function parseIpv4ToUint32(ip: string): number | null {
+  if (!isIPv4(ip)) {
+    return null;
+  }
+  const parts = ip.split(".");
+  if (parts.length !== 4) {
+    return null;
+  }
+  let value = 0;
+  for (const part of parts) {
+    const octet = Number.parseInt(part, 10);
+    if (!Number.isInteger(octet) || octet < 0 || octet > 255) {
+      return null;
+    }
+    value = ((value << 8) | octet) >>> 0;
+  }
+  return value;
+}
+
+function ipv4InCidr(ipv4Int: number, baseInt: number, prefixBits: number): boolean {
+  const mask =
+    prefixBits === 0 ? 0 : (0xffff_ffff << (32 - prefixBits)) >>> 0;
+  return (ipv4Int & mask) === (baseInt & mask);
+}
+
+function expandIpv6Hextets(rawIp: string): number[] | null {
+  const withoutZone = rawIp.split("%")[0] ?? "";
+  let ip = withoutZone.toLowerCase();
+
+  // Handle IPv4-embedded IPv6 such as ::ffff:169.254.169.254
+  const lastColon = ip.lastIndexOf(":");
+  if (lastColon !== -1 && ip.includes(".")) {
+    const ipv4Part = ip.slice(lastColon + 1);
+    const v4 = parseIpv4ToUint32(ipv4Part);
+    if (v4 === null) {
+      return null;
+    }
+    const hi = ((v4 >>> 16) & 0xffff).toString(16);
+    const lo = (v4 & 0xffff).toString(16);
+    ip = `${ip.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const sides = ip.split("::");
+  if (sides.length > 2) {
+    return null;
+  }
+
+  const left = sides[0] ? sides[0].split(":").filter(Boolean) : [];
+  const right = sides[1] ? sides[1].split(":").filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if (sides.length === 1 && left.length !== 8) {
+    return null;
+  }
+  if (sides.length === 2 && missing < 0) {
+    return null;
+  }
+
+  const allGroups = [
+    ...left,
+    ...Array.from({ length: Math.max(0, missing) }, () => "0"),
+    ...right,
+  ];
+  if (allGroups.length !== 8) {
+    return null;
+  }
+
+  const result: number[] = [];
+  for (const grp of allGroups) {
+    if (!/^[0-9a-f]{1,4}$/.test(grp)) {
+      return null;
+    }
+    result.push(Number.parseInt(grp, 16));
+  }
+  return result;
+}
+
+function isBlockedIpv4Int(ipv4: number, allowLoopback: boolean): boolean {
+  // 127.0.0.0/8 loopback
+  if (ipv4InCidr(ipv4, 0x7f00_0000, 8)) {
+    return !allowLoopback;
+  }
+  // 0.0.0.0/8 "this network"
+  if (ipv4InCidr(ipv4, 0x0000_0000, 8)) return true;
+  // 10.0.0.0/8 RFC1918
+  if (ipv4InCidr(ipv4, 0x0a00_0000, 8)) return true;
+  // 100.64.0.0/10 CGNAT
+  if (ipv4InCidr(ipv4, 0x6440_0000, 10)) return true;
+  // 169.254.0.0/16 link-local & AWS/GCP/Azure metadata (ALWAYS blocked)
+  if (ipv4InCidr(ipv4, 0xa9fe_0000, 16)) return true;
+  // 172.16.0.0/12 RFC1918
+  if (ipv4InCidr(ipv4, 0xac10_0000, 12)) return true;
+  // 192.0.0.0/24 IETF protocol assignments
+  if (ipv4InCidr(ipv4, 0xc000_0000, 24)) return true;
+  // 192.0.2.0/24 TEST-NET-1
+  if (ipv4InCidr(ipv4, 0xc000_0200, 24)) return true;
+  // 192.168.0.0/16 RFC1918
+  if (ipv4InCidr(ipv4, 0xc0a8_0000, 16)) return true;
+  // 198.18.0.0/15 benchmark
+  if (ipv4InCidr(ipv4, 0xc612_0000, 15)) return true;
+  // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
+  if (ipv4InCidr(ipv4, 0xe000_0000, 4) || ipv4InCidr(ipv4, 0xf000_0000, 4)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Returns true if an IPv4, IPv6, or IPv4-mapped IPv6 address points to a private,
+ * metadata, link-local, unique-local, multicast, or disallowed loopback range.
+ */
+export function isBlockedIpAddress(
+  rawIp: string,
+  options?: { allowLoopback?: boolean },
+): boolean {
+  const allowLoopback = options?.allowLoopback === true;
+  const trimmed = rawIp.trim().replace(/^\[|\]$/g, "");
+
+  const v4 = parseIpv4ToUint32(trimmed);
+  if (v4 !== null) {
+    return isBlockedIpv4Int(v4, allowLoopback);
+  }
+
+  if (!isIPv6(trimmed)) {
+    return true;
+  }
+
+  const hextets = expandIpv6Hextets(trimmed);
+  if (!hextets) {
+    return true;
+  }
+
+  const isAllZero = hextets.every((h) => h === 0);
+  if (isAllZero) {
+    // :: unspecified
+    return true;
+  }
+
+  const isLoopbackV6 =
+    hextets.slice(0, 7).every((h) => h === 0) && hextets[7] === 1;
+  if (isLoopbackV6) {
+    return !allowLoopback;
+  }
+
+  // Check IPv4-mapped (::ffff:w.x.y.z) and IPv4-compatible (::w.x.y.z)
+  const isV4Mapped =
+    hextets.slice(0, 5).every((h) => h === 0) && hextets[5] === 0xffff;
+  const isV4Compatible = hextets.slice(0, 6).every((h) => h === 0);
+  if (isV4Mapped || isV4Compatible) {
+    const mappedV4 = (((hextets[6]! << 16) | hextets[7]!) >>> 0) >>> 0;
+    return isBlockedIpv4Int(mappedV4, allowLoopback);
+  }
+
+  // fc00::/7 Unique Local IPv6
+  if ((hextets[0]! & 0xfe00) === 0xfc00) {
+    return true;
+  }
+  // fe80::/10 Link-Local IPv6
+  if ((hextets[0]! & 0xffc0) === 0xfe80) {
+    return true;
+  }
+  // ff00::/8 Multicast IPv6
+  if ((hextets[0]! & 0xff00) === 0xff00) {
+    return true;
+  }
+
+  return false;
+}
+
+function isLoopbackLiteralOrLocalhost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (lower === "localhost" || lower === "::1") {
+    return true;
+  }
+  const v4 = parseIpv4ToUint32(lower);
+  return v4 !== null && ipv4InCidr(v4, 0x7f00_0000, 8);
+}
+
+/**
+ * Validates static webhook URL syntax & scheme policy before DNS resolution.
+ */
+export function validateWebhookUrlSyntax(
+  rawUrl: string,
+  options?: SsrfValidationOptions,
+): SsrfValidationResult {
+  const allowDevLoopback =
+    options?.allowDevLoopback ?? isDevLoopbackWebhooksAllowed();
+  const isProd = options?.isProduction ?? process.env.NODE_ENV === "production";
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return { ok: false, error: "Webhook URL must be a valid URL." };
+  }
+
+  if (parsed.username || parsed.password) {
+    return {
+      ok: false,
+      error: "Webhook URL must not contain embedded credentials.",
+    };
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (!hostname) {
+    return { ok: false, error: "Webhook URL is missing a hostname." };
+  }
+
+  const isLoopbackHost = isLoopbackLiteralOrLocalhost(hostname);
+  if (parsed.protocol === "https:") {
+    // Allowed everywhere unless host resolves to blocked IP.
+  } else if (parsed.protocol === "http:") {
+    if (!allowDevLoopback || !isLoopbackHost) {
+      return {
+        ok: false,
+        error: isProd
+          ? "Webhook URLs must use HTTPS."
+          : "Webhook URLs must use HTTPS (unless explicit dev loopback is enabled for 127.0.0.1/::1).",
+      };
+    }
+  } else {
+    return {
+      ok: false,
+      error: "Webhook URL scheme must be HTTPS.",
+    };
+  }
+
+  if (
+    BLOCKED_HOSTNAMES.has(hostname) ||
+    (!allowDevLoopback &&
+      BLOCKED_SUFFIXES.some((suffix) => hostname.endsWith(suffix)))
+  ) {
+    return {
+      ok: false,
+      error: "Webhook target hostname is not allowed.",
+    };
+  }
+
+  const bareHost = hostname.replace(/^\[|\]$/g, "");
+  if (isIPv4(bareHost) || isIPv6(bareHost)) {
+    const allowLoopback = allowDevLoopback && isLoopbackHost;
+    if (isBlockedIpAddress(bareHost, { allowLoopback })) {
+      return {
+        ok: false,
+        error: "Webhook target IP address is blocked by SSRF protection.",
+      };
+    }
+  }
+
+  return { ok: true, normalizedUrl: parsed.toString() };
+}
+
+async function defaultDnsLookup(
+  hostname: string,
+): Promise<{ address: string; family: number }[]> {
+  return lookup(hostname, { all: true, verbatim: true });
+}
+
+/**
+ * Performs full pre-registration / pre-dispatch SSRF validation, including
+ * DNS resolution and checks against private, loopback, metadata, and IPv4-mapped IPv6 ranges.
+ */
+export async function assertSafeWebhookTarget(
+  rawUrl: string,
+  options?: SsrfValidationOptions,
+): Promise<SsrfValidationResult> {
+  const syntax = validateWebhookUrlSyntax(rawUrl, options);
+  if (!syntax.ok || !syntax.normalizedUrl) {
+    return syntax;
+  }
+
+  const allowDevLoopback =
+    options?.allowDevLoopback ?? isDevLoopbackWebhooksAllowed();
+  const parsed = new URL(syntax.normalizedUrl);
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, "");
+  const isLoopbackHost = isLoopbackLiteralOrLocalhost(bareHost);
+  const allowLoopbackIp = allowDevLoopback && isLoopbackHost;
+
+  if (isIPv4(bareHost) || isIPv6(bareHost)) {
+    return syntax;
+  }
+
+  let resolved: { address: string; family: number }[];
+  try {
+    const lookupFn = options?.lookupFn ?? defaultDnsLookup;
+    resolved = await lookupFn(bareHost);
+  } catch {
+    return {
+      ok: false,
+      error: "Webhook hostname could not be resolved.",
+    };
+  }
+
+  if (!resolved || resolved.length === 0) {
+    return {
+      ok: false,
+      error: "Webhook hostname resolved to no IP addresses.",
+    };
+  }
+
+  for (const record of resolved) {
+    if (isBlockedIpAddress(record.address, { allowLoopback: allowLoopbackIp })) {
+      return {
+        ok: false,
+        error:
+          "Webhook hostname resolved to a private, metadata, or blocked IP range.",
+      };
+    }
+  }
+
+  return syntax;
+}

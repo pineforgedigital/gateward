@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import {
+  parseCliArgs,
+  parseTransferMagicUrl,
+  parseTtlSeconds,
+} from "@/cli/args";
+
+describe("Gateward CLI argument & magic-link parsers", () => {
+  it("parses TTL strings and enforces 5m..7d bounds", () => {
+    expect(parseTtlSeconds("300")).toBe(300);
+    expect(parseTtlSeconds("15m")).toBe(900);
+    expect(parseTtlSeconds("24h")).toBe(86_400);
+    expect(parseTtlSeconds("7d")).toBe(604_800);
+    expect(() => parseTtlSeconds("60s")).toThrow();
+    expect(() => parseTtlSeconds("8d")).toThrow();
+  });
+
+  it("extracts transferUuid and #fragment key locally from magic URLs", () => {
+    const parsed = parseTransferMagicUrl(
+      "https://gateward.dev/d/11111111-2222-4333-8444-555555555555#AbC_123-xyz",
+    );
+    expect(parsed.origin).toBe("https://gateward.dev");
+    expect(parsed.transferUuid).toBe("11111111-2222-4333-8444-555555555555");
+    expect(parsed.fragmentKey).toBe("AbC_123-xyz");
+
+    expect(() =>
+      parseTransferMagicUrl(
+        "https://gateward.dev/d/11111111-2222-4333-8444-555555555555",
+      ),
+    ).toThrow();
+  });
+
+  it("parses send, receive, and audit verify subcommands cleanly", () => {
+    const sendCmd = parseCliArgs([
+      "send",
+      "secret.txt",
+      "key.pem",
+      "--burn",
+      "--pin",
+      "123456",
+      "--ttl",
+      "2h",
+      "--api-key",
+      "gw_live_test",
+      "--server",
+      "http://127.0.0.1:3001",
+      "--json",
+    ]);
+    expect(sendCmd).toEqual({
+      kind: "send",
+      files: ["secret.txt", "key.pem"],
+      burn: true,
+      pin: "123456",
+      ttlSeconds: 7200,
+      apiKey: "gw_live_test",
+      serverUrl: "http://127.0.0.1:3001",
+      json: true,
+      stdin: false,
+    });
+
+    const receiveCmd = parseCliArgs([
+      "receive",
+      "http://127.0.0.1:3001/d/11111111-2222-4333-8444-555555555555#Key",
+      "--pin",
+      "123456",
+      "--out",
+      "./out",
+    ]);
+    expect(receiveCmd.kind).toBe("receive");
+
+    const auditCmd = parseCliArgs(["audit", "verify", "./audit.json", "--json"]);
+    expect(auditCmd).toEqual({
+      kind: "audit_verify",
+      filePath: "./audit.json",
+      json: true,
+    });
+  });
+});

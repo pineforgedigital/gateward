@@ -15,6 +15,7 @@ import {
   decodeEncryptedMetadataBase64Url,
   transferIdSchema,
 } from "@/lib/transfers/validation";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +109,7 @@ export async function POST(
     const completed = await withTransaction(async (client) => {
       const dropboxUpdate = await client.query<{
         id: string;
+        owner_id: string;
         organization_id: string | null;
       }>(
         `UPDATE dropboxes
@@ -116,7 +118,7 @@ export async function POST(
            AND status = 'active'
            AND expires_at > NOW()
            AND submission_count < max_submissions
-         RETURNING id, organization_id`,
+         RETURNING id, owner_id, organization_id`,
         [dropboxId],
       );
 
@@ -202,6 +204,15 @@ export async function POST(
           eventType: "created",
           ipHash,
         });
+        await enqueueWebhookEvent(client, {
+          organizationId: boxRow.organization_id,
+          eventType: "dropbox.submission_received",
+          data: {
+            dropbox_id: dropboxId,
+            transfer_id: row.id,
+            organization_id: boxRow.organization_id,
+          },
+        });
 
         return row;
       }
@@ -243,6 +254,15 @@ export async function POST(
         transferId: row.id,
         eventType: "created",
         ipHash,
+      });
+      await enqueueWebhookEvent(client, {
+        userId: boxRow.owner_id,
+        eventType: "dropbox.submission_received",
+        data: {
+          dropbox_id: dropboxId,
+          transfer_id: row.id,
+          organization_id: null,
+        },
       });
 
       return row;

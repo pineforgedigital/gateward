@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { execSync, spawn } from "node:child_process";
-import { webcrypto } from "node:crypto";
+import { execFileSync, execSync, spawn } from "node:child_process";
+import { createHmac, webcrypto } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(path.join(process.cwd(), "package.json"));
@@ -633,6 +636,9 @@ async function main() {
         SMTP_SECURE,
         SMTP_FROM,
         ENABLE_DEV_BILLING_SIMULATOR: "true",
+        ALLOW_DEV_LOOPBACK_WEBHOOKS: "true",
+        WEBHOOK_SECRET_ENCRYPTION_KEY:
+          "e2e-dev-webhook-enc-key-00000000000000000000000000000000",
       },
     },
   );
@@ -657,7 +663,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/15] Server ready at ${BASE_URL}`);
+    console.log(`[1/16] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -757,7 +763,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/15] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/16] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -860,7 +866,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/15] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/16] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -967,7 +973,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/15] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/16] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     // First confirm Free plan denies custom branding, then upgrade Alice to Pro
@@ -1161,7 +1167,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/15] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/16] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1305,7 +1311,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/15] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/16] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1361,7 +1367,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/15] Sliding-window 429 rate limiting passed");
+    console.log("[7/16] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1390,7 +1396,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/15] Public CSP headers & reaper cleanup passed");
+    console.log("[8/16] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1781,7 +1787,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/15] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/16] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1897,7 +1903,7 @@ async function main() {
     }
 
     console.log(
-      "[10/15] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/16] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2097,7 +2103,7 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/15] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/16] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
@@ -2262,7 +2268,7 @@ async function main() {
     assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
 
     console.log(
-      "[12/15] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+      "[12/16] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
     );
 
     // 13. Organizations, RBAC, Multi-Recipient X25519 Team Dropboxes & Revocation
@@ -2727,7 +2733,7 @@ async function main() {
     );
 
     console.log(
-      "[13/15] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
+      "[13/16] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
     // 14. Public Growth Site (/, /verify, /solutions) & Passkey PRF Vault APIs
@@ -2852,7 +2858,7 @@ async function main() {
     assert.equal(prfCredsAfterDelete.json.credentials.length, 0);
 
     console.log(
-      "[14/15] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
+      "[14/16] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
     );
 
     // 15. Resumable Multi-GiB Uploads, S3 Chunk Verification, Concurrency Race & Orphan Reaper
@@ -3118,7 +3124,300 @@ async function main() {
     await assertS3Gone(s3, tOrphanId, 1);
 
     console.log(
-      "[15/15] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
+      "[15/16] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
+    );
+
+    // 16. Developer Platform: Scoped API Keys, SSRF Guard, Signed Webhooks & Zero-Knowledge CLI
+    const limitedKeyRes = await alice.req("/api/developer/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "E2E Limited Scope Key",
+        scopes: ["transfers:write", "audit:read"],
+        expires_in_days: 7,
+      }),
+    });
+    assert.equal(limitedKeyRes.status, 201);
+    const limitedKeyId = limitedKeyRes.json.api_key.id;
+    const limitedKeyToken = limitedKeyRes.json.token;
+    assert.ok(limitedKeyToken.startsWith("gw_live_"));
+
+    // API key must NOT access session-only /api/developer/* key/webhook management routes
+    const devKeyViaBearer = await fetch(`${BASE_URL}/api/developer/keys`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${limitedKeyToken}`,
+      },
+      body: JSON.stringify({
+        name: "Privilege Escalation Attempt",
+        scopes: ["orgs:manage"],
+      }),
+    });
+    assert.equal(devKeyViaBearer.status, 401);
+
+    // Scope enforcement checks
+    const forbiddenListRes = await fetch(`${BASE_URL}/api/transfers`, {
+      headers: { Authorization: `Bearer ${limitedKeyToken}` },
+    });
+    assert.equal(forbiddenListRes.status, 403);
+    const forbiddenListJson = await forbiddenListRes.json();
+    assert.equal(forbiddenListJson.code, "INSUFFICIENT_SCOPE");
+    assert.equal(forbiddenListJson.required_scope, "transfers:read");
+
+    const forbiddenDropboxRes = await fetch(`${BASE_URL}/api/dropboxes`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${limitedKeyToken}`,
+      },
+      body: JSON.stringify({
+        title: "Unauthorized API Dropbox",
+        max_size_bytes: 1024,
+        max_submissions: 1,
+        ttl_seconds: 3600,
+      }),
+    });
+    assert.equal(forbiddenDropboxRes.status, 403);
+    assert.equal((await forbiddenDropboxRes.json()).code, "INSUFFICIENT_SCOPE");
+
+    const scopedAuditRes = await fetch(`${BASE_URL}/api/audit?scope=mine`, {
+      headers: { Authorization: `Bearer ${limitedKeyToken}` },
+    });
+    assert.equal(scopedAuditRes.status, 200);
+
+    const revokeKeyRes = await alice.req(`/api/developer/keys/${limitedKeyId}`, {
+      method: "DELETE",
+    });
+    assert.equal(revokeKeyRes.status, 200);
+    assert.equal(revokeKeyRes.json.revoked, true);
+
+    const revokedKeyUse = await fetch(`${BASE_URL}/api/audit?scope=mine`, {
+      headers: { Authorization: `Bearer ${limitedKeyToken}` },
+    });
+    assert.equal(revokedKeyUse.status, 401);
+
+    // SSRF rejection tests on /api/developer/webhooks
+    for (const ssrfTarget of [
+      "http://169.254.169.254/latest/meta-data/",
+      "https://169.254.169.254/latest/meta-data/",
+      "https://10.0.0.1/hook",
+      "https://192.168.1.1/hook",
+      "http://[::ffff:169.254.169.254]/latest",
+    ]) {
+      const badHook = await alice.req("/api/developer/webhooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: ssrfTarget,
+          events: ["transfer.created"],
+        }),
+      });
+      assert.equal(
+        badHook.status,
+        400,
+        `Expected SSRF guard to reject ${ssrfTarget}`,
+      );
+    }
+
+    // Create full CLI key, start local mock webhook receiver, run CLI send -> receive -> dispatch -> audit verify
+    const cliKeyRes = await alice.req("/api/developer/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "E2E CLI Key",
+        scopes: ["transfers:write", "transfers:read", "audit:read"],
+      }),
+    });
+    assert.equal(cliKeyRes.status, 201);
+    const cliKeyToken = cliKeyRes.json.token;
+
+    const receivedWebhooks = [];
+    const mockWebhookServer = http.createServer((req, res) => {
+      const bodyChunks = [];
+      req.on("data", (chunk) => bodyChunks.push(chunk));
+      req.on("end", () => {
+        const rawBody = Buffer.concat(bodyChunks).toString("utf8");
+        receivedWebhooks.push({
+          headers: req.headers,
+          rawBody,
+          parsed: JSON.parse(rawBody),
+        });
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ received: true }));
+      });
+    });
+
+    const cliTempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gateward-cli-e2e-"));
+    try {
+      await new Promise((resolve) =>
+        mockWebhookServer.listen(0, "127.0.0.1", resolve),
+      );
+      const mockAddr = mockWebhookServer.address();
+      assert.ok(mockAddr && typeof mockAddr === "object");
+      const webhookTargetUrl = `http://127.0.0.1:${mockAddr.port}/gateward-hook`;
+
+      const registerHookRes = await alice.req("/api/developer/webhooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: webhookTargetUrl,
+          events: [
+            "transfer.created",
+            "transfer.revealed",
+            "transfer.burned",
+            "transfer.pin_locked",
+          ],
+        }),
+      });
+      assert.equal(registerHookRes.status, 201);
+      const webhookId = registerHookRes.json.webhook.id;
+      const webhookSecret = registerHookRes.json.signing_secret;
+      assert.ok(webhookSecret.startsWith("whsec_"));
+
+      const sampleFilePath = path.join(cliTempDir, "secret-cli.bin");
+      const outDir = path.join(cliTempDir, "received");
+      const sampleBytes = Buffer.concat([
+        Buffer.from("gateward-cli-zero-knowledge-payload:"),
+        Buffer.from(webcrypto.getRandomValues(new Uint8Array(4096))),
+      ]);
+      fs.writeFileSync(sampleFilePath, sampleBytes);
+
+      const cliSendRaw = execFileSync(
+        process.execPath,
+        [
+          "bin/gateward.mjs",
+          "send",
+          sampleFilePath,
+          "--burn",
+          "--pin",
+          "246810",
+          "--ttl",
+          "1h",
+          "--api-key",
+          cliKeyToken,
+          "--server",
+          BASE_URL,
+          "--json",
+        ],
+        { cwd: process.cwd(), encoding: "utf8" },
+      );
+      const cliSendJson = JSON.parse(cliSendRaw.trim());
+      assert.ok(cliSendJson.transfer_uuid && cliSendJson.url.includes("#"));
+      createdTransferIds.push(cliSendJson.transfer_uuid);
+
+      const infoRes = await fetch(
+        `${BASE_URL}/api/transfers/${cliSendJson.transfer_uuid}/info`,
+      );
+      assert.equal(infoRes.status, 200);
+      const infoJson = await infoRes.json();
+      assert.equal(infoJson.available, true);
+      assert.equal(infoJson.burn_after_view, true);
+      assert.equal(infoJson.pin_required, true);
+      assert.ok(infoJson.pin_salt);
+
+      execFileSync(
+        process.execPath,
+        [
+          "bin/gateward.mjs",
+          "receive",
+          cliSendJson.url,
+          "--pin",
+          "246810",
+          "--out",
+          outDir,
+        ],
+        { cwd: process.cwd(), encoding: "utf8" },
+      );
+
+      const decryptedOutBytes = fs.readFileSync(
+        path.join(outDir, "secret-cli.bin"),
+      );
+      assert.equal(Buffer.compare(decryptedOutBytes, sampleBytes), 0);
+      await assertS3Gone(s3, cliSendJson.transfer_uuid, 1);
+
+      // Dispatch webhook outbox deliveries & verify HMAC-SHA-256 signatures
+      const dispatchRes = await fetch(
+        `${BASE_URL}/api/internal/webhooks/dispatch`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${CRON_SECRET}` },
+        },
+      );
+      assert.equal(dispatchRes.status, 200);
+      const dispatchJson = await dispatchRes.json();
+      assert.ok(dispatchJson.delivered >= 3);
+      assert.equal(dispatchJson.failed, 0);
+      assert.equal(dispatchJson.dead_letter, 0);
+
+      const hookEvents = new Set(receivedWebhooks.map((w) => w.parsed.event));
+      assert.ok(hookEvents.has("transfer.created"));
+      assert.ok(hookEvents.has("transfer.revealed"));
+      assert.ok(hookEvents.has("transfer.burned"));
+
+      for (const delivery of receivedWebhooks) {
+        const sigHeader = String(delivery.headers["x-gateward-signature"] ?? "");
+        const match = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sigHeader);
+        assert.ok(match, `Invalid webhook signature header: ${sigHeader}`);
+        const expectedHex = createHmac("sha256", webhookSecret)
+          .update(`${match[1]}.${delivery.rawBody}`)
+          .digest("hex");
+        assert.equal(match[2], expectedHex);
+        assert.equal(delivery.rawBody.includes("secret-cli.bin"), false);
+        assert.equal(delivery.rawBody.includes("246810"), false);
+      }
+
+      const deliveriesLogRes = await alice.req(
+        `/api/developer/webhooks/${webhookId}/deliveries`,
+      );
+      assert.equal(deliveriesLogRes.status, 200);
+      assert.ok(
+        deliveriesLogRes.json.deliveries.length >= 3 &&
+          deliveriesLogRes.json.deliveries.every(
+            (d) => d.status === "delivered",
+          ),
+      );
+
+      // Offline CLI audit chain verifier (valid -> exit 0, tampered -> exit 1)
+      const exportAuditRes = await fetch(`${BASE_URL}/api/audit?verify=1`, {
+        headers: { Authorization: `Bearer ${cliKeyToken}` },
+      });
+      assert.equal(exportAuditRes.status, 200);
+      const exportAuditJson = await exportAuditRes.json();
+      const auditJsonPath = path.join(cliTempDir, "audit-export.json");
+      const tamperedAuditPath = path.join(cliTempDir, "audit-tampered.json");
+      fs.writeFileSync(auditJsonPath, JSON.stringify(exportAuditJson));
+
+      const verifyValidOut = execFileSync(
+        process.execPath,
+        ["bin/gateward.mjs", "audit", "verify", auditJsonPath],
+        { cwd: process.cwd(), encoding: "utf8" },
+      );
+      assert.ok(verifyValidOut.includes("VALID audit chain"));
+
+      const tamperedCopy = structuredClone(exportAuditJson);
+      tamperedCopy.events[0].event_type = "burned_auto";
+      fs.writeFileSync(tamperedAuditPath, JSON.stringify(tamperedCopy));
+
+      let tamperedExitCode = 0;
+      try {
+        execFileSync(
+          process.execPath,
+          ["bin/gateward.mjs", "audit", "verify", tamperedAuditPath],
+          { cwd: process.cwd(), encoding: "utf8", stdio: "pipe" },
+        );
+      } catch (err) {
+        tamperedExitCode = err.status ?? 1;
+      }
+      assert.equal(tamperedExitCode, 1);
+    } finally {
+      mockWebhookServer.close();
+      fs.rmSync(cliTempDir, { recursive: true, force: true });
+    }
+
+    console.log(
+      "[16/16] Scoped API keys, SSRF guard, signed webhooks & zero-knowledge CLI passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

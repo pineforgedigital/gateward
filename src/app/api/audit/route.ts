@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import {
   checkAuditExportEntitlement,
@@ -67,10 +67,11 @@ function serializeAuditRow(row: AuditRow, currentUserId: string) {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "audit:read");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const url = new URL(request.url);
   const rawParams = {

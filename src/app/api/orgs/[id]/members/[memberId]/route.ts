@@ -1,4 +1,4 @@
-import { getCurrentSession } from "@/lib/auth/session";
+import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { validateMemberMutation } from "@/lib/orgs/rbac";
 import {
@@ -8,6 +8,7 @@ import {
   updateOrgMemberSchema,
 } from "@/lib/orgs/validation";
 import { jsonNoStore } from "@/lib/transfers/responses";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,11 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; memberId: string }> },
 ): Promise<Response> {
-  const session = await getCurrentSession();
-  if (!session) {
-    return jsonNoStore({ error: "Authentication required." }, 401);
+  const authResult = await resolveAuthContext(request, "orgs:manage");
+  if (!authResult.ok) {
+    return authResult.response;
   }
+  const session = authResult.auth;
 
   const { id: orgId, memberId } = await context.params;
   if (
@@ -189,6 +191,19 @@ export async function PATCH(
             [orgId, successor.user_id],
           );
         }
+      }
+
+      if (saved.status === "revoked") {
+        await enqueueWebhookEvent(client, {
+          organizationId: orgId,
+          eventType: "org.member_revoked",
+          data: {
+            organization_id: orgId,
+            member_id: saved.id,
+            user_id: saved.user_id,
+            revoked_by: session.user.id,
+          },
+        });
       }
 
       return {

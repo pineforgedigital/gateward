@@ -1,0 +1,161 @@
+# Gateward Wire Protocol & Cryptographic Specification (v1 / v2)
+
+Status: **Frozen Wire Specification**
+Scope: Browser web application (`gateward.dev`), official Node.js CLI (`gateward`), offline `/verify` inspector, and signed webhook consumers.
+
+---
+
+## 1. Primitive & Encoding Rules
+
+- **Symmetric Authenticated Encryption:** `AES-256-GCM` with a fresh random `12`-byte (`96`-bit) IV per encryption operation and `128`-bit (`16`-byte) authentication tag.
+- **Wire Ciphertext Packing:** All AES-256-GCM blobs in Gateward use the canonical concatenation:
+  `[12-byte IV || ciphertext || 16-byte GCM tag]` (`28` bytes total overhead).
+- **Binary Encoding:** Standard unpadded RFC 4648 §5 **Base64URL** (`[A-Za-z0-9-_]`, no `=`).
+- **Character Encoding:** Strict UTF-8 (`TextEncoder` / fatal `TextDecoder`).
+- **Key Exchange:** `X25519` (RFC 7748), `32`-byte raw public keys, PKCS#8 DER private keys client-side.
+- **Key Derivation:** `HKDF-SHA-256` and `PBKDF2-HMAC-SHA-256` (`600,000` iterations).
+- **Recovery Key Human Encoding:** `256`-bit (`32`-byte) key encoded as canonical unpadded RFC 4648 Base32 (`ABCDEFGHIJKLMNOPQRSTUVWXYZ234567`, `52` characters), prefixed and hyphen-grouped in 4-char blocks: `GW-XXXX-XXXX-...`.
+
+---
+
+## 2. Transfer Key Schedule & Encryption (v1 & v2)
+
+A transfer is identified by a canonical UUIDv4 string `transferUuid`.
+
+### 2.1 Master Material (`IKM`)
+- Base key: `MTK` (`32` random bytes; carried solely in URL `#<MTK>` or wrapped asymmetrically).
+- Optional Split-Key Email Share: `KeyB` (`32` random bytes stored transiently on the server as `server_key_share`).
+- Optional 2FA PIN Share: `pinKey` (`32` bytes derived from the recipient's PIN).
+
+The HKDF input keying material (`IKM`) is constructed in fixed positional order:
+```
+IKM = MTK (32B) [|| KeyB (32B)] [|| pinKey (32B)]
+```
+*(In Split-Key Email delivery, the URL `#fragment` carries `KeyA` in the `MTK` slot while the server holds `KeyB`.)*
+
+### 2.2 Subkey Derivation
+Using `HKDF-SHA-256`:
+- `salt = UTF8(transferUuid)`
+- `metadataKey = HKDF-SHA-256(IKM, salt, info = "gateward-v1-metadata", length = 256 bits)`
+- `payloadKey  = HKDF-SHA-256(IKM, salt, info = "gateward-v1-payload",  length = 256 bits)`
+
+### 2.3 Metadata Payloads (`encrypted_metadata`)
+Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
+
+- **v1 (`kind: "secret" | "file"`):**
+  ```json
+  {
+    "version": 1,
+    "kind": "secret" | "file",
+    "filename": "optional-sanitized-name",
+    "mimeType": "text/plain; charset=utf-8",
+    "originalSizeBytes": 1234,
+    "chunkCount": 1,
+    "chunkSizeBytes": 5242880
+  }
+  ```
+- **v2 (`kind: "bundle"`, 1–50 files):**
+  ```json
+  {
+    "version": 2,
+    "kind": "bundle",
+    "files": [
+      {
+        "name": "sanitized-basename.ext",
+        "mimeType": "application/octet-stream",
+        "size": 1024,
+        "byteOffset": 0,
+        "byteLength": 1024
+      }
+    ],
+    "originalSizeBytes": 1024,
+    "chunkCount": 1,
+    "chunkSizeBytes": 5242880
+  }
+  ```
+  Validation invariants: filenames must be basename-only (`1..255` chars, no `/`, `\`, `.`, `..`, or ASCII control bytes); file ranges must be strictly contiguous starting at `0` with `sum(byteLength) === originalSizeBytes`.
+
+### 2.4 Chunk Framing (`transfers/<transferUuid>/chunk-<chunkIndex>`)
+- Default chunk size: `CHUNK_SIZE_BYTES = 5,242,880` bytes (`5 MiB`).
+- Chunk count: `totalSizeBytes === 0 ? 1 : ceil(totalSizeBytes / chunkSizeBytes)`. A `0`-byte payload emits 1 authenticated empty chunk (`28` wire bytes).
+- For each `chunkIndex` in `0 .. chunkCount - 1`:
+  - `isLastChunk = (chunkIndex === chunkCount - 1) ? 1 : 0`
+  - `chunkAAD = UTF8(transferUuid) || uint32_be(chunkIndex) || uint8(isLastChunk)`
+  - `wireChunk = AES-256-GCM(key = payloadKey, iv = 12B random, plaintext = chunkSlice, aad = chunkAAD)`
+
+---
+
+## 3. 2FA PIN & Account Split-Key Derivation
+
+### 3.1 2FA Transfer PIN (`PBKDF2-HMAC-SHA-256`)
+- Parameters: `iterations = 600,000`, `salt = 16` random bytes (`pin_salt`), output = `512` bits (`64` bytes).
+- Split:
+  - `bytes[0..31]`: `pinAuthVerifier` (`32` bytes, Base64URL-sent to server, hashed with Argon2id as `pin_verifier_hash`).
+  - `bytes[32..63]`: `pinKey` (`32` bytes, stays strictly client-side and mixes into `IKM`).
+
+### 3.2 Account Password Split Keys & Vault Keypair
+- Parameters: `iterations = 600,000`, `salt = 16` random bytes (`kdf_salt`), output = `512` bits (`64` bytes).
+- Split:
+  - `bytes[0..31]`: `authVerifier` (sent to server for Argon2id verification).
+  - `bytes[32..63]`: `rawKek` (imported locally as `AES-256-GCM` key `kek`).
+- Account X25519 private key wrapping:
+  - Primary vault blob (`encrypted_private_key`): `AES-256-GCM(key = kek, plaintext = privateKeyPkcs8, aad = UTF8("gateward-v1-account-privkey-kek"))`.
+  - Recovery vault blob (`recovery_encrypted_private_key`): `AES-256-GCM(key = recoveryKey (32B), plaintext = privateKeyPkcs8, aad = UTF8("gateward-v1-account-privkey-recovery"))`.
+  - Recovery possession proof: `HMAC-SHA-256(key = X25519(userPrivateKey, serverEphemeralPublicKey), data = UTF8(challengeId))`.
+
+---
+
+## 4. Asymmetric X25519 Wrapping (Inbound Dropboxes, Contacts & Team Envelopes)
+
+1. Sender generates ephemeral `X25519` keypair `(ephPub, ephPriv)`.
+2. `sharedSecret = X25519(ephPriv, recipientPublicKey)` (`32` bytes).
+3. Derive `256`-bit `wrapKey` via `HKDF-SHA-256`:
+   - `salt = UTF8(transferUuid)`
+   - **Personal Dropbox / Direct Contact Drop:**
+     - `info = UTF8("gateward-v1-mtk-wrap")`
+     - `aad  = UTF8(transferUuid)`
+   - **Team Org Dropbox Per-Member Envelope (`transfer_key_envelopes`):**
+     - `info = UTF8("gateward-v1-mtk-wrap-member")`
+     - `aad  = UTF8("${transferUuid}:${recipientUserId}")`
+4. `wrapped_mtk = AES-256-GCM(key = wrapKey, plaintext = MTK (32B), aad = aad)` (`60` bytes wire length).
+
+---
+
+## 5. Private Transfer Labels (`encrypted_sender_label`)
+
+- Plaintext JSON: `{ "version": 1, "label": "...", "note"?: "...", "tags"?: ["..."] }` (`label` 1–120 chars, `note` <= 500 chars, <= 5 tags of <= 32 chars).
+- Encryption: `AES-256-GCM(key = userKek, plaintext = UTF8(json), aad = UTF8("gateward-v1-transfer-label|${transferUuid}|${ownerUserId}"))`.
+
+---
+
+## 6. Passkey PRF Biometric Vault Unlock (`prf_wrapped_vault_key`)
+
+- Per-credential `prf_salt`: `32` random bytes.
+- Wrapping key: `HKDF-SHA-256(IKM = prfOutput (>= 32B), salt = prf_salt, info = UTF8("gateward-v1-passkey-prf-vault"), length = 256 bits)`.
+- Plaintext bundle: `0x01 (1B version) || rawKek (32B) || privateKeyPkcs8`.
+- AAD: `UTF8("gateward-v1-prf-vault:${userId}:${credentialId}")`.
+- Ciphertext: `AES-256-GCM(key = prfWrapKey, plaintext = bundle, aad = aad)`.
+
+---
+
+## 7. Tamper-Evident Audit Hash Chain (`gateward-audit-v1`)
+
+- Genesis hash (`seq` first event in a `chain_user_id` chain): `"0".repeat(64)`.
+- Canonical pipe-delimited string (`UTF-8`):
+  ```
+  gateward-audit-v1|<seq>|<id>|<transferId ?? "">|<actorUserId ?? "">|<eventType>|<ipHashPrefix.slice(0,12)>|<ISO-8601-UTC-MS>|<prevEventHash>
+  ```
+  where timestamp format is `YYYY-MM-DDTHH:mm:ss.sssZ`.
+- Event digest: lowercase 64-char hex `SHA-256(UTF8(canonicalString))`.
+
+---
+
+## 8. API Keys & Signed Webhooks
+
+- **API Key Token Format:** `gw_live_<32-byte-base64url>` (`51` chars). Server stores only `key_prefix` (first `16` chars) and lowercase hex `SHA-256(UTF8(token))`.
+- **Webhook Secret At-Rest Encryption:** `AES-256-GCM` under `HKDF-SHA-256(IKM = WEBHOOK_SECRET_ENCRYPTION_KEY, info = "gateward-v1-webhook-secret-kek")` with `aad = UTF8("gateward-v1-webhook-secret:${webhookId}")`.
+- **Webhook Request Headers:**
+  - `X-Gateward-Event`: event type string (e.g. `transfer.created`)
+  - `X-Gateward-Delivery`: delivery UUID
+  - `X-Gateward-Timestamp`: Unix epoch seconds (`t`)
+  - `X-Gateward-Signature`: `t=<unix_sec>,v1=<lowercase_hex_hmac_sha256>` where HMAC key is `UTF8(signingSecret)` and signed message is `UTF8("${t}.${rawJsonBody}")`. Default consumer replay tolerance: `300` seconds.

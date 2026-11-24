@@ -52,6 +52,19 @@ describe("Gateward static security & threat-model audit", () => {
         /\bconsole\.(log|info|warn|error|debug)\b/,
       );
     }
+
+    const cliDir = path.join(srcDir, "cli");
+    const cliFiles = collectFiles(
+      cliDir,
+      (file) => file.endsWith(".ts") && !file.includes("__tests__"),
+    );
+    expect(cliFiles.length).toBeGreaterThanOrEqual(4);
+    for (const file of cliFiles) {
+      const content = fs.readFileSync(file, "utf8");
+      expect(content, `${file} must write stdout/stderr directly without console.*`).not.toMatch(
+        /\bconsole\.(log|info|warn|error|debug)\b/,
+      );
+    }
   });
 
   it("contains zero JSX dangerouslySetInnerHTML or inline style={{ attributes in src/", () => {

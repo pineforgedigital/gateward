@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { verifyAuditChain } from "@/lib/audit/chain";
+import {
+  computePublicKeyFingerprint,
+  decodeBase64Url,
+  decryptChunk,
+  decryptMetadata,
+  decryptTransferLabel,
+  deriveSplitPinKeys,
+  deriveTransferKeys,
+  encodeBase64Url,
+  unwrapMtkForMember,
+  unwrapMtkForRecipient,
+  unwrapVaultBundleWithPrf,
+} from "@/lib/crypto";
+import {
+  signWebhookPayload,
+  verifyWebhookSignature,
+} from "@/lib/webhooks/signing";
+import vectors from "./fixtures/golden-vectors-v1.json";
+
+describe("Gateward frozen wire-protocol golden vectors (v1/v2)", () => {
+  it("verifies PIN PBKDF2 split keys, single-factor & 3-factor decryption, and chunk framing", async () => {
+    const mtk = decodeBase64Url(vectors.mtkB64u);
+    const keyB = decodeBase64Url(vectors.keyBB64u);
+    const pinSalt = decodeBase64Url(vectors.pinSaltB64u);
+
+    const pinKeys = await deriveSplitPinKeys(vectors.pin, pinSalt);
+    expect(encodeBase64Url(pinKeys.pinAuthVerifier)).toBe(
+      vectors.pinAuthVerifierB64u,
+    );
+    expect(encodeBase64Url(pinKeys.pinKey)).toBe(vectors.pinKeyB64u);
+
+    const single = await deriveTransferKeys(mtk, vectors.transferUuid);
+    const threeFactor = await deriveTransferKeys(
+      mtk,
+      vectors.transferUuid,
+      pinKeys.pinKey,
+      keyB,
+    );
+
+    const metaV1 = await decryptMetadata(
+      decodeBase64Url(vectors.metadataV1.encryptedB64u),
+      single.metadataKey,
+      vectors.transferUuid,
+    );
+    expect(metaV1).toEqual(vectors.metadataV1.plaintext);
+
+    const metaV2 = await decryptMetadata(
+      decodeBase64Url(vectors.metadataV2Bundle.encryptedB64u),
+      threeFactor.metadataKey,
+      vectors.transferUuid,
+    );
+    expect(metaV2).toEqual(vectors.metadataV2Bundle.plaintext);
+
+    const emptyDecrypted = await decryptChunk({
+      ciphertext: decodeBase64Url(
+        vectors.chunksSingleFactor.emptyChunkEncryptedB64u,
+      ),
+      payloadKey: single.payloadKey,
+      transferUuid: vectors.transferUuid,
+      chunkIndex: 0,
+      isLastChunk: true,
+    });
+    expect(emptyDecrypted.byteLength).toBe(0);
+
+    const secretDecrypted = await decryptChunk({
+      ciphertext: decodeBase64Url(
+        vectors.chunksSingleFactor.secretChunkEncryptedB64u,
+      ),
+      payloadKey: single.payloadKey,
+      transferUuid: vectors.transferUuid,
+      chunkIndex: 0,
+      isLastChunk: true,
+    });
+    expect(new TextDecoder().decode(secretDecrypted)).toBe(
+      vectors.chunksSingleFactor.secretPlaintext,
+    );
+
+    // Wrong chunk index AAD must fail authentication
+    await expect(
+      decryptChunk({
+        ciphertext: decodeBase64Url(
+          vectors.chunksSingleFactor.secretChunkEncryptedB64u,
+        ),
+        payloadKey: single.payloadKey,
+        transferUuid: vectors.transferUuid,
+        chunkIndex: 1,
+        isLastChunk: true,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("verifies X25519 personal & member MTK unwrapping, private labels, and Passkey PRF vault blobs", async () => {
+    const privPkcs8 = decodeBase64Url(
+      vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u,
+    );
+    const ephPub = decodeBase64Url(vectors.asymmetricX25519.ephemeralPublicKeyB64u);
+
+    const personalMtk = await unwrapMtkForRecipient(
+      decodeBase64Url(vectors.asymmetricX25519.personalWrappedMtkB64u),
+      ephPub,
+      privPkcs8,
+      vectors.transferUuid,
+    );
+    expect(encodeBase64Url(personalMtk)).toBe(vectors.mtkB64u);
+
+    const memberMtk = await unwrapMtkForMember(
+      decodeBase64Url(vectors.asymmetricX25519.memberWrappedMtkB64u),
+      ephPub,
+      privPkcs8,
+      vectors.transferUuid,
+      vectors.asymmetricX25519.memberUserId,
+    );
+    expect(encodeBase64Url(memberMtk)).toBe(vectors.mtkB64u);
+
+    await expect(
+      unwrapMtkForMember(
+        decodeBase64Url(vectors.asymmetricX25519.memberWrappedMtkB64u),
+        ephPub,
+        privPkcs8,
+        vectors.transferUuid,
+        "cccccccc-dddd-4eee-8fff-000000000000",
+      ),
+    ).rejects.toThrow();
+
+    const kekKey = await globalThis.crypto.subtle.importKey(
+      "raw",
+      decodeBase64Url(vectors.transferLabel.rawKekB64u),
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"],
+    );
+    const decryptedLabel = await decryptTransferLabel(
+      decodeBase64Url(vectors.transferLabel.encryptedB64u),
+      kekKey,
+      vectors.transferUuid,
+      vectors.transferLabel.ownerUserId,
+    );
+    expect(decryptedLabel).toEqual(vectors.transferLabel.plaintext);
+
+    const prfUnwrapped = await unwrapVaultBundleWithPrf({
+      wrappedVaultKey: decodeBase64Url(
+        vectors.passkeyPrfVault.wrappedVaultKeyB64u,
+      ),
+      prfOutput: decodeBase64Url(vectors.passkeyPrfVault.prfOutputB64u),
+      prfSalt: decodeBase64Url(vectors.passkeyPrfVault.prfSaltB64u),
+      userId: vectors.passkeyPrfVault.userId,
+      credentialId: vectors.passkeyPrfVault.credentialId,
+    });
+    expect(encodeBase64Url(prfUnwrapped.privateKeyPkcs8)).toBe(
+      vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u,
+    );
+    const reDecryptedLabel = await decryptTransferLabel(
+      decodeBase64Url(vectors.transferLabel.encryptedB64u),
+      prfUnwrapped.kek,
+      vectors.transferUuid,
+      vectors.transferLabel.ownerUserId,
+    );
+    expect(reDecryptedLabel).toEqual(vectors.transferLabel.plaintext);
+
+    const fp = await computePublicKeyFingerprint(
+      decodeBase64Url(vectors.asymmetricX25519.recipientPublicKeyB64u),
+    );
+    expect(fp).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("verifies frozen SHA-256 audit hash chain and HMAC-SHA-256 webhook signature", async () => {
+    const chainResult = await verifyAuditChain(
+      vectors.auditChain.entries,
+      vectors.auditChain.chainUserId,
+    );
+    expect(chainResult.valid).toBe(true);
+    expect(chainResult.ownChainChecked).toBe(2);
+    expect(chainResult.headHash).toBe(vectors.auditChain.entries[1]?.eventHash);
+
+    const signed = await signWebhookPayload(
+      vectors.webhookSignature.secret,
+      vectors.webhookSignature.rawBody,
+      vectors.webhookSignature.timestamp,
+    );
+    expect(signed.signature).toBe(vectors.webhookSignature.signatureHex);
+    expect(signed.header).toBe(vectors.webhookSignature.header);
+
+    const verified = await verifyWebhookSignature(
+      vectors.webhookSignature.secret,
+      vectors.webhookSignature.rawBody,
+      vectors.webhookSignature.header,
+      { nowSec: vectors.webhookSignature.timestamp + 15 },
+    );
+    expect(verified.valid).toBe(true);
+
+    const tampered = await verifyWebhookSignature(
+      vectors.webhookSignature.secret,
+      `${vectors.webhookSignature.rawBody} `,
+      vectors.webhookSignature.header,
+      { nowSec: vectors.webhookSignature.timestamp + 15 },
+    );
+    expect(tampered.valid).toBe(false);
+  });
+});

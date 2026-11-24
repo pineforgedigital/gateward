@@ -1,0 +1,59 @@
+import { parseCliArgs } from "@/cli/args";
+import { executeAuditVerifyCommand } from "@/cli/commands/audit-verify";
+import { executeReceiveCommand } from "@/cli/commands/receive";
+import { executeSendCommand } from "@/cli/commands/send";
+
+const HELP_TEXT = `Gateward Zero-Knowledge CLI
+
+Usage:
+  gateward send [files...] [options]
+    --burn               Burn After Viewing (1 reveal max)
+    --pin <pin>          Protect transfer with 2FA PIN split-key KDF
+    --ttl <duration>     Lifetime (300s..7d, e.g. 1h, 24h, 7d; default 24h)
+    --api-key <key>      Developer API key (or GATEWARD_API_KEY env var)
+    --server <url>       Server origin (or GATEWARD_SERVER_URL env var)
+    --stdin              Force reading UTF-8 secret from stdin
+    --json               Print structured JSON result
+
+  gateward receive <url> [options]
+    --pin <pin>          Unlock a PIN-protected transfer
+    --out <dir>          Output directory (defaults to current directory)
+    --stdout             Stream decrypted bytes directly to stdout
+
+  gateward audit verify <file.json> [--json]
+    Offline SHA-256 hash-chain verifier for Gateward audit logs
+`;
+
+/**
+ * Main entrypoint for `bin/gateward.mjs`. Uses stdout/stderr directly (zero console.*).
+ */
+export async function runCli(argv: readonly string[]): Promise<void> {
+  try {
+    const cmd = parseCliArgs(argv);
+    if (cmd.kind === "help") {
+      process.stdout.write(HELP_TEXT);
+      process.exitCode = 0;
+      return;
+    }
+
+    if (cmd.kind === "send") {
+      process.exitCode = await executeSendCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "receive") {
+      process.exitCode = await executeReceiveCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "audit_verify") {
+      process.exitCode = await executeAuditVerifyCommand(cmd);
+      return;
+    }
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Unexpected Gateward CLI error.";
+    process.stderr.write(`Error: ${message}\n`);
+    process.exitCode = 1;
+  }
+}

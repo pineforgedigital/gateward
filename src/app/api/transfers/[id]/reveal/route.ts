@@ -16,11 +16,16 @@ import {
   revealTransferSchema,
   transferIdSchema,
 } from "@/lib/transfers/validation";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
 interface LockedTransferRow {
   id: string;
+  sender_id: string | null;
+  recipient_id: string | null;
+  direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  organization_id: string | null;
   encrypted_metadata: Buffer;
   chunk_count: number;
   total_size_bytes: string;
@@ -110,20 +115,25 @@ export async function POST(
   const outcome = await withTransaction(async (client) => {
     const lockedRes = await client.query<LockedTransferRow>(
       `SELECT
-         id,
-         encrypted_metadata,
-         chunk_count,
-         total_size_bytes,
-         burn_after_view,
-         expires_at,
-         status,
-         pin_verifier_hash,
-         failed_pin_attempts,
-         delivery_mode,
-         server_key_share
-       FROM transfers
-       WHERE id = $1
-       FOR UPDATE`,
+         t.id,
+         t.sender_id,
+         t.recipient_id,
+         t.direction,
+         d.organization_id,
+         t.encrypted_metadata,
+         t.chunk_count,
+         t.total_size_bytes,
+         t.burn_after_view,
+         t.expires_at,
+         t.status,
+         t.pin_verifier_hash,
+         t.failed_pin_attempts,
+         t.delivery_mode,
+         t.server_key_share
+       FROM transfers t
+       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+       WHERE t.id = $1
+       FOR UPDATE OF t`,
       [id],
     );
 
@@ -231,6 +241,26 @@ export async function POST(
             `DELETE FROM transfer_otps WHERE transfer_id = $1`,
             [row.id],
           );
+          await enqueueWebhookEvent(client, {
+            userId: row.sender_id ?? row.recipient_id,
+            organizationId: row.organization_id,
+            eventType: "transfer.pin_locked",
+            data: {
+              transfer_id: row.id,
+              direction: row.direction,
+              failed_pin_attempts: nextAttempts,
+            },
+          });
+          await enqueueWebhookEvent(client, {
+            userId: row.sender_id ?? row.recipient_id,
+            organizationId: row.organization_id,
+            eventType: "transfer.burned",
+            data: {
+              transfer_id: row.id,
+              direction: row.direction,
+              reason: "pin_locked",
+            },
+          });
           return {
             kind: "auto_burned" as const,
             chunkCount: row.chunk_count,
@@ -281,6 +311,30 @@ export async function POST(
       eventType: "revealed",
       ipHash,
     });
+
+    await enqueueWebhookEvent(client, {
+      userId: row.sender_id ?? row.recipient_id,
+      organizationId: row.organization_id,
+      eventType: "transfer.revealed",
+      data: {
+        transfer_id: row.id,
+        direction: row.direction,
+        burn_after_view: row.burn_after_view,
+      },
+    });
+
+    if (row.burn_after_view) {
+      await enqueueWebhookEvent(client, {
+        userId: row.sender_id ?? row.recipient_id,
+        organizationId: row.organization_id,
+        eventType: "transfer.burned",
+        data: {
+          transfer_id: row.id,
+          direction: row.direction,
+          reason: "burn_after_view",
+        },
+      });
+    }
 
     return { kind: "active" as const, row };
   });

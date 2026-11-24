@@ -17,6 +17,7 @@ const WORKSPACE_NAV_ITEMS = [
 
 const GOVERNANCE_NAV_ITEMS = [
   { href: "/app/audit", label: "Audit Log", exact: false },
+  { href: "/app/developer", label: "Developer", exact: false },
   { href: "/app/settings", label: "Settings", exact: false },
   { href: "/app/billing", label: "Billing & Plan", exact: false },
 ] as const;
