@@ -90,6 +90,7 @@ export default async function AuditLogPage() {
     <AuditLogConsole
       initialEvents={initialEvents}
       currentUserId={session.user.id}
+      planTier={session.user.planTier}
       encryptedTransferLabels={encryptedTransferLabels}
     />
   );

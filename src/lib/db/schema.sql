@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS users (
   org_name TEXT,                             -- Optional B2B branding
   brand_logo_url TEXT,                       -- Optional B2B branding
   brand_accent_hex TEXT,                     -- Optional B2B branding (e.g., '#0F766E')
+  plan_tier TEXT NOT NULL DEFAULT 'free' CHECK (plan_tier IN ('free', 'pro', 'team')),
+  plan_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  billing_customer_id TEXT,
+  billing_subscription_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

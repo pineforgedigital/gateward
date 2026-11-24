@@ -13,6 +13,7 @@ import {
   decryptTransferLabel,
   type TransferLabelPayload,
 } from "@/lib/crypto";
+import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 
 export interface SerializedAuditEvent {
   seq: number;
@@ -31,6 +32,7 @@ export interface SerializedAuditEvent {
 interface AuditLogConsoleProps {
   initialEvents: SerializedAuditEvent[];
   currentUserId: string;
+  planTier: PlanTier;
   encryptedTransferLabels: Record<string, string>;
 }
 
@@ -102,10 +104,12 @@ function toChainEntry(ev: SerializedAuditEvent): AuditChainEntry {
 export function AuditLogConsole({
   initialEvents,
   currentUserId,
+  planTier,
   encryptedTransferLabels,
 }: AuditLogConsoleProps) {
   const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
     useVaultKey();
+  const canExportAudit = getPlanLimits(planTier).auditExport;
 
   const [events] = useState<SerializedAuditEvent[]>(initialEvents);
   const [decryptedLabels, setDecryptedLabels] = useState<
@@ -306,22 +310,33 @@ export function AuditLogConsole({
           >
             {isVerifying ? "Verifying SHA-256 Chain..." : "Verify Chain Integrity"}
           </button>
-          <button
-            type="button"
-            disabled={filteredEvents.length === 0}
-            onClick={handleExportJson}
-            className="rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-200 hover:border-accent/60 hover:text-accent disabled:opacity-40"
-          >
-            Export JSON
-          </button>
-          <button
-            type="button"
-            disabled={filteredEvents.length === 0}
-            onClick={handleExportCsv}
-            className="rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-200 hover:border-accent/60 hover:text-accent disabled:opacity-40"
-          >
-            Export CSV
-          </button>
+          {canExportAudit ? (
+            <>
+              <button
+                type="button"
+                disabled={filteredEvents.length === 0}
+                onClick={handleExportJson}
+                className="rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-200 hover:border-accent/60 hover:text-accent disabled:opacity-40"
+              >
+                Export JSON
+              </button>
+              <button
+                type="button"
+                disabled={filteredEvents.length === 0}
+                onClick={handleExportCsv}
+                className="rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-200 hover:border-accent/60 hover:text-accent disabled:opacity-40"
+              >
+                Export CSV
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/app/billing"
+              className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-warning/20"
+            >
+              Export CSV / JSON (Pro)
+            </Link>
+          )}
         </div>
       </div>
 

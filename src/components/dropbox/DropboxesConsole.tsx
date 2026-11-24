@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
@@ -18,14 +19,17 @@ import type {
   DropboxSummaryItem,
   InboundTransferSummaryItem,
 } from "@/lib/dropboxes/validation";
+import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
 import { formatRemainingTime } from "@/lib/transfers/status";
 
 const SIZE_OPTIONS = [
   { label: "50 MiB", bytes: 50 * 1024 * 1024 },
-  { label: "512 MiB (Default)", bytes: 512 * 1024 * 1024 },
+  { label: "100 MiB (Free Max)", bytes: 100 * 1024 * 1024 },
+  { label: "512 MiB", bytes: 512 * 1024 * 1024 },
   { label: "2 GiB", bytes: 2 * 1024 * 1024 * 1024 },
+  { label: "5 GiB (Pro Max)", bytes: 5 * 1024 * 1024 * 1024 },
 ] as const;
 
 const TTL_OPTIONS = [
@@ -42,6 +46,7 @@ interface DropboxesConsoleProps {
     encryptedPrivateKey: string;
   } | null;
   initialNowMs: number;
+  planTier?: PlanTier;
 }
 
 export function DropboxesConsole({
@@ -49,7 +54,9 @@ export function DropboxesConsole({
   initialInboundTransfers,
   accountKeys,
   initialNowMs,
+  planTier = "free",
 }: DropboxesConsoleProps) {
+  const limits = getPlanLimits(planTier);
   const {
     isUnlocked: keysUnlocked,
     getPrivateKey,
@@ -66,11 +73,16 @@ export function DropboxesConsole({
 
   // Create dropbox form state
   const [title, setTitle] = useState("");
-  const [maxSizeBytes, setMaxSizeBytes] = useState<number>(512 * 1024 * 1024);
+  const [maxSizeBytes, setMaxSizeBytes] = useState<number>(
+    planTier === "free" ? 100 * 1024 * 1024 : 512 * 1024 * 1024,
+  );
   const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
-  const [ttlSeconds, setTtlSeconds] = useState<number>(604800);
+  const [ttlSeconds, setTtlSeconds] = useState<number>(
+    planTier === "free" ? 86400 : 604800,
+  );
   const [isCreating, setIsCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
 
   // Key unlock & decryption state
   const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
@@ -131,6 +143,7 @@ export function DropboxesConsole({
 
     setIsCreating(true);
     setErrorMessage(null);
+    setUpgradeNotice(null);
     try {
       const res = await fetch("/api/dropboxes", {
         method: "POST",
@@ -144,8 +157,16 @@ export function DropboxesConsole({
       });
       const payload = (await res.json().catch(() => null)) as {
         error?: string;
+        message?: string;
         dropbox?: DropboxSummaryItem;
       } | null;
+
+      if (res.status === 403 && payload?.error === "PLAN_UPGRADE_REQUIRED") {
+        setUpgradeNotice(
+          payload.message ?? "Upgrade your Gateward plan for additional dropbox capacity.",
+        );
+        return;
+      }
 
       if (!res.ok || !payload?.dropbox) {
         throw new Error(payload?.error ?? "Failed to create dropbox.");
@@ -477,11 +498,19 @@ export function DropboxesConsole({
               onChange={(e) => setMaxSizeBytes(Number(e.target.value))}
               className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
             >
-              {SIZE_OPTIONS.map((opt) => (
-                <option key={opt.bytes} value={opt.bytes}>
-                  {opt.label}
-                </option>
-              ))}
+              {SIZE_OPTIONS.map((opt) => {
+                const lockedByPlan = opt.bytes > limits.maxTransferSizeBytes;
+                return (
+                  <option
+                    key={opt.bytes}
+                    value={opt.bytes}
+                    disabled={lockedByPlan}
+                  >
+                    {opt.label}
+                    {lockedByPlan ? " — Pro/Team" : ""}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -498,11 +527,19 @@ export function DropboxesConsole({
               onChange={(e) => setTtlSeconds(Number(e.target.value))}
               className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
             >
-              {TTL_OPTIONS.map((opt) => (
-                <option key={opt.seconds} value={opt.seconds}>
-                  {opt.label}
-                </option>
-              ))}
+              {TTL_OPTIONS.map((opt) => {
+                const lockedByPlan = opt.seconds > limits.maxTtlSeconds;
+                return (
+                  <option
+                    key={opt.seconds}
+                    value={opt.seconds}
+                    disabled={lockedByPlan}
+                  >
+                    {opt.label}
+                    {lockedByPlan ? " — Pro/Team" : ""}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -535,6 +572,21 @@ export function DropboxesConsole({
           </div>
         </form>
       </section>
+
+      {upgradeNotice && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 p-3.5 text-xs text-amber-200"
+        >
+          <span>{upgradeNotice}</span>
+          <Link
+            href="/app/billing"
+            className="rounded bg-accent px-3 py-1.5 font-semibold text-zinc-950 hover:bg-emerald-400"
+          >
+            View Plans &amp; Upgrade
+          </Link>
+        </div>
+      )}
 
       {errorMessage && (
         <div

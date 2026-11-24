@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { SignOutButton } from "@/components/app/SignOutButton";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import type { PlanTier } from "@/lib/entitlements/plans";
 
 const WORKSPACE_NAV_ITEMS = [
   { href: "/app", label: "Dashboard", exact: true },
@@ -16,6 +17,7 @@ const WORKSPACE_NAV_ITEMS = [
 const GOVERNANCE_NAV_ITEMS = [
   { href: "/app/audit", label: "Audit Log", exact: false },
   { href: "/app/settings", label: "Settings", exact: false },
+  { href: "/app/billing", label: "Billing & Plan", exact: false },
 ] as const;
 
 interface VaultStatusPillProps {
@@ -57,9 +59,10 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
 
 interface AppNavProps {
   userEmail: string;
+  planTier: PlanTier;
 }
 
-export function AppNav({ userEmail }: AppNavProps) {
+export function AppNav({ userEmail, planTier }: AppNavProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -88,11 +91,10 @@ export function AppNav({ userEmail }: AppNavProps) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               onClick={onNavigate}
-              className={`flex items-center justify-between rounded-md border px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                active
-                  ? "border-accent/40 bg-accent/10 text-accent"
-                  : "border-transparent text-zinc-300 hover:border-border hover:bg-elevated hover:text-zinc-100"
-              }`}
+              className={`flex items-center justify-between rounded-md border px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active
+                ? "border-accent/40 bg-accent/10 text-accent"
+                : "border-transparent text-zinc-300 hover:border-border hover:bg-elevated hover:text-zinc-100"
+                }`}
             >
               <span>{item.label}</span>
               {active && (
@@ -134,9 +136,20 @@ export function AppNav({ userEmail }: AppNavProps) {
 
         <div className="space-y-3 border-t border-border p-4">
           <div className="min-w-0">
-            <p className="font-mono text-[10px] tracking-widest text-muted uppercase">
-              Signed In
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[10px] tracking-widest text-muted uppercase">
+                Signed In
+              </p>
+              <Link
+                href="/app/billing"
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${planTier === "free"
+                  ? "border-border bg-elevated text-zinc-300"
+                  : "border-accent/40 bg-accent/10 text-accent"
+                  }`}
+              >
+                {planTier}
+              </Link>
+            </div>
             <p className="mt-0.5 truncate font-mono text-xs text-zinc-200">
               {userEmail}
             </p>

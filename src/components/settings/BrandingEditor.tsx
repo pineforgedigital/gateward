@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
+import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import {
   type BrandingConfig,
   MAX_BRAND_LOGO_BYTES,
@@ -12,11 +14,15 @@ import {
 
 interface BrandingEditorProps {
   initialBranding: BrandingConfig;
+  planTier: PlanTier;
 }
 
 const DEFAULT_GATEWARD_EMERALD = "#10B981";
 
-export function BrandingEditor({ initialBranding }: BrandingEditorProps) {
+export function BrandingEditor({
+  initialBranding,
+  planTier,
+}: BrandingEditorProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewScopeRef = useRef<HTMLDivElement | null>(null);
 
@@ -33,6 +39,7 @@ export function BrandingEditor({ initialBranding }: BrandingEditorProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const validatedAccent = sanitizeBrandAccentHex(accentHexInput);
+  const canCustomizeBranding = getPlanLimits(planTier).customBranding;
 
   useEffect(() => {
     const scopeEl = previewScopeRef.current;
@@ -321,13 +328,27 @@ export function BrandingEditor({ initialBranding }: BrandingEditorProps) {
           >
             Reset to Gateward Default
           </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="rounded-md bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-40"
-          >
-            {isSaving ? "Saving..." : "Save Branding"}
-          </button>
+          {canCustomizeBranding ? (
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="rounded-md bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-40"
+            >
+              {isSaving ? "Saving..." : "Save Branding"}
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-[11px] text-warning uppercase">
+                Pro Feature
+              </span>
+              <Link
+                href="/app/billing"
+                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+              >
+                Upgrade to Save Branding
+              </Link>
+            </div>
+          )}
         </div>
       </form>
     </section>

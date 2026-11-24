@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
+import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import {
   buildBundleManifest,
   calculateChunkCount,
@@ -140,11 +142,14 @@ type CompletedTransfer =
 
 interface SendTransferFormProps {
   acceptedContacts?: AcceptedContactTarget[];
+  planTier?: PlanTier;
 }
 
 export function SendTransferForm({
   acceptedContacts = [],
+  planTier = "free",
 }: SendTransferFormProps) {
+  const limits = getPlanLimits(planTier);
   const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
     useVaultKey();
   const dispatchInFlightRef = useRef(false);
@@ -168,6 +173,7 @@ export function SendTransferForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
 
   const [pendingUndo, setPendingUndo] = useState<PendingUndoSend | null>(null);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState(UNDO_SEND_SECONDS);
@@ -211,10 +217,7 @@ export function SendTransferForm({
         ? calculateChunkCount(secretBytesLength)
         : 0;
 
-  const maxUploadBytes =
-    matchedContact !== null
-      ? 5 * 1024 * 1024 * 1024
-      : 10 * 1024 * 1024 * 1024;
+  const maxUploadBytes = limits.maxTransferSizeBytes;
 
   const canSubmit =
     !isSubmitting &&
@@ -494,6 +497,7 @@ export function SendTransferForm({
           statusMessage: "Initializing Verified Contact X25519 drop...",
         });
 
+        setUpgradeNotice(null);
         const initRes = await fetch("/api/transfers/contact-drop/init", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -506,8 +510,19 @@ export function SendTransferForm({
           }),
         });
         const initData = (await initRes.json().catch(() => null)) as
-          | (InitResponse & { error?: string })
+          | (InitResponse & { error?: string; message?: string })
           | null;
+
+        if (
+          initRes.status === 403 &&
+          initData?.error === "PLAN_UPGRADE_REQUIRED"
+        ) {
+          const msg =
+            initData.message ??
+            "This transfer exceeds your current plan limits. Upgrade in Billing & Plan to continue.";
+          setUpgradeNotice(msg);
+          throw new Error(msg);
+        }
 
         if (
           !initRes.ok ||
@@ -623,6 +638,7 @@ export function SendTransferForm({
           : "Initializing encrypted transfer slot...",
       });
 
+      setUpgradeNotice(null);
       const initRes = await fetch("/api/transfers/init", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -650,7 +666,18 @@ export function SendTransferForm({
       if (!initRes.ok) {
         const errPayload = (await initRes.json().catch(() => null)) as {
           error?: string;
+          message?: string;
         } | null;
+        if (
+          initRes.status === 403 &&
+          errPayload?.error === "PLAN_UPGRADE_REQUIRED"
+        ) {
+          const msg =
+            errPayload.message ??
+            "This transfer exceeds your current plan limits. Upgrade in Billing & Plan to continue.";
+          setUpgradeNotice(msg);
+          throw new Error(msg);
+        }
         throw new Error(
           errPayload?.error ?? "Failed to initialize transfer on server.",
         );
@@ -1181,10 +1208,12 @@ export function SendTransferForm({
               inputId="transfer-file-input"
               files={selectedFiles}
               maxTotalBytes={maxUploadBytes}
+              maxFiles={limits.maxFilesPerBundle}
               disabled={isSubmitting}
               onChange={(nextFiles) => {
                 setSelectedFiles(nextFiles);
                 setErrorMessage(null);
+                setUpgradeNotice(null);
               }}
               onValidationError={(msg) => setErrorMessage(msg)}
             />
@@ -1199,20 +1228,35 @@ export function SendTransferForm({
         <div className="mt-2 grid gap-2.5 sm:grid-cols-5">
           {EXPIRATION_PRESETS.map((preset) => {
             const active = preset.id === presetId;
+            const requiresUpgrade =
+              !preset.burnAfterView && preset.ttlSeconds > limits.maxTtlSeconds;
             return (
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => setPresetId(preset.id)}
+                disabled={requiresUpgrade}
+                onClick={() => {
+                  setPresetId(preset.id);
+                  setUpgradeNotice(null);
+                }}
                 className={`rounded-md border px-3 py-2.5 text-left transition-colors ${
-                  active
-                    ? preset.burnAfterView
-                      ? "border-warning bg-warning/10 text-amber-200"
-                      : "border-accent bg-accent/10 text-emerald-200"
-                    : "border-border bg-canvas text-zinc-300 hover:border-zinc-600"
+                  requiresUpgrade
+                    ? "cursor-not-allowed border-border/60 bg-canvas/50 text-muted opacity-60"
+                    : active
+                      ? preset.burnAfterView
+                        ? "border-warning bg-warning/10 text-amber-200"
+                        : "border-accent bg-accent/10 text-emerald-200"
+                      : "border-border bg-canvas text-zinc-300 hover:border-zinc-600"
                 }`}
               >
-                <div className="text-xs font-semibold">{preset.label}</div>
+                <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                  <span>{preset.label}</span>
+                  {requiresUpgrade && (
+                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-300 uppercase">
+                      Pro
+                    </span>
+                  )}
+                </div>
                 <div className="mt-0.5 text-[11px] leading-tight text-muted">
                   {preset.description}
                 </div>
@@ -1220,6 +1264,19 @@ export function SendTransferForm({
             );
           })}
         </div>
+        {planTier === "free" && (
+          <p className="mt-2 text-xs text-muted">
+            Free plan allows up to 24h non-burn retention (Burn After Viewing
+            7-day unopened window is always free).{" "}
+            <Link
+              href="/app/billing"
+              className="text-accent underline-offset-2 hover:underline"
+            >
+              Upgrade to Pro for 3d / 7d timers
+            </Link>
+            .
+          </p>
+        )}
       </fieldset>
 
       {matchedContact === null && (
@@ -1400,13 +1457,28 @@ export function SendTransferForm({
         </div>
       )}
 
-      {errorMessage && (
+      {upgradeNotice ? (
         <div
           role="alert"
-          className="mt-5 rounded-md border border-danger/40 bg-danger/10 p-3.5 text-sm text-rose-200"
+          className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 p-3.5 text-sm text-amber-200"
         >
-          {errorMessage}
+          <span>{upgradeNotice}</span>
+          <Link
+            href="/app/billing"
+            className="rounded-md bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+          >
+            Upgrade Plan
+          </Link>
         </div>
+      ) : (
+        errorMessage && (
+          <div
+            role="alert"
+            className="mt-5 rounded-md border border-danger/40 bg-danger/10 p-3.5 text-sm text-rose-200"
+          >
+            {errorMessage}
+          </div>
+        )
       )}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">

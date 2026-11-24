@@ -45,7 +45,7 @@ export default async function AuthenticatedAppLayout({
   return (
     <VaultKeyProvider userId={session.user.id} accountKeys={accountKeys}>
       <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
-        <AppNav userEmail={session.user.email} />
+        <AppNav userEmail={session.user.email} planTier={session.user.planTier} />
 
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div>
@@ -54,6 +54,16 @@ export default async function AuthenticatedAppLayout({
                 <span className="font-mono text-xs text-muted uppercase">
                   Zero-Knowledge Workspace
                 </span>
+                <Link
+                  href="/app/billing"
+                  className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors ${
+                    session.user.planTier === "free"
+                      ? "border-border bg-elevated text-zinc-300 hover:border-accent/60 hover:text-accent"
+                      : "border-accent/40 bg-accent/10 text-accent"
+                  }`}
+                >
+                  {session.user.planTier} Plan
+                </Link>
               </div>
 
               <div className="flex items-center gap-3">

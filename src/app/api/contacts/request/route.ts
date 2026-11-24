@@ -5,6 +5,10 @@ import {
 } from "@/lib/contacts/validation";
 import { computePublicKeyFingerprint, encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
+import {
+  checkContactRequestEntitlement,
+  planUpgradeRequiredResponse,
+} from "@/lib/entitlements/enforce";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +77,21 @@ export async function POST(request: Request): Promise<Response> {
       { error: "You cannot add yourself as a contact." },
       400,
     );
+  }
+
+  const countRes = await query<{ count: number }>(
+    `SELECT COUNT(*)::int AS count
+     FROM contacts
+     WHERE user_id = $1
+       AND status IN ('pending', 'accepted')`,
+    [session.user.id],
+  );
+  const violation = checkContactRequestEntitlement(
+    session.user.planTier,
+    countRes.rows[0]?.count ?? 0,
+  );
+  if (violation) {
+    return planUpgradeRequiredResponse(violation);
   }
 
   try {

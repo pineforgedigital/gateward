@@ -18,6 +18,7 @@ export default async function DropboxesPage() {
       initialInboundTransfers={workspace.inboundTransfers}
       accountKeys={workspace.accountKeys}
       initialNowMs={workspace.nowMs}
+      planTier={session.user.planTier}
     />
   );
 }

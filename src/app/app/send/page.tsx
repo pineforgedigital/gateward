@@ -42,5 +42,10 @@ export default async function SendPage() {
     }));
   }
 
-  return <SendTransferForm acceptedContacts={acceptedContacts} />;
+  return (
+    <SendTransferForm
+      acceptedContacts={acceptedContacts}
+      planTier={session?.user.planTier ?? "free"}
+    />
+  );
 }

@@ -8,6 +8,9 @@ export function PublicFooter() {
         <Link href="/security" className="transition-colors hover:text-zinc-200">
           Security
         </Link>
+        <Link href="/pricing" className="transition-colors hover:text-zinc-200">
+          Pricing
+        </Link>
         <Link
           href="/legal/terms"
           className="transition-colors hover:text-zinc-200"

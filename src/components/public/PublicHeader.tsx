@@ -24,6 +24,12 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
         >
           Security
         </Link>
+        <Link
+          href="/pricing"
+          className="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-zinc-50"
+        >
+          Pricing
+        </Link>
 
         {isAuthenticated ? (
           <Link

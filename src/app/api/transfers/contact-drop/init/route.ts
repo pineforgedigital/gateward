@@ -1,7 +1,11 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropInitSchema } from "@/lib/contacts/validation";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
+import {
+  checkTransferInitEntitlement,
+  planUpgradeRequiredResponse,
+} from "@/lib/entitlements/enforce";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -65,6 +69,24 @@ export async function POST(request: Request): Promise<Response> {
       { error: "Direct drops require an accepted contact pairing." },
       403,
     );
+  }
+
+  const activeRes = await query<{ count: number }>(
+    `SELECT COUNT(*)::int AS count
+     FROM transfers
+     WHERE sender_id = $1
+       AND status IN ('pending', 'active')
+       AND expires_at > NOW()`,
+    [session.user.id],
+  );
+  const violation = checkTransferInitEntitlement(session.user.planTier, {
+    totalSizeBytes: total_size_bytes,
+    ttlSeconds: ttl_seconds,
+    burnAfterView: burn_after_view,
+    currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
+  });
+  if (violation) {
+    return planUpgradeRequiredResponse(violation);
   }
 
   const created = await withTransaction(async (client) => {

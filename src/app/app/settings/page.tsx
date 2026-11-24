@@ -112,7 +112,10 @@ export default async function SettingsPage() {
         </dl>
       </section>
 
-      <BrandingEditor initialBranding={initialBranding} />
+      <BrandingEditor
+        initialBranding={initialBranding}
+        planTier={session.user.planTier}
+      />
 
       <PasskeyManager initialPasskeys={initialPasskeys} />
     </div>

@@ -5,6 +5,10 @@ import {
   computeLiveDropboxStatus,
   createDropboxSchema,
 } from "@/lib/dropboxes/validation";
+import {
+  checkDropboxCreateEntitlement,
+  planUpgradeRequiredResponse,
+} from "@/lib/entitlements/enforce";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +63,24 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { title, max_size_bytes, max_submissions, ttl_seconds } = parsed.data;
+
+  const activeRes = await query<{ count: number }>(
+    `SELECT COUNT(*)::int AS count
+     FROM dropboxes
+     WHERE owner_id = $1
+       AND status = 'active'
+       AND expires_at > NOW()`,
+    [session.user.id],
+  );
+  const violation = checkDropboxCreateEntitlement(session.user.planTier, {
+    maxSizeBytes: max_size_bytes,
+    ttlSeconds: ttl_seconds,
+    currentActiveDropboxes: activeRes.rows[0]?.count ?? 0,
+  });
+  if (violation) {
+    return planUpgradeRequiredResponse(violation);
+  }
+
   const result = await query<CreatedDropboxRow>(
     `INSERT INTO dropboxes (
        owner_id,

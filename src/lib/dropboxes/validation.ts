@@ -14,7 +14,7 @@ import {
 } from "@/lib/transfers/validation";
 
 export const DEFAULT_DROPBOX_MAX_SIZE_BYTES = 536_870_912; // 512 MiB
-export const MAX_DROPBOX_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GiB
+export const MAX_DROPBOX_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB (Team tier ceiling)
 export const DEFAULT_DROPBOX_MAX_SUBMISSIONS = 10;
 export const MAX_DROPBOX_SUBMISSIONS = 100;
 

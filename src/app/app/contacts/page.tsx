@@ -12,5 +12,10 @@ export default async function ContactsPage() {
 
   const workspace = await loadUserContactsWorkspace(session.user.id);
 
-  return <ContactsConsole initialWorkspace={workspace} />;
+  return (
+    <ContactsConsole
+      initialWorkspace={workspace}
+      planTier={session.user.planTier}
+    />
+  );
 }

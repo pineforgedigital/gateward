@@ -572,6 +572,7 @@ async function main() {
         SMTP_PORT,
         SMTP_SECURE,
         SMTP_FROM,
+        ENABLE_DEV_BILLING_SIMULATOR: "true",
       },
     },
   );
@@ -595,7 +596,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/11] Server ready at ${BASE_URL}`);
+    console.log(`[1/12] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -695,7 +696,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/11] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/12] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -798,7 +799,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/11] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/12] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -905,9 +906,30 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/11] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/12] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
+    // First confirm Free plan denies custom branding, then upgrade Alice to Pro
+    const freeBrandBlock = await alice.req("/api/settings/branding", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        org_name: "Blocked Org",
+        brand_accent_hex: "#0F766E",
+      }),
+    });
+    assert.equal(freeBrandBlock.status, 403);
+    assert.equal(freeBrandBlock.json.error, "PLAN_UPGRADE_REQUIRED");
+    assert.equal(freeBrandBlock.json.code, "CUSTOM_BRANDING_REQUIRED");
+
+    const upgradeAlice = await alice.req("/api/billing/dev-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: "pro" }),
+    });
+    assert.equal(upgradeAlice.status, 200);
+    assert.equal(upgradeAlice.json.plan_tier, "pro");
+
     const badBrand = await alice.req("/api/settings/branding", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -1078,7 +1100,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/11] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/12] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1222,7 +1244,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/11] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/12] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1278,7 +1300,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/11] Sliding-window 429 rate limiting passed");
+    console.log("[7/12] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1307,7 +1329,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/11] Public CSP headers & reaper cleanup passed");
+    console.log("[8/12] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1698,7 +1720,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/11] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/12] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1814,7 +1836,7 @@ async function main() {
     }
 
     console.log(
-      "[10/11] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/12] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2014,7 +2036,172 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/11] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/12] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+    );
+
+    // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
+    const pr1 = await fetch(`${BASE_URL}/pricing`);
+    const pr2 = await fetch(`${BASE_URL}/pricing`);
+    assert.equal(pr1.status, 200);
+    const prNonce1 = extractCspNonce(pr1.headers.get("content-security-policy"));
+    const prNonce2 = extractCspNonce(pr2.headers.get("content-security-policy"));
+    assert.ok(prNonce1 && prNonce2 && prNonce1 !== prNonce2);
+    assert.equal(pr1.headers.get("referrer-policy"), "no-referrer");
+
+    const bobBillingInit = await bob.req("/api/billing/status");
+    assert.equal(bobBillingInit.status, 200);
+    assert.equal(bobBillingInit.json.plan_tier, "free");
+    assert.equal(bobBillingInit.json.dev_simulator_enabled, true);
+
+    const bobBrandDenied = await bob.req("/api/settings/branding", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ org_name: "Bob Corp", brand_accent_hex: "#0F766E" }),
+    });
+    assert.equal(bobBrandDenied.status, 403);
+    assert.equal(bobBrandDenied.json.error, "PLAN_UPGRADE_REQUIRED");
+    assert.equal(bobBrandDenied.json.code, "CUSTOM_BRANDING_REQUIRED");
+
+    const bobBrandReset = await bob.req("/api/settings/branding", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        org_name: null,
+        brand_logo_url: null,
+        brand_accent_hex: null,
+      }),
+    });
+    assert.equal(bobBrandReset.status, 200);
+
+    const bobOverSize = await bob.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 21,
+        total_size_bytes: 105 * 1024 * 1024,
+        ttl_seconds: 86400,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(bobOverSize.status, 403);
+    assert.equal(bobOverSize.json.code, "MAX_TRANSFER_SIZE");
+
+    const bobOverTtl = await bob.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 604800,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(bobOverTtl.status, 403);
+    assert.equal(bobOverTtl.json.code, "MAX_TTL_EXCEEDED");
+
+    const bobBurnFree = await bob.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 604800,
+        burn_after_view: true,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(bobBurnFree.status, 201);
+    createdTransferIds.push(bobBurnFree.json.transfer_uuid);
+
+    const bobBox1 = await bob.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Bob Free Box",
+        max_size_bytes: 100 * 1024 * 1024,
+        ttl_seconds: 86400,
+      }),
+    });
+    assert.equal(bobBox1.status, 201);
+    createdDropboxIds.push(bobBox1.json.dropbox.id);
+
+    const bobBox2Denied = await bob.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Bob Second Box",
+        max_size_bytes: 100 * 1024 * 1024,
+        ttl_seconds: 86400,
+      }),
+    });
+    assert.equal(bobBox2Denied.status, 403);
+    assert.equal(bobBox2Denied.json.code, "MAX_ACTIVE_DROPBOXES");
+
+    const bobAuditExportDenied = await bob.req("/api/audit?export=json");
+    assert.equal(bobAuditExportDenied.status, 403);
+    assert.equal(bobAuditExportDenied.json.code, "AUDIT_EXPORT_REQUIRED");
+
+    const bobToPro = await bob.req("/api/billing/dev-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: "pro" }),
+    });
+    assert.equal(bobToPro.status, 200);
+    assert.equal(bobToPro.json.plan_tier, "pro");
+
+    const bobProTransfer = await bob.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 21,
+        total_size_bytes: 105 * 1024 * 1024,
+        ttl_seconds: 604800,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(bobProTransfer.status, 201);
+    createdTransferIds.push(bobProTransfer.json.transfer_uuid);
+
+    const bobBox2Pro = await bob.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Bob Pro Box 2",
+        max_size_bytes: 512 * 1024 * 1024,
+        ttl_seconds: 604800,
+      }),
+    });
+    assert.equal(bobBox2Pro.status, 201);
+    createdDropboxIds.push(bobBox2Pro.json.dropbox.id);
+
+    const bobAuditJson = await bob.req("/api/audit?export=json");
+    assert.equal(bobAuditJson.status, 200);
+    assert.ok(Array.isArray(bobAuditJson.json?.events));
+
+    const bobAuditCsv = await bob.req("/api/audit?export=csv");
+    assert.equal(bobAuditCsv.status, 200);
+    assert.ok(
+      (bobAuditCsv.headers.get("content-type") ?? "").includes("text/csv"),
+    );
+    assert.ok(
+      (bobAuditCsv.headers.get("content-disposition") ?? "").includes("attachment"),
+    );
+
+    const bobToTeam = await bob.req("/api/billing/dev-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: "team" }),
+    });
+    assert.equal(bobToTeam.status, 200);
+    assert.equal(bobToTeam.json.plan_tier, "team");
+    assert.equal(bobToTeam.json.limits.teamSeatAllowance, 10);
+    assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
+
+    console.log(
+      "[12/12] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

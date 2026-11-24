@@ -1,0 +1,288 @@
+import { query } from "@/lib/db";
+import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export type EntitlementDenialCode =
+  | "MAX_TRANSFER_SIZE"
+  | "MAX_ACTIVE_TRANSFERS"
+  | "MAX_TTL_EXCEEDED"
+  | "MAX_ACTIVE_DROPBOXES"
+  | "MAX_VERIFIED_CONTACTS"
+  | "CUSTOM_BRANDING_REQUIRED"
+  | "AUDIT_EXPORT_REQUIRED";
+
+export interface EntitlementViolation {
+  readonly code: EntitlementDenialCode;
+  readonly message: string;
+  readonly requiredTier: PlanTier;
+  readonly currentTier: PlanTier;
+  readonly limit: number | boolean;
+  readonly currentUsage?: number;
+}
+
+export interface UserUsageSummary {
+  readonly activeTransfers: number;
+  readonly activeDropboxes: number;
+  readonly verifiedContacts: number;
+  readonly activeStorageBytes: number;
+}
+
+function requiredTierForSize(sizeBytes: number): PlanTier {
+  if (sizeBytes <= getPlanLimits("pro").maxTransferSizeBytes) {
+    return "pro";
+  }
+  return "team";
+}
+
+function formatMiBOrGiB(bytes: number): string {
+  const gib = 1024 * 1024 * 1024;
+  if (bytes >= gib) {
+    return `${Math.round(bytes / gib)} GiB`;
+  }
+  return `${Math.round(bytes / (1024 * 1024))} MiB`;
+}
+
+export function checkTransferInitEntitlement(
+  tier: PlanTier,
+  params: {
+    totalSizeBytes: number;
+    ttlSeconds: number;
+    burnAfterView: boolean;
+    currentActiveTransfers: number;
+  },
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+
+  if (params.totalSizeBytes > limits.maxTransferSizeBytes) {
+    const req = requiredTierForSize(params.totalSizeBytes);
+    return {
+      code: "MAX_TRANSFER_SIZE",
+      message: `Your ${limits.displayName} plan allows transfers up to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger transfers.`,
+      requiredTier: req,
+      currentTier: tier,
+      limit: limits.maxTransferSizeBytes,
+      currentUsage: params.totalSizeBytes,
+    };
+  }
+
+  // Burn After View always permits up to 7 days unopened on every tier.
+  if (!params.burnAfterView && params.ttlSeconds > limits.maxTtlSeconds) {
+    return {
+      code: "MAX_TTL_EXCEEDED",
+      message: `Your ${limits.displayName} plan limits non-burn retention to 24 hours. Upgrade to Pro for up to 7 days (or enable Burn After Viewing).`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxTtlSeconds,
+      currentUsage: params.ttlSeconds,
+    };
+  }
+
+  if (
+    limits.maxActiveTransfers !== null &&
+    params.currentActiveTransfers >= limits.maxActiveTransfers
+  ) {
+    return {
+      code: "MAX_ACTIVE_TRANSFERS",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveTransfers} active outbound transfers. Upgrade to Pro for unlimited active transfers.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxActiveTransfers,
+      currentUsage: params.currentActiveTransfers,
+    };
+  }
+
+  return null;
+}
+
+export function checkDropboxCreateEntitlement(
+  tier: PlanTier,
+  params: {
+    maxSizeBytes: number;
+    ttlSeconds: number;
+    currentActiveDropboxes: number;
+  },
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+
+  if (
+    limits.maxActiveDropboxes !== null &&
+    params.currentActiveDropboxes >= limits.maxActiveDropboxes
+  ) {
+    return {
+      code: "MAX_ACTIVE_DROPBOXES",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveDropboxes} active dropbox. Upgrade to Pro for unlimited inbound dropboxes.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxActiveDropboxes,
+      currentUsage: params.currentActiveDropboxes,
+    };
+  }
+
+  if (params.maxSizeBytes > limits.maxTransferSizeBytes) {
+    const req = requiredTierForSize(params.maxSizeBytes);
+    return {
+      code: "MAX_TRANSFER_SIZE",
+      message: `Your ${limits.displayName} plan limits dropbox size caps to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger dropboxes.`,
+      requiredTier: req,
+      currentTier: tier,
+      limit: limits.maxTransferSizeBytes,
+      currentUsage: params.maxSizeBytes,
+    };
+  }
+
+  if (params.ttlSeconds > limits.maxTtlSeconds) {
+    return {
+      code: "MAX_TTL_EXCEEDED",
+      message: `Your ${limits.displayName} plan limits dropbox lifetime to 24 hours. Upgrade to Pro for 7-day dropboxes.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxTtlSeconds,
+      currentUsage: params.ttlSeconds,
+    };
+  }
+
+  return null;
+}
+
+export function checkContactRequestEntitlement(
+  tier: PlanTier,
+  currentContactsCount: number,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (
+    limits.maxVerifiedContacts !== null &&
+    currentContactsCount >= limits.maxVerifiedContacts
+  ) {
+    return {
+      code: "MAX_VERIFIED_CONTACTS",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxVerifiedContacts} paired or pending contacts. Upgrade to Pro for unlimited verified contacts.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxVerifiedContacts,
+      currentUsage: currentContactsCount,
+    };
+  }
+  return null;
+}
+
+export function checkBrandingUpdateEntitlement(
+  tier: PlanTier,
+  payload: {
+    org_name?: string | null;
+    brand_logo_url?: string | null;
+    brand_accent_hex?: string | null;
+  },
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (limits.customBranding) {
+    return null;
+  }
+
+  const settingCustomField =
+    (typeof payload.org_name === "string" && payload.org_name.trim().length > 0) ||
+    (typeof payload.brand_logo_url === "string" &&
+      payload.brand_logo_url.trim().length > 0) ||
+    (typeof payload.brand_accent_hex === "string" &&
+      payload.brand_accent_hex.trim().length > 0);
+
+  if (settingCustomField) {
+    return {
+      code: "CUSTOM_BRANDING_REQUIRED",
+      message:
+        "Custom B2B portal branding (organization name, logo, and accent color) requires Pro or Team.",
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: false,
+    };
+  }
+
+  return null;
+}
+
+export function checkAuditExportEntitlement(
+  tier: PlanTier,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (!limits.auditExport) {
+    return {
+      code: "AUDIT_EXPORT_REQUIRED",
+      message:
+        "Compliance CSV/JSON audit log export requires Pro or Team. In-browser audit viewing and SHA-256 chain verification remain free.",
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: false,
+    };
+  }
+  return null;
+}
+
+export function planUpgradeRequiredResponse(
+  violation: EntitlementViolation,
+): Response {
+  return jsonNoStore(
+    {
+      error: "PLAN_UPGRADE_REQUIRED",
+      code: violation.code,
+      message: violation.message,
+      required_tier: violation.requiredTier,
+      current_tier: violation.currentTier,
+      limit: violation.limit,
+      ...(violation.currentUsage !== undefined
+        ? { current_usage: violation.currentUsage }
+        : {}),
+    },
+    403,
+  );
+}
+
+interface UsageQueryRow {
+  active_transfers: number;
+  active_dropboxes: number;
+  verified_contacts: number;
+  active_storage_bytes: string;
+}
+
+export async function getUserUsageSummary(
+  userId: string,
+): Promise<UserUsageSummary> {
+  const res = await query<UsageQueryRow>(
+    `SELECT
+       (
+         SELECT COUNT(*)::int
+         FROM transfers
+         WHERE sender_id = $1
+           AND status IN ('pending', 'active')
+           AND expires_at > NOW()
+       ) AS active_transfers,
+       (
+         SELECT COUNT(*)::int
+         FROM dropboxes
+         WHERE owner_id = $1
+           AND status = 'active'
+           AND expires_at > NOW()
+       ) AS active_dropboxes,
+       (
+         SELECT COUNT(*)::int
+         FROM contacts
+         WHERE user_id = $1
+           AND status IN ('pending', 'accepted')
+       ) AS verified_contacts,
+       (
+         SELECT COALESCE(SUM(total_size_bytes), 0)::text
+         FROM transfers
+         WHERE (sender_id = $1 OR recipient_id = $1)
+           AND status IN ('pending', 'active')
+           AND expires_at > NOW()
+           AND storage_purged_at IS NULL
+       ) AS active_storage_bytes`,
+    [userId],
+  );
+
+  const row = res.rows[0];
+  return {
+    activeTransfers: row?.active_transfers ?? 0,
+    activeDropboxes: row?.active_dropboxes ?? 0,
+    verifiedContacts: row?.verified_contacts ?? 0,
+    activeStorageBytes: Number(row?.active_storage_bytes ?? 0),
+  };
+}

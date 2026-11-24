@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 
 export const SESSION_COOKIE_NAME = "gw_session";
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
@@ -11,6 +12,7 @@ export interface AuthenticatedUser {
   id: string;
   email: string;
   publicKeyBase64Url: string;
+  planTier: PlanTier;
   createdAt: string;
 }
 
@@ -24,6 +26,7 @@ interface SessionLookupRow {
   user_id: string;
   email: string;
   public_key: Buffer;
+  plan_tier: string;
   user_created_at: Date;
 }
 
@@ -110,6 +113,7 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
        u.id AS user_id,
        u.email,
        u.public_key,
+       u.plan_tier,
        u.created_at AS user_created_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
@@ -130,6 +134,7 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
       id: row.user_id,
       email: row.email,
       publicKeyBase64Url: encodeBase64Url(new Uint8Array(row.public_key)),
+      planTier: normalizePlanTier(row.plan_tier),
       createdAt: row.user_created_at.toISOString(),
     },
   };

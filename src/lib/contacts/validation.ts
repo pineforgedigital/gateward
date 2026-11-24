@@ -15,7 +15,7 @@ import {
   MIN_TTL_SECONDS,
 } from "@/lib/transfers/validation";
 
-export const MAX_CONTACT_DROP_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GiB
+export const MAX_CONTACT_DROP_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB (Team tier ceiling)
 
 export const contactIdSchema = z.string().uuid();
 

@@ -9,7 +9,6 @@ import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear
 import {
   type ContactsWorkspaceData,
   type IncomingContactDropItem,
-  MAX_CONTACT_DROP_SIZE_BYTES,
 } from "@/lib/contacts/validation";
 import {
   buildBundleManifest,
@@ -33,6 +32,7 @@ import {
   zeroByteBuffers,
 } from "@/lib/crypto";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
+import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import { formatBytes } from "@/lib/transfers/format";
 import { formatRemainingTime } from "@/lib/transfers/status";
 
@@ -56,9 +56,14 @@ const EXPIRATION_PRESETS: readonly ExpirationPreset[] = [
 
 interface ContactsConsoleProps {
   initialWorkspace: ContactsWorkspaceData;
+  planTier?: PlanTier;
 }
 
-export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
+export function ContactsConsole({
+  initialWorkspace,
+  planTier = "free",
+}: ContactsConsoleProps) {
+  const limits = getPlanLimits(planTier);
   const {
     isUnlocked: keysUnlocked,
     getPrivateKey,
@@ -273,10 +278,10 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
         acceptedContacts: prev.acceptedContacts.map((c) =>
           c.id === contactId
             ? {
-                ...c,
-                fingerprintVerified:
-                  data?.fingerprint_verified ?? nextVerified,
-              }
+              ...c,
+              fingerprintVerified:
+                data?.fingerprint_verified ?? nextVerified,
+            }
             : c,
         ),
       }));
@@ -686,14 +691,14 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
         incomingDrops: prev.incomingDrops.map((d) =>
           d.id === item.id
             ? {
-                ...d,
-                downloadCount: d.downloadCount + 1,
-                status: data.burn_after_view ? "burned" : d.status,
-                liveStatus: data.burn_after_view ? "burned" : "viewed",
-                storagePurgedAt: data.burn_after_view
-                  ? new Date().toISOString()
-                  : d.storagePurgedAt,
-              }
+              ...d,
+              downloadCount: d.downloadCount + 1,
+              status: data.burn_after_view ? "burned" : d.status,
+              liveStatus: data.burn_after_view ? "burned" : "viewed",
+              storagePurgedAt: data.burn_after_view
+                ? new Date().toISOString()
+                : d.storagePurgedAt,
+            }
             : d,
         ),
       }));
@@ -730,11 +735,11 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
         incomingDrops: prev.incomingDrops.map((d) =>
           d.id === transferId
             ? {
-                ...d,
-                status: "burned",
-                liveStatus: "burned",
-                storagePurgedAt: new Date().toISOString(),
-              }
+              ...d,
+              status: "burned",
+              liveStatus: "burned",
+              storagePurgedAt: new Date().toISOString(),
+            }
             : d,
         ),
       }));
@@ -841,89 +846,89 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
 
       {(workspace.incomingRequests.length > 0 ||
         workspace.outgoingRequests.length > 0) && (
-        <section className="rounded-lg border border-border bg-surface p-6">
-          <h2 className="text-base font-semibold text-zinc-100">
-            Pending Pairing Requests (
-            {workspace.incomingRequests.length +
-              workspace.outgoingRequests.length}
-            )
-          </h2>
+          <section className="rounded-lg border border-border bg-surface p-6">
+            <h2 className="text-base font-semibold text-zinc-100">
+              Pending Pairing Requests (
+              {workspace.incomingRequests.length +
+                workspace.outgoingRequests.length}
+              )
+            </h2>
 
-          <div className="mt-4 divide-y divide-border">
-            {workspace.incomingRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning uppercase">
-                      Incoming Request
-                    </span>
-                    <span className="text-sm font-medium text-zinc-100">
-                      {req.email}
-                    </span>
+            <div className="mt-4 divide-y divide-border">
+              {workspace.incomingRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning uppercase">
+                        Incoming Request
+                      </span>
+                      <span className="text-sm font-medium text-zinc-100">
+                        {req.email}
+                      </span>
+                    </div>
+                    <p className="font-mono text-xs break-all text-muted">
+                      {req.fingerprint}
+                    </p>
                   </div>
-                  <p className="font-mono text-xs break-all text-muted">
-                    {req.fingerprint}
-                  </p>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busyContactId === req.id}
-                    onClick={() => handleAcceptRequest(req.id)}
-                    className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyContactId === req.id}
-                    onClick={() => handleRevokeContact(req.id)}
-                    className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20 disabled:opacity-40"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            {workspace.outgoingRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-border bg-elevated px-2 py-0.5 font-mono text-[11px] text-zinc-300 uppercase">
-                      Awaiting Acceptance
-                    </span>
-                    <span className="text-sm font-medium text-zinc-100">
-                      {req.email}
-                    </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyContactId === req.id}
+                      onClick={() => handleAcceptRequest(req.id)}
+                      className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyContactId === req.id}
+                      onClick={() => handleRevokeContact(req.id)}
+                      className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20 disabled:opacity-40"
+                    >
+                      Decline
+                    </button>
                   </div>
-                  <p className="font-mono text-xs break-all text-muted">
-                    {req.fingerprint}
-                  </p>
                 </div>
+              ))}
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busyContactId === req.id}
-                    onClick={() => handleRevokeContact(req.id)}
-                    className="rounded border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-danger/60 hover:text-danger disabled:opacity-40"
-                  >
-                    Cancel Request
-                  </button>
+              {workspace.outgoingRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-border bg-elevated px-2 py-0.5 font-mono text-[11px] text-zinc-300 uppercase">
+                        Awaiting Acceptance
+                      </span>
+                      <span className="text-sm font-medium text-zinc-100">
+                        {req.email}
+                      </span>
+                    </div>
+                    <p className="font-mono text-xs break-all text-muted">
+                      {req.fingerprint}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyContactId === req.id}
+                      onClick={() => handleRevokeContact(req.id)}
+                      className="rounded border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-danger/60 hover:text-danger disabled:opacity-40"
+                    >
+                      Cancel Request
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+              ))}
+            </div>
+          </section>
+        )}
 
       <section className="rounded-lg border border-border bg-surface">
         <div className="border-b border-border px-6 py-4">
@@ -974,11 +979,10 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
                         !contact.fingerprintVerified,
                       )
                     }
-                    className={`rounded border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
-                      contact.fingerprintVerified
-                        ? "border-border bg-elevated text-zinc-300 hover:border-zinc-500"
-                        : "border-accent/50 bg-accent/10 text-accent hover:bg-accent/20"
-                    }`}
+                    className={`rounded border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${contact.fingerprintVerified
+                      ? "border-border bg-elevated text-zinc-300 hover:border-zinc-500"
+                      : "border-accent/50 bg-accent/10 text-accent hover:bg-accent/20"
+                      }`}
                   >
                     {contact.fingerprintVerified
                       ? "Unverify Fingerprint"
@@ -1086,22 +1090,20 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
               <button
                 type="button"
                 onClick={() => setMode("secret")}
-                className={`rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  mode === "secret"
-                    ? "border-accent bg-accent/15 text-accent"
-                    : "border-border bg-canvas text-zinc-300 hover:border-zinc-500"
-                }`}
+                className={`rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors ${mode === "secret"
+                  ? "border-accent bg-accent/15 text-accent"
+                  : "border-border bg-canvas text-zinc-300 hover:border-zinc-500"
+                  }`}
               >
                 Text Secret
               </button>
               <button
                 type="button"
                 onClick={() => setMode("file")}
-                className={`rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  mode === "file"
-                    ? "border-accent bg-accent/15 text-accent"
-                    : "border-border bg-canvas text-zinc-300 hover:border-zinc-500"
-                }`}
+                className={`rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors ${mode === "file"
+                  ? "border-accent bg-accent/15 text-accent"
+                  : "border-border bg-canvas text-zinc-300 hover:border-zinc-500"
+                  }`}
               >
                 File Upload
               </button>
@@ -1128,14 +1130,15 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
               <MultiFileDropzone
                 inputId="contact-drop-file"
                 files={selectedFiles}
-                maxTotalBytes={MAX_CONTACT_DROP_SIZE_BYTES}
+                maxFiles={limits.maxFilesPerBundle}
+                maxTotalBytes={limits.maxTransferSizeBytes}
                 disabled={isSendingDrop}
                 onChange={(nextFiles) => {
                   setSelectedFiles(nextFiles);
                   setErrorMessage(null);
                 }}
                 onValidationError={(msg) => setErrorMessage(msg)}
-                caption="5 MiB encrypted chunk streaming (single file or up to 50 bundled files)"
+                caption={`5 MiB encrypted chunk streaming (up to ${limits.maxFilesPerBundle} files, ${formatBytes(limits.maxTransferSizeBytes)} max)`}
               />
             )}
 
@@ -1377,13 +1380,12 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`rounded border px-2 py-0.5 font-mono text-[11px] uppercase ${
-                          item.liveStatus === "burned"
-                            ? "border-danger/40 bg-danger/10 text-danger"
-                            : item.liveStatus === "expired"
-                              ? "border-border bg-elevated text-muted"
-                              : "border-accent/40 bg-accent/10 text-accent"
-                        }`}
+                        className={`rounded border px-2 py-0.5 font-mono text-[11px] uppercase ${item.liveStatus === "burned"
+                          ? "border-danger/40 bg-danger/10 text-danger"
+                          : item.liveStatus === "expired"
+                            ? "border-border bg-elevated text-muted"
+                            : "border-accent/40 bg-accent/10 text-accent"
+                          }`}
                       >
                         {item.liveStatus}
                       </span>

@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
+import {
+  checkAuditExportEntitlement,
+  planUpgradeRequiredResponse,
+} from "@/lib/entitlements/enforce";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +34,7 @@ const auditQuerySchema = z.object({
     .optional(),
   scope: z.enum(["all", "mine"]).default("all"),
   verify: z.enum(["1"]).optional(),
+  export: z.enum(["json", "csv"]).optional(),
 });
 
 interface AuditRow {
@@ -75,6 +80,7 @@ export async function GET(request: Request): Promise<Response> {
     to: url.searchParams.get("to") || undefined,
     scope: url.searchParams.get("scope") || undefined,
     verify: url.searchParams.get("verify") || undefined,
+    export: url.searchParams.get("export") || undefined,
   };
 
   const parsed = auditQuerySchema.safeParse(rawParams);
@@ -88,7 +94,15 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const { transfer_id, event_type, from, to, scope, verify } = parsed.data;
+  const { transfer_id, event_type, from, to, scope, verify, export: exportFormat } =
+    parsed.data;
+
+  if (exportFormat) {
+    const violation = checkAuditExportEntitlement(session.user.planTier);
+    if (violation) {
+      return planUpgradeRequiredResponse(violation);
+    }
+  }
 
   // Full un-truncated chain scan for client-side Web Crypto SHA-256 verification.
   if (verify === "1") {
@@ -162,7 +176,52 @@ export async function GET(request: Request): Promise<Response> {
     values,
   );
 
+  const serialized = result.rows.map((row) =>
+    serializeAuditRow(row, session.user.id),
+  );
+
+  if (exportFormat === "csv") {
+    const headers = [
+      "seq",
+      "id",
+      "chain_user_id",
+      "transfer_id",
+      "actor_user_id",
+      "event_type",
+      "ip_hash_prefix",
+      "created_at",
+      "prev_event_hash",
+      "event_hash",
+    ];
+    const escapeCsv = (val: string) =>
+      /[",\r\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
+    const csvRows = serialized.map((ev) =>
+      [
+        String(ev.seq),
+        ev.id,
+        ev.chain_user_id ?? "",
+        ev.transfer_id ?? "",
+        ev.actor_user_id ?? "",
+        ev.event_type,
+        ev.ip_hash_prefix,
+        ev.created_at,
+        ev.prev_event_hash,
+        ev.event_hash,
+      ]
+        .map(escapeCsv)
+        .join(","),
+    );
+    return new Response([headers.join(","), ...csvRows].join("\n"), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="gateward-audit-log.csv"',
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
   return jsonNoStore({
-    events: result.rows.map((row) => serializeAuditRow(row, session.user.id)),
+    events: serialized,
   });
 }

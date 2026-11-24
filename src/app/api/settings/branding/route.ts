@@ -1,5 +1,9 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
+import {
+  checkBrandingUpdateEntitlement,
+  planUpgradeRequiredResponse,
+} from "@/lib/entitlements/enforce";
 import { updateBrandingSchema } from "@/lib/settings/branding";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -59,6 +63,14 @@ export async function PATCH(request: Request): Promise<Response> {
       },
       400,
     );
+  }
+
+  const violation = checkBrandingUpdateEntitlement(
+    session.user.planTier,
+    parsed.data,
+  );
+  if (violation) {
+    return planUpgradeRequiredResponse(violation);
   }
 
   const hasOrgName = parsed.data.org_name !== undefined;
