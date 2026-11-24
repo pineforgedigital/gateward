@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS transfers (
   pin_salt BYTEA,                            -- 16-byte salt if 2FA PIN enabled
   pin_verifier_hash TEXT,                    -- Argon2id hash of client-derived pinAuthVerifier
   failed_pin_attempts INT NOT NULL DEFAULT 0,
+  delivery_mode TEXT NOT NULL DEFAULT 'magic_link' CHECK (delivery_mode IN ('magic_link', 'split_key_email')),
+  server_key_share BYTEA,                    -- 32-byte KeyB for Split-Key Email delivery (NULL on burn/expiry)
+  recipient_email_hash TEXT,                 -- Transfer-scoped salted HMAC-SHA-256 of normalized recipient email
+  email_sent_at TIMESTAMPTZ,                 -- Prevents duplicate Split-Key handoff emails
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'burned')),
   expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 7 days
   storage_purged_at TIMESTAMPTZ,             -- Set once MinIO/R2 chunks are confirmed deleted
@@ -145,3 +149,19 @@ CREATE INDEX IF NOT EXISTS idx_rate_limits_bucket_created
   ON rate_limits(bucket_key, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_rate_limits_expires
   ON rate_limits(expires_at);
+
+-- 11. Transfer Reveal OTPs (Argon2id-hashed 6-digit verification codes for Split-Key Email delivery)
+CREATE TABLE IF NOT EXISTS transfer_otps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_transfer_otps_transfer
+  ON transfer_otps(transfer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfer_otps_expires
+  ON transfer_otps(expires_at);

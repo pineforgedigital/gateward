@@ -2,8 +2,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropCompleteSchema } from "@/lib/contacts/validation";
 import { decodeBase64Url } from "@/lib/crypto";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
+import { sendEmail } from "@/lib/email/mailer";
+import { renderContactDropNotificationEmail } from "@/lib/email/templates";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
   decodeEncryptedMetadataBase64Url,
@@ -18,11 +21,29 @@ class ContactPairRevokedError extends Error {}
 interface PendingContactDropRow {
   id: string;
   recipient_id: string | null;
+  burn_after_view: boolean;
 }
 
 interface CompletedContactDropRow {
   id: string;
+  recipient_id: string;
+  burn_after_view: boolean;
   expires_at: Date;
+}
+
+interface NotificationPartyRow {
+  sender_email: string;
+  org_name: string | null;
+  brand_accent_hex: string | null;
+  recipient_email: string;
+}
+
+function resolveAppOrigin(request: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  return new URL(request.url).origin;
 }
 
 export async function POST(
@@ -58,13 +79,27 @@ export async function POST(
     );
   }
 
-  const { ephemeral_public_key, wrapped_mtk, encrypted_metadata } = parsed.data;
+  const {
+    ephemeral_public_key,
+    wrapped_mtk,
+    encrypted_metadata,
+    notify_recipient_email,
+  } = parsed.data;
+
+  if (notify_recipient_email) {
+    const limited = await enforceUserRateLimit(
+      session.user.id,
+      RATE_LIMITS.sendEmail,
+    );
+    if (limited) return limited;
+  }
+
   const ipHash = hashClientIp(request);
 
   try {
     const completed = await withTransaction(async (client) => {
       const pendingRes = await client.query<PendingContactDropRow>(
-        `SELECT id, recipient_id
+        `SELECT id, recipient_id, burn_after_view
          FROM transfers
          WHERE id = $1
            AND sender_id = $2
@@ -96,7 +131,7 @@ export async function POST(
              wrapped_mtk = $4,
              status = 'active'
          WHERE id = $1
-         RETURNING id, expires_at`,
+         RETURNING id, recipient_id, burn_after_view, expires_at`,
         [
           pendingRow.id,
           decodeEncryptedMetadataBase64Url(encrypted_metadata),
@@ -119,10 +154,42 @@ export async function POST(
       return updatedRow;
     });
 
+    let notificationSent = false;
+    if (notify_recipient_email) {
+      const partyRes = await query<NotificationPartyRow>(
+        `SELECT
+           s.email AS sender_email,
+           s.org_name,
+           s.brand_accent_hex,
+           r.email AS recipient_email
+         FROM users s
+         JOIN users r ON r.id = $2
+         WHERE s.id = $1
+         LIMIT 1`,
+        [session.user.id, completed.recipient_id],
+      );
+      const party = partyRes.rows[0];
+      if (party) {
+        const inboxUrl = `${resolveAppOrigin(request)}/app/contacts`;
+        const emailMsg = renderContactDropNotificationEmail({
+          to: party.recipient_email,
+          inboxUrl,
+          senderEmail: party.sender_email,
+          orgName: party.org_name,
+          brandAccentHex: party.brand_accent_hex,
+          expiresAtIso: completed.expires_at.toISOString(),
+          burnAfterView: completed.burn_after_view,
+        });
+        await sendEmail(emailMsg);
+        notificationSent = true;
+      }
+    }
+
     return jsonNoStore({
       transfer_uuid: completed.id,
       status: "active",
       expires_at: completed.expires_at.toISOString(),
+      notification_sent: notificationSent,
     });
   } catch (error) {
     if (error instanceof ContactDropNotFoundError) {

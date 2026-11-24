@@ -1,4 +1,4 @@
-import { verifyAuthVerifier } from "@/lib/auth/password";
+import { verifyAuthVerifier, verifyOtpCode } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -6,6 +6,7 @@ import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
+  MAX_OTP_ATTEMPTS,
   MAX_PIN_ATTEMPTS,
   revealTransferSchema,
   transferIdSchema,
@@ -23,6 +24,14 @@ interface LockedTransferRow {
   status: string;
   pin_verifier_hash: string | null;
   failed_pin_attempts: number;
+  delivery_mode: "magic_link" | "split_key_email";
+  server_key_share: Buffer | null;
+}
+
+interface LockedOtpRow {
+  id: string;
+  code_hash: string;
+  attempts: number;
 }
 
 async function purgeExpiredTransfer(
@@ -35,12 +44,16 @@ async function purgeExpiredTransfer(
     await withTransaction(async (client) => {
       const updated = await client.query<{ id: string }>(
         `UPDATE transfers
-         SET storage_purged_at = NOW()
+         SET storage_purged_at = NOW(),
+             server_key_share = NULL
          WHERE id = $1
            AND storage_purged_at IS NULL
          RETURNING id`,
         [transferId],
       );
+      await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
+        transferId,
+      ]);
       if (updated.rowCount === 1) {
         await client.query(
           `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
@@ -82,6 +95,7 @@ export async function POST(
   }
 
   const pinAuthVerifier = parsedBody.data.pin_auth_verifier;
+  const otpCode = parsedBody.data.otp_code;
   const ipHash = hashClientIp(request);
 
   const outcome = await withTransaction(async (client) => {
@@ -95,7 +109,9 @@ export async function POST(
          expires_at,
          status,
          pin_verifier_hash,
-         failed_pin_attempts
+         failed_pin_attempts,
+         delivery_mode,
+         server_key_share
        FROM transfers
        WHERE id = $1
        FOR UPDATE`,
@@ -109,13 +125,75 @@ export async function POST(
 
     if (row.expires_at.getTime() <= Date.now()) {
       await client.query(
-        `UPDATE transfers SET status = 'expired' WHERE id = $1`,
+        `UPDATE transfers
+         SET status = 'expired',
+             server_key_share = NULL
+         WHERE id = $1`,
         [row.id],
       );
+      await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
+        row.id,
+      ]);
       return {
         kind: "unavailable" as const,
         expiredChunkCount: row.chunk_count,
       };
+    }
+
+    let verifiedOtpId: string | null = null;
+    if (row.delivery_mode === "split_key_email") {
+      if (!row.server_key_share) {
+        return { kind: "unavailable" as const, expiredChunkCount: null };
+      }
+
+      const otpRes = await client.query<LockedOtpRow>(
+        `SELECT id, code_hash, attempts
+         FROM transfer_otps
+         WHERE transfer_id = $1
+           AND consumed_at IS NULL
+           AND expires_at > NOW()
+         ORDER BY created_at DESC
+         LIMIT 1
+         FOR UPDATE`,
+        [row.id],
+      );
+
+      const activeOtp = otpRes.rows[0];
+      if (!activeOtp) {
+        return {
+          kind: "invalid_otp" as const,
+          errorCode: "OTP_REQUIRED" as const,
+          attemptsRemaining: 0,
+        };
+      }
+
+      if (!otpCode) {
+        return {
+          kind: "invalid_otp" as const,
+          errorCode: "OTP_REQUIRED" as const,
+          attemptsRemaining: Math.max(0, MAX_OTP_ATTEMPTS - activeOtp.attempts),
+        };
+      }
+
+      const otpValid = await verifyOtpCode(activeOtp.code_hash, otpCode);
+      if (!otpValid) {
+        const nextOtpAttempts = activeOtp.attempts + 1;
+        // Invalidate this 10-minute OTP after 5 failed guesses without DoS-burning the transfer.
+        await client.query(
+          `UPDATE transfer_otps
+           SET attempts = $2::int,
+               consumed_at = CASE WHEN $2::int >= $3::int THEN NOW() ELSE consumed_at END
+           WHERE id = $1`,
+          [activeOtp.id, nextOtpAttempts, MAX_OTP_ATTEMPTS],
+        );
+        return {
+          kind: "invalid_otp" as const,
+          errorCode: "INVALID_OTP" as const,
+          attemptsRemaining: Math.max(0, MAX_OTP_ATTEMPTS - nextOtpAttempts),
+        };
+      }
+
+      verifiedOtpId = activeOtp.id;
     }
 
     if (row.pin_verifier_hash !== null) {
@@ -135,9 +213,14 @@ export async function POST(
           await client.query(
             `UPDATE transfers
              SET failed_pin_attempts = $2,
-                 status = 'burned'
+                 status = 'burned',
+                 server_key_share = NULL
              WHERE id = $1`,
             [row.id, nextAttempts],
+          );
+          await client.query(
+            `DELETE FROM transfer_otps WHERE transfer_id = $1`,
+            [row.id],
           );
           return {
             kind: "auto_burned" as const,
@@ -158,10 +241,20 @@ export async function POST(
       }
     }
 
+    if (verifiedOtpId) {
+      await client.query(
+        `UPDATE transfer_otps
+         SET consumed_at = NOW()
+         WHERE id = $1`,
+        [verifiedOtpId],
+      );
+    }
+
     await client.query(
       `UPDATE transfers
        SET download_count = download_count + 1,
-           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END
+           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END,
+           server_key_share = CASE WHEN burn_after_view THEN NULL ELSE server_key_share END
        WHERE id = $1`,
       [row.id],
     );
@@ -174,6 +267,16 @@ export async function POST(
 
     return { kind: "active" as const, row };
   });
+
+  if (outcome.kind === "invalid_otp") {
+    return jsonNoStore(
+      {
+        error: outcome.errorCode,
+        attempts_remaining: outcome.attemptsRemaining,
+      },
+      401,
+    );
+  }
 
   if (outcome.kind === "invalid_pin") {
     return jsonNoStore(
@@ -191,10 +294,15 @@ export async function POST(
       await withTransaction(async (client) => {
         const purged = await client.query<{ id: string }>(
           `UPDATE transfers
-           SET storage_purged_at = NOW()
+           SET storage_purged_at = NOW(),
+               server_key_share = NULL
            WHERE id = $1
              AND storage_purged_at IS NULL
            RETURNING id`,
+          [id],
+        );
+        await client.query(
+          `DELETE FROM transfer_otps WHERE transfer_id = $1`,
           [id],
         );
         if (purged.rowCount === 1) {
@@ -225,9 +333,17 @@ export async function POST(
 
   return jsonNoStore({
     transfer_uuid: outcome.row.id,
+    delivery_mode: outcome.row.delivery_mode,
     encrypted_metadata: encodeBase64Url(
       new Uint8Array(outcome.row.encrypted_metadata),
     ),
+    ...(outcome.row.server_key_share
+      ? {
+        server_key_share: encodeBase64Url(
+          new Uint8Array(outcome.row.server_key_share),
+        ),
+      }
+      : {}),
     chunk_count: outcome.row.chunk_count,
     total_size_bytes: Number(outcome.row.total_size_bytes),
     burn_after_view: outcome.row.burn_after_view,

@@ -45,3 +45,32 @@ export async function verifyAuthVerifier(
     return false;
   }
 }
+
+const SIX_DIGIT_OTP_REGEX = /^\d{6}$/;
+
+/**
+ * Hashes a 6-digit numeric email verification OTP with Argon2id.
+ */
+export async function hashOtpCode(code: string): Promise<string> {
+  if (!SIX_DIGIT_OTP_REGEX.test(code)) {
+    throw new Error("OTP code must be a 6-digit string.");
+  }
+  return hash(code, ARGON2_OPTIONS);
+}
+
+/**
+ * Verifies a 6-digit numeric OTP against a stored Argon2id hash.
+ */
+export async function verifyOtpCode(
+  storedHash: string,
+  code: string,
+): Promise<boolean> {
+  if (!SIX_DIGIT_OTP_REGEX.test(code)) {
+    return false;
+  }
+  try {
+    return await verify(storedHash, code, ARGON2_OPTIONS);
+  } catch {
+    return false;
+  }
+}

@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { getCurrentSession } from "@/lib/auth/session";
 import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -54,8 +56,12 @@ export async function POST(request: Request): Promise<Response> {
     burn_after_view,
     pin_salt,
     pin_auth_verifier,
+    delivery_mode,
+    server_key_share,
+    recipient_email,
   } = parsed.data;
 
+  const transferId = randomUUID();
   const pinSaltBuffer = pin_salt
     ? Buffer.from(decodeBase64Url(pin_salt))
     : null;
@@ -63,9 +69,19 @@ export async function POST(request: Request): Promise<Response> {
     ? await hashAuthVerifier(pin_auth_verifier)
     : null;
 
+  const serverKeyShareBuffer =
+    delivery_mode === "split_key_email" && server_key_share
+      ? Buffer.from(decodeBase64Url(server_key_share))
+      : null;
+  const recipientEmailHash =
+    delivery_mode === "split_key_email" && recipient_email
+      ? hashRecipientEmail(recipient_email, transferId)
+      : null;
+
   const created = await withTransaction(async (client) => {
     const result = await client.query<InitRow>(
       `INSERT INTO transfers (
+         id,
          sender_id,
          direction,
          encrypted_metadata,
@@ -75,24 +91,32 @@ export async function POST(request: Request): Promise<Response> {
          max_downloads,
          pin_salt,
          pin_verifier_hash,
+         delivery_mode,
+         server_key_share,
+         recipient_email_hash,
          status,
          expires_at
        )
        VALUES (
          $1,
-         'outbound_link',
          $2,
+         'outbound_link',
          $3,
          $4,
          $5,
          $6,
          $7,
          $8,
+         $9,
+         $10,
+         $11,
+         $12,
          'pending',
-         NOW() + make_interval(secs => $9)
+         NOW() + make_interval(secs => $13)
        )
        RETURNING id, expires_at`,
       [
+        transferId,
         session.user.id,
         Buffer.alloc(0),
         chunk_count,
@@ -101,6 +125,9 @@ export async function POST(request: Request): Promise<Response> {
         burn_after_view ? 1 : null,
         pinSaltBuffer,
         pinVerifierHash,
+        delivery_mode,
+        serverKeyShareBuffer,
+        recipientEmailHash,
         ttl_seconds,
       ],
     );

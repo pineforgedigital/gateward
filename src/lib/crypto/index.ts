@@ -19,6 +19,8 @@ export {
   deriveTransferKeys,
   encodeMasterTransferKey,
   generateMasterTransferKey,
+  generateServerKeyShare,
+  SERVER_KEY_SHARE_BYTES,
   type TransferSubkeys,
 } from "./keys";
 

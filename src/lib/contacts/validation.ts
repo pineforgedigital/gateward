@@ -77,6 +77,7 @@ export const contactDropCompleteSchema = z.object({
   ),
   wrapped_mtk: exactBase64UrlBytesSchema(WRAPPED_MTK_BYTES, "wrapped_mtk"),
   encrypted_metadata: completeTransferSchema.shape.encrypted_metadata,
+  notify_recipient_email: z.boolean().default(false),
 });
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHUNK_SIZE_BYTES, encodeBase64Url } from "@/lib/crypto";
-import { extractClientIp, hashIp } from "@/lib/security/ip-hash";
+import { extractClientIp, hashIp, hashRecipientEmail, verifyRecipientEmailHash } from "@/lib/security/ip-hash";
 import { getChunkObjectKey } from "@/lib/storage/s3";
 import {
   completeTransferSchema,
@@ -8,7 +8,9 @@ import {
   initTransferSchema,
   MAX_TTL_SECONDS,
   MIN_TTL_SECONDS,
+  requestOtpSchema,
   revealTransferSchema,
+  sendTransferEmailSchema,
   transferIdSchema,
 } from "@/lib/transfers/validation";
 
@@ -139,9 +141,76 @@ describe("Transfer API Zod validation", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("validates split_key_email init, send-email, otp request, and otp_code reveal schemas", () => {
+    const share = encodeBase64Url(new Uint8Array(32).fill(7));
+    const keyA = encodeBase64Url(new Uint8Array(32).fill(8));
+
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 64,
+        delivery_mode: "split_key_email",
+        server_key_share: share,
+        recipient_email: "  Client@Example.COM ",
+      }).success,
+    ).toBe(true);
+
+    // Missing server_key_share or recipient_email fails
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 64,
+        delivery_mode: "split_key_email",
+        recipient_email: "client@example.com",
+      }).success,
+    ).toBe(false);
+
+    // server_key_share disallowed for magic_link
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 64,
+        delivery_mode: "magic_link",
+        server_key_share: share,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      sendTransferEmailSchema.safeParse({
+        recipient_email: "client@example.com",
+        key_a: keyA,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      requestOtpSchema.parse({ email: "  Recipient@Example.ORG " }).email,
+    ).toBe("recipient@example.org");
+
+    expect(revealTransferSchema.safeParse({ otp_code: "123456" }).success).toBe(
+      true,
+    );
+    expect(revealTransferSchema.safeParse({ otp_code: "12ab56" }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("Salted IP HMAC hashing & S3 key formatting", () => {
+  it("scopes recipient email HMAC hashes per transfer UUID", () => {
+    const t1 = "11111111-2222-4333-8444-555555555555";
+    const t2 = "22222222-2222-4333-8444-555555555555";
+    const digest1 = hashRecipientEmail(" Alice@Example.COM ", t1, "pepper");
+    const digest2 = hashRecipientEmail("alice@example.com", t2, "pepper");
+
+    expect(digest1).not.toBe(digest2);
+    expect(verifyRecipientEmailHash("alice@example.com", t1, digest1, "pepper")).toBe(
+      true,
+    );
+    expect(verifyRecipientEmailHash("alice@example.com", t2, digest1, "pepper")).toBe(
+      false,
+    );
+  });
   it("hashes client IPs with HMAC-SHA-256 and never leaks raw IPs", () => {
     const ip = "203.0.113.42";
     const digestA1 = hashIp(ip, "pepper-one");

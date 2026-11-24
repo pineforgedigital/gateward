@@ -46,11 +46,17 @@ export async function POST(request: Request): Promise<Response> {
         const res = await client.query<{ id: string }>(
           `UPDATE transfers
            SET status = $2,
-               storage_purged_at = NOW()
+               storage_purged_at = NOW(),
+               server_key_share = NULL
            WHERE id = $1
              AND storage_purged_at IS NULL
            RETURNING id`,
           [row.id, nextStatus],
+        );
+
+        await client.query(
+          `DELETE FROM transfer_otps WHERE transfer_id = $1`,
+          [row.id],
         );
 
         if (res.rowCount === 1) {
@@ -79,6 +85,18 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  await query(
+    `UPDATE transfers
+     SET server_key_share = NULL
+     WHERE server_key_share IS NOT NULL
+       AND (status IN ('expired', 'burned') OR expires_at <= NOW())`,
+  );
+
+  const expiredOtpsRes = await query(
+    `DELETE FROM transfer_otps WHERE expires_at <= NOW()`,
+  );
+  const otpsPurged = expiredOtpsRes.rowCount ?? 0;
+
   const expiredRateLimitsRes = await query(
     `DELETE FROM rate_limits WHERE expires_at <= NOW()`,
   );
@@ -91,6 +109,7 @@ export async function POST(request: Request): Promise<Response> {
     expired_purged: expiredPurged,
     burned_purged: burnedPurged,
     failed_count: failedCount,
+    otps_purged: otpsPurged,
     rate_limits_purged: rateLimitsPurged,
   });
 }

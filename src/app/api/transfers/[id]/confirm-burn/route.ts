@@ -48,12 +48,17 @@ export async function POST(
   await withTransaction(async (client) => {
     const purged = await client.query<{ id: string }>(
       `UPDATE transfers
-       SET storage_purged_at = NOW()
+       SET storage_purged_at = NOW(),
+           server_key_share = NULL
        WHERE id = $1
          AND storage_purged_at IS NULL
        RETURNING id`,
       [id],
     );
+
+    await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
+      id,
+    ]);
 
     if (purged.rowCount === 1) {
       await client.query(

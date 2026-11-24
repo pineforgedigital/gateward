@@ -10,6 +10,8 @@ import {
 import { decodeBase64Url, encodeBase64Url } from "./encoding";
 import { PIN_KEY_BYTES } from "./pin";
 
+export const SERVER_KEY_SHARE_BYTES = MTK_BYTES;
+
 export interface TransferSubkeys {
   readonly metadataKey: CryptoKey;
   readonly payloadKey: CryptoKey;
@@ -29,6 +31,15 @@ function assertMasterTransferKey(mtk: Uint8Array): void {
  */
 export function generateMasterTransferKey(): Uint8Array<ArrayBuffer> {
   return globalThis.crypto.getRandomValues(new Uint8Array(MTK_BYTES));
+}
+
+/**
+ * Generates a fresh 256-bit server key share (`KeyB`) for Split-Key email delivery.
+ */
+export function generateServerKeyShare(): Uint8Array<ArrayBuffer> {
+  return globalThis.crypto.getRandomValues(
+    new Uint8Array(SERVER_KEY_SHARE_BYTES),
+  );
 }
 
 /**
@@ -52,18 +63,27 @@ export function decodeMasterTransferKey(
 
 /**
  * Derives isolated, non-extractable AES-256-GCM subkeys (`metadataKey` and `payloadKey`)
- * from a 256-bit `MTK` (optionally mixed with a 256-bit `pinKey`) using HKDF-SHA-256
- * with `transferUuid` as salt.
+ * from a 256-bit `MTK` (or `KeyA`), optionally mixed with a 256-bit `serverKeyShare` (`KeyB`)
+ * and/or a 256-bit `pinKey`, using HKDF-SHA-256 with `transferUuid` as salt.
  */
 export async function deriveTransferKeys(
   mtk: Uint8Array,
   transferUuid: string,
   pinKey?: Uint8Array,
+  serverKeyShare?: Uint8Array,
 ): Promise<TransferSubkeys> {
   assertMasterTransferKey(mtk);
   assertTransferUuid(transferUuid);
 
-  let baseKey: CryptoKey;
+  if (serverKeyShare !== undefined) {
+    if (serverKeyShare.byteLength !== SERVER_KEY_SHARE_BYTES) {
+      throw new GatewardCryptoError(
+        "INVALID_KEY",
+        `Server key share must be exactly ${SERVER_KEY_SHARE_BYTES} bytes (received ${serverKeyShare.byteLength}).`,
+      );
+    }
+  }
+
   if (pinKey !== undefined) {
     if (pinKey.byteLength !== PIN_KEY_BYTES) {
       throw new GatewardCryptoError(
@@ -71,10 +91,26 @@ export async function deriveTransferKeys(
         `PIN key must be exactly ${PIN_KEY_BYTES} bytes (received ${pinKey.byteLength}).`,
       );
     }
+  }
 
-    const mixedIkm = new Uint8Array(MTK_BYTES + PIN_KEY_BYTES);
-    mixedIkm.set(mtk, 0);
-    mixedIkm.set(pinKey, MTK_BYTES);
+  let baseKey: CryptoKey;
+  if (serverKeyShare !== undefined || pinKey !== undefined) {
+    const totalLength =
+      MTK_BYTES +
+      (serverKeyShare !== undefined ? SERVER_KEY_SHARE_BYTES : 0) +
+      (pinKey !== undefined ? PIN_KEY_BYTES : 0);
+    const mixedIkm = new Uint8Array(totalLength);
+    let offset = 0;
+    mixedIkm.set(mtk, offset);
+    offset += MTK_BYTES;
+    if (serverKeyShare !== undefined) {
+      mixedIkm.set(serverKeyShare, offset);
+      offset += SERVER_KEY_SHARE_BYTES;
+    }
+    if (pinKey !== undefined) {
+      mixedIkm.set(pinKey, offset);
+    }
+
     try {
       baseKey = await globalThis.crypto.subtle.importKey(
         "raw",

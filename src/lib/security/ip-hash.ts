@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 const DEV_FALLBACK_PEPPER = "gateward-dev-only-ip-hash-pepper-do-not-use-prod";
 const PLACEHOLDER_PEPPER = "replace-with-32-byte-random-hex";
@@ -51,4 +51,45 @@ export function hashIp(ip: string, pepper?: string): string {
  */
 export function hashClientIp(request: Request): string {
   return hashIp(extractClientIp(request.headers));
+}
+
+/**
+ * Computes a transfer-scoped salted HMAC-SHA-256 digest of a normalized recipient email.
+ * Scoping to `transferId` prevents cross-transfer recipient correlation in database dumps
+ * and never persists the raw email address.
+ */
+export function hashRecipientEmail(
+  email: string,
+  transferId: string,
+  pepper?: string,
+): string {
+  const resolvedPepper = resolveIpHashPepper(pepper);
+  const normalizedEmail = email.trim().toLowerCase();
+  return createHmac("sha256", resolvedPepper)
+    .update(`recipient-email:${transferId}:${normalizedEmail}`, "utf8")
+    .digest("hex");
+}
+
+/**
+ * Constant-time verification of a recipient email against its transfer-scoped HMAC digest.
+ */
+export function verifyRecipientEmailHash(
+  email: string,
+  transferId: string,
+  storedHashHex: string,
+  pepper?: string,
+): boolean {
+  try {
+    const computed = Buffer.from(
+      hashRecipientEmail(email, transferId, pepper),
+      "hex",
+    );
+    const stored = Buffer.from(storedHashHex, "hex");
+    if (computed.byteLength === 0 || computed.byteLength !== stored.byteLength) {
+      return false;
+    }
+    return timingSafeEqual(computed, stored);
+  } catch {
+    return false;
+  }
 }

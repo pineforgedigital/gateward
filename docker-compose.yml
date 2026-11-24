@@ -57,6 +57,17 @@ services:
         # Note: MinIO configures CORS server-wide via MINIO_API_CORS_ALLOW_ORIGIN above (PutBucketCors is not implemented).
         echo "MinIO bucket '$$S3_BUCKET' initialized as private."
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8025/livez"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   gateward_pgdata:
   gateward_miniodata:

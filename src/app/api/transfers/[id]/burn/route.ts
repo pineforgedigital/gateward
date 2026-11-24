@@ -51,10 +51,11 @@ export async function POST(
     });
   }
 
-  // Immediately revoke access before deleting S3 chunks so concurrent reveals are blocked.
+  // Immediately revoke access and shred server key share before deleting S3 chunks.
   const marked = await query<{ status: string }>(
     `UPDATE transfers
-     SET status = 'burned'
+     SET status = 'burned',
+         server_key_share = NULL
      WHERE id = $1
        AND (sender_id = $2 OR recipient_id = $2)
        AND status IN ('pending', 'active', 'burned')
@@ -75,11 +76,16 @@ export async function POST(
   const purgedAt = await withTransaction(async (client) => {
     const updated = await client.query<{ storage_purged_at: Date }>(
       `UPDATE transfers
-       SET storage_purged_at = COALESCE(storage_purged_at, NOW())
+       SET storage_purged_at = COALESCE(storage_purged_at, NOW()),
+           server_key_share = NULL
        WHERE id = $1
        RETURNING storage_purged_at`,
       [row.id],
     );
+
+    await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
+      row.id,
+    ]);
 
     if (row.storage_purged_at === null) {
       await client.query(

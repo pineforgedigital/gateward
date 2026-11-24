@@ -13,6 +13,9 @@ export const RATE_LIMITS = {
   transferInit: { prefix: "transfer_init", maxRequests: 30, windowSeconds: 3600 },
   dropboxInit: { prefix: "dropbox_init", maxRequests: 10, windowSeconds: 3600 },
   auth: { prefix: "auth", maxRequests: 10, windowSeconds: 900 },
+  sendEmail: { prefix: "send_email", maxRequests: 10, windowSeconds: 3600 },
+  otpRequestIp: { prefix: "otp_req_ip", maxRequests: 5, windowSeconds: 300 },
+  otpRequestTransfer: { prefix: "otp_req_tx", maxRequests: 5, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {
@@ -170,6 +173,23 @@ export async function enforceUserRateLimit(
 ): Promise<Response | null> {
   const decision = await checkRateLimit({
     bucketKey: `${policy.prefix}:${userId}`,
+    maxRequests: policy.maxRequests,
+    windowSeconds: policy.windowSeconds,
+  });
+  return decision.allowed
+    ? null
+    : rateLimitExceededResponse(decision.retryAfterSeconds);
+}
+
+/**
+ * Checks a transfer-scoped rate limit (`transfer_id`) and returns a `429` response if exceeded.
+ */
+export async function enforceTransferRateLimit(
+  transferId: string,
+  policy: RateLimitPolicy,
+): Promise<Response | null> {
+  const decision = await checkRateLimit({
+    bucketKey: `${policy.prefix}:${transferId}`,
     maxRequests: policy.maxRequests,
     windowSeconds: policy.windowSeconds,
   });

@@ -2,8 +2,10 @@ import { z } from "zod";
 import {
   calculateChunkCount,
   decodeBase64Url,
+  MTK_BYTES,
   PIN_AUTH_VERIFIER_BYTES,
   PIN_SALT_BYTES,
+  SERVER_KEY_SHARE_BYTES,
 } from "@/lib/crypto";
 
 export const MIN_TTL_SECONDS = 3600; // 1 hour
@@ -14,6 +16,7 @@ export const MAX_TOTAL_SIZE_BYTES = 10 * 1024 * 1024 * 1024;
 export const MIN_ENCRYPTED_METADATA_BYTES = 28; // 12B IV + 16B GCM tag
 export const MAX_ENCRYPTED_METADATA_BYTES = 16 * 1024;
 export const MAX_PIN_ATTEMPTS = 5;
+export const MAX_OTP_ATTEMPTS = 5;
 
 export const UNIFORM_UNAVAILABLE_BODY = {
   error: "This transfer is no longer available.",
@@ -39,6 +42,22 @@ export const pinAuthVerifierSchema = exactBase64UrlBytes(
   PIN_AUTH_VERIFIER_BYTES,
   "pin_auth_verifier",
 );
+export const deliveryModeSchema = z.enum(["magic_link", "split_key_email"]);
+export const serverKeyShareSchema = exactBase64UrlBytes(
+  SERVER_KEY_SHARE_BYTES,
+  "server_key_share",
+);
+export const keyASchema = exactBase64UrlBytes(MTK_BYTES, "key_a");
+export const otpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Verification code must be a 6-digit number.");
+export const recipientEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("Enter a valid recipient email address.")
+  .max(320, "Email must be 320 characters or fewer.");
 
 export const initTransferSchema = z
   .object({
@@ -53,6 +72,9 @@ export const initTransferSchema = z
     burn_after_view: z.boolean().default(false),
     pin_salt: pinSaltSchema.optional(),
     pin_auth_verifier: pinAuthVerifierSchema.optional(),
+    delivery_mode: deliveryModeSchema.default("magic_link"),
+    server_key_share: serverKeyShareSchema.optional(),
+    recipient_email: recipientEmailSchema.optional(),
   })
   .superRefine((data, ctx) => {
     const expectedChunks = calculateChunkCount(data.total_size_bytes);
@@ -74,11 +96,50 @@ export const initTransferSchema = z
           "pin_salt and pin_auth_verifier must both be provided or both omitted.",
       });
     }
+
+    if (data.delivery_mode === "split_key_email") {
+      if (!data.server_key_share) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["server_key_share"],
+          message:
+            "server_key_share is required when delivery_mode is split_key_email.",
+        });
+      }
+      if (!data.recipient_email) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["recipient_email"],
+          message:
+            "recipient_email is required when delivery_mode is split_key_email.",
+        });
+      }
+    } else if (
+      data.server_key_share !== undefined ||
+      data.recipient_email !== undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["delivery_mode"],
+        message:
+          "server_key_share and recipient_email are only valid for split_key_email delivery.",
+      });
+    }
   });
+
+export const sendTransferEmailSchema = z.object({
+  recipient_email: recipientEmailSchema,
+  key_a: keyASchema,
+});
+
+export const requestOtpSchema = z.object({
+  email: recipientEmailSchema,
+});
 
 export const revealTransferSchema = z
   .object({
     pin_auth_verifier: pinAuthVerifierSchema.optional(),
+    otp_code: otpCodeSchema.optional(),
   })
   .default({});
 

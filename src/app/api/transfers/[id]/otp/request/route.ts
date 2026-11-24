@@ -1,0 +1,129 @@
+import { randomInt } from "node:crypto";
+import { hashOtpCode } from "@/lib/auth/password";
+import { query, withTransaction } from "@/lib/db";
+import { sendEmail } from "@/lib/email/mailer";
+import { renderRevealOtpEmail } from "@/lib/email/templates";
+import { verifyRecipientEmailHash } from "@/lib/security/ip-hash";
+import {
+  enforceIpRateLimit,
+  enforceTransferRateLimit,
+  RATE_LIMITS,
+} from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+import {
+  requestOtpSchema,
+  transferIdSchema,
+} from "@/lib/transfers/validation";
+
+export const dynamic = "force-dynamic";
+
+const UNIFORM_OTP_RESPONSE = {
+  ok: true,
+  message:
+    "If this email matches the intended recipient, a 6-digit verification code has been sent.",
+} as const;
+
+interface OtpTransferLookupRow {
+  id: string;
+  recipient_email_hash: string | null;
+  org_name: string | null;
+  brand_accent_hex: string | null;
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const ipLimited = await enforceIpRateLimit(
+    request,
+    RATE_LIMITS.otpRequestIp,
+  );
+  if (ipLimited) return ipLimited;
+
+  const { id } = await context.params;
+  if (!transferIdSchema.safeParse(id).success) {
+    return jsonNoStore(UNIFORM_OTP_RESPONSE);
+  }
+
+  const txLimited = await enforceTransferRateLimit(
+    id,
+    RATE_LIMITS.otpRequestTransfer,
+  );
+  if (txLimited) return txLimited;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = requestOtpSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Enter a valid email address.",
+      },
+      400,
+    );
+  }
+
+  const lookup = await query<OtpTransferLookupRow>(
+    `SELECT
+       t.id,
+       t.recipient_email_hash,
+       u.org_name,
+       u.brand_accent_hex
+     FROM transfers t
+     LEFT JOIN users u ON u.id = t.sender_id
+     WHERE t.id = $1
+       AND t.delivery_mode = 'split_key_email'
+       AND t.status = 'active'
+       AND t.expires_at > NOW()
+       AND t.server_key_share IS NOT NULL
+     LIMIT 1`,
+    [id],
+  );
+
+  const row = lookup.rows[0];
+  if (
+    !row ||
+    !row.recipient_email_hash ||
+    !verifyRecipientEmailHash(parsed.data.email, row.id, row.recipient_email_hash)
+  ) {
+    return jsonNoStore(UNIFORM_OTP_RESPONSE);
+  }
+
+  const otpCode = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  const codeHash = await hashOtpCode(otpCode);
+
+  await withTransaction(async (client) => {
+    await client.query(
+      `DELETE FROM transfer_otps
+       WHERE transfer_id = $1
+         AND consumed_at IS NULL`,
+      [row.id],
+    );
+    await client.query(
+      `INSERT INTO transfer_otps (transfer_id, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes')`,
+      [row.id, codeHash],
+    );
+  });
+
+  const message = renderRevealOtpEmail({
+    to: parsed.data.email,
+    otpCode,
+    orgName: row.org_name,
+    brandAccentHex: row.brand_accent_hex,
+  });
+
+  try {
+    await sendEmail(message);
+  } catch {
+    // Keep response uniform without exposing SMTP internals.
+  }
+
+  return jsonNoStore(UNIFORM_OTP_RESPONSE);
+}

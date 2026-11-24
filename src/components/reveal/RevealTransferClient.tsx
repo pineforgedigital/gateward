@@ -37,7 +37,9 @@ type RevealViewState =
 
 interface RevealApiResponse {
   transfer_uuid: string;
+  delivery_mode?: "magic_link" | "split_key_email";
   encrypted_metadata: string;
+  server_key_share?: string;
   chunk_count: number;
   total_size_bytes: number;
   burn_after_view: boolean;
@@ -49,6 +51,7 @@ interface RevealTransferClientProps {
   transferId: string;
   initialAvailable: boolean;
   initialBurnAfterView: boolean;
+  initialDeliveryMode: "magic_link" | "split_key_email";
   initialPinRequired: boolean;
   initialPinSalt: string | null;
 }
@@ -57,6 +60,7 @@ export function RevealTransferClient({
   transferId,
   initialAvailable,
   initialBurnAfterView,
+  initialDeliveryMode,
   initialPinRequired,
   initialPinSalt,
 }: RevealTransferClientProps) {
@@ -65,6 +69,15 @@ export function RevealTransferClient({
   const fileUrlRef = useRef<string | null>(null);
 
   const [state, setState] = useState<RevealViewState>({ kind: "initializing" });
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [otpInput, setOtpInput] = useState("");
+  const [otpError, setOtpError] = useState<{
+    code: "OTP_REQUIRED" | "INVALID_OTP";
+    attemptsRemaining: number;
+  } | null>(null);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<{ attemptsRemaining: number } | null>(
     null,
@@ -127,6 +140,43 @@ export function RevealTransferClient({
     };
   }, []);
 
+  async function handleRequestOtp() {
+    if (!recipientEmail.trim() || isSendingOtp) return;
+    setIsSendingOtp(true);
+    setOtpNotice(null);
+    setOtpError(null);
+    try {
+      const res = await fetch(`/api/transfers/${transferId}/otp/request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: recipientEmail.trim() }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        message?: string;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(
+          data?.error ?? "Unable to request verification code right now.",
+        );
+      }
+
+      setOtpRequested(true);
+      setOtpNotice(
+        data?.message ??
+          "If this email matches the intended recipient, a 6-digit verification code has been sent.",
+      );
+    } catch (error) {
+      setOtpNotice(
+        error instanceof Error
+          ? error.message
+          : "Unable to send verification code.",
+      );
+    } finally {
+      setIsSendingOtp(false);
+    }
+  }
+
   async function handleRevealClick() {
     const mtk = mtkRef.current;
     if (!mtk) {
@@ -134,23 +184,31 @@ export function RevealTransferClient({
       return;
     }
 
+    const isSplitKey = initialDeliveryMode === "split_key_email";
+    if (isSplitKey && !/^\d{6}$/.test(otpInput.trim())) {
+      return;
+    }
     if (initialPinRequired && pinInput.length === 0) {
       return;
     }
 
     setPinError(null);
+    setOtpError(null);
     setState({
       kind: "decrypting",
       completedChunks: 0,
       totalChunks: 1,
       label: initialPinRequired
         ? "Deriving 2FA PIN verifier locally..."
-        : "Requesting encrypted payload...",
+        : isSplitKey
+          ? "Verifying 6-digit code and releasing server key share..."
+          : "Requesting encrypted payload...",
     });
 
     let pinKey: Uint8Array | null = null;
+    let serverKeyShare: Uint8Array | null = null;
     try {
-      let revealRes: Response;
+      let pinAuthVerifierB64: string | undefined;
       if (initialPinRequired) {
         if (!initialPinSalt) {
           throw new Error("Transfer PIN metadata is incomplete.");
@@ -160,29 +218,56 @@ export function RevealTransferClient({
           decodeBase64Url(initialPinSalt),
         );
         pinKey = splitPin.pinKey;
+        pinAuthVerifierB64 = encodeBase64Url(splitPin.pinAuthVerifier);
         setState({
           kind: "decrypting",
           completedChunks: 0,
           totalChunks: 1,
           label: "Verifying 2FA PIN...",
         });
-        revealRes = await fetch(`/api/transfers/${transferId}/reveal`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            pin_auth_verifier: encodeBase64Url(splitPin.pinAuthVerifier),
-          }),
-        });
-      } else {
-        revealRes = await fetch(`/api/transfers/${transferId}/reveal`, {
-          method: "POST",
-        });
       }
+
+      const bodyPayload: Record<string, string> = {};
+      if (isSplitKey) {
+        bodyPayload.otp_code = otpInput.trim();
+      }
+      if (pinAuthVerifierB64) {
+        bodyPayload.pin_auth_verifier = pinAuthVerifierB64;
+      }
+
+      const revealRes =
+        Object.keys(bodyPayload).length > 0
+          ? await fetch(`/api/transfers/${transferId}/reveal`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(bodyPayload),
+            })
+          : await fetch(`/api/transfers/${transferId}/reveal`, {
+              method: "POST",
+            });
 
       if (revealRes.status === 401) {
         const errPayload = (await revealRes.json().catch(() => null)) as {
+          error?: string;
           attempts_remaining?: number;
         } | null;
+
+        if (
+          errPayload?.error === "INVALID_OTP" ||
+          errPayload?.error === "OTP_REQUIRED"
+        ) {
+          setOtpInput("");
+          setOtpError({
+            code: errPayload.error,
+            attemptsRemaining:
+              typeof errPayload.attempts_remaining === "number"
+                ? errPayload.attempts_remaining
+                : 0,
+          });
+          setState({ kind: "ready" });
+          return;
+        }
+
         setPinInput("");
         setPinError({
           attemptsRemaining:
@@ -196,6 +281,7 @@ export function RevealTransferClient({
 
       if (revealRes.status === 410 || revealRes.status === 404) {
         setPinInput("");
+        setOtpInput("");
         setState({ kind: "unavailable" });
         return;
       }
@@ -205,12 +291,21 @@ export function RevealTransferClient({
       }
 
       const revealData = (await revealRes.json()) as RevealApiResponse;
+      if (isSplitKey) {
+        if (!revealData.server_key_share) {
+          throw new Error("Server key share was not released.");
+        }
+        serverKeyShare = decodeBase64Url(revealData.server_key_share);
+      }
+
       const { metadataKey, payloadKey } = await deriveTransferKeys(
         mtk,
         revealData.transfer_uuid,
         pinKey ?? undefined,
+        serverKeyShare ?? undefined,
       );
       setPinInput("");
+      setOtpInput("");
 
       const metadata = await decryptMetadata(
         decodeBase64Url(revealData.encrypted_metadata),
@@ -335,6 +430,9 @@ export function RevealTransferClient({
       if (pinKey) {
         pinKey.fill(0);
       }
+      if (serverKeyShare) {
+        serverKeyShare.fill(0);
+      }
     }
   }
 
@@ -392,6 +490,9 @@ export function RevealTransferClient({
   }
 
   if (state.kind === "ready") {
+    const isSplitKey = initialDeliveryMode === "split_key_email";
+    const splitReadyToDecrypt = /^\d{6}$/.test(otpInput.trim());
+
     return (
       <form
         onSubmit={(e) => {
@@ -401,20 +502,92 @@ export function RevealTransferClient({
         className="rounded-lg border border-border bg-surface p-8"
       >
         <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Zero-Knowledge Handoff
+          {isSplitKey ? "Split-Key Verified Handoff" : "Zero-Knowledge Handoff"}
         </p>
         <h1 className="mt-2 text-2xl font-semibold text-zinc-50">
-          You have an encrypted secret or file waiting.
+          {isSplitKey
+            ? "Verify your email to unlock decryption."
+            : "You have an encrypted secret or file waiting."}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-          Decryption happens strictly inside your browser using the key from
-          your link. Nothing is fetched until you click below.
+          {isSplitKey
+            ? "Your link contains only KeyA. Confirm your recipient email address with a 6-digit verification code so Gateward can release KeyB and decrypt locally in your browser."
+            : "Decryption happens strictly inside your browser using the key from your link. Nothing is fetched until you click below."}
         </p>
 
         {initialBurnAfterView && (
           <div className="mt-5 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-amber-200">
             This payload will permanently self-destruct immediately after you
             reveal it.
+          </div>
+        )}
+
+        {isSplitKey && (
+          <div className="mt-6 space-y-4 rounded-md border border-border bg-canvas p-5">
+            <div>
+              <label
+                htmlFor="reveal-otp-email"
+                className="block font-mono text-xs text-muted uppercase"
+              >
+                Step 1 · Recipient Email Address
+              </label>
+              <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="reveal-otp-email"
+                  type="email"
+                  value={recipientEmail}
+                  onChange={(e) => setRecipientEmail(e.target.value)}
+                  placeholder="Enter your email address"
+                  className="flex-1 rounded-md border border-border bg-surface px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!recipientEmail.trim() || isSendingOtp}
+                  onClick={() => void handleRequestOtp()}
+                  className="shrink-0 rounded-md border border-border bg-elevated px-4 py-2 text-xs font-semibold text-zinc-100 transition-colors hover:border-accent/60 hover:text-accent disabled:opacity-40"
+                >
+                  {isSendingOtp
+                    ? "Sending Code..."
+                    : otpRequested
+                      ? "Resend 6-Digit Code"
+                      : "Send 6-Digit Code"}
+                </button>
+              </div>
+              {otpNotice && (
+                <p role="status" className="mt-2 text-xs text-emerald-300">
+                  {otpNotice}
+                </p>
+              )}
+            </div>
+
+            <div className="border-t border-border pt-4">
+              <label
+                htmlFor="reveal-otp-code"
+                className="block font-mono text-xs text-muted uppercase"
+              >
+                Step 2 · 6-Digit Verification Code
+              </label>
+              <input
+                id="reveal-otp-code"
+                type="text"
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value)}
+                placeholder="123456"
+                className="mt-1.5 w-44 rounded-md border border-border bg-surface px-3.5 py-2 font-mono text-base tracking-[0.25em] text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+              />
+              {otpError && (
+                <p role="alert" className="mt-2 text-xs font-medium text-danger">
+                  {otpError.code === "OTP_REQUIRED" ||
+                  otpError.attemptsRemaining === 0
+                    ? "Request a 6-digit verification code above before revealing."
+                    : `Invalid verification code. ${otpError.attemptsRemaining} ${otpError.attemptsRemaining === 1 ? "attempt" : "attempts"} remaining for this code.`}
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -452,7 +625,10 @@ export function RevealTransferClient({
           </span>
           <button
             type="submit"
-            disabled={initialPinRequired && pinInput.length === 0}
+            disabled={
+              (isSplitKey && !splitReadyToDecrypt) ||
+              (initialPinRequired && pinInput.length === 0)
+            }
             className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
           >
             Reveal &amp; Decrypt

@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 interface AvailabilityRow {
   burn_after_view: boolean;
+  delivery_mode: "magic_link" | "split_key_email";
   pin_salt: Buffer | null;
   pin_required: boolean;
   org_name: string | null;
@@ -31,6 +32,7 @@ export default async function RevealPage({
 
   let initialAvailable = false;
   let initialBurnAfterView = false;
+  let initialDeliveryMode: "magic_link" | "split_key_email" = "magic_link";
   let initialPinRequired = false;
   let initialPinSalt: string | null = null;
   let branding: BrandingConfig | null = null;
@@ -41,6 +43,7 @@ export default async function RevealPage({
     const result = await query<AvailabilityRow>(
       `SELECT
          t.burn_after_view,
+         t.delivery_mode,
          t.pin_salt,
          (t.pin_verifier_hash IS NOT NULL AND t.pin_salt IS NOT NULL) AS pin_required,
          u.org_name,
@@ -58,6 +61,7 @@ export default async function RevealPage({
     if (row) {
       initialAvailable = true;
       initialBurnAfterView = row.burn_after_view;
+      initialDeliveryMode = row.delivery_mode;
       initialPinRequired = row.pin_required;
       initialPinSalt = row.pin_salt
         ? encodeBase64Url(new Uint8Array(row.pin_salt))
@@ -84,6 +88,7 @@ export default async function RevealPage({
           transferId={id}
           initialAvailable={initialAvailable}
           initialBurnAfterView={initialBurnAfterView}
+          initialDeliveryMode={initialDeliveryMode}
           initialPinRequired={initialPinRequired}
           initialPinSalt={initialPinSalt}
         />

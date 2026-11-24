@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
+  decodeBase64Url,
   deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
@@ -12,11 +13,21 @@ import {
   encryptMetadata,
   generateMasterTransferKey,
   generatePinSalt,
+  generateServerKeyShare,
   type TransferMetadata,
+  wrapMtkForRecipient,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
 
+export interface AcceptedContactTarget {
+  contactUserId: string;
+  email: string;
+  publicKey: string;
+  fingerprintVerified: boolean;
+}
+
 type PayloadMode = "secret" | "file";
+type DeliveryChannel = "magic_link" | "email";
 type ExpirationPresetId = "24h" | "burn" | "1h" | "3d" | "7d";
 
 interface ExpirationPreset {
@@ -65,6 +76,8 @@ const EXPIRATION_PRESETS: readonly ExpirationPreset[] = [
   },
 ];
 
+const UNDO_SEND_SECONDS = 15;
+
 interface InitResponse {
   transfer_uuid: string;
   expires_at: string;
@@ -77,18 +90,59 @@ interface UploadProgress {
   statusMessage: string;
 }
 
-interface CompletedTransfer {
-  shareUrl: string;
-  transferUuid: string;
-  expiresAt: string;
-  burnAfterView: boolean;
-  pinProtected: boolean;
+type PendingUndoSend =
+  | {
+      kind: "split_key_email";
+      transferUuid: string;
+      recipientEmail: string;
+      keyABase64Url: string;
+      expiresAt: string;
+      burnAfterView: boolean;
+      pinProtected: boolean;
+    }
+  | {
+      kind: "contact_drop";
+      transferUuid: string;
+      recipientEmail: string;
+      ephemeralPublicKey: string;
+      wrappedMtk: string;
+      encryptedMetadata: string;
+      expiresAt: string;
+      burnAfterView: boolean;
+    };
+
+type CompletedTransfer =
+  | {
+      channel: "magic_link";
+      shareUrl: string;
+      transferUuid: string;
+      expiresAt: string;
+      burnAfterView: boolean;
+      pinProtected: boolean;
+    }
+  | {
+      channel: "split_key_email" | "contact_drop";
+      recipientEmail: string;
+      transferUuid: string;
+      expiresAt: string;
+      burnAfterView: boolean;
+      pinProtected: boolean;
+    };
+
+interface SendTransferFormProps {
+  acceptedContacts?: AcceptedContactTarget[];
 }
 
-export function SendTransferForm() {
+export function SendTransferForm({
+  acceptedContacts = [],
+}: SendTransferFormProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dispatchInFlightRef = useRef(false);
 
   const [mode, setMode] = useState<PayloadMode>("secret");
+  const [deliveryChannel, setDeliveryChannel] =
+    useState<DeliveryChannel>("magic_link");
+  const [recipientEmail, setRecipientEmail] = useState("");
   const [secretText, setSecretText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -100,12 +154,33 @@ export function SendTransferForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [pendingUndo, setPendingUndo] = useState<PendingUndoSend | null>(null);
+  const [undoSecondsLeft, setUndoSecondsLeft] = useState(UNDO_SEND_SECONDS);
+  const [isDispatchingEmail, setIsDispatchingEmail] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
+
   const [completed, setCompleted] = useState<CompletedTransfer | null>(null);
   const [copied, setCopied] = useState(false);
 
   const selectedPreset =
     EXPIRATION_PRESETS.find((preset) => preset.id === presetId) ??
     EXPIRATION_PRESETS[0]!;
+
+  const normalizedEmail = recipientEmail.trim().toLowerCase();
+  const matchedContact =
+    deliveryChannel === "email" && normalizedEmail.length > 0
+      ? (acceptedContacts.find(
+          (c) => c.email.toLowerCase() === normalizedEmail,
+        ) ?? null)
+      : null;
+
+  const isValidEmailInput =
+    deliveryChannel !== "email" ||
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
+
+  const effectivePinEnabled = pinEnabled && matchedContact === null;
 
   const secretBytesLength =
     mode === "secret" ? new TextEncoder().encode(secretText).byteLength : 0;
@@ -120,9 +195,119 @@ export function SendTransferForm() {
 
   const canSubmit =
     !isSubmitting &&
-    (!pinEnabled || pinInput.length >= 6) &&
+    (!effectivePinEnabled || pinInput.length >= 6) &&
+    (deliveryChannel !== "email" ||
+      (normalizedEmail.length > 0 && isValidEmailInput)) &&
     ((mode === "secret" && secretText.length > 0) ||
       (mode === "file" && selectedFile !== null));
+
+  const dispatchPendingEmail = useCallback(async (pending: PendingUndoSend) => {
+    if (dispatchInFlightRef.current) return;
+    dispatchInFlightRef.current = true;
+    setIsDispatchingEmail(true);
+    setEmailError(null);
+
+    try {
+      if (pending.kind === "split_key_email") {
+        const res = await fetch(
+          `/api/transfers/${pending.transferUuid}/send-email`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              recipient_email: pending.recipientEmail,
+              key_a: pending.keyABase64Url,
+            }),
+          },
+        );
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        if (!res.ok) {
+          throw new Error(
+            data?.error ?? "Failed to dispatch Split-Key handoff email.",
+          );
+        }
+
+        setPendingUndo(null);
+        setCompleted({
+          channel: "split_key_email",
+          recipientEmail: pending.recipientEmail,
+          transferUuid: pending.transferUuid,
+          expiresAt: pending.expiresAt,
+          burnAfterView: pending.burnAfterView,
+          pinProtected: pending.pinProtected,
+        });
+      } else {
+        const res = await fetch(
+          `/api/transfers/contact-drop/${pending.transferUuid}/complete`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ephemeral_public_key: pending.ephemeralPublicKey,
+              wrapped_mtk: pending.wrappedMtk,
+              encrypted_metadata: pending.encryptedMetadata,
+              notify_recipient_email: true,
+            }),
+          },
+        );
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        if (!res.ok) {
+          throw new Error(
+            data?.error ?? "Failed to complete contact drop and notify recipient.",
+          );
+        }
+
+        setPendingUndo(null);
+        setCompleted({
+          channel: "contact_drop",
+          recipientEmail: pending.recipientEmail,
+          transferUuid: pending.transferUuid,
+          expiresAt: pending.expiresAt,
+          burnAfterView: pending.burnAfterView,
+          pinProtected: false,
+        });
+      }
+    } catch (error) {
+      setEmailError(
+        error instanceof Error
+          ? error.message
+          : "Email dispatch failed. You can retry or cancel and burn.",
+      );
+    } finally {
+      dispatchInFlightRef.current = false;
+      setIsDispatchingEmail(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pendingUndo || isDispatchingEmail || emailError || isCancelling) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (undoSecondsLeft <= 1) {
+        setUndoSecondsLeft(0);
+        void dispatchPendingEmail(pendingUndo);
+      } else {
+        setUndoSecondsLeft((prev) => Math.max(0, prev - 1));
+      }
+    }, 1000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    pendingUndo,
+    undoSecondsLeft,
+    isDispatchingEmail,
+    emailError,
+    isCancelling,
+    dispatchPendingEmail,
+  ]);
 
   function handleSelectFile(file: File | null) {
     setSelectedFile(file);
@@ -132,11 +317,15 @@ export function SendTransferForm() {
   function handleReset() {
     setSecretText("");
     setSelectedFile(null);
+    setRecipientEmail("");
     setPinEnabled(false);
     setPinInput("");
     setShowPin(false);
     setProgress(null);
     setErrorMessage(null);
+    setPendingUndo(null);
+    setUndoSecondsLeft(UNDO_SEND_SECONDS);
+    setEmailError(null);
     setCompleted(null);
     setCopied(false);
     if (fileInputRef.current) {
@@ -145,7 +334,7 @@ export function SendTransferForm() {
   }
 
   async function handleCopyLink() {
-    if (!completed) return;
+    if (!completed || completed.channel !== "magic_link") return;
     try {
       await navigator.clipboard.writeText(completed.shareUrl);
       setCopied(true);
@@ -157,21 +346,56 @@ export function SendTransferForm() {
     }
   }
 
+  async function handleCancelAndBurnPending() {
+    if (!pendingUndo || isCancelling) return;
+    setIsCancelling(true);
+    setEmailError(null);
+    try {
+      const res = await fetch(`/api/transfers/${pendingUndo.transferUuid}/burn`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Failed to cancel and burn transfer.");
+      }
+
+      setPendingUndo(null);
+      setUndoSecondsLeft(UNDO_SEND_SECONDS);
+      setErrorMessage(
+        "Transfer canceled and permanently burned before sending email.",
+      );
+    } catch (error) {
+      setEmailError(
+        error instanceof Error
+          ? error.message
+          : "Could not cancel and burn transfer.",
+      );
+    } finally {
+      setIsCancelling(false);
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit) return;
 
     setIsSubmitting(true);
     setErrorMessage(null);
+    setEmailError(null);
     setProgress({
       completedChunks: 0,
       totalChunks: Math.max(1, plannedChunks),
-      statusMessage: pinEnabled
+      statusMessage: effectivePinEnabled
         ? "Deriving 2FA PIN key locally..."
         : "Initializing encrypted transfer slot...",
     });
 
-    let pinKey: Uint8Array | null = null;
+    let mtk: Uint8Array<ArrayBuffer> | null = null;
+    let serverKeyShare: Uint8Array<ArrayBuffer> | null = null;
+    let pinKey: Uint8Array<ArrayBuffer> | null = null;
+
     try {
       const secretBytes =
         mode === "secret" ? new TextEncoder().encode(secretText) : null;
@@ -180,9 +404,129 @@ export function SendTransferForm() {
         mode === "secret" ? secretBytes!.byteLength : selectedFile!.size;
       const chunkCount = calculateChunkCount(totalSizeBytes);
 
+      const metadata: TransferMetadata =
+        mode === "secret"
+          ? {
+              version: 1,
+              kind: "secret",
+              mimeType: "text/plain; charset=utf-8",
+              originalSizeBytes: totalSizeBytes,
+              chunkCount,
+              chunkSizeBytes: CHUNK_SIZE_BYTES,
+            }
+          : {
+              version: 1,
+              kind: "file",
+              filename: selectedFile!.name,
+              mimeType: selectedFile!.type || "application/octet-stream",
+              originalSizeBytes: totalSizeBytes,
+              chunkCount,
+              chunkSizeBytes: CHUNK_SIZE_BYTES,
+            };
+
+      if (deliveryChannel === "email" && matchedContact !== null) {
+        setProgress({
+          completedChunks: 0,
+          totalChunks: Math.max(1, chunkCount),
+          statusMessage: "Initializing Verified Contact X25519 drop...",
+        });
+
+        const initRes = await fetch("/api/transfers/contact-drop/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            recipient_id: matchedContact.contactUserId,
+            chunk_count: chunkCount,
+            total_size_bytes: totalSizeBytes,
+            ttl_seconds: selectedPreset.ttlSeconds,
+            burn_after_view: selectedPreset.burnAfterView,
+          }),
+        });
+        const initData = (await initRes.json().catch(() => null)) as
+          | (InitResponse & { error?: string })
+          | null;
+
+        if (
+          !initRes.ok ||
+          !initData?.transfer_uuid ||
+          !Array.isArray(initData.upload_urls) ||
+          initData.upload_urls.length !== chunkCount
+        ) {
+          throw new Error(
+            initData?.error ?? "Failed to initialize verified contact drop.",
+          );
+        }
+
+        mtk = generateMasterTransferKey();
+        const [wrapped, subkeys] = await Promise.all([
+          wrapMtkForRecipient(
+            mtk,
+            decodeBase64Url(matchedContact.publicKey),
+            initData.transfer_uuid,
+          ),
+          deriveTransferKeys(mtk, initData.transfer_uuid),
+        ]);
+
+        const encryptedMetadata = await encryptMetadata(
+          metadata,
+          subkeys.metadataKey,
+          initData.transfer_uuid,
+        );
+
+        for await (const chunk of encryptChunks(payloadInput, {
+          payloadKey: subkeys.payloadKey,
+          transferUuid: initData.transfer_uuid,
+        })) {
+          const uploadUrl = initData.upload_urls[chunk.chunkIndex];
+          if (!uploadUrl) {
+            throw new Error(
+              `Missing presigned upload URL for chunk ${chunk.chunkIndex}.`,
+            );
+          }
+
+          setProgress({
+            completedChunks: chunk.chunkIndex,
+            totalChunks: chunk.totalChunks,
+            statusMessage: `Encrypting & uploading locally — chunk ${chunk.chunkIndex + 1} of ${chunk.totalChunks}...`,
+          });
+
+          const putRes = await fetch(uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: chunk.ciphertext,
+          });
+          if (!putRes.ok) {
+            throw new Error(
+              `Encrypted chunk ${chunk.chunkIndex + 1} upload failed (HTTP ${putRes.status}).`,
+            );
+          }
+        }
+
+        if (secretBytes) secretBytes.fill(0);
+
+        setPendingUndo({
+          kind: "contact_drop",
+          transferUuid: initData.transfer_uuid,
+          recipientEmail: matchedContact.email,
+          ephemeralPublicKey: encodeBase64Url(wrapped.ephemeralPublicKey),
+          wrappedMtk: encodeBase64Url(wrapped.wrappedMtk),
+          encryptedMetadata: encodeBase64Url(encryptedMetadata),
+          expiresAt: initData.expires_at,
+          burnAfterView: selectedPreset.burnAfterView,
+        });
+        setUndoSecondsLeft(UNDO_SEND_SECONDS);
+        setSecretText("");
+        setSelectedFile(null);
+        setProgress(null);
+        return;
+      }
+
+      // Outbound magic_link OR split_key_email
+      const isSplitKeyEmail = deliveryChannel === "email";
+
       let pinSaltB64: string | undefined;
       let pinAuthVerifierB64: string | undefined;
-      if (pinEnabled) {
+      if (effectivePinEnabled) {
         if (pinInput.length < 6) {
           throw new Error("2FA PIN must be at least 6 characters.");
         }
@@ -193,10 +537,16 @@ export function SendTransferForm() {
         pinAuthVerifierB64 = encodeBase64Url(splitPin.pinAuthVerifier);
       }
 
+      if (isSplitKeyEmail) {
+        serverKeyShare = generateServerKeyShare();
+      }
+
       setProgress({
         completedChunks: 0,
-        totalChunks: Math.max(1, plannedChunks),
-        statusMessage: "Initializing encrypted transfer slot...",
+        totalChunks: Math.max(1, chunkCount),
+        statusMessage: isSplitKeyEmail
+          ? "Initializing Two-Key Turn email slot..."
+          : "Initializing encrypted transfer slot...",
       });
 
       const initRes = await fetch("/api/transfers/init", {
@@ -207,6 +557,13 @@ export function SendTransferForm() {
           total_size_bytes: totalSizeBytes,
           ttl_seconds: selectedPreset.ttlSeconds,
           burn_after_view: selectedPreset.burnAfterView,
+          delivery_mode: isSplitKeyEmail ? "split_key_email" : "magic_link",
+          ...(isSplitKeyEmail && serverKeyShare
+            ? {
+                server_key_share: encodeBase64Url(serverKeyShare),
+                recipient_email: normalizedEmail,
+              }
+            : {}),
           ...(pinSaltB64 && pinAuthVerifierB64
             ? {
                 pin_salt: pinSaltB64,
@@ -230,32 +587,13 @@ export function SendTransferForm() {
         throw new Error("Server returned an unexpected number of upload URLs.");
       }
 
-      const mtk = generateMasterTransferKey();
+      mtk = generateMasterTransferKey();
       const { metadataKey, payloadKey } = await deriveTransferKeys(
         mtk,
         initData.transfer_uuid,
         pinKey ?? undefined,
+        serverKeyShare ?? undefined,
       );
-
-      const metadata: TransferMetadata =
-        mode === "secret"
-          ? {
-              version: 1,
-              kind: "secret",
-              mimeType: "text/plain; charset=utf-8",
-              originalSizeBytes: totalSizeBytes,
-              chunkCount,
-              chunkSizeBytes: CHUNK_SIZE_BYTES,
-            }
-          : {
-              version: 1,
-              kind: "file",
-              filename: selectedFile!.name,
-              mimeType: selectedFile!.type || "application/octet-stream",
-              originalSizeBytes: totalSizeBytes,
-              chunkCount,
-              chunkSizeBytes: CHUNK_SIZE_BYTES,
-            };
 
       const encryptedMetadata = await encryptMetadata(
         metadata,
@@ -282,9 +620,7 @@ export function SendTransferForm() {
 
         const putRes = await fetch(uploadUrl, {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/octet-stream",
-          },
+          headers: { "Content-Type": "application/octet-stream" },
           body: chunk.ciphertext,
         });
 
@@ -322,19 +658,31 @@ export function SendTransferForm() {
       }
 
       const encodedMtk = encodeMasterTransferKey(mtk);
-      mtk.fill(0);
-      if (secretBytes) {
-        secretBytes.fill(0);
+      if (secretBytes) secretBytes.fill(0);
+
+      if (isSplitKeyEmail) {
+        setPendingUndo({
+          kind: "split_key_email",
+          transferUuid: initData.transfer_uuid,
+          recipientEmail: normalizedEmail,
+          keyABase64Url: encodedMtk,
+          expiresAt: initData.expires_at,
+          burnAfterView: selectedPreset.burnAfterView,
+          pinProtected: effectivePinEnabled,
+        });
+        setUndoSecondsLeft(UNDO_SEND_SECONDS);
+      } else {
+        const shareUrl = `${window.location.origin}/d/${initData.transfer_uuid}#${encodedMtk}`;
+        setCompleted({
+          channel: "magic_link",
+          shareUrl,
+          transferUuid: initData.transfer_uuid,
+          expiresAt: initData.expires_at,
+          burnAfterView: selectedPreset.burnAfterView,
+          pinProtected: effectivePinEnabled,
+        });
       }
 
-      const shareUrl = `${window.location.origin}/d/${initData.transfer_uuid}#${encodedMtk}`;
-      setCompleted({
-        shareUrl,
-        transferUuid: initData.transfer_uuid,
-        expiresAt: initData.expires_at,
-        burnAfterView: selectedPreset.burnAfterView,
-        pinProtected: pinEnabled,
-      });
       setSecretText("");
       setSelectedFile(null);
       setPinInput("");
@@ -349,11 +697,74 @@ export function SendTransferForm() {
       setErrorMessage(message);
       setProgress(null);
     } finally {
-      if (pinKey) {
-        pinKey.fill(0);
-      }
+      if (mtk) mtk.fill(0);
+      if (serverKeyShare) serverKeyShare.fill(0);
+      if (pinKey) pinKey.fill(0);
       setIsSubmitting(false);
     }
+  }
+
+  if (pendingUndo) {
+    return (
+      <div className="rounded-lg border border-warning/40 bg-surface p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
+          <div>
+            <p className="font-mono text-xs tracking-widest text-warning uppercase">
+              Undo-Send Window Active
+            </p>
+            <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
+              {isDispatchingEmail
+                ? "Dispatching encrypted notification..."
+                : `Sending to ${pendingUndo.recipientEmail} in ${undoSecondsLeft}s`}
+            </h1>
+          </div>
+          <span className="rounded border border-warning/40 bg-warning/10 px-3 py-1 font-mono text-xs text-warning uppercase">
+            {pendingUndo.kind === "contact_drop"
+              ? "X25519 Contact Drop"
+              : "Two-Key Turn Email"}
+          </span>
+        </div>
+
+        <p className="mt-4 text-sm leading-relaxed text-zinc-300">
+          {pendingUndo.kind === "contact_drop"
+            ? "Your encrypted payload is ready for delivery to your Verified Contact. Gateward will email a zero-key alert pointing to their inbox."
+            : "Only KeyA (in the URL #fragment) leaves with the email. Gateward retains KeyB and requires a 6-digit recipient email code to unlock decryption."}
+        </p>
+
+        {emailError && (
+          <div
+            role="alert"
+            className="mt-4 rounded-md border border-danger/40 bg-danger/10 p-3.5 text-sm text-rose-200"
+          >
+            {emailError}
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+          <button
+            type="button"
+            disabled={isDispatchingEmail || isCancelling}
+            onClick={() => void handleCancelAndBurnPending()}
+            className="rounded-md border border-danger/40 bg-danger/10 px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
+          >
+            {isCancelling ? "Cancelling..." : "Cancel & Burn Transfer"}
+          </button>
+
+          <button
+            type="button"
+            disabled={isDispatchingEmail || isCancelling}
+            onClick={() => void dispatchPendingEmail(pendingUndo)}
+            className="rounded-md bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-40"
+          >
+            {isDispatchingEmail
+              ? "Sending..."
+              : emailError
+                ? "Retry Email Send"
+                : "Send Now"}
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (completed) {
@@ -362,10 +773,16 @@ export function SendTransferForm() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
           <div>
             <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Encrypted & Ready
+              {completed.channel === "magic_link"
+                ? "Encrypted & Ready"
+                : "Email Dispatched"}
             </p>
             <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
-              Share your zero-knowledge link
+              {completed.channel === "magic_link"
+                ? "Share your zero-knowledge link"
+                : completed.channel === "contact_drop"
+                  ? "Direct Contact Drop Delivered"
+                  : "Split-Key Handoff Email Sent"}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -386,36 +803,65 @@ export function SendTransferForm() {
           </div>
         </div>
 
-        <div className="mt-6">
-          <label
-            htmlFor="magic-link-output"
-            className="block font-mono text-xs text-muted uppercase"
-          >
-            Magic Link (key stays in #fragment)
-          </label>
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-            <input
-              id="magic-link-output"
-              type="text"
-              readOnly
-              value={completed.shareUrl}
-              onFocus={(e) => e.currentTarget.select()}
-              className="w-full rounded-md border border-border bg-canvas px-3.5 py-2.5 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none sm:text-sm"
-            />
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="shrink-0 rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              {copied ? "Copied" : "Copy Link"}
-            </button>
-          </div>
-        </div>
+        {completed.channel === "magic_link" ? (
+          <>
+            <div className="mt-6">
+              <label
+                htmlFor="magic-link-output"
+                className="block font-mono text-xs text-muted uppercase"
+              >
+                Magic Link (key stays in #fragment)
+              </label>
+              <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+                <input
+                  id="magic-link-output"
+                  type="text"
+                  readOnly
+                  value={completed.shareUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="w-full rounded-md border border-border bg-canvas px-3.5 py-2.5 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none sm:text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="shrink-0 rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+                >
+                  {copied ? "Copied" : "Copy Link"}
+                </button>
+              </div>
+            </div>
 
-        <div className="mt-5 rounded-md border border-warning/30 bg-warning/10 p-4 text-sm text-amber-200">
-          Gateward does not store this link&apos;s decryption key. If you close
-          this window before copying it, you will need to create a new transfer.
-        </div>
+            <div className="mt-5 rounded-md border border-warning/30 bg-warning/10 p-4 text-sm text-amber-200">
+              Gateward does not store this link&apos;s decryption key. If you
+              close this window before copying it, you will need to create a new
+              transfer.
+            </div>
+          </>
+        ) : (
+          <div className="mt-6 rounded-md border border-accent/30 bg-accent/10 p-4 text-sm text-emerald-100">
+            {completed.channel === "contact_drop" ? (
+              <>
+                Encrypted directly to{" "}
+                <span className="font-mono font-semibold">
+                  {completed.recipientEmail}
+                </span>
+                &apos;s X25519 identity key. A zero-key notification email was
+                sent pointing them to{" "}
+                <span className="font-mono">/app/contacts</span>.
+              </>
+            ) : (
+              <>
+                Handoff link sent to{" "}
+                <span className="font-mono font-semibold">
+                  {completed.recipientEmail}
+                </span>
+                . The email carries only <span className="font-mono">KeyA</span>
+                ; Gateward withholds <span className="font-mono">KeyB</span>{" "}
+                until they confirm a 6-digit email verification code.
+              </>
+            )}
+          </div>
+        )}
 
         {completed.pinProtected && (
           <div className="mt-3 rounded-md border border-accent/30 bg-accent/10 p-4 text-sm text-emerald-200">
@@ -521,6 +967,98 @@ export function SendTransferForm() {
           </button>
         </div>
       </div>
+
+      <fieldset className="mt-6" disabled={isSubmitting}>
+        <legend className="font-mono text-xs text-muted uppercase">
+          Delivery Channel
+        </legend>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setDeliveryChannel("magic_link");
+              setErrorMessage(null);
+            }}
+            className={`rounded-md border px-4 py-3 text-left transition-colors ${
+              deliveryChannel === "magic_link"
+                ? "border-accent bg-accent/10 text-emerald-100"
+                : "border-border bg-canvas text-zinc-300 hover:border-zinc-600"
+            }`}
+          >
+            <div className="text-xs font-semibold">Copy Magic Link</div>
+            <div className="mt-0.5 text-[11px] text-muted">
+              Generate a #fragment URL to paste into Slack, SMS, or email
+              yourself.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDeliveryChannel("email");
+              setErrorMessage(null);
+            }}
+            className={`rounded-md border px-4 py-3 text-left transition-colors ${
+              deliveryChannel === "email"
+                ? "border-accent bg-accent/10 text-emerald-100"
+                : "border-border bg-canvas text-zinc-300 hover:border-zinc-600"
+            }`}
+          >
+            <div className="text-xs font-semibold">Send via Email</div>
+            <div className="mt-0.5 text-[11px] text-muted">
+              Two-Key Turn OTP for external recipients, or zero-key alert for
+              Verified Contacts.
+            </div>
+          </button>
+        </div>
+
+        {deliveryChannel === "email" && (
+          <div className="mt-4 rounded-md border border-border bg-canvas p-4">
+            <label
+              htmlFor="recipient-email-input"
+              className="block font-mono text-xs text-muted uppercase"
+            >
+              Recipient Email Address
+            </label>
+            <input
+              id="recipient-email-input"
+              type="email"
+              required
+              value={recipientEmail}
+              onChange={(e) => {
+                setRecipientEmail(e.target.value);
+                setErrorMessage(null);
+              }}
+              placeholder="client@company.com"
+              className="mt-1.5 w-full rounded-md border border-border bg-surface px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+            />
+            {matchedContact ? (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent uppercase">
+                  Verified Contact · X25519 Inbox Drop
+                </span>
+                <span className="text-zinc-400">
+                  {matchedContact.fingerprintVerified
+                    ? "Fingerprint verified. Zero keys will be emailed."
+                    : "Accepted pairing (fingerprint unverified). Zero keys will be emailed."}
+                </span>
+              </div>
+            ) : (
+              normalizedEmail.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent uppercase">
+                    Split-Key Email Delivery
+                  </span>
+                  <span className="text-zinc-400">
+                    Two-Key Turn: email sends KeyA; Gateward holds KeyB behind a
+                    6-digit email OTP.
+                  </span>
+                </div>
+              )
+            )}
+          </div>
+        )}
+      </fieldset>
 
       <div className="mt-6">
         {mode === "secret" ? (
@@ -649,62 +1187,64 @@ export function SendTransferForm() {
         </div>
       </fieldset>
 
-      <div className="mt-6 rounded-md border border-border bg-canvas p-4">
-        <label className="flex items-center justify-between gap-4">
-          <div>
-            <span className="font-mono text-xs font-medium text-zinc-200 uppercase">
-              Require 2FA PIN / Passcode (Optional)
-            </span>
-            <p className="mt-0.5 text-xs text-muted">
-              Binds payload encryption to an out-of-band PIN and auto-burns
-              after 5 failed attempts.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            disabled={isSubmitting}
-            checked={pinEnabled}
-            onChange={(e) => {
-              setPinEnabled(e.target.checked);
-              if (!e.target.checked) {
-                setPinInput("");
-              }
-            }}
-            className="h-4 w-4 rounded border-border bg-surface accent-accent"
-          />
-        </label>
-
-        {pinEnabled && (
-          <div className="mt-4 border-t border-border pt-4">
-            <label
-              htmlFor="transfer-pin-input"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              2FA PIN (minimum 6 characters)
-            </label>
-            <div className="mt-1.5 flex gap-2">
-              <input
-                id="transfer-pin-input"
-                type={showPin ? "text" : "password"}
-                autoComplete="off"
-                minLength={6}
-                disabled={isSubmitting}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter 6+ digit PIN or passcode"
-                className="w-full rounded-md border border-border bg-surface px-3.5 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPin((prev) => !prev)}
-                className="shrink-0 rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-500"
-              >
-                {showPin ? "Hide" : "Show"}
-              </button>
+      {matchedContact === null && (
+        <div className="mt-6 rounded-md border border-border bg-canvas p-4">
+          <label className="flex items-center justify-between gap-4">
+            <div>
+              <span className="font-mono text-xs font-medium text-zinc-200 uppercase">
+                Require 2FA PIN / Passcode (Optional)
+              </span>
+              <p className="mt-0.5 text-xs text-muted">
+                Binds payload encryption to an out-of-band PIN and auto-burns
+                after 5 failed attempts.
+              </p>
             </div>
-          </div>
-        )}
-      </div>
+            <input
+              type="checkbox"
+              disabled={isSubmitting}
+              checked={pinEnabled}
+              onChange={(e) => {
+                setPinEnabled(e.target.checked);
+                if (!e.target.checked) {
+                  setPinInput("");
+                }
+              }}
+              className="h-4 w-4 rounded border-border bg-surface accent-accent"
+            />
+          </label>
+
+          {pinEnabled && (
+            <div className="mt-4 border-t border-border pt-4">
+              <label
+                htmlFor="transfer-pin-input"
+                className="block font-mono text-xs text-muted uppercase"
+              >
+                2FA PIN (minimum 6 characters)
+              </label>
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  id="transfer-pin-input"
+                  type={showPin ? "text" : "password"}
+                  autoComplete="off"
+                  minLength={6}
+                  disabled={isSubmitting}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="Enter 6+ digit PIN or passcode"
+                  className="w-full rounded-md border border-border bg-surface px-3.5 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((prev) => !prev)}
+                  className="shrink-0 rounded-md border border-border bg-elevated px-3 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-500"
+                >
+                  {showPin ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {progress && (
         <div
@@ -746,7 +1286,13 @@ export function SendTransferForm() {
           disabled={!canSubmit}
           className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isSubmitting ? "Encrypting & Uploading..." : "Encrypt & Create Link"}
+          {isSubmitting
+            ? "Encrypting & Uploading..."
+            : deliveryChannel === "email"
+              ? matchedContact
+                ? "Encrypt & Queue Contact Drop"
+                : "Encrypt & Queue Split-Key Email"
+              : "Encrypt & Create Link"}
         </button>
       </div>
     </form>
