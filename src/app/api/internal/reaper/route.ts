@@ -59,6 +59,10 @@ export async function POST(request: Request): Promise<Response> {
           `DELETE FROM transfer_otps WHERE transfer_id = $1`,
           [row.id],
         );
+        await client.query(
+          `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
+          [row.id],
+        );
 
         if (res.rowCount === 1) {
           await insertAuditEvent(client, {
@@ -91,6 +95,15 @@ export async function POST(request: Request): Promise<Response> {
      SET server_key_share = NULL
      WHERE server_key_share IS NOT NULL
        AND (status IN ('expired', 'burned') OR expires_at <= NOW())`,
+  );
+
+  await query(
+    `DELETE FROM transfer_key_envelopes
+     WHERE transfer_id IN (
+       SELECT id
+       FROM transfers
+       WHERE status IN ('expired', 'burned') OR expires_at <= NOW()
+     )`,
   );
 
   const expiredOtpsRes = await query(

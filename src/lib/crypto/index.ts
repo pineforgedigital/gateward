@@ -104,10 +104,17 @@ export {
 } from "./account";
 
 export {
+  buildMemberWrapAad,
   HKDF_INFO_MTK_WRAP,
+  HKDF_INFO_MTK_WRAP_MEMBER,
+  type RecipientPublicKeyInput,
+  unwrapMtkForMember,
   unwrapMtkForRecipient,
   WRAPPED_MTK_BYTES,
+  wrapMtkForMember,
   wrapMtkForRecipient,
+  wrapMtkForRecipients,
+  type WrappedMemberMtkResult,
   type WrappedMtkResult,
 } from "./asymmetric";
 

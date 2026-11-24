@@ -275,7 +275,7 @@ async function deriveTransferKeys(mtk, transferUuid, pinKey, serverKeyShare) {
   return { metadataKey, payloadKey };
 }
 
-async function wrapMtkForRecipient(mtk, recipientPubBytes, transferUuid) {
+async function wrapMtkWithInfo(mtk, recipientPubBytes, saltText, hkdfInfo, aadText) {
   const eph = await subtle.generateKey({ name: "X25519" }, true, [
     "deriveBits",
   ]);
@@ -301,8 +301,8 @@ async function wrapMtkForRecipient(mtk, recipientPubBytes, transferUuid) {
     {
       name: "HKDF",
       hash: "SHA-256",
-      salt: textEncoder.encode(transferUuid),
-      info: textEncoder.encode("gateward-v1-mtk-wrap"),
+      salt: textEncoder.encode(saltText),
+      info: textEncoder.encode(hkdfInfo),
     },
     hkdfBase,
     { name: "AES-GCM", length: 256 },
@@ -312,16 +312,18 @@ async function wrapMtkForRecipient(mtk, recipientPubBytes, transferUuid) {
   const wrappedMtk = await encryptAesGcm(
     wrapKey,
     mtk,
-    textEncoder.encode(transferUuid),
+    textEncoder.encode(aadText),
   );
   return { ephemeralPublicKey: ephPub, wrappedMtk };
 }
 
-async function unwrapMtkForRecipient(
+async function unwrapMtkWithInfo(
   wrappedMtkBytes,
   ephPubBytes,
   recipientPrivPkcs8,
-  transferUuid,
+  saltText,
+  hkdfInfo,
+  aadText,
 ) {
   const privKey = await subtle.importKey(
     "pkcs8",
@@ -347,8 +349,8 @@ async function unwrapMtkForRecipient(
     {
       name: "HKDF",
       hash: "SHA-256",
-      salt: textEncoder.encode(transferUuid),
-      info: textEncoder.encode("gateward-v1-mtk-wrap"),
+      salt: textEncoder.encode(saltText),
+      info: textEncoder.encode(hkdfInfo),
     },
     hkdfBase,
     { name: "AES-GCM", length: 256 },
@@ -358,7 +360,65 @@ async function unwrapMtkForRecipient(
   return decryptAesGcm(
     wrapKey,
     wrappedMtkBytes,
-    textEncoder.encode(transferUuid),
+    textEncoder.encode(aadText),
+  );
+}
+
+async function wrapMtkForRecipient(mtk, recipientPubBytes, transferUuid) {
+  return wrapMtkWithInfo(
+    mtk,
+    recipientPubBytes,
+    transferUuid,
+    "gateward-v1-mtk-wrap",
+    transferUuid,
+  );
+}
+
+async function unwrapMtkForRecipient(
+  wrappedMtkBytes,
+  ephPubBytes,
+  recipientPrivPkcs8,
+  transferUuid,
+) {
+  return unwrapMtkWithInfo(
+    wrappedMtkBytes,
+    ephPubBytes,
+    recipientPrivPkcs8,
+    transferUuid,
+    "gateward-v1-mtk-wrap",
+    transferUuid,
+  );
+}
+
+async function wrapMtkForMember(
+  mtk,
+  recipientPubBytes,
+  transferUuid,
+  recipientUserId,
+) {
+  return wrapMtkWithInfo(
+    mtk,
+    recipientPubBytes,
+    transferUuid,
+    "gateward-v1-mtk-wrap-member",
+    `${transferUuid}:${recipientUserId}`,
+  );
+}
+
+async function unwrapMtkForMember(
+  wrappedMtkBytes,
+  ephPubBytes,
+  recipientPrivPkcs8,
+  transferUuid,
+  recipientUserId,
+) {
+  return unwrapMtkWithInfo(
+    wrappedMtkBytes,
+    ephPubBytes,
+    recipientPrivPkcs8,
+    transferUuid,
+    "gateward-v1-mtk-wrap-member",
+    `${transferUuid}:${recipientUserId}`,
   );
 }
 
@@ -592,11 +652,12 @@ async function main() {
   const createdUserIds = [];
   const createdTransferIds = [];
   const createdDropboxIds = [];
+  const createdOrgIds = [];
 
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/12] Server ready at ${BASE_URL}`);
+    console.log(`[1/13] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -696,7 +757,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/12] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/13] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -799,7 +860,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/12] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/13] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -906,7 +967,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/12] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/13] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     // First confirm Free plan denies custom branding, then upgrade Alice to Pro
@@ -1100,7 +1161,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/12] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/13] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1244,7 +1305,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/12] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/13] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1300,7 +1361,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/12] Sliding-window 429 rate limiting passed");
+    console.log("[7/13] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1329,7 +1390,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/12] Public CSP headers & reaper cleanup passed");
+    console.log("[8/13] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1720,7 +1781,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/12] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/13] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1836,7 +1897,7 @@ async function main() {
     }
 
     console.log(
-      "[10/12] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/13] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2036,7 +2097,7 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/12] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/13] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
@@ -2201,7 +2262,472 @@ async function main() {
     assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
 
     console.log(
-      "[12/12] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+      "[12/13] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+    );
+
+    // 13. Organizations, RBAC, Multi-Recipient X25519 Team Dropboxes & Revocation
+    const proOrgBlocked = await alice.req("/api/orgs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Pro Blocked Org" }),
+    });
+    assert.equal(proOrgBlocked.status, 403);
+    assert.equal(proOrgBlocked.json.error, "PLAN_UPGRADE_REQUIRED");
+    assert.equal(proOrgBlocked.json.code, "TEAM_PLAN_REQUIRED");
+
+    const aliceToTeam = await alice.req("/api/billing/dev-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: "team" }),
+    });
+    assert.equal(aliceToTeam.status, 200);
+    assert.equal(aliceToTeam.json.plan_tier, "team");
+
+    const orgRes = await alice.req("/api/orgs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Pineforge E2E Team" }),
+    });
+    assert.equal(orgRes.status, 201);
+    const orgId = orgRes.json.organization.id;
+    createdOrgIds.push(orgId);
+    const aliceMemberId = orgRes.json.organization.members[0].id;
+
+    const orgBrandRes = await alice.req(`/api/orgs/${orgId}/branding`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Pineforge Security Team",
+        brand_accent_hex: "#1D4ED8",
+      }),
+    });
+    assert.equal(orgBrandRes.status, 200);
+    assert.equal(orgBrandRes.json.branding.brand_accent_hex, "#1D4ED8");
+
+    await clearMailpitMessages();
+    const inviteRes = await alice.req(`/api/orgs/${orgId}/members`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: bobBundle.email, role: "member" }),
+    });
+    assert.equal(inviteRes.status, 201);
+    const bobMemberId = inviteRes.json.member.id;
+    assert.equal(inviteRes.json.member.status, "pending");
+
+    const inviteMsg = await waitForMailpitMessage(
+      bobBundle.email,
+      "Invitation to join",
+    );
+    assert.ok((inviteMsg.Text ?? "").includes("/app/team"));
+    assert.ok(!(inviteMsg.Text ?? "").includes("BEGIN PRIVATE KEY"));
+
+    const bobOrgsBeforeAccept = await bob.req("/api/orgs");
+    assert.equal(bobOrgsBeforeAccept.status, 200);
+    assert.ok(
+      bobOrgsBeforeAccept.json.pending_invites.some(
+        (inv) => inv.memberId === bobMemberId && inv.organizationId === orgId,
+      ),
+    );
+
+    const acceptRes = await bob.req(
+      `/api/orgs/${orgId}/members/${bobMemberId}/accept`,
+      { method: "POST" },
+    );
+    assert.equal(acceptRes.status, 200);
+    assert.equal(acceptRes.json.member.status, "active");
+
+    const teamBoxRes = await alice.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Team Intake Vault",
+        organization_id: orgId,
+        max_size_bytes: 512 * 1024 * 1024,
+        ttl_seconds: 604800,
+      }),
+    });
+    assert.equal(teamBoxRes.status, 201);
+    const teamDropboxId = teamBoxRes.json.dropbox.id;
+    createdDropboxIds.push(teamDropboxId);
+    assert.equal(teamBoxRes.json.dropbox.organizationId, orgId);
+    assert.equal(teamBoxRes.json.dropbox.activeRecipientCount, 2);
+
+    const teamPortal1 = await fetch(`${BASE_URL}/u/${teamDropboxId}`);
+    const teamPortal2 = await fetch(`${BASE_URL}/u/${teamDropboxId}`);
+    assert.equal(teamPortal1.status, 200);
+    const tpHtml = await teamPortal1.text();
+    const tpNonce1 = extractCspNonce(
+      teamPortal1.headers.get("content-security-policy"),
+    );
+    const tpNonce2 = extractCspNonce(
+      teamPortal2.headers.get("content-security-policy"),
+    );
+    assert.ok(tpNonce1 && tpNonce2 && tpNonce1 !== tpNonce2);
+    assert.ok(tpHtml.includes("#1D4ED8"));
+    assert.ok(tpHtml.includes("Pineforge Security Team"));
+
+    const teamPubRes = await fetch(
+      `${BASE_URL}/api/dropboxes/${teamDropboxId}/public`,
+    );
+    assert.equal(teamPubRes.status, 200);
+    const teamPubText = await teamPubRes.text();
+    const teamPubJson = JSON.parse(teamPubText);
+    assert.equal(teamPubJson.is_team, true);
+    assert.equal(teamPubJson.recipients.length, 2);
+    assert.equal(teamPubText.includes(aliceBundle.email), false);
+    assert.equal(teamPubText.includes(bobBundle.email), false);
+
+    // External uploader encrypts multi-file v2 bundle to BOTH Alice & Bob
+    const teamFile1 = textEncoder.encode("team-confidential-contract-pdf-data");
+    const teamFile2 = textEncoder.encode("team-wire-instructions-2026");
+    const teamPayload = new Uint8Array(
+      teamFile1.byteLength + teamFile2.byteLength,
+    );
+    teamPayload.set(teamFile1, 0);
+    teamPayload.set(teamFile2, teamFile1.byteLength);
+
+    const tInit1 = await fetch(`${BASE_URL}/api/dropboxes/${teamDropboxId}/init`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.130",
+      },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: teamPayload.byteLength,
+      }),
+    });
+    assert.equal(tInit1.status, 201);
+    const tInit1Json = await tInit1.json();
+    const teamTx1 = tInit1Json.transfer_uuid;
+    createdTransferIds.push(teamTx1);
+    assert.equal(tInit1Json.recipients.length, 2);
+
+    const tMtk1 = webcrypto.getRandomValues(new Uint8Array(32));
+    const tKeys1 = await deriveTransferKeys(tMtk1, teamTx1);
+    const tMetaObj1 = {
+      version: 2,
+      kind: "bundle",
+      originalSizeBytes: teamPayload.byteLength,
+      chunkCount: 1,
+      chunkSizeBytes: 5 * 1024 * 1024,
+      files: [
+        {
+          name: "contract.txt",
+          mimeType: "text/plain",
+          size: teamFile1.byteLength,
+          byteOffset: 0,
+          byteLength: teamFile1.byteLength,
+        },
+        {
+          name: "wire.txt",
+          mimeType: "text/plain",
+          size: teamFile2.byteLength,
+          byteOffset: teamFile1.byteLength,
+          byteLength: teamFile2.byteLength,
+        },
+      ],
+    };
+    const tMetaEnc1 = await encryptAesGcm(
+      tKeys1.metadataKey,
+      textEncoder.encode(JSON.stringify(tMetaObj1)),
+      textEncoder.encode(teamTx1),
+    );
+    const tChunkEnc1 = await encryptAesGcm(
+      tKeys1.payloadKey,
+      teamPayload,
+      buildChunkAad(teamTx1, 0, true),
+    );
+    const tPut1 = await fetch(tInit1Json.upload_urls[0], {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: tChunkEnc1,
+    });
+    assert.equal(tPut1.status, 200);
+
+    const wrappedEnvelopes1 = await Promise.all(
+      tInit1Json.recipients.map(async (r) => {
+        const wrapped = await wrapMtkForMember(
+          tMtk1,
+          b64uDecode(r.public_key),
+          teamTx1,
+          r.user_id,
+        );
+        return {
+          user_id: r.user_id,
+          ephemeral_public_key: b64uEncode(wrapped.ephemeralPublicKey),
+          wrapped_mtk: b64uEncode(wrapped.wrappedMtk),
+        };
+      }),
+    );
+
+    // Reject duplicate user_id envelope in /complete
+    const dupComplete = await fetch(
+      `${BASE_URL}/api/dropboxes/${teamDropboxId}/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transfer_uuid: teamTx1,
+          recipient_envelopes: [wrappedEnvelopes1[0], wrappedEnvelopes1[0]],
+          encrypted_metadata: b64uEncode(tMetaEnc1),
+        }),
+      },
+    );
+    assert.equal(dupComplete.status, 400);
+
+    const tComplete1 = await fetch(
+      `${BASE_URL}/api/dropboxes/${teamDropboxId}/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transfer_uuid: teamTx1,
+          recipient_envelopes: wrappedEnvelopes1,
+          encrypted_metadata: b64uEncode(tMetaEnc1),
+        }),
+      },
+    );
+    assert.equal(tComplete1.status, 200);
+
+    // Both Alice & Bob unlock their own private keys and decrypt teamTx1 identically
+    const [aliceBoxWorkspace, bobBoxWorkspace] = await Promise.all([
+      alice.req("/api/dropboxes"),
+      bob.req("/api/dropboxes"),
+    ]);
+    assert.equal(aliceBoxWorkspace.status, 200);
+    assert.equal(bobBoxWorkspace.status, 200);
+    assert.ok(
+      bobBoxWorkspace.json.inbound_transfers.some(
+        (tx) => tx.id === teamTx1 && tx.hasKeyEnvelope === true,
+      ),
+    );
+
+    const aliceIdentityPriv = await unwrapPrivateKeyWithKek(
+      aliceBundle.password,
+      aliceBoxWorkspace.json.account_keys.kdfSalt,
+      aliceBoxWorkspace.json.account_keys.encryptedPrivateKey,
+    );
+    const bobIdentityPriv = await unwrapPrivateKeyWithKek(
+      bobBundle.password,
+      bobBoxWorkspace.json.account_keys.kdfSalt,
+      bobBoxWorkspace.json.account_keys.encryptedPrivateKey,
+    );
+
+    for (const [jar, privKey, expectedUid] of [
+      [alice, aliceIdentityPriv, aliceBundle.id],
+      [bob, bobIdentityPriv, bobBundle.id],
+    ]) {
+      const decRes = await jar.req(
+        `/api/transfers/${teamTx1}/decrypt-inbound`,
+        { method: "POST" },
+      );
+      assert.equal(decRes.status, 200);
+      assert.equal(decRes.json.wrap_mode, "member");
+      assert.equal(decRes.json.envelope_user_id, expectedUid);
+
+      const unwrappedMtk = await unwrapMtkForMember(
+        b64uDecode(decRes.json.wrapped_mtk),
+        b64uDecode(decRes.json.ephemeral_public_key),
+        privKey,
+        teamTx1,
+        expectedUid,
+      );
+      const decKeys = await deriveTransferKeys(unwrappedMtk, teamTx1);
+      const decMeta = JSON.parse(
+        textDecoder.decode(
+          await decryptAesGcm(
+            decKeys.metadataKey,
+            b64uDecode(decRes.json.encrypted_metadata),
+            textEncoder.encode(teamTx1),
+          ),
+        ),
+      );
+      assert.equal(decMeta.version, 2);
+      assert.equal(decMeta.files.length, 2);
+      const decBytes = await decryptAesGcm(
+        decKeys.payloadKey,
+        new Uint8Array(
+          await (await fetch(decRes.json.download_urls[0])).arrayBuffer(),
+        ),
+        buildChunkAad(teamTx1, 0, true),
+      );
+      assert.deepEqual(decBytes, teamPayload);
+    }
+
+    // Sole active owner cannot be revoked
+    const soleOwnerRevoke = await alice.req(
+      `/api/orgs/${orgId}/members/${aliceMemberId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "revoked" }),
+      },
+    );
+    assert.equal(soleOwnerRevoke.status, 409);
+
+    // Revoke Bob -> immediately blocked from existing & new submissions
+    const revokeBobRes = await alice.req(
+      `/api/orgs/${orgId}/members/${bobMemberId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "revoked" }),
+      },
+    );
+    assert.equal(revokeBobRes.status, 200);
+    assert.equal(revokeBobRes.json.member.status, "revoked");
+
+    const revokedBobDecryptOld = await bob.req(
+      `/api/transfers/${teamTx1}/decrypt-inbound`,
+      { method: "POST" },
+    );
+    assert.equal(revokedBobDecryptOld.status, 403);
+
+    // Public recipients list shrinks to 1 (Alice only)
+    const teamPubAfterRevoke = await (
+      await fetch(`${BASE_URL}/api/dropboxes/${teamDropboxId}/public`)
+    ).json();
+    assert.equal(teamPubAfterRevoke.recipients.length, 1);
+    assert.equal(teamPubAfterRevoke.recipients[0].user_id, aliceBundle.id);
+
+    // Second submission goes only to Alice; Bob gets 403, Alice decrypts
+    const tSecret2 = textEncoder.encode("post-revocation-alice-only-secret");
+    const tInit2 = await fetch(`${BASE_URL}/api/dropboxes/${teamDropboxId}/init`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.130",
+      },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: tSecret2.byteLength,
+      }),
+    });
+    assert.equal(tInit2.status, 201);
+    const tInit2Json = await tInit2.json();
+    const teamTx2 = tInit2Json.transfer_uuid;
+    createdTransferIds.push(teamTx2);
+    assert.equal(tInit2Json.recipients.length, 1);
+
+    const tMtk2 = webcrypto.getRandomValues(new Uint8Array(32));
+    const tKeys2 = await deriveTransferKeys(tMtk2, teamTx2);
+    const tMetaEnc2 = await encryptAesGcm(
+      tKeys2.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "file",
+          filename: "after-revoke.txt",
+          mimeType: "text/plain",
+          originalSizeBytes: tSecret2.byteLength,
+          chunkCount: 1,
+          chunkSizeBytes: 5 * 1024 * 1024,
+        }),
+      ),
+      textEncoder.encode(teamTx2),
+    );
+    const tChunkEnc2 = await encryptAesGcm(
+      tKeys2.payloadKey,
+      tSecret2,
+      buildChunkAad(teamTx2, 0, true),
+    );
+    assert.equal(
+      (
+        await fetch(tInit2Json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: tChunkEnc2,
+        })
+      ).status,
+      200,
+    );
+    const aliceWrap2 = await wrapMtkForMember(
+      tMtk2,
+      b64uDecode(tInit2Json.recipients[0].public_key),
+      teamTx2,
+      tInit2Json.recipients[0].user_id,
+    );
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/dropboxes/${teamDropboxId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            transfer_uuid: teamTx2,
+            recipient_envelopes: [
+              {
+                user_id: tInit2Json.recipients[0].user_id,
+                ephemeral_public_key: b64uEncode(aliceWrap2.ephemeralPublicKey),
+                wrapped_mtk: b64uEncode(aliceWrap2.wrappedMtk),
+              },
+            ],
+            encrypted_metadata: b64uEncode(tMetaEnc2),
+          }),
+        })
+      ).status,
+      200,
+    );
+
+    assert.equal(
+      (
+        await bob.req(`/api/transfers/${teamTx2}/decrypt-inbound`, {
+          method: "POST",
+        })
+      ).status,
+      403,
+    );
+    const aliceDec2 = await alice.req(
+      `/api/transfers/${teamTx2}/decrypt-inbound`,
+      { method: "POST" },
+    );
+    assert.equal(aliceDec2.status, 200);
+    const aliceMtk2 = await unwrapMtkForMember(
+      b64uDecode(aliceDec2.json.wrapped_mtk),
+      b64uDecode(aliceDec2.json.ephemeral_public_key),
+      aliceIdentityPriv,
+      teamTx2,
+      aliceBundle.id,
+    );
+    const aliceKeys2 = await deriveTransferKeys(aliceMtk2, teamTx2);
+    const alicePlain2 = await decryptAesGcm(
+      aliceKeys2.payloadKey,
+      new Uint8Array(
+        await (await fetch(aliceDec2.json.download_urls[0])).arrayBuffer(),
+      ),
+      buildChunkAad(teamTx2, 0, true),
+    );
+    assert.deepEqual(alicePlain2, tSecret2);
+
+    // Explicit envelope shredding check on manual burn of teamTx1
+    const burnTeamRes = await alice.req(`/api/transfers/${teamTx1}/burn`, {
+      method: "POST",
+    });
+    assert.equal(burnTeamRes.status, 200);
+    await assertS3Gone(s3, teamTx1, 1);
+    const envCountRes = await pool.query(
+      `SELECT COUNT(*)::int AS cnt FROM transfer_key_envelopes WHERE transfer_id = $1`,
+      [teamTx1],
+    );
+    assert.equal(envCountRes.rows[0].cnt, 0);
+
+    // Re-verify both Alice and Bob SHA-256 audit chains remain 100% intact
+    const aliceChainFinal = await alice.req("/api/audit?verify=1");
+    assert.equal(aliceChainFinal.status, 200);
+    assert.equal(
+      await verifyAuditChainEntries(aliceChainFinal.json.events, aliceBundle.id),
+      aliceChainFinal.json.events.length,
+    );
+
+    const bobChainFinal = await bob.req("/api/audit?verify=1");
+    assert.equal(bobChainFinal.status, 200);
+    assert.equal(
+      await verifyAuditChainEntries(bobChainFinal.json.events, bobBundle.id),
+      bobChainFinal.json.events.length,
+    );
+
+    console.log(
+      "[13/13] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
@@ -2238,6 +2764,11 @@ async function main() {
       if (createdDropboxIds.length > 0) {
         await pool.query(`DELETE FROM dropboxes WHERE id = ANY($1::uuid[])`, [
           createdDropboxIds,
+        ]);
+      }
+      if (createdOrgIds.length > 0) {
+        await pool.query(`DELETE FROM organizations WHERE id = ANY($1::uuid[])`, [
+          createdOrgIds,
         ]);
       }
       if (createdUserIds.length > 0) {

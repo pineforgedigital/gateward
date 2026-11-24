@@ -9,7 +9,9 @@ export type EntitlementDenialCode =
   | "MAX_ACTIVE_DROPBOXES"
   | "MAX_VERIFIED_CONTACTS"
   | "CUSTOM_BRANDING_REQUIRED"
-  | "AUDIT_EXPORT_REQUIRED";
+  | "AUDIT_EXPORT_REQUIRED"
+  | "TEAM_PLAN_REQUIRED"
+  | "TEAM_SEAT_LIMIT_EXCEEDED";
 
 export interface EntitlementViolation {
   readonly code: EntitlementDenialCode;
@@ -213,6 +215,54 @@ export function checkAuditExportEntitlement(
       limit: false,
     };
   }
+  return null;
+}
+
+export function checkOrgCreateEntitlement(
+  tier: PlanTier,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (limits.teamSeatAllowance <= 1) {
+    return {
+      code: "TEAM_PLAN_REQUIRED",
+      message:
+        "Organizations and Zero-Knowledge Team Dropboxes require the Team plan.",
+      requiredTier: "team",
+      currentTier: tier,
+      limit: limits.teamSeatAllowance,
+    };
+  }
+  return null;
+}
+
+export function checkOrgSeatEntitlement(
+  ownerTier: PlanTier,
+  currentSeatCount: number,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(ownerTier);
+  if (limits.teamSeatAllowance <= 1) {
+    return {
+      code: "TEAM_PLAN_REQUIRED",
+      message:
+        "Inviting organization teammates requires an active Team plan.",
+      requiredTier: "team",
+      currentTier: ownerTier,
+      limit: limits.teamSeatAllowance,
+      currentUsage: currentSeatCount,
+    };
+  }
+
+  if (currentSeatCount >= limits.teamSeatAllowance) {
+    return {
+      code: "TEAM_SEAT_LIMIT_EXCEEDED",
+      message: `This organization has reached the ${limits.teamSeatAllowance}-seat Team allowance.`,
+      requiredTier: "team",
+      currentTier: ownerTier,
+      limit: limits.teamSeatAllowance,
+      currentUsage: currentSeatCount,
+    };
+  }
+
   return null;
 }
 

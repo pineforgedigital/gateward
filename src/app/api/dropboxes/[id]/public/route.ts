@@ -10,12 +10,21 @@ export const dynamic = "force-dynamic";
 interface PublicDropboxRow {
   id: string;
   title: string;
+  organization_id: string | null;
   max_size_bytes: string;
   expires_at: Date;
   owner_public_key: Buffer;
-  org_name: string | null;
-  brand_logo_url: string | null;
-  brand_accent_hex: string | null;
+  user_org_name: string | null;
+  user_brand_logo_url: string | null;
+  user_brand_accent_hex: string | null;
+  team_org_name: string | null;
+  team_brand_logo_url: string | null;
+  team_brand_accent_hex: string | null;
+}
+
+interface TeamRecipientKeyRow {
+  user_id: string;
+  public_key: Buffer;
 }
 
 export async function GET(
@@ -31,14 +40,19 @@ export async function GET(
     `SELECT
        d.id,
        d.title,
+       d.organization_id,
        d.max_size_bytes,
        d.expires_at,
        u.public_key AS owner_public_key,
-       u.org_name,
-       u.brand_logo_url,
-       u.brand_accent_hex
+       u.org_name AS user_org_name,
+       u.brand_logo_url AS user_brand_logo_url,
+       u.brand_accent_hex AS user_brand_accent_hex,
+       o.name AS team_org_name,
+       o.brand_logo_url AS team_brand_logo_url,
+       o.brand_accent_hex AS team_brand_accent_hex
      FROM dropboxes d
      JOIN users u ON u.id = d.owner_id
+     LEFT JOIN organizations o ON o.id = d.organization_id
      WHERE d.id = $1
        AND d.status = 'active'
        AND d.expires_at > NOW()
@@ -52,14 +66,62 @@ export async function GET(
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 
-  const branding = sanitizeStoredBranding(row);
+  if (row.organization_id) {
+    const recipientsRes = await query<TeamRecipientKeyRow>(
+      `SELECT om.user_id, u.public_key
+       FROM organization_members om
+       JOIN users u ON u.id = om.user_id
+       WHERE om.organization_id = $1
+         AND om.status = 'active'
+       ORDER BY om.created_at ASC`,
+      [row.organization_id],
+    );
+
+    if (recipientsRes.rows.length === 0) {
+      return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
+    }
+
+    const branding = sanitizeStoredBranding({
+      org_name: row.team_org_name,
+      brand_logo_url: row.team_brand_logo_url,
+      brand_accent_hex: row.team_brand_accent_hex,
+    });
+
+    return jsonNoStore({
+      id: row.id,
+      title: row.title,
+      is_team: true,
+      organization_name: branding.orgName ?? row.team_org_name,
+      max_size_bytes: Number(row.max_size_bytes),
+      expires_at: row.expires_at.toISOString(),
+      owner_public_key: null,
+      recipients: recipientsRes.rows.map((r) => ({
+        user_id: r.user_id,
+        public_key: encodeBase64Url(new Uint8Array(r.public_key)),
+      })),
+      branding: {
+        org_name: branding.orgName,
+        brand_logo_url: branding.brandLogoUrl,
+        brand_accent_hex: branding.brandAccentHex,
+      },
+    });
+  }
+
+  const branding = sanitizeStoredBranding({
+    org_name: row.user_org_name,
+    brand_logo_url: row.user_brand_logo_url,
+    brand_accent_hex: row.user_brand_accent_hex,
+  });
 
   return jsonNoStore({
     id: row.id,
     title: row.title,
+    is_team: false,
+    organization_name: null,
     max_size_bytes: Number(row.max_size_bytes),
     expires_at: row.expires_at.toISOString(),
     owner_public_key: encodeBase64Url(new Uint8Array(row.owner_public_key)),
+    recipients: null,
     branding: {
       org_name: branding.orgName,
       brand_logo_url: branding.brandLogoUrl,

@@ -9,15 +9,18 @@ import { transferIdSchema } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
 
-interface InboundDecryptRow {
+interface LockedTransferRow {
   id: string;
-  direction: "inbound_dropbox" | "contact_drop";
+  recipient_id: string | null;
+  organization_id: string | null;
+  direction: string;
   encrypted_metadata: Buffer;
-  ephemeral_public_key: Buffer;
-  wrapped_mtk: Buffer;
+  ephemeral_public_key: Buffer | null;
+  wrapped_mtk: Buffer | null;
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
+  status: string;
   expires_at: Date;
 }
 
@@ -29,6 +32,10 @@ async function purgeExpiredInbound(
   try {
     await deleteTransferChunks(transferId, chunkCount);
     await withTransaction(async (client) => {
+      await client.query(
+        `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
+        [transferId],
+      );
       const updated = await client.query<{ id: string }>(
         `UPDATE transfers
          SET storage_purged_at = NOW()
@@ -67,59 +74,158 @@ export async function POST(
   const ipHash = hashClientIp(request);
 
   const outcome = await withTransaction(async (client) => {
-    const activeRes = await client.query<InboundDecryptRow>(
-      `UPDATE transfers
-       SET download_count = download_count + 1,
-           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END
-       WHERE id = $1
-         AND recipient_id = $2
-         AND direction IN ('inbound_dropbox', 'contact_drop')
-         AND status = 'active'
-         AND expires_at > NOW()
-         AND ephemeral_public_key IS NOT NULL
-         AND wrapped_mtk IS NOT NULL
-       RETURNING
-         id,
-         direction,
-         encrypted_metadata,
-         ephemeral_public_key,
-         wrapped_mtk,
-         chunk_count,
-         total_size_bytes,
-         burn_after_view,
-         expires_at`,
-      [id, session.user.id],
+    const txRes = await client.query<LockedTransferRow>(
+      `SELECT
+         t.id,
+         t.recipient_id,
+         d.organization_id,
+         t.direction,
+         t.encrypted_metadata,
+         t.ephemeral_public_key,
+         t.wrapped_mtk,
+         t.chunk_count,
+         t.total_size_bytes,
+         t.burn_after_view,
+         t.status,
+         t.expires_at
+       FROM transfers t
+       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+       WHERE t.id = $1
+       FOR UPDATE OF t`,
+      [id],
     );
 
-    const activeRow = activeRes.rows[0];
-    if (activeRow) {
+    const tx = txRes.rows[0];
+    if (
+      !tx ||
+      (tx.direction !== "inbound_dropbox" && tx.direction !== "contact_drop")
+    ) {
+      return { kind: "unavailable" as const, expiredChunkCount: null };
+    }
+
+    if (tx.organization_id !== null) {
+      const memberRes = await client.query<{ status: string }>(
+        `SELECT status
+         FROM organization_members
+         WHERE organization_id = $1
+           AND user_id = $2
+         LIMIT 1`,
+        [tx.organization_id, session.user.id],
+      );
+      const member = memberRes.rows[0];
+      if (!member || member.status !== "active") {
+        return {
+          kind: "forbidden" as const,
+          error:
+            "Active organization membership is required to decrypt this team dropbox submission.",
+        };
+      }
+
+      if (tx.status !== "active") {
+        return { kind: "unavailable" as const, expiredChunkCount: null };
+      }
+
+      if (tx.expires_at.getTime() <= Date.now()) {
+        await client.query(
+          `UPDATE transfers SET status = 'expired' WHERE id = $1`,
+          [tx.id],
+        );
+        return { kind: "unavailable" as const, expiredChunkCount: tx.chunk_count };
+      }
+
+      const envelopeRes = await client.query<{
+        ephemeral_public_key: Buffer;
+        wrapped_mtk: Buffer;
+      }>(
+        `SELECT ephemeral_public_key, wrapped_mtk
+         FROM transfer_key_envelopes
+         WHERE transfer_id = $1
+           AND user_id = $2
+         LIMIT 1`,
+        [tx.id, session.user.id],
+      );
+      const envelope = envelopeRes.rows[0];
+      if (!envelope) {
+        return {
+          kind: "forbidden" as const,
+          error:
+            "No key envelope exists for your account on this submission (uploaded before your membership became active).",
+        };
+      }
+
+      await client.query(
+        `UPDATE transfers
+         SET download_count = download_count + 1,
+             status = CASE WHEN burn_after_view THEN 'burned' ELSE status END
+         WHERE id = $1`,
+        [tx.id],
+      );
+
       await insertAuditEvent(client, {
-        transferId: activeRow.id,
+        transferId: tx.id,
         actorUserId: session.user.id,
         eventType: "downloaded",
         ipHash,
       });
-      return { kind: "active" as const, row: activeRow };
+
+      return {
+        kind: "active" as const,
+        wrapMode: "member" as const,
+        envelopeUserId: session.user.id,
+        row: {
+          ...tx,
+          ephemeral_public_key: envelope.ephemeral_public_key,
+          wrapped_mtk: envelope.wrapped_mtk,
+        },
+      };
     }
 
-    const expiredRes = await client.query<{ chunk_count: number }>(
+    if (tx.recipient_id !== session.user.id || tx.status !== "active") {
+      return { kind: "unavailable" as const, expiredChunkCount: null };
+    }
+
+    if (tx.expires_at.getTime() <= Date.now()) {
+      await client.query(
+        `UPDATE transfers SET status = 'expired' WHERE id = $1`,
+        [tx.id],
+      );
+      return { kind: "unavailable" as const, expiredChunkCount: tx.chunk_count };
+    }
+
+    if (!tx.ephemeral_public_key || !tx.wrapped_mtk) {
+      return { kind: "unavailable" as const, expiredChunkCount: null };
+    }
+
+    await client.query(
       `UPDATE transfers
-       SET status = 'expired'
-       WHERE id = $1
-         AND recipient_id = $2
-         AND direction IN ('inbound_dropbox', 'contact_drop')
-         AND status = 'active'
-         AND expires_at <= NOW()
-       RETURNING chunk_count`,
-      [id, session.user.id],
+       SET download_count = download_count + 1,
+           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END
+       WHERE id = $1`,
+      [tx.id],
     );
 
-    const expiredRow = expiredRes.rows[0];
+    await insertAuditEvent(client, {
+      transferId: tx.id,
+      actorUserId: session.user.id,
+      eventType: "downloaded",
+      ipHash,
+    });
+
     return {
-      kind: "unavailable" as const,
-      expiredChunkCount: expiredRow ? expiredRow.chunk_count : null,
+      kind: "active" as const,
+      wrapMode: "recipient" as const,
+      envelopeUserId: null,
+      row: {
+        ...tx,
+        ephemeral_public_key: tx.ephemeral_public_key,
+        wrapped_mtk: tx.wrapped_mtk,
+      },
     };
   });
+
+  if (outcome.kind === "forbidden") {
+    return jsonNoStore({ error: outcome.error }, 403);
+  }
 
   if (outcome.kind === "unavailable") {
     if (outcome.expiredChunkCount !== null) {
@@ -136,6 +242,8 @@ export async function POST(
   return jsonNoStore({
     transfer_uuid: outcome.row.id,
     direction: outcome.row.direction,
+    wrap_mode: outcome.wrapMode,
+    envelope_user_id: outcome.envelopeUserId,
     encrypted_metadata: encodeBase64Url(
       new Uint8Array(outcome.row.encrypted_metadata),
     ),

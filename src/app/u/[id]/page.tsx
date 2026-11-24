@@ -18,12 +18,21 @@ export const dynamic = "force-dynamic";
 interface PublicDropboxRow {
   id: string;
   title: string;
+  organization_id: string | null;
   max_size_bytes: string;
   expires_at: Date;
   owner_public_key: Buffer;
-  org_name: string | null;
-  brand_logo_url: string | null;
-  brand_accent_hex: string | null;
+  user_org_name: string | null;
+  user_brand_logo_url: string | null;
+  user_brand_accent_hex: string | null;
+  team_org_name: string | null;
+  team_brand_logo_url: string | null;
+  team_brand_accent_hex: string | null;
+}
+
+interface TeamRecipientRow {
+  user_id: string;
+  public_key: Buffer;
 }
 
 export default async function PublicDropboxPage({
@@ -42,14 +51,19 @@ export default async function PublicDropboxPage({
       `SELECT
          d.id,
          d.title,
+         d.organization_id,
          d.max_size_bytes,
          d.expires_at,
          u.public_key AS owner_public_key,
-         u.org_name,
-         u.brand_logo_url,
-         u.brand_accent_hex
+         u.org_name AS user_org_name,
+         u.brand_logo_url AS user_brand_logo_url,
+         u.brand_accent_hex AS user_brand_accent_hex,
+         o.name AS team_org_name,
+         o.brand_logo_url AS team_brand_logo_url,
+         o.brand_accent_hex AS team_brand_accent_hex
        FROM dropboxes d
        JOIN users u ON u.id = d.owner_id
+       LEFT JOIN organizations o ON o.id = d.organization_id
        WHERE d.id = $1
          AND d.status = 'active'
          AND d.expires_at > NOW()
@@ -60,14 +74,56 @@ export default async function PublicDropboxPage({
 
     const row = result.rows[0];
     if (row) {
-      dropbox = {
-        id: row.id,
-        title: row.title,
-        maxSizeBytes: Number(row.max_size_bytes),
-        expiresAt: row.expires_at.toISOString(),
-        ownerPublicKey: encodeBase64Url(new Uint8Array(row.owner_public_key)),
-      };
-      branding = sanitizeStoredBranding(row);
+      if (row.organization_id) {
+        const recipientsRes = await query<TeamRecipientRow>(
+          `SELECT om.user_id, u.public_key
+           FROM organization_members om
+           JOIN users u ON u.id = om.user_id
+           WHERE om.organization_id = $1
+             AND om.status = 'active'
+           ORDER BY om.created_at ASC`,
+          [row.organization_id],
+        );
+
+        if (recipientsRes.rows.length > 0) {
+          branding = sanitizeStoredBranding({
+            org_name: row.team_org_name,
+            brand_logo_url: row.team_brand_logo_url,
+            brand_accent_hex: row.team_brand_accent_hex,
+          });
+          dropbox = {
+            id: row.id,
+            title: row.title,
+            isTeam: true,
+            organizationName: branding.orgName ?? row.team_org_name,
+            maxSizeBytes: Number(row.max_size_bytes),
+            expiresAt: row.expires_at.toISOString(),
+            ownerPublicKey: null,
+            recipients: recipientsRes.rows.map((r) => ({
+              userId: r.user_id,
+              publicKey: encodeBase64Url(new Uint8Array(r.public_key)),
+            })),
+          };
+        }
+      } else {
+        dropbox = {
+          id: row.id,
+          title: row.title,
+          isTeam: false,
+          organizationName: null,
+          maxSizeBytes: Number(row.max_size_bytes),
+          expiresAt: row.expires_at.toISOString(),
+          ownerPublicKey: encodeBase64Url(
+            new Uint8Array(row.owner_public_key),
+          ),
+          recipients: null,
+        };
+        branding = sanitizeStoredBranding({
+          org_name: row.user_org_name,
+          brand_logo_url: row.user_brand_logo_url,
+          brand_accent_hex: row.user_brand_accent_hex,
+        });
+      }
     }
   }
 

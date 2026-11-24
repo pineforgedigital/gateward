@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 class DropboxUnavailableError extends Error {}
 
+class EnvelopeValidationError extends Error {}
+
 interface CompletedTransferRow {
   id: string;
   expires_at: Date;
@@ -53,6 +55,7 @@ export async function POST(
     transfer_uuid,
     ephemeral_public_key,
     wrapped_mtk,
+    recipient_envelopes,
     encrypted_metadata,
   } = parsed.data;
 
@@ -60,19 +63,109 @@ export async function POST(
 
   try {
     const completed = await withTransaction(async (client) => {
-      const dropboxUpdate = await client.query<{ id: string }>(
+      const dropboxUpdate = await client.query<{
+        id: string;
+        organization_id: string | null;
+      }>(
         `UPDATE dropboxes
          SET submission_count = submission_count + 1
          WHERE id = $1
            AND status = 'active'
            AND expires_at > NOW()
            AND submission_count < max_submissions
-         RETURNING id`,
+         RETURNING id, organization_id`,
         [dropboxId],
       );
 
-      if (dropboxUpdate.rowCount !== 1) {
+      const boxRow = dropboxUpdate.rows[0];
+      if (!boxRow) {
         throw new DropboxUnavailableError();
+      }
+
+      if (boxRow.organization_id) {
+        if (!recipient_envelopes || recipient_envelopes.length === 0) {
+          throw new EnvelopeValidationError(
+            "Team dropbox submissions require per-member recipient_envelopes.",
+          );
+        }
+
+        const activeMembersRes = await client.query<{ user_id: string }>(
+          `SELECT user_id
+           FROM organization_members
+           WHERE organization_id = $1
+             AND status = 'active'`,
+          [boxRow.organization_id],
+        );
+        const activeUserIds = new Set(
+          activeMembersRes.rows.map((r) => r.user_id),
+        );
+        if (activeUserIds.size === 0) {
+          throw new DropboxUnavailableError();
+        }
+
+        for (const env of recipient_envelopes) {
+          if (!activeUserIds.has(env.user_id)) {
+            throw new EnvelopeValidationError(
+              `Recipient ${env.user_id} is not an active member of this organization.`,
+            );
+          }
+        }
+
+        const transferUpdate = await client.query<CompletedTransferRow>(
+          `UPDATE transfers
+           SET encrypted_metadata = $2,
+               ephemeral_public_key = NULL,
+               wrapped_mtk = NULL,
+               status = 'active'
+           WHERE id = $1
+             AND dropbox_id = $3
+             AND direction = 'inbound_dropbox'
+             AND status = 'pending'
+             AND expires_at > NOW()
+           RETURNING id, expires_at`,
+          [
+            transfer_uuid,
+            decodeEncryptedMetadataBase64Url(encrypted_metadata),
+            dropboxId,
+          ],
+        );
+
+        const row = transferUpdate.rows[0];
+        if (!row) {
+          throw new DropboxUnavailableError();
+        }
+
+        for (const env of recipient_envelopes) {
+          await client.query(
+            `INSERT INTO transfer_key_envelopes (
+               transfer_id,
+               user_id,
+               ephemeral_public_key,
+               wrapped_mtk
+             )
+             VALUES ($1, $2, $3, $4)`,
+            [
+              row.id,
+              env.user_id,
+              Buffer.from(decodeBase64Url(env.ephemeral_public_key)),
+              Buffer.from(decodeBase64Url(env.wrapped_mtk)),
+            ],
+          );
+        }
+
+        await insertAuditEvent(client, {
+          transferId: row.id,
+          eventType: "created",
+          ipHash,
+        });
+
+        return row;
+      }
+
+      if (!ephemeral_public_key || !wrapped_mtk) {
+        throw new EnvelopeValidationError(
+          "Personal dropbox submissions require ephemeral_public_key and wrapped_mtk.",
+        );
       }
 
       const transferUpdate = await client.query<CompletedTransferRow>(
@@ -116,6 +209,9 @@ export async function POST(
       expires_at: completed.expires_at.toISOString(),
     });
   } catch (error) {
+    if (error instanceof EnvelopeValidationError) {
+      return jsonNoStore({ error: error.message }, 400);
+    }
     if (error instanceof DropboxUnavailableError) {
       return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
     }

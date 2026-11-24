@@ -7,8 +7,11 @@ import {
 } from "@/lib/dropboxes/validation";
 import {
   checkDropboxCreateEntitlement,
+  checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import { normalizePlanTier } from "@/lib/entitlements/plans";
+import type { OrgRole } from "@/lib/orgs/validation";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +19,21 @@ export const dynamic = "force-dynamic";
 interface CreatedDropboxRow {
   id: string;
   title: string;
+  organization_id: string | null;
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
   status: string;
   expires_at: Date;
   created_at: Date;
+}
+
+interface TeamOrgLookupRow {
+  id: string;
+  name: string;
+  owner_plan_tier: string;
+  member_role: OrgRole | null;
+  active_recipient_count: number;
 }
 
 export async function GET(): Promise<Response> {
@@ -34,6 +46,7 @@ export async function GET(): Promise<Response> {
   return jsonNoStore({
     dropboxes: workspace.dropboxes,
     inbound_transfers: workspace.inboundTransfers,
+    active_organizations: workspace.activeOrganizations,
     account_keys: workspace.accountKeys,
   });
 }
@@ -62,28 +75,101 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const { title, max_size_bytes, max_submissions, ttl_seconds } = parsed.data;
+  const {
+    title,
+    organization_id,
+    max_size_bytes,
+    max_submissions,
+    ttl_seconds,
+  } = parsed.data;
 
-  const activeRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM dropboxes
-     WHERE owner_id = $1
-       AND status = 'active'
-       AND expires_at > NOW()`,
-    [session.user.id],
-  );
-  const violation = checkDropboxCreateEntitlement(session.user.planTier, {
-    maxSizeBytes: max_size_bytes,
-    ttlSeconds: ttl_seconds,
-    currentActiveDropboxes: activeRes.rows[0]?.count ?? 0,
-  });
-  if (violation) {
-    return planUpgradeRequiredResponse(violation);
+  const orgId = organization_id ?? null;
+  let organizationName: string | null = null;
+  let memberRole: OrgRole | null = null;
+  let activeRecipientCount: number | null = null;
+
+  if (orgId) {
+    const orgRes = await query<TeamOrgLookupRow>(
+      `SELECT
+         o.id,
+         o.name,
+         owner_u.plan_tier AS owner_plan_tier,
+         om.role AS member_role,
+         (
+           SELECT COUNT(*)::int
+           FROM organization_members m2
+           WHERE m2.organization_id = o.id
+             AND m2.status = 'active'
+         ) AS active_recipient_count
+       FROM organizations o
+       JOIN users owner_u ON owner_u.id = o.owner_id
+       LEFT JOIN organization_members om
+         ON om.organization_id = o.id
+        AND om.user_id = $2
+        AND om.status = 'active'
+       WHERE o.id = $1
+       LIMIT 1`,
+      [orgId, session.user.id],
+    );
+    const orgRow = orgRes.rows[0];
+    if (!orgRow || !orgRow.member_role) {
+      return jsonNoStore(
+        { error: "Active organization membership is required to create a team dropbox." },
+        403,
+      );
+    }
+
+    const ownerTier = normalizePlanTier(orgRow.owner_plan_tier);
+    const teamViolation = checkOrgCreateEntitlement(ownerTier);
+    if (teamViolation) {
+      return planUpgradeRequiredResponse(teamViolation);
+    }
+
+    const activeOrgBoxes = await query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM dropboxes
+       WHERE organization_id = $1
+         AND status = 'active'
+         AND expires_at > NOW()`,
+      [orgId],
+    );
+
+    const boxViolation = checkDropboxCreateEntitlement(ownerTier, {
+      maxSizeBytes: max_size_bytes,
+      ttlSeconds: ttl_seconds,
+      currentActiveDropboxes: activeOrgBoxes.rows[0]?.count ?? 0,
+    });
+    if (boxViolation) {
+      return planUpgradeRequiredResponse(boxViolation);
+    }
+
+    organizationName = orgRow.name;
+    memberRole = orgRow.member_role;
+    activeRecipientCount = orgRow.active_recipient_count;
+  } else {
+    const activeRes = await query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM dropboxes
+       WHERE owner_id = $1
+         AND organization_id IS NULL
+         AND status = 'active'
+         AND expires_at > NOW()`,
+      [session.user.id],
+    );
+    const violation = checkDropboxCreateEntitlement(session.user.planTier, {
+      maxSizeBytes: max_size_bytes,
+      ttlSeconds: ttl_seconds,
+      currentActiveDropboxes: activeRes.rows[0]?.count ?? 0,
+    });
+    if (violation) {
+      return planUpgradeRequiredResponse(violation);
+    }
   }
 
   const result = await query<CreatedDropboxRow>(
     `INSERT INTO dropboxes (
        owner_id,
+       organization_id,
        title,
        max_size_bytes,
        max_submissions,
@@ -95,19 +181,28 @@ export async function POST(request: Request): Promise<Response> {
        $2,
        $3,
        $4,
+       $5,
        'active',
-       NOW() + make_interval(secs => $5)
+       NOW() + make_interval(secs => $6)
      )
      RETURNING
        id,
        title,
+       organization_id,
        max_size_bytes,
        max_submissions,
        submission_count,
        status,
        expires_at,
        created_at`,
-    [session.user.id, title, max_size_bytes, max_submissions, ttl_seconds],
+    [
+      session.user.id,
+      orgId,
+      title,
+      max_size_bytes,
+      max_submissions,
+      ttl_seconds,
+    ],
   );
 
   const row = result.rows[0];
@@ -120,6 +215,10 @@ export async function POST(request: Request): Promise<Response> {
       dropbox: {
         id: row.id,
         title: row.title,
+        organizationId: row.organization_id,
+        organizationName,
+        memberRole,
+        activeRecipientCount,
         maxSizeBytes: Number(row.max_size_bytes),
         maxSubmissions: row.max_submissions,
         submissionCount: row.submission_count,

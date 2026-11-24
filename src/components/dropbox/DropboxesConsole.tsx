@@ -12,6 +12,7 @@ import {
   deriveTransferKeys,
   extractFileSlices,
   normalizeTransferFiles,
+  unwrapMtkForMember,
   unwrapMtkForRecipient,
   zeroByteBuffers,
 } from "@/lib/crypto";
@@ -20,6 +21,7 @@ import type {
   InboundTransferSummaryItem,
 } from "@/lib/dropboxes/validation";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
+import type { ActiveOrgOption } from "@/lib/orgs/validation";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
 import { formatRemainingTime } from "@/lib/transfers/status";
@@ -41,6 +43,7 @@ const TTL_OPTIONS = [
 interface DropboxesConsoleProps {
   initialDropboxes: DropboxSummaryItem[];
   initialInboundTransfers: InboundTransferSummaryItem[];
+  activeOrganizations?: ActiveOrgOption[];
   accountKeys: {
     kdfSalt: string | null;
     encryptedPrivateKey: string;
@@ -52,11 +55,18 @@ interface DropboxesConsoleProps {
 export function DropboxesConsole({
   initialDropboxes,
   initialInboundTransfers,
+  activeOrganizations = [],
   accountKeys,
   initialNowMs,
   planTier = "free",
 }: DropboxesConsoleProps) {
-  const limits = getPlanLimits(planTier);
+  const [scopeOrgId, setScopeOrgId] = useState<string>("");
+  const selectedOrg =
+    activeOrganizations.find((org) => org.id === scopeOrgId) ?? null;
+  const effectivePlanTier: PlanTier = selectedOrg
+    ? selectedOrg.ownerPlanTier
+    : planTier;
+  const limits = getPlanLimits(effectivePlanTier);
   const {
     isUnlocked: keysUnlocked,
     getPrivateKey,
@@ -150,6 +160,7 @@ export function DropboxesConsole({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
+          organization_id: scopeOrgId || null,
           max_size_bytes: maxSizeBytes,
           max_submissions: maxSubmissions,
           ttl_seconds: ttlSeconds,
@@ -319,11 +330,18 @@ export function DropboxesConsole({
       }
 
       if (!res.ok) {
-        throw new Error(`Failed to fetch inbound transfer (HTTP ${res.status}).`);
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          err?.error ?? `Failed to fetch inbound transfer (HTTP ${res.status}).`,
+        );
       }
 
       const data = (await res.json()) as {
         transfer_uuid: string;
+        wrap_mode?: "member" | "recipient";
+        envelope_user_id?: string | null;
         encrypted_metadata: string;
         ephemeral_public_key: string;
         wrapped_mtk: string;
@@ -331,12 +349,21 @@ export function DropboxesConsole({
         download_urls: string[];
       };
 
-      mtk = await unwrapMtkForRecipient(
-        decodeBase64Url(data.wrapped_mtk),
-        decodeBase64Url(data.ephemeral_public_key),
-        privKey,
-        data.transfer_uuid,
-      );
+      mtk =
+        data.wrap_mode === "member" && data.envelope_user_id
+          ? await unwrapMtkForMember(
+              decodeBase64Url(data.wrapped_mtk),
+              decodeBase64Url(data.ephemeral_public_key),
+              privKey,
+              data.transfer_uuid,
+              data.envelope_user_id,
+            )
+          : await unwrapMtkForRecipient(
+              decodeBase64Url(data.wrapped_mtk),
+              decodeBase64Url(data.ephemeral_public_key),
+              privKey,
+              data.transfer_uuid,
+            );
 
       const { metadataKey, payloadKey } = await deriveTransferKeys(
         mtk,
@@ -484,6 +511,31 @@ export function DropboxesConsole({
               className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
             />
           </div>
+
+          {activeOrganizations.length > 0 && (
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="dropbox-scope"
+                className="block font-mono text-xs text-muted uppercase"
+              >
+                Ownership &amp; Key Scope
+              </label>
+              <select
+                id="dropbox-scope"
+                value={scopeOrgId}
+                onChange={(e) => setScopeOrgId(e.target.value)}
+                className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
+              >
+                <option value="">Personal Dropbox (Your X25519 key only)</option>
+                {activeOrganizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    Team: {org.name} ({org.activeMemberCount} active{" "}
+                    {org.activeMemberCount === 1 ? "key" : "keys"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label
@@ -640,6 +692,14 @@ export function DropboxesConsole({
                       <span className="text-sm font-medium text-zinc-100">
                         {d.title}
                       </span>
+                      {d.organizationName && (
+                        <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300 uppercase">
+                          Team · {d.organizationName}
+                          {d.activeRecipientCount !== null
+                            ? ` · ${d.activeRecipientCount} keys`
+                            : ""}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted">
@@ -664,7 +724,10 @@ export function DropboxesConsole({
                     >
                       {copiedId === d.id ? "Copied Link" : "Copy /u/ Link"}
                     </button>
-                    {isOpen && (
+                    {isOpen &&
+                      (!d.organizationId ||
+                        d.memberRole === "owner" ||
+                        d.memberRole === "admin") && (
                       <button
                         type="button"
                         onClick={() => handleCloseDropbox(d.id)}
@@ -855,6 +918,11 @@ export function DropboxesConsole({
                       <span className="text-sm font-medium text-zinc-100">
                         {item.dropboxTitle ?? "Dropbox submission"}
                       </span>
+                      {item.organizationName && (
+                        <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300 uppercase">
+                          Team · {item.organizationName}
+                        </span>
+                      )}
                       <span className="font-mono text-xs text-muted">
                         {item.id}
                       </span>
@@ -874,23 +942,31 @@ export function DropboxesConsole({
                   <div className="flex shrink-0 items-center gap-2">
                     {isAvailable && (
                       <>
-                        <button
-                          type="button"
-                          disabled={!keysUnlocked || isDecrypting}
-                          onClick={() => handleDecryptSubmission(item)}
-                          className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          {isDecrypting
-                            ? "Decrypting..."
-                            : "Decrypt & Download"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBurnSubmission(item.id)}
-                          className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20"
-                        >
-                          Revoke / Burn
-                        </button>
+                        {item.hasKeyEnvelope ? (
+                          <button
+                            type="button"
+                            disabled={!keysUnlocked || isDecrypting}
+                            onClick={() => handleDecryptSubmission(item)}
+                            className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {isDecrypting
+                              ? "Decrypting..."
+                              : "Decrypt & Download"}
+                          </button>
+                        ) : (
+                          <span className="rounded border border-border bg-canvas px-2.5 py-1 font-mono text-[11px] text-muted">
+                            Uploaded before you joined
+                          </span>
+                        )}
+                        {item.canBurn && (
+                          <button
+                            type="button"
+                            onClick={() => handleBurnSubmission(item.id)}
+                            className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20"
+                          >
+                            Revoke / Burn
+                          </button>
+                        )}
                       </>
                     )}
                   </div>

@@ -30,10 +30,25 @@ export async function POST(
   }
 
   const lookup = await query<OwnedTransferRow>(
-    `SELECT id, chunk_count, status, storage_purged_at
-     FROM transfers
-     WHERE id = $1
-       AND (sender_id = $2 OR recipient_id = $2)
+    `SELECT t.id, t.chunk_count, t.status, t.storage_purged_at
+     FROM transfers t
+     LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+     WHERE t.id = $1
+       AND (
+         t.sender_id = $2
+         OR (d.organization_id IS NULL AND t.recipient_id = $2)
+         OR (
+           d.organization_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1
+             FROM organization_members om
+             WHERE om.organization_id = d.organization_id
+               AND om.user_id = $2
+               AND om.status = 'active'
+               AND om.role IN ('owner', 'admin')
+           )
+         )
+       )
      LIMIT 1`,
     [id, session.user.id],
   );
@@ -54,13 +69,29 @@ export async function POST(
 
   // Immediately revoke access and shred server key share before deleting S3 chunks.
   const marked = await query<{ status: string }>(
-    `UPDATE transfers
+    `UPDATE transfers t
      SET status = 'burned',
          server_key_share = NULL
-     WHERE id = $1
-       AND (sender_id = $2 OR recipient_id = $2)
-       AND status IN ('pending', 'active', 'burned')
-     RETURNING status`,
+     WHERE t.id = $1
+       AND t.status IN ('pending', 'active', 'burned')
+       AND (
+         t.sender_id = $2
+         OR EXISTS (
+           SELECT 1
+           FROM dropboxes d
+           LEFT JOIN organization_members om
+             ON om.organization_id = d.organization_id
+            AND om.user_id = $2
+            AND om.status = 'active'
+           WHERE d.id = t.dropbox_id
+             AND (
+               (d.organization_id IS NULL AND t.recipient_id = $2)
+               OR (d.organization_id IS NOT NULL AND om.role IN ('owner', 'admin'))
+             )
+         )
+         OR (t.dropbox_id IS NULL AND t.recipient_id = $2)
+       )
+     RETURNING t.status`,
     [row.id, session.user.id],
   );
 
@@ -87,6 +118,10 @@ export async function POST(
     await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
       row.id,
     ]);
+    await client.query(
+      `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
+      [row.id],
+    );
 
     if (row.storage_purged_at === null) {
       await insertAuditEvent(client, {

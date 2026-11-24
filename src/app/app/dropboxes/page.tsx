@@ -16,6 +16,7 @@ export default async function DropboxesPage() {
     <DropboxesConsole
       initialDropboxes={workspace.dropboxes}
       initialInboundTransfers={workspace.inboundTransfers}
+      activeOrganizations={workspace.activeOrganizations}
       accountKeys={workspace.accountKeys}
       initialNowMs={workspace.nowMs}
       planTier={session.user.planTier}

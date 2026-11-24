@@ -5,6 +5,7 @@ import {
   WRAPPED_MTK_BYTES,
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
+import type { OrgRole } from "@/lib/orgs/validation";
 import {
   completeTransferSchema,
   DEFAULT_TTL_SECONDS,
@@ -27,6 +28,10 @@ export type LiveDropboxStatus = "active" | "closed" | "expired";
 export interface DropboxSummaryItem {
   id: string;
   title: string;
+  organizationId: string | null;
+  organizationName: string | null;
+  memberRole: OrgRole | null;
+  activeRecipientCount: number | null;
   maxSizeBytes: number;
   maxSubmissions: number;
   submissionCount: number;
@@ -40,6 +45,10 @@ export interface InboundTransferSummaryItem {
   id: string;
   dropboxId: string | null;
   dropboxTitle: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+  hasKeyEnvelope: boolean;
+  canBurn: boolean;
   chunkCount: number;
   totalSizeBytes: number;
   downloadCount: number;
@@ -85,6 +94,7 @@ export const createDropboxSchema = z.object({
     .trim()
     .min(1, "Title is required.")
     .max(120, "Title must be 120 characters or fewer."),
+  organization_id: z.string().uuid().nullable().optional(),
   max_size_bytes: z
     .number()
     .int()
@@ -127,12 +137,73 @@ export const dropboxInitSchema = z
     }
   });
 
-export const dropboxCompleteSchema = z.object({
-  transfer_uuid: z.string().uuid(),
+export const recipientEnvelopeSchema = z.object({
+  user_id: z.string().uuid(),
   ephemeral_public_key: exactBase64UrlBytesSchema(
     X25519_PUBLIC_KEY_BYTES,
     "ephemeral_public_key",
   ),
   wrapped_mtk: exactBase64UrlBytesSchema(WRAPPED_MTK_BYTES, "wrapped_mtk"),
-  encrypted_metadata: completeTransferSchema.shape.encrypted_metadata,
 });
+
+export const dropboxCompleteSchema = z
+  .object({
+    transfer_uuid: z.string().uuid(),
+    ephemeral_public_key: exactBase64UrlBytesSchema(
+      X25519_PUBLIC_KEY_BYTES,
+      "ephemeral_public_key",
+    ).optional(),
+    wrapped_mtk: exactBase64UrlBytesSchema(
+      WRAPPED_MTK_BYTES,
+      "wrapped_mtk",
+    ).optional(),
+    recipient_envelopes: z
+      .array(recipientEnvelopeSchema)
+      .min(1, "At least one recipient key envelope is required.")
+      .max(50, "Too many recipient key envelopes.")
+      .optional(),
+    encrypted_metadata: completeTransferSchema.shape.encrypted_metadata,
+  })
+  .superRefine((data, ctx) => {
+    const hasPersonal =
+      data.ephemeral_public_key !== undefined || data.wrapped_mtk !== undefined;
+    const hasFullPersonal =
+      data.ephemeral_public_key !== undefined && data.wrapped_mtk !== undefined;
+    const hasTeam = data.recipient_envelopes !== undefined;
+
+    if (hasTeam && hasPersonal) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["recipient_envelopes"],
+        message:
+          "Cannot supply both personal wrapped_mtk and recipient_envelopes.",
+      });
+      return;
+    }
+
+    if (!hasTeam && !hasFullPersonal) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ephemeral_public_key"],
+        message:
+          "Either personal (ephemeral_public_key + wrapped_mtk) or team recipient_envelopes is required.",
+      });
+      return;
+    }
+
+    if (data.recipient_envelopes) {
+      const seen = new Set<string>();
+      for (let i = 0; i < data.recipient_envelopes.length; i++) {
+        const uid = data.recipient_envelopes[i]!.user_id;
+        if (seen.has(uid)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["recipient_envelopes", i, "user_id"],
+            message: `Duplicate recipient user_id in envelopes: ${uid}`,
+          });
+          return;
+        }
+        seen.add(uid);
+      }
+    }
+  });

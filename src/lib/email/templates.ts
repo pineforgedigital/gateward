@@ -318,3 +318,66 @@ export function renderRevealOtpEmail(
     text,
   };
 }
+
+export interface OrgInviteEmailParams {
+  to: string;
+  organizationName: string;
+  inviterEmail: string;
+  role: string;
+  teamUrl: string;
+  brandAccentHex: string | null;
+}
+
+/**
+ * Renders the zero-secret organization membership invitation notification email.
+ */
+export function renderOrgInviteEmail(
+  params: OrgInviteEmailParams,
+): EmailMessage {
+  const safeTeamUrl = assertSafeHttpUrl(params.teamUrl);
+  const safeAccent =
+    sanitizeBrandAccentHex(params.brandAccentHex) ?? DEFAULT_BRAND_ACCENT;
+  const safeOrg = escapeHtml(params.organizationName);
+  const safeInviter = escapeHtml(params.inviterEmail);
+  const safeRole = escapeHtml(params.role);
+
+  const html = wrapDarkEmailLayout({
+    orgName: params.organizationName,
+    brandAccentHex: params.brandAccentHex,
+    eyebrow: "Team Organization Invitation",
+    heading: `Join ${safeOrg} on Gateward`,
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        <strong style="color:#FAFAFA;">${safeInviter}</strong> invited you to join <strong style="color:#FAFAFA;">${safeOrg}</strong> as a team <strong style="color:#FAFAFA;">${safeRole}</strong>. No encryption keys were shared in this message.
+      </p>
+      <p style="margin:0 0 20px 0;font-size:13px;line-height:1.5;color:#A1A1AA;">
+        Once accepted, external uploaders to your organization&apos;s Team Dropboxes will encrypt files directly to your X25519 identity key.
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="border-radius:6px;background-color:${safeAccent};">
+            <a href="${escapeHtml(safeTeamUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#09090B;text-decoration:none;">
+              Review Invitation
+            </a>
+          </td>
+        </tr>
+      </table>`,
+    footerNote:
+      "Sign in to your Gateward account to accept or decline this organization invitation.",
+  });
+
+  const text = [
+    `${params.organizationName} via Gateward: Team Invitation`,
+    "",
+    `${params.inviterEmail} invited you to join ${params.organizationName} as ${params.role}.`,
+    "No encryption keys or secrets are included in this email.",
+    `Review invitation: ${safeTeamUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `Invitation to join ${params.organizationName} on Gateward`,
+    html,
+    text,
+  };
+}

@@ -11,9 +11,11 @@ import {
   generateMasterTransferKey,
   MTK_BYTES,
   type TransferMetadata,
+  unwrapMtkForMember,
   unwrapMtkForRecipient,
   WRAPPED_MTK_BYTES,
   wrapMtkForRecipient,
+  wrapMtkForRecipients,
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
 
@@ -159,6 +161,90 @@ describe("Asymmetric X25519 MTK Wrapping (Inbound Dropboxes)", () => {
         wrapped.wrappedMtk,
         flipBit(wrapped.ephemeralPublicKey, 5),
         recipient.privateKeyPkcs8,
+        TRANSFER_UUID,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("wraps MTK to multiple team members independently with swapped-UID and domain isolation", async () => {
+    const alice = await generateIdentityKeyPair();
+    const bob = await generateIdentityKeyPair();
+    const outsider = await generateIdentityKeyPair();
+    const aliceId = "11111111-1111-4111-8111-111111111111";
+    const bobId = "22222222-2222-4222-8222-222222222222";
+    const mtk = generateMasterTransferKey();
+
+    const envelopes = await wrapMtkForRecipients(
+      mtk,
+      [
+        { userId: aliceId, publicKey: alice.publicKey },
+        { userId: bobId, publicKey: bob.publicKey },
+      ],
+      TRANSFER_UUID,
+    );
+    expect(envelopes).toHaveLength(2);
+
+    const aliceEnv = envelopes.find((e) => e.userId === aliceId)!;
+    const bobEnv = envelopes.find((e) => e.userId === bobId)!;
+
+    const aliceUnwrapped = await unwrapMtkForMember(
+      aliceEnv.wrappedMtk,
+      aliceEnv.ephemeralPublicKey,
+      alice.privateKeyPkcs8,
+      TRANSFER_UUID,
+      aliceId,
+    );
+    const bobUnwrapped = await unwrapMtkForMember(
+      bobEnv.wrappedMtk,
+      bobEnv.ephemeralPublicKey,
+      bob.privateKeyPkcs8,
+      TRANSFER_UUID,
+      bobId,
+    );
+    assertBytesEqual(aliceUnwrapped, mtk);
+    assertBytesEqual(bobUnwrapped, mtk);
+
+    // Swapping recipientUserId AAD fails
+    await expect(
+      unwrapMtkForMember(
+        aliceEnv.wrappedMtk,
+        aliceEnv.ephemeralPublicKey,
+        alice.privateKeyPkcs8,
+        TRANSFER_UUID,
+        bobId,
+      ),
+    ).rejects.toThrow();
+
+    // Non-member key fails
+    await expect(
+      unwrapMtkForMember(
+        aliceEnv.wrappedMtk,
+        aliceEnv.ephemeralPublicKey,
+        outsider.privateKeyPkcs8,
+        TRANSFER_UUID,
+        aliceId,
+      ),
+    ).rejects.toThrow();
+
+    // Domain separation rejects cross-mode unwrapping
+    await expect(
+      unwrapMtkForRecipient(
+        aliceEnv.wrappedMtk,
+        aliceEnv.ephemeralPublicKey,
+        alice.privateKeyPkcs8,
+        TRANSFER_UUID,
+      ),
+    ).rejects.toThrow();
+
+    // Empty or duplicate recipients fail
+    await expect(wrapMtkForRecipients(mtk, [], TRANSFER_UUID)).rejects.toThrow();
+    await expect(
+      wrapMtkForRecipients(
+        mtk,
+        [
+          { userId: aliceId, publicKey: alice.publicKey },
+          { userId: aliceId, publicKey: bob.publicKey },
+        ],
         TRANSFER_UUID,
       ),
     ).rejects.toThrow();

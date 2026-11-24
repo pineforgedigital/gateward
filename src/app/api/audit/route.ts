@@ -134,7 +134,16 @@ export async function GET(request: Request): Promise<Response> {
   const conditions: string[] =
     scope === "mine"
       ? ["ae.chain_user_id = $1"]
-      : ["(t.sender_id = $1 OR t.recipient_id = $1)"];
+      : [
+          `(t.sender_id = $1 OR t.recipient_id = $1 OR EXISTS (
+             SELECT 1
+             FROM dropboxes d
+             JOIN organization_members om ON om.organization_id = d.organization_id
+             WHERE d.id = t.dropbox_id
+               AND om.user_id = $1
+               AND om.status = 'active'
+           ))`,
+        ];
   const values: unknown[] = [session.user.id];
 
   if (transfer_id) {

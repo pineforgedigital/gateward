@@ -5,11 +5,17 @@ import {
   type DropboxSummaryItem,
   type InboundTransferSummaryItem,
 } from "@/lib/dropboxes/validation";
+import { loadUserActiveOrganizations } from "@/lib/orgs/queries";
+import type { ActiveOrgOption, OrgRole } from "@/lib/orgs/validation";
 import { computeLiveTransferStatus } from "@/lib/transfers/status";
 
 interface DropboxRow {
   id: string;
   title: string;
+  organization_id: string | null;
+  organization_name: string | null;
+  member_role: OrgRole | null;
+  active_recipient_count: number | null;
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
@@ -22,6 +28,10 @@ interface InboundTransferRow {
   id: string;
   dropbox_id: string | null;
   dropbox_title: string | null;
+  organization_id: string | null;
+  organization_name: string | null;
+  has_key_envelope: boolean;
+  can_burn: boolean;
   chunk_count: number;
   total_size_bytes: string;
   download_count: number;
@@ -39,6 +49,7 @@ interface OwnerKeysRow {
 export interface OwnerDropboxesWorkspace {
   dropboxes: DropboxSummaryItem[];
   inboundTransfers: InboundTransferSummaryItem[];
+  activeOrganizations: ActiveOrgOption[];
   accountKeys: {
     kdfSalt: string | null;
     encryptedPrivateKey: string;
@@ -47,62 +58,108 @@ export interface OwnerDropboxesWorkspace {
 }
 
 /**
- * Loads an authenticated owner's dropboxes, inbound submissions, and wrapped identity key metadata.
+ * Loads personal and team dropboxes, accessible inbound submissions, active team scopes,
+ * and wrapped identity key metadata for the authenticated user.
  */
 export async function loadOwnerDropboxesWorkspace(
   userId: string,
 ): Promise<OwnerDropboxesWorkspace> {
-  const [dropboxesRes, inboundRes, userKeysRes] = await Promise.all([
-    query<DropboxRow>(
-      `SELECT
-         id,
-         title,
-         max_size_bytes,
-         max_submissions,
-         submission_count,
-         status,
-         expires_at,
-         created_at
-       FROM dropboxes
-       WHERE owner_id = $1
-       ORDER BY created_at DESC
-       LIMIT 100`,
-      [userId],
-    ),
-    query<InboundTransferRow>(
-      `SELECT
-         t.id,
-         t.dropbox_id,
-         d.title AS dropbox_title,
-         t.chunk_count,
-         t.total_size_bytes,
-         t.download_count,
-         t.status,
-         t.expires_at,
-         t.storage_purged_at,
-         t.created_at
-       FROM transfers t
-       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
-       WHERE t.recipient_id = $1
-         AND t.direction = 'inbound_dropbox'
-       ORDER BY t.created_at DESC
-       LIMIT 100`,
-      [userId],
-    ),
-    query<OwnerKeysRow>(
-      `SELECT kdf_salt, encrypted_private_key
-       FROM users
-       WHERE id = $1
-       LIMIT 1`,
-      [userId],
-    ),
-  ]);
+  const [dropboxesRes, inboundRes, userKeysRes, activeOrganizations] =
+    await Promise.all([
+      query<DropboxRow>(
+        `SELECT
+           d.id,
+           d.title,
+           d.organization_id,
+           o.name AS organization_name,
+           om.role AS member_role,
+           CASE
+             WHEN d.organization_id IS NULL THEN NULL
+             ELSE (
+               SELECT COUNT(*)::int
+               FROM organization_members m2
+               WHERE m2.organization_id = d.organization_id
+                 AND m2.status = 'active'
+             )
+           END AS active_recipient_count,
+           d.max_size_bytes,
+           d.max_submissions,
+           d.submission_count,
+           d.status,
+           d.expires_at,
+           d.created_at
+         FROM dropboxes d
+         LEFT JOIN organizations o ON o.id = d.organization_id
+         LEFT JOIN organization_members om
+           ON om.organization_id = d.organization_id
+          AND om.user_id = $1
+          AND om.status = 'active'
+         WHERE (d.organization_id IS NULL AND d.owner_id = $1)
+            OR (d.organization_id IS NOT NULL AND om.user_id IS NOT NULL)
+         ORDER BY d.created_at DESC
+         LIMIT 100`,
+        [userId],
+      ),
+      query<InboundTransferRow>(
+        `SELECT
+           t.id,
+           t.dropbox_id,
+           d.title AS dropbox_title,
+           d.organization_id,
+           o.name AS organization_name,
+           CASE
+             WHEN d.organization_id IS NULL THEN (t.wrapped_mtk IS NOT NULL)
+             ELSE (tke.id IS NOT NULL)
+           END AS has_key_envelope,
+           CASE
+             WHEN d.organization_id IS NULL THEN (t.recipient_id = $1)
+             ELSE (om.role IN ('owner', 'admin'))
+           END AS can_burn,
+           t.chunk_count,
+           t.total_size_bytes,
+           t.download_count,
+           t.status,
+           t.expires_at,
+           t.storage_purged_at,
+           t.created_at
+         FROM transfers t
+         LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+         LEFT JOIN organizations o ON o.id = d.organization_id
+         LEFT JOIN organization_members om
+           ON om.organization_id = d.organization_id
+          AND om.user_id = $1
+          AND om.status = 'active'
+         LEFT JOIN transfer_key_envelopes tke
+           ON tke.transfer_id = t.id
+          AND tke.user_id = $1
+         WHERE t.direction = 'inbound_dropbox'
+           AND (
+             (d.organization_id IS NULL AND t.recipient_id = $1)
+             OR (d.organization_id IS NOT NULL AND om.user_id IS NOT NULL)
+           )
+         ORDER BY t.created_at DESC
+         LIMIT 100`,
+        [userId],
+      ),
+      query<OwnerKeysRow>(
+        `SELECT kdf_salt, encrypted_private_key
+         FROM users
+         WHERE id = $1
+         LIMIT 1`,
+        [userId],
+      ),
+      loadUserActiveOrganizations(userId),
+    ]);
 
   const now = new Date();
 
   const dropboxes: DropboxSummaryItem[] = dropboxesRes.rows.map((row) => ({
     id: row.id,
     title: row.title,
+    organizationId: row.organization_id,
+    organizationName: row.organization_name,
+    memberRole: row.member_role,
+    activeRecipientCount: row.active_recipient_count,
     maxSizeBytes: Number(row.max_size_bytes),
     maxSubmissions: row.max_submissions,
     submissionCount: row.submission_count,
@@ -120,6 +177,10 @@ export async function loadOwnerDropboxesWorkspace(
       id: row.id,
       dropboxId: row.dropbox_id,
       dropboxTitle: row.dropbox_title,
+      organizationId: row.organization_id,
+      organizationName: row.organization_name,
+      hasKeyEnvelope: row.has_key_envelope,
+      canBurn: row.can_burn,
       chunkCount: row.chunk_count,
       totalSizeBytes: Number(row.total_size_bytes),
       downloadCount: row.download_count,
@@ -155,6 +216,7 @@ export async function loadOwnerDropboxesWorkspace(
   return {
     dropboxes,
     inboundTransfers,
+    activeOrganizations,
     accountKeys,
     nowMs: now.getTime(),
   };

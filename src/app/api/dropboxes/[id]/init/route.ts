@@ -1,3 +1,4 @@
+import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import {
   dropboxInitSchema,
@@ -13,7 +14,14 @@ export const dynamic = "force-dynamic";
 interface ActiveDropboxRow {
   id: string;
   owner_id: string;
+  organization_id: string | null;
+  org_owner_id: string | null;
   max_size_bytes: string;
+}
+
+interface TeamRecipientRow {
+  user_id: string;
+  public_key: Buffer;
 }
 
 interface InitTransferRow {
@@ -53,12 +61,18 @@ export async function POST(
   }
 
   const dropboxRes = await query<ActiveDropboxRow>(
-    `SELECT id, owner_id, max_size_bytes
-     FROM dropboxes
-     WHERE id = $1
-       AND status = 'active'
-       AND expires_at > NOW()
-       AND submission_count < max_submissions
+    `SELECT
+       d.id,
+       d.owner_id,
+       d.organization_id,
+       o.owner_id AS org_owner_id,
+       d.max_size_bytes
+     FROM dropboxes d
+     LEFT JOIN organizations o ON o.id = d.organization_id
+     WHERE d.id = $1
+       AND d.status = 'active'
+       AND d.expires_at > NOW()
+       AND d.submission_count < d.max_submissions
      LIMIT 1`,
     [id],
   );
@@ -75,6 +89,29 @@ export async function POST(
       413,
     );
   }
+
+  let teamRecipients: { user_id: string; public_key: string }[] | null = null;
+  if (dropbox.organization_id) {
+    const recRes = await query<TeamRecipientRow>(
+      `SELECT om.user_id, u.public_key
+       FROM organization_members om
+       JOIN users u ON u.id = om.user_id
+       WHERE om.organization_id = $1
+         AND om.status = 'active'
+       ORDER BY om.created_at ASC`,
+      [dropbox.organization_id],
+    );
+    if (recRes.rows.length === 0) {
+      return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
+    }
+    teamRecipients = recRes.rows.map((r) => ({
+      user_id: r.user_id,
+      public_key: encodeBase64Url(new Uint8Array(r.public_key)),
+    }));
+  }
+
+  // Anchor team dropbox audit events to org owner's chain so every active user's chain remains valid.
+  const anchorRecipientId = dropbox.org_owner_id ?? dropbox.owner_id;
 
   const created = await withTransaction(async (client) => {
     const insertRes = await client.query<InitTransferRow>(
@@ -104,7 +141,7 @@ export async function POST(
        )
        RETURNING id, expires_at`,
       [
-        dropbox.owner_id,
+        anchorRecipientId,
         dropbox.id,
         Buffer.alloc(0),
         chunk_count,
@@ -126,6 +163,7 @@ export async function POST(
       transfer_uuid: created.id,
       expires_at: created.expires_at.toISOString(),
       upload_urls: uploadUrls,
+      ...(teamRecipients ? { recipients: teamRecipients } : {}),
     },
     201,
   );

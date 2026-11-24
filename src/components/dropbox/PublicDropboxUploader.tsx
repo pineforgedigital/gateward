@@ -15,15 +15,19 @@ import {
   generateMasterTransferKey,
   type TransferMetadata,
   wrapMtkForRecipient,
+  wrapMtkForRecipients,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
 
 export interface PublicDropboxInfo {
   id: string;
   title: string;
+  isTeam?: boolean;
+  organizationName?: string | null;
   maxSizeBytes: number;
   expiresAt: string;
-  ownerPublicKey: string;
+  ownerPublicKey: string | null;
+  recipients?: { userId: string; publicKey: string }[] | null;
 }
 
 interface UploadProgress {
@@ -115,17 +119,49 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
       const initData = (await initRes.json()) as {
         transfer_uuid: string;
         upload_urls: string[];
+        recipients?: { user_id: string; public_key: string }[];
       };
 
       if (initData.upload_urls.length !== chunkCount) {
         throw new Error("Server returned an unexpected upload URL count.");
       }
 
-      const recipientPubKey = decodeBase64Url(activeDropbox.ownerPublicKey);
-      const [wrapped, transferKeys] = await Promise.all([
-        wrapMtkForRecipient(mtk, recipientPubKey, initData.transfer_uuid),
-        deriveTransferKeys(mtk, initData.transfer_uuid),
-      ]);
+      const transferKeysPromise = deriveTransferKeys(mtk, initData.transfer_uuid);
+
+      let personalWrap: Awaited<ReturnType<typeof wrapMtkForRecipient>> | null =
+        null;
+      let teamEnvelopes:
+        | Awaited<ReturnType<typeof wrapMtkForRecipients>>
+        | null = null;
+
+      if (activeDropbox.isTeam) {
+        const recipients =
+          initData.recipients && initData.recipients.length > 0
+            ? initData.recipients.map((r) => ({
+                userId: r.user_id,
+                publicKey: decodeBase64Url(r.public_key),
+              }))
+            : (activeDropbox.recipients ?? []).map((r) => ({
+                userId: r.userId,
+                publicKey: decodeBase64Url(r.publicKey),
+              }));
+        teamEnvelopes = await wrapMtkForRecipients(
+          mtk,
+          recipients,
+          initData.transfer_uuid,
+        );
+      } else {
+        if (!activeDropbox.ownerPublicKey) {
+          throw new Error("Dropbox owner public key is missing.");
+        }
+        personalWrap = await wrapMtkForRecipient(
+          mtk,
+          decodeBase64Url(activeDropbox.ownerPublicKey),
+          initData.transfer_uuid,
+        );
+      }
+
+      const transferKeys = await transferKeysPromise;
 
       const encryptedMetadata = await encryptMetadata(
         metadata,
@@ -179,8 +215,22 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             transfer_uuid: initData.transfer_uuid,
-            ephemeral_public_key: encodeBase64Url(wrapped.ephemeralPublicKey),
-            wrapped_mtk: encodeBase64Url(wrapped.wrappedMtk),
+            ...(teamEnvelopes
+              ? {
+                  recipient_envelopes: teamEnvelopes.map((env) => ({
+                    user_id: env.userId,
+                    ephemeral_public_key: encodeBase64Url(
+                      env.ephemeralPublicKey,
+                    ),
+                    wrapped_mtk: encodeBase64Url(env.wrappedMtk),
+                  })),
+                }
+              : {
+                  ephemeral_public_key: encodeBase64Url(
+                    personalWrap!.ephemeralPublicKey,
+                  ),
+                  wrapped_mtk: encodeBase64Url(personalWrap!.wrappedMtk),
+                }),
             encrypted_metadata: encodeBase64Url(encryptedMetadata),
           }),
         },
@@ -271,7 +321,11 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
         </h1>
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           No account required. Files are encrypted locally in your browser
-          using X25519 + AES-256-GCM before upload. Max size:{" "}
+          using X25519 + AES-256-GCM before upload
+          {activeDropbox.isTeam && activeDropbox.recipients
+            ? ` (wrapped independently for ${activeDropbox.recipients.length} active team ${activeDropbox.recipients.length === 1 ? "member" : "members"})`
+            : ""}
+          . Max size:{" "}
           <span className="font-mono text-zinc-200">
             {formatBytes(activeDropbox.maxSizeBytes)}
           </span>
