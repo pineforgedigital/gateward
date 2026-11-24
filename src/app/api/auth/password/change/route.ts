@@ -46,9 +46,24 @@ const changePasswordSchema = z.object({
     )
     .max(500)
     .default([]),
+  rewrapped_user_keys: z
+    .array(
+      z.object({
+        version: z.number().int().min(1),
+        encrypted_private_key: base64UrlByteLength(
+          48,
+          512,
+          "encrypted_private_key",
+        ),
+      }),
+    )
+    .max(100)
+    .optional(),
 });
 
 class LabelSyncConflictError extends Error {}
+
+class KeySyncConflictError extends Error {}
 
 export async function POST(request: Request): Promise<Response> {
   const session = await getCurrentSession();
@@ -84,9 +99,10 @@ export async function POST(request: Request): Promise<Response> {
     new_auth_verifier,
     new_encrypted_private_key,
     rewrapped_labels,
+    rewrapped_user_keys,
   } = parsed.data;
 
-  // Reject duplicate transfer IDs up front
+  // Reject duplicate transfer IDs and duplicate key versions up front
   const providedIds = new Set<string>();
   for (const item of rewrapped_labels) {
     if (providedIds.has(item.transfer_id)) {
@@ -96,6 +112,19 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     providedIds.add(item.transfer_id);
+  }
+
+  const providedKeyVersions = new Map<number, string>();
+  if (rewrapped_user_keys) {
+    for (const item of rewrapped_user_keys) {
+      if (providedKeyVersions.has(item.version)) {
+        return jsonNoStore(
+          { error: "Duplicate version in rewrapped_user_keys." },
+          400,
+        );
+      }
+      providedKeyVersions.set(item.version, item.encrypted_private_key);
+    }
   }
 
   const newVerifierHash = await hashAuthVerifier(new_auth_verifier);
@@ -155,6 +184,31 @@ export async function POST(request: Request): Promise<Response> {
         }
       }
 
+      const lockedUserKeysRes = await client.query<{
+        version: number;
+        status: string;
+      }>(
+        `SELECT version, status
+         FROM user_keys
+         WHERE user_id = $1
+           AND status IN ('active', 'decrypt_only')
+         FOR UPDATE`,
+        [session.user.id],
+      );
+
+      if (rewrapped_user_keys !== undefined) {
+        if (lockedUserKeysRes.rows.length !== providedKeyVersions.size) {
+          throw new KeySyncConflictError();
+        }
+        for (const keyRow of lockedUserKeysRes.rows) {
+          if (!providedKeyVersions.has(keyRow.version)) {
+            throw new KeySyncConflictError();
+          }
+        }
+      } else if (lockedUserKeysRes.rows.length > 1) {
+        throw new KeySyncConflictError();
+      }
+
       await client.query(
         `UPDATE users
          SET password_verifier_hash = $2,
@@ -169,6 +223,34 @@ export async function POST(request: Request): Promise<Response> {
           Buffer.from(decodeBase64Url(new_encrypted_private_key)),
         ],
       );
+
+      if (rewrapped_user_keys !== undefined) {
+        for (const item of rewrapped_user_keys) {
+          await client.query(
+            `UPDATE user_keys
+             SET encrypted_private_key = $3
+             WHERE user_id = $1
+               AND version = $2`,
+            [
+              session.user.id,
+              item.version,
+              Buffer.from(decodeBase64Url(item.encrypted_private_key)),
+            ],
+          );
+        }
+      } else if (lockedUserKeysRes.rows.length === 1) {
+        await client.query(
+          `UPDATE user_keys
+           SET encrypted_private_key = $3
+           WHERE user_id = $1
+             AND version = $2`,
+          [
+            session.user.id,
+            lockedUserKeysRes.rows[0]!.version,
+            Buffer.from(decodeBase64Url(new_encrypted_private_key)),
+          ],
+        );
+      }
 
       for (const item of rewrapped_labels) {
         await client.query(
@@ -236,6 +318,16 @@ export async function POST(request: Request): Promise<Response> {
       revoked_other_sessions: outcome.revokedOtherSessions,
     });
   } catch (error) {
+    if (error instanceof KeySyncConflictError) {
+      return jsonNoStore(
+        {
+          error:
+            "Identity key versions changed during password rotation. Reload and try again.",
+          code: "KEY_SYNC_CONFLICT",
+        },
+        409,
+      );
+    }
     if (error instanceof LabelSyncConflictError) {
       return jsonNoStore(
         {

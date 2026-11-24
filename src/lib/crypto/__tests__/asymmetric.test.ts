@@ -2,20 +2,32 @@ import { describe, expect, it } from "vitest";
 import {
   CHUNK_SIZE_BYTES,
   collectDecryptedBytes,
+  combineShares,
   decryptChunks,
   decryptMetadata,
+  deriveSplitPasswordKeys,
   deriveTransferKeys,
+  encodeBase64Url,
   encryptChunks,
   encryptMetadata,
   generateIdentityKeyPair,
+  generateKdfSalt,
   generateMasterTransferKey,
   MTK_BYTES,
+  preparePasswordChangeRotation,
+  rewrapQuorumShareForCeremony,
   type TransferMetadata,
+  unwrapCeremonyQuorumShare,
   unwrapMtkForMember,
   unwrapMtkForRecipient,
+  unwrapPrivateKeyWithKek,
+  unwrapQuorumShareForMember,
   WRAPPED_MTK_BYTES,
+  WRAPPED_QUORUM_SHARE_BYTES,
   wrapMtkForRecipient,
   wrapMtkForRecipients,
+  wrapPrivateKeyWithKek,
+  wrapQuorumSharesForRecipients,
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
 
@@ -248,5 +260,163 @@ describe("Asymmetric X25519 MTK Wrapping (Inbound Dropboxes)", () => {
         TRANSFER_UUID,
       ),
     ).rejects.toThrow();
+  });
+
+  it("wraps M-of-N Shamir quorum shares, executes ceremony re-wrap, and rejects AAD tampering", async () => {
+    const alice = await generateIdentityKeyPair();
+    const bob = await generateIdentityKeyPair();
+    const carol = await generateIdentityKeyPair();
+    const ceremonyKp = await generateIdentityKeyPair();
+    const mtk = generateMasterTransferKey();
+
+    const aliceId = "11111111-1111-4111-8111-111111111111";
+    const bobId = "22222222-2222-4222-8222-222222222222";
+    const carolId = "33333333-3333-4333-8333-333333333333";
+    const ceremonyId = "cccccccc-1111-4111-8111-111111111111";
+
+    const envelopes = await wrapQuorumSharesForRecipients(
+      mtk,
+      [
+        { userId: aliceId, publicKey: alice.publicKey, keyVersion: 1 },
+        { userId: bobId, publicKey: bob.publicKey, keyVersion: 2 },
+        { userId: carolId, publicKey: carol.publicKey, keyVersion: 1 },
+      ],
+      2,
+      TRANSFER_UUID,
+    );
+    expect(envelopes).toHaveLength(3);
+    for (const env of envelopes) {
+      expect(env.wrappedShare.byteLength).toBe(WRAPPED_QUORUM_SHARE_BYTES);
+    }
+
+    const aliceEnv = envelopes.find((e) => e.userId === aliceId)!;
+    const carolEnv = envelopes.find((e) => e.userId === carolId)!;
+
+    const aliceShare = await unwrapQuorumShareForMember(
+      aliceEnv.wrappedShare,
+      aliceEnv.ephemeralPublicKey,
+      alice.privateKeyPkcs8,
+      TRANSFER_UUID,
+      aliceId,
+      aliceEnv.shareIndex,
+    );
+    const carolShare = await unwrapQuorumShareForMember(
+      carolEnv.wrappedShare,
+      carolEnv.ephemeralPublicKey,
+      carol.privateKeyPkcs8,
+      TRANSFER_UUID,
+      carolId,
+      carolEnv.shareIndex,
+    );
+
+    // Wrong expectedShareIndex or wrong userId AAD fails
+    await expect(
+      unwrapQuorumShareForMember(
+        carolEnv.wrappedShare,
+        carolEnv.ephemeralPublicKey,
+        carol.privateKeyPkcs8,
+        TRANSFER_UUID,
+        carolId,
+        aliceEnv.shareIndex,
+      ),
+    ).rejects.toThrow();
+
+    // Carol re-wraps her share to Alice's ceremony key
+    const rewrapped = await rewrapQuorumShareForCeremony(
+      carolShare,
+      ceremonyKp.publicKey,
+      TRANSFER_UUID,
+      ceremonyId,
+      carolId,
+    );
+    expect(rewrapped.rewrappedShare.byteLength).toBe(WRAPPED_QUORUM_SHARE_BYTES);
+
+    // Wrong ceremonyId or approverUserId fails unwrap
+    await expect(
+      unwrapCeremonyQuorumShare(
+        rewrapped.rewrappedShare,
+        rewrapped.ephemeralPublicKey,
+        ceremonyKp.privateKeyPkcs8,
+        TRANSFER_UUID,
+        "dddddddd-1111-4111-8111-111111111111",
+        carolId,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      unwrapCeremonyQuorumShare(
+        rewrapped.rewrappedShare,
+        rewrapped.ephemeralPublicKey,
+        ceremonyKp.privateKeyPkcs8,
+        TRANSFER_UUID,
+        ceremonyId,
+        bobId,
+      ),
+    ).rejects.toThrow();
+
+    const aliceCarolShare = await unwrapCeremonyQuorumShare(
+      rewrapped.rewrappedShare,
+      rewrapped.ephemeralPublicKey,
+      ceremonyKp.privateKeyPkcs8,
+      TRANSFER_UUID,
+      ceremonyId,
+      carolId,
+    );
+    const recoveredMtk = combineShares([aliceShare, aliceCarolShare]);
+    assertBytesEqual(recoveredMtk, mtk);
+  });
+
+  it("atomically re-wraps multiple identity key versions (decrypt_only + active) on password change", async () => {
+    const oldSalt = generateKdfSalt();
+    const { kek: oldKek } = await deriveSplitPasswordKeys(
+      "old-correct-password-1234",
+      oldSalt,
+      100_000,
+    );
+    const v1 = await generateIdentityKeyPair();
+    const v2 = await generateIdentityKeyPair();
+
+    const wrappedV1 = await wrapPrivateKeyWithKek(v1.privateKeyPkcs8, oldKek);
+    const wrappedV2 = await wrapPrivateKeyWithKek(v2.privateKeyPkcs8, oldKek);
+
+    const rotated = await preparePasswordChangeRotation({
+      userId: "11111111-1111-4111-8111-111111111111",
+      currentPassword: "old-correct-password-1234",
+      newPassword: "new-rotated-password-5678",
+      currentKdfSaltB64: encodeBase64Url(oldSalt),
+      currentEncryptedPrivateKeyB64: encodeBase64Url(wrappedV2),
+      labeledTransfers: [],
+      userKeys: [
+        {
+          version: 2,
+          status: "active",
+          encrypted_private_key: encodeBase64Url(wrappedV2),
+        },
+        {
+          version: 1,
+          status: "decrypt_only",
+          encrypted_private_key: encodeBase64Url(wrappedV1),
+        },
+      ],
+      iterations: 100_000,
+    });
+
+    expect(rotated.rewrappedUserKeys).toHaveLength(2);
+    const rewrappedV1 = rotated.rewrappedUserKeys.find((k) => k.version === 1)!;
+    const rewrappedV2 = rotated.rewrappedUserKeys.find((k) => k.version === 2)!;
+
+    const unwrappedV1 = await unwrapPrivateKeyWithKek(
+      Uint8Array.from(
+        Buffer.from(rewrappedV1.encrypted_private_key, "base64url"),
+      ),
+      rotated.newKek,
+    );
+    const unwrappedV2 = await unwrapPrivateKeyWithKek(
+      Uint8Array.from(
+        Buffer.from(rewrappedV2.encrypted_private_key, "base64url"),
+      ),
+      rotated.newKek,
+    );
+    assertBytesEqual(unwrappedV1, v1.privateKeyPkcs8);
+    assertBytesEqual(unwrappedV2, v2.privateKeyPkcs8);
   });
 });

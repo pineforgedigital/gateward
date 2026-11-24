@@ -1,4 +1,8 @@
-import { decodeBase64Url } from "@/lib/crypto";
+import {
+  decodeBase64Url,
+  WRAPPED_MTK_BYTES,
+  WRAPPED_QUORUM_SHARE_BYTES,
+} from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import {
@@ -60,6 +64,7 @@ export async function POST(
     transfer_uuid,
     ephemeral_public_key,
     wrapped_mtk,
+    recipient_key_version,
     recipient_envelopes,
     encrypted_metadata,
   } = parsed.data;
@@ -67,8 +72,9 @@ export async function POST(
   const pendingLookup = await query<{
     chunk_count: number;
     total_size_bytes: string;
+    storage_org_id: string | null;
   }>(
-    `SELECT t.chunk_count, t.total_size_bytes
+    `SELECT t.chunk_count, t.total_size_bytes, t.storage_org_id
      FROM transfers t
      JOIN dropboxes d ON d.id = t.dropbox_id
      WHERE t.id = $1
@@ -91,6 +97,7 @@ export async function POST(
     transfer_uuid,
     pendingTransfer.chunk_count,
     Number(pendingTransfer.total_size_bytes),
+    pendingTransfer.storage_org_id,
   );
   if (!verification.ok) {
     return jsonNoStore(
@@ -111,6 +118,7 @@ export async function POST(
         id: string;
         owner_id: string;
         organization_id: string | null;
+        quorum_threshold: number | null;
       }>(
         `UPDATE dropboxes
          SET submission_count = submission_count + 1
@@ -118,7 +126,7 @@ export async function POST(
            AND status = 'active'
            AND expires_at > NOW()
            AND submission_count < max_submissions
-         RETURNING id, owner_id, organization_id`,
+         RETURNING id, owner_id, organization_id, quorum_threshold`,
         [dropboxId],
       );
 
@@ -134,25 +142,85 @@ export async function POST(
           );
         }
 
-        const activeMembersRes = await client.query<{ user_id: string }>(
-          `SELECT user_id
-           FROM organization_members
-           WHERE organization_id = $1
-             AND status = 'active'`,
+        const activeMembersRes = await client.query<{
+          user_id: string;
+          key_version: number;
+        }>(
+          `SELECT
+             om.user_id,
+             COALESCE(
+               (
+                 SELECT uk.version
+                 FROM user_keys uk
+                 WHERE uk.user_id = om.user_id AND uk.status = 'active'
+                 LIMIT 1
+               ),
+               1
+             )::int AS key_version
+           FROM organization_members om
+           WHERE om.organization_id = $1
+             AND om.status = 'active'`,
           [boxRow.organization_id],
         );
-        const activeUserIds = new Set(
-          activeMembersRes.rows.map((r) => r.user_id),
-        );
-        if (activeUserIds.size === 0) {
+        const activeUserVersions = new Map<string, number>();
+        for (const r of activeMembersRes.rows) {
+          activeUserVersions.set(r.user_id, r.key_version);
+        }
+        if (activeUserVersions.size === 0) {
           throw new DropboxUnavailableError();
         }
 
+        const isQuorum =
+          boxRow.quorum_threshold !== null && boxRow.quorum_threshold >= 2;
+        if (
+          isQuorum &&
+          recipient_envelopes.length < boxRow.quorum_threshold!
+        ) {
+          throw new EnvelopeValidationError(
+            `Quorum dropbox requires at least ${boxRow.quorum_threshold} member key envelopes.`,
+          );
+        }
+
+        const seenShareIndexes = new Set<number>();
         for (const env of recipient_envelopes) {
-          if (!activeUserIds.has(env.user_id)) {
+          if (!activeUserVersions.has(env.user_id)) {
             throw new EnvelopeValidationError(
               `Recipient ${env.user_id} is not an active member of this organization.`,
             );
+          }
+          const wrappedByteLen = decodeBase64Url(env.wrapped_mtk).byteLength;
+          if (isQuorum) {
+            if (wrappedByteLen !== WRAPPED_QUORUM_SHARE_BYTES) {
+              throw new EnvelopeValidationError(
+                `Quorum dropbox envelopes require ${WRAPPED_QUORUM_SHARE_BYTES}-byte wrapped shares.`,
+              );
+            }
+            if (
+              env.share_index === undefined ||
+              env.share_index < 1 ||
+              env.share_index > recipient_envelopes.length
+            ) {
+              throw new EnvelopeValidationError(
+                "Each quorum envelope requires a unique 1-based share_index within 1..envelope_count.",
+              );
+            }
+            if (seenShareIndexes.has(env.share_index)) {
+              throw new EnvelopeValidationError(
+                `Duplicate share_index in quorum envelopes: ${env.share_index}`,
+              );
+            }
+            seenShareIndexes.add(env.share_index);
+          } else {
+            if (wrappedByteLen !== WRAPPED_MTK_BYTES) {
+              throw new EnvelopeValidationError(
+                `Standard team dropbox envelopes require ${WRAPPED_MTK_BYTES}-byte wrapped MTKs.`,
+              );
+            }
+            if (env.share_index !== undefined) {
+              throw new EnvelopeValidationError(
+                "share_index is only permitted on quorum dropboxes.",
+              );
+            }
           }
         }
 
@@ -181,19 +249,24 @@ export async function POST(
         }
 
         for (const env of recipient_envelopes) {
+          const fallbackVersion = activeUserVersions.get(env.user_id) ?? 1;
           await client.query(
             `INSERT INTO transfer_key_envelopes (
                transfer_id,
                user_id,
                ephemeral_public_key,
-               wrapped_mtk
+               wrapped_mtk,
+               share_index,
+               recipient_key_version
              )
-             VALUES ($1, $2, $3, $4)`,
+             VALUES ($1, $2, $3, $4, $5, $6)`,
             [
               row.id,
               env.user_id,
               Buffer.from(decodeBase64Url(env.ephemeral_public_key)),
               Buffer.from(decodeBase64Url(env.wrapped_mtk)),
+              env.share_index ?? null,
+              env.recipient_key_version ?? fallbackVersion,
             ],
           );
         }
@@ -223,14 +296,33 @@ export async function POST(
         );
       }
 
+      if (decodeBase64Url(wrapped_mtk).byteLength !== WRAPPED_MTK_BYTES) {
+        throw new EnvelopeValidationError(
+          `Personal dropbox submissions require ${WRAPPED_MTK_BYTES}-byte wrapped_mtk.`,
+        );
+      }
+
+      let resolvedOwnerVersion = recipient_key_version;
+      if (resolvedOwnerVersion === undefined) {
+        const ownerVerRes = await client.query<{ version: number }>(
+          `SELECT version
+           FROM user_keys
+           WHERE user_id = $1 AND status = 'active'
+           LIMIT 1`,
+          [boxRow.owner_id],
+        );
+        resolvedOwnerVersion = ownerVerRes.rows[0]?.version ?? 1;
+      }
+
       const transferUpdate = await client.query<CompletedTransferRow>(
         `UPDATE transfers
          SET encrypted_metadata = $2,
              ephemeral_public_key = $3,
              wrapped_mtk = $4,
+             recipient_key_version = $5,
              status = 'active'
          WHERE id = $1
-           AND dropbox_id = $5
+           AND dropbox_id = $6
            AND direction = 'inbound_dropbox'
            AND status = 'pending'
            AND expires_at > NOW()
@@ -240,6 +332,7 @@ export async function POST(
           decodeEncryptedMetadataBase64Url(encrypted_metadata),
           Buffer.from(decodeBase64Url(ephemeral_public_key)),
           Buffer.from(decodeBase64Url(wrapped_mtk)),
+          resolvedOwnerVersion,
           dropboxId,
         ],
       );

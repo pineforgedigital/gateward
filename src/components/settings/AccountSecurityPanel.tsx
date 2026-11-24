@@ -4,8 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
+  encodeBase64Url,
+  generateIdentityKeyPair,
   type LabeledTransferInput,
   preparePasswordChangeRotation,
+  type VersionedUserKeyInput,
+  wrapPrivateKeyWithKek,
 } from "@/lib/crypto";
 
 interface ActiveSessionItem {
@@ -24,7 +28,16 @@ export function AccountSecurityPanel({
   canChangePassword: boolean;
 }) {
   const router = useRouter();
-  const { userId, rotateVaultKeys } = useVaultKey();
+  const {
+    userId,
+    rotateVaultKeys,
+    getKek,
+    isUnlocked,
+    keyVersions,
+    activeKeyVersion,
+    addRotatedIdentityKey,
+    openUnlockModal,
+  } = useVaultKey();
 
   const [sessions, setSessions] = useState<ActiveSessionItem[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
@@ -38,6 +51,10 @@ export function AccountSecurityPanel({
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+
+  const [rotatingKey, setRotatingKey] = useState(false);
+  const [keyRotateError, setKeyRotateError] = useState<string | null>(null);
+  const [keyRotateSuccess, setKeyRotateSuccess] = useState<string | null>(null);
 
   async function refreshSessions() {
     const res = await fetch("/api/auth/sessions", { cache: "no-store" });
@@ -152,6 +169,7 @@ export function AccountSecurityPanel({
         kdf_salt: string | null;
         encrypted_private_key: string;
         labeled_transfers: LabeledTransferInput[];
+        user_keys?: VersionedUserKeyInput[];
       };
       if (!labelsData.kdf_salt) {
         throw new Error("Password slot is unavailable on this account.");
@@ -164,6 +182,7 @@ export function AccountSecurityPanel({
         currentKdfSaltB64: labelsData.kdf_salt,
         currentEncryptedPrivateKeyB64: labelsData.encrypted_private_key,
         labeledTransfers: labelsData.labeled_transfers,
+        userKeys: labelsData.user_keys ?? [],
       });
 
       const changeRes = await fetch("/api/auth/password/change", {
@@ -175,6 +194,7 @@ export function AccountSecurityPanel({
           new_auth_verifier: rotated.newAuthVerifierB64u,
           new_encrypted_private_key: rotated.newEncryptedPrivateKeyB64u,
           rewrapped_labels: rotated.rewrappedLabels,
+          rewrapped_user_keys: rotated.rewrappedUserKeys,
         }),
       });
       const changeJson = (await changeRes.json().catch(() => null)) as {
@@ -185,13 +205,27 @@ export function AccountSecurityPanel({
 
       if (!changeRes.ok) {
         rotated.privateKeyPkcs8.fill(0);
+        for (const buf of rotated.privateKeysByVersion.values()) {
+          buf.fill(0);
+        }
         throw new Error(changeJson?.error ?? "Failed to update account password.");
       }
 
-      // Immediately sync in-RAM KEK & X25519 private key so subsequent label edits use the new KEK.
+      const rewrappedByVersion = new Map(
+        rotated.rewrappedUserKeys.map((k) => [k.version, k.encrypted_private_key]),
+      );
+      const nextKeyVersions = keyVersions.map((item) => ({
+        ...item,
+        encryptedPrivateKey:
+          rewrappedByVersion.get(item.version) ?? item.encryptedPrivateKey,
+      }));
+
+      // Immediately sync in-RAM KEK & versioned X25519 keys so subsequent edits/decrypts use the new KEK.
       rotateVaultKeys({
         kek: rotated.newKek,
         privateKeyPkcs8: rotated.privateKeyPkcs8,
+        privateKeysByVersion: rotated.privateKeysByVersion,
+        nextKeyVersions,
         nextAccountKeys: {
           kdfSalt: rotated.newKdfSaltB64u,
           encryptedPrivateKey: rotated.newEncryptedPrivateKeyB64u,
@@ -212,6 +246,68 @@ export function AccountSecurityPanel({
       );
     } finally {
       setChangingPassword(false);
+    }
+  }
+
+  async function handleRotateIdentityKey() {
+    setKeyRotateError(null);
+    setKeyRotateSuccess(null);
+
+    const kek = getKek();
+    if (!isUnlocked || !kek) {
+      openUnlockModal();
+      return;
+    }
+
+    setRotatingKey(true);
+    let newPriv: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      const kp = await generateIdentityKeyPair();
+      newPriv = kp.privateKeyPkcs8;
+      const wrappedPriv = await wrapPrivateKeyWithKek(kp.privateKeyPkcs8, kek);
+      const publicKeyB64 = encodeBase64Url(kp.publicKey);
+      const encryptedPrivateKeyB64 = encodeBase64Url(wrappedPriv);
+
+      const res = await fetch("/api/auth/keys/rotate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          public_key: publicKeyB64,
+          encrypted_private_key: encryptedPrivateKeyB64,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        version?: number;
+        previous_version?: number;
+        created_at?: string;
+      } | null;
+
+      if (!res.ok || typeof data?.version !== "number") {
+        throw new Error(data?.error ?? "Failed to rotate X25519 identity key.");
+      }
+
+      addRotatedIdentityKey({
+        version: data.version,
+        publicKey: publicKeyB64,
+        encryptedPrivateKey: encryptedPrivateKeyB64,
+        privateKeyPkcs8: kp.privateKeyPkcs8,
+        createdAt: data.created_at,
+      });
+      newPriv = null;
+      setKeyRotateSuccess(
+        `Rotated active identity key to v${data.version}. Previous v${data.previous_version ?? 1} remains in decrypt-only history.`,
+      );
+      router.refresh();
+    } catch (err) {
+      if (newPriv) {
+        newPriv.fill(0);
+      }
+      setKeyRotateError(
+        err instanceof Error ? err.message : "Identity key rotation failed.",
+      );
+    } finally {
+      setRotatingKey(false);
     }
   }
 
@@ -375,6 +471,71 @@ export function AccountSecurityPanel({
                 : "Rotate Password & Re-wrap Vault"}
             </button>
           </form>
+        )}
+      </section>
+
+      {/* Versioned X25519 Identity Key Rotation */}
+      <section className="space-y-4 rounded-lg border border-border bg-surface p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-mono text-xs tracking-widest text-accent uppercase">
+              Forward Secrecy
+            </p>
+            <h2 className="mt-1 text-lg font-semibold text-zinc-50">
+              X25519 Identity Key Version (v{activeKeyVersion})
+            </h2>
+            <p className="mt-1 text-xs text-zinc-400">
+              Rotate your asymmetric dropbox &amp; contact public key while keeping
+              historical versions decrypt-only so older inbound deliveries stay readable.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={rotatingKey}
+            onClick={() => void handleRotateIdentityKey()}
+            className="rounded border border-accent/40 bg-accent/15 px-3.5 py-2 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-50"
+          >
+            {rotatingKey
+              ? "Rotating X25519 Key..."
+              : isUnlocked
+                ? "Rotate X25519 Identity Key"
+                : "Unlock Vault to Rotate Key"}
+          </button>
+        </div>
+
+        {keyRotateError && (
+          <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {keyRotateError}
+          </p>
+        )}
+        {keyRotateSuccess && (
+          <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+            {keyRotateSuccess}
+          </p>
+        )}
+
+        {keyVersions.length > 0 && (
+          <ul className="space-y-1.5 text-xs">
+            {keyVersions.map((kv) => (
+              <li
+                key={kv.version}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-elevated px-3 py-2 font-mono"
+              >
+                <span className="text-zinc-200">
+                  v{kv.version} · {kv.publicKey.slice(0, 14)}...
+                </span>
+                <span
+                  className={`rounded border px-2 py-0.5 text-[10px] uppercase ${
+                    kv.status === "active"
+                      ? "border-accent/40 bg-accent/10 text-accent"
+                      : "border-border bg-canvas text-muted"
+                  }`}
+                >
+                  {kv.status}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </div>

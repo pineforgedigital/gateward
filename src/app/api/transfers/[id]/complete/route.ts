@@ -21,6 +21,7 @@ interface PendingCompleteLookupRow {
   id: string;
   chunk_count: number;
   total_size_bytes: string;
+  storage_org_id: string | null;
 }
 
 interface CompleteRow {
@@ -66,7 +67,7 @@ export async function POST(
   }
 
   const pendingRes = await query<PendingCompleteLookupRow>(
-    `SELECT id, chunk_count, total_size_bytes
+    `SELECT id, chunk_count, total_size_bytes, storage_org_id
      FROM transfers
      WHERE id = $1
        AND sender_id = $2
@@ -84,6 +85,7 @@ export async function POST(
     pending.id,
     pending.chunk_count,
     Number(pending.total_size_bytes),
+    pending.storage_org_id,
   );
   if (!verification.ok) {
     return jsonNoStore(

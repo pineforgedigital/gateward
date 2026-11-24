@@ -15,6 +15,7 @@ interface OwnedTransferRow {
   recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   organization_id: string | null;
+  storage_org_id: string | null;
   chunk_count: number;
   status: string;
   storage_purged_at: Date | null;
@@ -42,6 +43,7 @@ export async function POST(
        t.recipient_id,
        t.direction,
        d.organization_id,
+       t.storage_org_id,
        t.chunk_count,
        t.status,
        t.storage_purged_at
@@ -116,7 +118,7 @@ export async function POST(
     );
   }
 
-  await deleteTransferPrefixObjects(row.id);
+  await deleteTransferPrefixObjects(row.id, row.storage_org_id);
 
   const ipHash = hashClientIp(request);
   const purgedAt = await withTransaction(async (client) => {
@@ -142,6 +144,10 @@ export async function POST(
     );
     await client.query(
       `DELETE FROM transfer_acknowledgements WHERE transfer_id = $1`,
+      [row.id],
+    );
+    await client.query(
+      `DELETE FROM quorum_ceremonies WHERE transfer_id = $1`,
       [row.id],
     );
 

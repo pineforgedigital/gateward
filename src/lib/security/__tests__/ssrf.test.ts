@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertSafeStorageEndpoint,
   assertSafeWebhookTarget,
   isBlockedIpAddress,
+  isDevLoopbackStorageAllowed,
   isDevLoopbackWebhooksAllowed,
   validateWebhookUrlSyntax,
 } from "@/lib/security/ssrf";
@@ -103,5 +105,55 @@ describe("Webhook SSRF protection (IPv4, IPv6, metadata & dev loopback)", () => 
       },
     );
     expect(allowedDns.ok).toBe(true);
+  });
+
+  it("enforces BYOS S3/R2 SSRF protections and gates dev loopback storage strictly", async () => {
+    expect(
+      isDevLoopbackStorageAllowed({
+        NODE_ENV: "production",
+        ALLOW_DEV_LOOPBACK_STORAGE: "true",
+      }),
+    ).toBe(false);
+
+    expect(
+      isDevLoopbackStorageAllowed({
+        NODE_ENV: "development",
+        ALLOW_DEV_LOOPBACK_STORAGE: "true",
+      }),
+    ).toBe(true);
+
+    // Cloud metadata & IPv4-mapped IPv6 always blocked even with dev loopback
+    for (const target of [
+      "http://169.254.169.254/latest",
+      "https://[::ffff:10.0.0.5]/bucket",
+      "https://192.168.1.50/bucket",
+      "http://s3.example.com",
+    ]) {
+      const res = await assertSafeStorageEndpoint(target, {
+        allowDevLoopback: true,
+        isProduction: false,
+      });
+      expect(res.ok, `expected blocked BYOS endpoint: ${target}`).toBe(false);
+    }
+
+    // Loopback blocked when allowDevLoopback=false, permitted when true in non-prod
+    const loopbackBlocked = await assertSafeStorageEndpoint(
+      "http://127.0.0.1:9000",
+      {
+        allowDevLoopback: false,
+        isProduction: true,
+      },
+    );
+    expect(loopbackBlocked.ok).toBe(false);
+
+    const loopbackAllowed = await assertSafeStorageEndpoint(
+      "http://localhost:9000",
+      {
+        allowDevLoopback: true,
+        isProduction: false,
+        lookupFn: async () => [{ address: "127.0.0.1", family: 4 }],
+      },
+    );
+    expect(loopbackAllowed.ok).toBe(true);
   });
 });

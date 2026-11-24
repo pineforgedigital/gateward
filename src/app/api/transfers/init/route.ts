@@ -14,7 +14,10 @@ import {
 } from "@/lib/orgs/policies";
 import { hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { createPresignedPutUrls } from "@/lib/storage/s3";
+import {
+  createPresignedPutUrls,
+  getEnabledByosOrgId,
+} from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
   initTransferSchema,
@@ -164,6 +167,8 @@ export async function POST(request: Request): Promise<Response> {
       ? hashRecipientEmail(recipient_email, transferId)
       : null;
 
+  const storageOrgId = await getEnabledByosOrgId(targetOrgId);
+
   const created = await withTransaction(async (client) => {
     const result = await client.query<InitRow>(
       `INSERT INTO transfers (
@@ -176,6 +181,7 @@ export async function POST(request: Request): Promise<Response> {
          burn_after_view,
          max_downloads,
          available_at,
+         storage_org_id,
          pin_salt,
          pin_verifier_hash,
          delivery_mode,
@@ -199,8 +205,9 @@ export async function POST(request: Request): Promise<Response> {
          $11,
          $12,
          $13,
+         $14,
          'pending',
-         NOW() + make_interval(secs => $14)
+         NOW() + make_interval(secs => $15)
        )
        RETURNING id, expires_at, available_at`,
       [
@@ -212,6 +219,7 @@ export async function POST(request: Request): Promise<Response> {
         effectiveBurnAfterView,
         effectiveMaxDownloads,
         effectiveAvailableAt,
+        storageOrgId,
         pinSaltBuffer,
         pinVerifierHash,
         delivery_mode,
@@ -227,7 +235,11 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore({ error: "Failed to initialize transfer." }, 500);
   }
 
-  const uploadUrls = await createPresignedPutUrls(created.id, chunk_count);
+  const uploadUrls = await createPresignedPutUrls(
+    created.id,
+    chunk_count,
+    storageOrgId,
+  );
 
   return jsonNoStore(
     {

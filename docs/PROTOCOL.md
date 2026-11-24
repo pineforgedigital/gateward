@@ -212,4 +212,49 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
 - **Exact Download Budgets:** Optional integer `max_downloads ∈ [1, 25]` (`null` = unlimited until `expires_at`; `1` aligns identically with `burn_after_view = true`). Atomically decremented via `SELECT ... FOR UPDATE OF t`; transitioning `status = 'burned'`, setting `burn_grace_until`, and triggering S3 purge via `/confirm-burn` strictly on the final allowed download (`is_final_download = true`). Organization `force_burn_after_view = true` rejects `max_downloads > 1` or `null`.
 - **Embargoed / Scheduled Release:** Optional ISO-8601 `available_at` strictly in the future and `< expires_at` (bounded by plan and org TTL ceiling). While `NOW() < available_at`, `POST /reveal` and `POST /otp/request` return HTTP `425 Too Early` (`code: "TRANSFER_NOT_YET_AVAILABLE"`) without decrementing counters, minting OTPs, or exposing ciphertext; `status !== 'active'` or `expires_at <= NOW()` takes precedence and returns uniform HTTP `410`.
 
+---
+
+## 13. M-of-N Shamir Quorum Dropboxes (`GF(256)` Polynomial `0x11b`)
+
+- **Finite Field Arithmetic:** Pure TypeScript table-free arithmetic over `GF(2^8)` defined by the AES irreducible polynomial $x^8 + x^4 + x^3 + x + 1$ (`0x11b`).
+  - Addition: bitwise XOR (`a ^ b`).
+  - Multiplication: constant-8-iteration Russian peasant algorithm (`gf256Mul`).
+  - Inversion: Fermat's Little Theorem exponentiation `a^(-1) = a^254` (`gf256Inv`).
+- **Secret Splitting (`splitSecret`) & Reconstruction (`combineShares`):**
+  - Bounds: `2 <= M <= N <= 10`; evaluation points `x = 1, 2, ..., N`.
+  - Independently splits each of the `32` bytes of `MTK` using a random degree-`(M-1)` polynomial with constant term $a_0 = \text{MTK}[i]$; coefficients are zeroed immediately after evaluation.
+  - Lagrange interpolation at `x = 0` reconstructs `MTK` from any `M` distinct valid shares.
+- **Packed Quorum Share Format (`33` bytes):** `1B share_index || 32B y_bytes` (`QUORUM_SHARE_PAYLOAD_BYTES = 33`).
+- **Member Share Wrapping (`61` bytes):**
+  - `HKDF-SHA-256` info: `"gateward-v1-quorum-share-wrap"`
+  - `aad = UTF8("${transferUuid}:${recipientUserId}:${shareIndex}")`
+  - `wrapped_mtk = AES-256-GCM(iv = 12B, plaintext = packedShare33B, aad)` -> `12 + 33 + 16 = 61` bytes.
+- **Ceremony Peer Re-Wrapping (`61` bytes):**
+  - Initiator creates an ephemeral X25519 keypair in RAM (`ceremonyPublicKey` registered via `POST /api/transfers/[id]/quorum/ceremonies`).
+  - Peer active org member holding a share unwraps locally, then re-wraps to `ceremonyPublicKey`:
+    - `HKDF-SHA-256` info: `"gateward-v1-quorum-ceremony-rewrap"`
+    - `aad = UTF8("${transferUuid}:${ceremonyId}:${approverUserId}")`
+  - On `POST .../finalize`, the server filters approvals strictly against currently `status = 'active'` organization members holding valid `transfer_key_envelopes` rows, logs `quorum.approved` on approval, and returns initiator + peer re-wrapped shares for client-side Lagrange reconstruction.
+
+---
+
+## 14. Versioned X25519 Identity Keys (`user_keys`)
+
+- Each account maintains monotonically increasing key versions (`version >= 1`) in `user_keys` with status ∈ `{'active', 'decrypt_only', 'retired'}` and partial unique index guaranteeing at most one `'active'` key per user.
+- `POST /api/auth/keys/rotate` atomically demotes the prior `'active'` key to `'decrypt_only'`, inserts `version + 1` as `'active'`, updates `users.public_key` / `users.encrypted_private_key` to point to the newest key, and records `identity_key.rotated` in user governance audit history.
+- Inbound dropboxes and contact drops persist `recipient_key_version` on `transfers` (personal/contact) or `transfer_key_envelopes` (team), enabling clients to unwrap historical submissions using historical `decrypt_only` private keys even after rotation or Passkey PRF unlock.
+- Password rotation (`POST /api/auth/password/change`) locks all `active` and `decrypt_only` rows in `user_keys` with `FOR UPDATE` and requires atomic `rewrapped_user_keys` covering every decryptable version (`409 KEY_SYNC_CONFLICT` on mismatch).
+
+---
+
+## 15. Envelope-Encrypted BYOS S3/R2 Storage (`gateward-v1-byos`)
+
+- Organization admins can configure BYOS S3-compatible or Cloudflare R2 object storage in `org_storage_configs`.
+- **Credential Envelope Encryption:**
+  - `KEK = HKDF-SHA-256(IKM = UTF8(BYOS_CREDENTIAL_ENCRYPTION_KEY), salt = empty, info = "gateward-v1-byos-cred-kek", length = 256 bits)`
+  - `aad = UTF8("gateward-v1-byos:${organizationId}:${fieldName}")` where `fieldName ∈ { "access_key_id", "secret_access_key" }`.
+  - Encrypted fields stored as `[12B random IV || ciphertext || 16B AES-GCM tag]`.
+- **SSRF & Lifecycle Guards:**
+  - Storage endpoints enforce `https:` (HTTP allowed strictly for loopback when `ALLOW_DEV_LOOPBACK_STORAGE="true"` and `NODE_ENV !== "production"`), block RFC1918/CGNAT/link-local/metadata/IPv4-mapped IPv6 targets, and validate resolved DNS records before `HeadBucket`/`ListObjectsV2` probing.
+  - Transfers initialized while BYOS is active stamp `transfers.storage_org_id = orgId` so resume, verification, reveal, and purge operations always hit the exact originating backend; `DELETE /api/orgs/[id]/storage` rejects with `409 BYOS_ACTIVE_TRANSFERS_EXIST` while unpurged BYOS transfers remain.
 

@@ -19,6 +19,7 @@ interface PendingTransferRow {
   id: string;
   chunk_count: number;
   total_size_bytes: string;
+  storage_org_id: string | null;
   expires_at: Date;
 }
 
@@ -44,7 +45,7 @@ export async function POST(
   }
 
   const pendingRes = await query<PendingTransferRow>(
-    `SELECT id, chunk_count, total_size_bytes, expires_at
+    `SELECT id, chunk_count, total_size_bytes, storage_org_id, expires_at
      FROM transfers
      WHERE id = $1
        AND sender_id = $2
@@ -60,7 +61,10 @@ export async function POST(
   }
 
   const totalSizeBytes = Number(pending.total_size_bytes);
-  const storedChunks = await listTransferChunks(pending.id);
+  const storedChunks = await listTransferChunks(
+    pending.id,
+    pending.storage_org_id,
+  );
   const storedByIndex = new Map<number, StoredChunkInfo>();
   for (const item of storedChunks) {
     storedByIndex.set(item.chunkIndex, item);
@@ -93,7 +97,11 @@ export async function POST(
 
   const uploadUrls =
     missingChunks.length > 0
-      ? await createPresignedPutUrlsForIndices(pending.id, missingChunks)
+      ? await createPresignedPutUrlsForIndices(
+          pending.id,
+          missingChunks,
+          pending.storage_org_id,
+        )
       : {};
 
   return jsonNoStore({

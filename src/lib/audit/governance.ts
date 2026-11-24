@@ -21,6 +21,10 @@ export const GOVERNANCE_EVENT_TYPES = [
   "dropbox.closed",
   "session.revoked",
   "password.changed",
+  "identity_key.rotated",
+  "storage.updated",
+  "storage.deleted",
+  "quorum.approved",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

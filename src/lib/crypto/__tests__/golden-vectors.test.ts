@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { verifyAuditChain } from "@/lib/audit/chain";
 import { verifyGovernanceAuditChain } from "@/lib/audit/governance";
 import {
+  combineShares,
   computePublicKeyFingerprint,
   decodeBase64Url,
   decryptChunk,
@@ -12,9 +13,15 @@ import {
   deriveTransferKeys,
   encodeBase64Url,
   encryptRecipientAck,
+  packQuorumShare,
+  rewrapQuorumShareForCeremony,
+  splitSecret,
+  unwrapCeremonyQuorumShare,
   unwrapMtkForMember,
   unwrapMtkForRecipient,
+  unwrapQuorumShareForMember,
   unwrapVaultBundleWithPrf,
+  wrapQuorumShareForMember,
 } from "@/lib/crypto";
 import { verifySignedReceipt } from "@/lib/receipts/verify";
 import {
@@ -279,5 +286,93 @@ describe("Gateward frozen wire-protocol golden vectors (v1/v2)", () => {
         "99999999-9999-4999-8999-999999999999",
       ),
     ).rejects.toThrow();
+  });
+
+  it("verifies frozen GF(256) Shamir split and quorum share wrap/rewrap vectors", async () => {
+    const mtk = decodeBase64Url(vectors.mtkB64u);
+    const coeffs = decodeBase64Url(
+      vectors.shamirSplit2of3.deterministicCoeffsB64u,
+    );
+    const shares = splitSecret(
+      mtk,
+      vectors.shamirSplit2of3.threshold,
+      vectors.shamirSplit2of3.totalShares,
+      { randomBytes: () => coeffs },
+    );
+    expect(shares).toHaveLength(vectors.shamirSplit2of3.shares.length);
+
+    for (let i = 0; i < shares.length; i++) {
+      const frozen = vectors.shamirSplit2of3.shares[i]!;
+      expect(shares[i]!.index).toBe(frozen.index);
+      expect(encodeBase64Url(shares[i]!.data)).toBe(frozen.dataB64u);
+      expect(encodeBase64Url(packQuorumShare(shares[i]!))).toBe(
+        frozen.packedB64u,
+      );
+    }
+
+    expect(combineShares([shares[0]!, shares[1]!])).toEqual(mtk);
+    expect(combineShares([shares[0]!, shares[2]!])).toEqual(mtk);
+    expect(combineShares([shares[1]!, shares[2]!])).toEqual(mtk);
+
+    const wrapped = await wrapQuorumShareForMember(
+      shares[0]!,
+      decodeBase64Url(vectors.asymmetricX25519.recipientPublicKeyB64u),
+      vectors.transferUuid,
+      vectors.quorumShareWrap.memberUserId,
+      {
+        ephemeralPublicKey: decodeBase64Url(
+          vectors.recipientAck.ephemeralPublicKeyB64u,
+        ),
+        ephemeralPrivateKeyPkcs8: decodeBase64Url(
+          vectors.recipientAck.ephemeralPrivateKeyPkcs8B64u,
+        ),
+        iv: decodeBase64Url(vectors.quorumShareWrap.wrapIvB64u),
+      },
+    );
+    expect(encodeBase64Url(wrapped.wrappedShare)).toBe(
+      vectors.quorumShareWrap.wrappedShareB64u,
+    );
+
+    const unwrappedMember = await unwrapQuorumShareForMember(
+      decodeBase64Url(vectors.quorumShareWrap.wrappedShareB64u),
+      decodeBase64Url(vectors.recipientAck.ephemeralPublicKeyB64u),
+      decodeBase64Url(vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u),
+      vectors.transferUuid,
+      vectors.quorumShareWrap.memberUserId,
+      vectors.quorumShareWrap.shareIndex,
+    );
+    expect(unwrappedMember.index).toBe(shares[0]!.index);
+    expect(unwrappedMember.data).toEqual(shares[0]!.data);
+
+    const rewrapped = await rewrapQuorumShareForCeremony(
+      unwrappedMember,
+      decodeBase64Url(vectors.asymmetricX25519.recipientPublicKeyB64u),
+      vectors.transferUuid,
+      vectors.quorumShareWrap.ceremonyId,
+      vectors.quorumShareWrap.memberUserId,
+      {
+        ephemeralPublicKey: decodeBase64Url(
+          vectors.recipientAck.ephemeralPublicKeyB64u,
+        ),
+        ephemeralPrivateKeyPkcs8: decodeBase64Url(
+          vectors.recipientAck.ephemeralPrivateKeyPkcs8B64u,
+        ),
+        iv: decodeBase64Url(vectors.quorumShareWrap.rewrapIvB64u),
+      },
+    );
+    expect(encodeBase64Url(rewrapped.rewrappedShare)).toBe(
+      vectors.quorumShareWrap.rewrappedCeremonyShareB64u,
+    );
+
+    const unwrappedCeremony = await unwrapCeremonyQuorumShare(
+      decodeBase64Url(vectors.quorumShareWrap.rewrappedCeremonyShareB64u),
+      decodeBase64Url(vectors.recipientAck.ephemeralPublicKeyB64u),
+      decodeBase64Url(vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u),
+      vectors.transferUuid,
+      vectors.quorumShareWrap.ceremonyId,
+      vectors.quorumShareWrap.memberUserId,
+    );
+    expect(unwrappedCeremony.index).toBe(shares[0]!.index);
+    expect(unwrappedCeremony.data).toEqual(shares[0]!.data);
   });
 });

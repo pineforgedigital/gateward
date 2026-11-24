@@ -12,6 +12,7 @@ interface ContactTargetRow {
   contact_user_id: string;
   email: string;
   public_key: Buffer;
+  key_version: number;
   fingerprint_verified: boolean;
 }
 
@@ -25,6 +26,15 @@ export default async function SendPage() {
          c.contact_user_id,
          u.email,
          u.public_key,
+         COALESCE(
+           (
+             SELECT uk.version
+             FROM user_keys uk
+             WHERE uk.user_id = u.id AND uk.status = 'active'
+             LIMIT 1
+           ),
+           1
+         )::int AS key_version,
          c.fingerprint_verified
        FROM contacts c
        JOIN users u ON u.id = c.contact_user_id
@@ -38,6 +48,7 @@ export default async function SendPage() {
       contactUserId: row.contact_user_id,
       email: row.email,
       publicKey: encodeBase64Url(new Uint8Array(row.public_key)),
+      keyVersion: row.key_version,
       fingerprintVerified: row.fingerprint_verified,
     }));
   }

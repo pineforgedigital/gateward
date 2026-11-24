@@ -17,6 +17,7 @@ interface DropboxRow {
   organization_name: string | null;
   member_role: OrgRole | null;
   active_recipient_count: number | null;
+  quorum_threshold: number | null;
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
@@ -32,6 +33,7 @@ interface InboundTransferRow {
   dropbox_title: string | null;
   organization_id: string | null;
   organization_name: string | null;
+  quorum_threshold: number | null;
   has_key_envelope: boolean;
   can_burn: boolean;
   chunk_count: number;
@@ -84,6 +86,7 @@ export async function loadOwnerDropboxesWorkspace(
                  AND m2.status = 'active'
              )
            END AS active_recipient_count,
+           d.quorum_threshold,
            d.max_size_bytes,
            d.max_submissions,
            d.submission_count,
@@ -110,6 +113,7 @@ export async function loadOwnerDropboxesWorkspace(
            d.title AS dropbox_title,
            d.organization_id,
            o.name AS organization_name,
+           d.quorum_threshold,
            CASE
              WHEN d.organization_id IS NULL THEN (t.wrapped_mtk IS NOT NULL)
              ELSE (tke.id IS NOT NULL)
@@ -163,6 +167,7 @@ export async function loadOwnerDropboxesWorkspace(
     organizationName: row.organization_name,
     memberRole: row.member_role,
     activeRecipientCount: row.active_recipient_count,
+    quorumThreshold: row.quorum_threshold,
     maxSizeBytes: Number(row.max_size_bytes),
     maxSubmissions: row.max_submissions,
     submissionCount: row.submission_count,
@@ -183,6 +188,7 @@ export async function loadOwnerDropboxesWorkspace(
       dropboxTitle: row.dropbox_title,
       organizationId: row.organization_id,
       organizationName: row.organization_name,
+      quorumThreshold: row.quorum_threshold,
       hasKeyEnvelope: row.has_key_envelope,
       canBurn: row.can_burn,
       chunkCount: row.chunk_count,

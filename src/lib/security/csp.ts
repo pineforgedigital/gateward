@@ -2,6 +2,8 @@ export interface CspOptions {
   nonce: string;
   isDev: boolean;
   storageOrigin: string | null;
+  additionalConnectOrigins?: readonly string[];
+  allowByosHttpsConnect?: boolean;
 }
 
 /**
@@ -43,12 +45,32 @@ export function resolveStorageOrigin(
 }
 
 /**
+ * Parses comma-separated validated origins for BYOS CSP `connect-src`.
+ */
+export function resolveAdditionalStorageOrigins(
+  rawCsv: string | undefined,
+  isDev: boolean,
+): string[] {
+  if (!rawCsv) return [];
+  const results = new Set<string>();
+  for (const part of rawCsv.split(",")) {
+    const origin = resolveStorageOrigin(part, isDev);
+    if (origin) {
+      results.add(origin);
+    }
+  }
+  return Array.from(results);
+}
+
+/**
  * Builds the strict Content-Security-Policy header value specified in docs/03-THREAT-MODEL.md.
  */
 export function buildContentSecurityPolicy({
   nonce,
   isDev,
   storageOrigin,
+  additionalConnectOrigins = [],
+  allowByosHttpsConnect = false,
 }: CspOptions): string {
   const scriptSrc = isDev
     ? `'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
@@ -58,13 +80,23 @@ export function buildContentSecurityPolicy({
     ? `'self' 'unsafe-inline'`
     : `'self' 'nonce-${nonce}'`;
 
-  const connectSources = ["'self'"];
+  const connectSet = new Set<string>(["'self'"]);
   if (storageOrigin) {
-    connectSources.push(storageOrigin);
+    connectSet.add(storageOrigin);
+  }
+  for (const origin of additionalConnectOrigins) {
+    if (origin) {
+      connectSet.add(origin);
+    }
+  }
+  if (allowByosHttpsConnect) {
+    connectSet.add("https:");
   }
   if (isDev) {
-    connectSources.push("ws://localhost:3000", "ws://127.0.0.1:3000");
+    connectSet.add("ws://localhost:3000");
+    connectSet.add("ws://127.0.0.1:3000");
   }
+  const connectSources = Array.from(connectSet);
 
   const directives = [
     "default-src 'none'",

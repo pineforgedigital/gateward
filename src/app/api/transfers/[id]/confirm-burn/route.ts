@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 interface BurnStatusRow {
   burn_after_view: boolean;
   max_downloads: number | null;
+  storage_org_id: string | null;
   status: string;
   storage_purged_at: Date | null;
 }
@@ -24,7 +25,7 @@ export async function POST(
   }
 
   const lookup = await query<BurnStatusRow>(
-    `SELECT burn_after_view, max_downloads, status, storage_purged_at
+    `SELECT burn_after_view, max_downloads, storage_org_id, status, storage_purged_at
      FROM transfers
      WHERE id = $1
      LIMIT 1`,
@@ -47,7 +48,7 @@ export async function POST(
     return jsonNoStore({ purged: true });
   }
 
-  await deleteTransferPrefixObjects(id);
+  await deleteTransferPrefixObjects(id, row.storage_org_id);
 
   const ipHash = hashClientIp(request);
   await withTransaction(async (client) => {

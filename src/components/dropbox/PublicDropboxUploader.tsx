@@ -18,6 +18,7 @@ import {
   type TransferMetadata,
   wrapMtkForRecipient,
   wrapMtkForRecipients,
+  wrapQuorumSharesForRecipients,
 } from "@/lib/crypto";
 import type { DropboxIntakeField } from "@/lib/dropboxes/validation";
 import { formatBytes } from "@/lib/transfers/format";
@@ -28,11 +29,15 @@ export interface PublicDropboxInfo {
   title: string;
   isTeam?: boolean;
   organizationName?: string | null;
+  quorumThreshold?: number | null;
   maxSizeBytes: number;
   intakeSchema?: DropboxIntakeField[] | null;
   expiresAt: string;
   ownerPublicKey: string | null;
-  recipients?: { userId: string; publicKey: string }[] | null;
+  ownerKeyVersion?: number | null;
+  recipients?:
+    | { userId: string; publicKey: string; keyVersion?: number }[]
+    | null;
 }
 
 interface UploadProgress {
@@ -146,7 +151,13 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
       const initData = (await initRes.json()) as {
         transfer_uuid: string;
         upload_urls: string[];
-        recipients?: { user_id: string; public_key: string }[];
+        quorum_threshold?: number | null;
+        owner_key_version?: number | null;
+        recipients?: {
+          user_id: string;
+          public_key: string;
+          key_version?: number;
+        }[];
       };
 
       if (initData.upload_urls.length !== chunkCount) {
@@ -154,11 +165,16 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
       }
 
       const transferKeysPromise = deriveTransferKeys(mtk, initData.transfer_uuid);
+      const effectiveQuorumThreshold =
+        initData.quorum_threshold ?? activeDropbox.quorumThreshold ?? null;
 
       let personalWrap: Awaited<ReturnType<typeof wrapMtkForRecipient>> | null =
         null;
       let teamEnvelopes:
         | Awaited<ReturnType<typeof wrapMtkForRecipients>>
+        | null = null;
+      let quorumEnvelopes:
+        | Awaited<ReturnType<typeof wrapQuorumSharesForRecipients>>
         | null = null;
 
       if (activeDropbox.isTeam) {
@@ -167,16 +183,31 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
             ? initData.recipients.map((r) => ({
                 userId: r.user_id,
                 publicKey: decodeBase64Url(r.public_key),
+                ...(r.key_version !== undefined
+                  ? { keyVersion: r.key_version }
+                  : {}),
               }))
             : (activeDropbox.recipients ?? []).map((r) => ({
                 userId: r.userId,
                 publicKey: decodeBase64Url(r.publicKey),
+                ...(r.keyVersion !== undefined
+                  ? { keyVersion: r.keyVersion }
+                  : {}),
               }));
-        teamEnvelopes = await wrapMtkForRecipients(
-          mtk,
-          recipients,
-          initData.transfer_uuid,
-        );
+        if (effectiveQuorumThreshold !== null && effectiveQuorumThreshold >= 2) {
+          quorumEnvelopes = await wrapQuorumSharesForRecipients(
+            mtk,
+            recipients,
+            effectiveQuorumThreshold,
+            initData.transfer_uuid,
+          );
+        } else {
+          teamEnvelopes = await wrapMtkForRecipients(
+            mtk,
+            recipients,
+            initData.transfer_uuid,
+          );
+        }
       } else {
         if (!activeDropbox.ownerPublicKey) {
           throw new Error("Dropbox owner public key is missing.");
@@ -216,6 +247,9 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
         },
       });
 
+      const resolvedOwnerKeyVersion =
+        initData.owner_key_version ?? activeDropbox.ownerKeyVersion ?? undefined;
+
       const completeRes = await fetch(
         `/api/dropboxes/${activeDropbox.id}/complete`,
         {
@@ -223,22 +257,42 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             transfer_uuid: initData.transfer_uuid,
-            ...(teamEnvelopes
+            ...(quorumEnvelopes
               ? {
-                  recipient_envelopes: teamEnvelopes.map((env) => ({
+                  recipient_envelopes: quorumEnvelopes.map((env) => ({
                     user_id: env.userId,
+                    share_index: env.shareIndex,
+                    ...(env.keyVersion !== undefined
+                      ? { recipient_key_version: env.keyVersion }
+                      : {}),
                     ephemeral_public_key: encodeBase64Url(
                       env.ephemeralPublicKey,
                     ),
-                    wrapped_mtk: encodeBase64Url(env.wrappedMtk),
+                    wrapped_mtk: encodeBase64Url(env.wrappedShare),
                   })),
                 }
-              : {
-                  ephemeral_public_key: encodeBase64Url(
-                    personalWrap!.ephemeralPublicKey,
-                  ),
-                  wrapped_mtk: encodeBase64Url(personalWrap!.wrappedMtk),
-                }),
+              : teamEnvelopes
+                ? {
+                    recipient_envelopes: teamEnvelopes.map((env) => ({
+                      user_id: env.userId,
+                      ...(env.keyVersion !== undefined
+                        ? { recipient_key_version: env.keyVersion }
+                        : {}),
+                      ephemeral_public_key: encodeBase64Url(
+                        env.ephemeralPublicKey,
+                      ),
+                      wrapped_mtk: encodeBase64Url(env.wrappedMtk),
+                    })),
+                  }
+                : {
+                    ephemeral_public_key: encodeBase64Url(
+                      personalWrap!.ephemeralPublicKey,
+                    ),
+                    wrapped_mtk: encodeBase64Url(personalWrap!.wrappedMtk),
+                    ...(resolvedOwnerKeyVersion !== undefined
+                      ? { recipient_key_version: resolvedOwnerKeyVersion }
+                      : {}),
+                  }),
             encrypted_metadata: encodeBase64Url(encryptedMetadata),
           }),
         },
@@ -328,6 +382,13 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
         <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
           {activeDropbox.title}
         </h1>
+        {activeDropbox.quorumThreshold && activeDropbox.quorumThreshold >= 2 && (
+          <p className="mt-2 inline-flex rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 font-mono text-[11px] text-sky-300">
+            {activeDropbox.quorumThreshold}-of-
+            {activeDropbox.recipients?.length ?? "?"} Shamir Quorum Policy · M
+            approvals required to decrypt
+          </p>
+        )}
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           No account required. Files are encrypted locally in your browser
           using X25519 + AES-256-GCM before upload

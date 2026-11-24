@@ -36,6 +36,7 @@ export interface AcceptedContactTarget {
   contactUserId: string;
   email: string;
   publicKey: string;
+  keyVersion: number;
   fingerprintVerified: boolean;
 }
 
@@ -119,6 +120,7 @@ type PendingUndoSend =
       recipientEmail: string;
       ephemeralPublicKey: string;
       wrappedMtk: string;
+      recipientKeyVersion: number;
       encryptedMetadata: string;
       encryptedSenderLabel?: string;
       expiresAt: string;
@@ -308,6 +310,7 @@ export function SendTransferForm({
             body: JSON.stringify({
               ephemeral_public_key: pending.ephemeralPublicKey,
               wrapped_mtk: pending.wrappedMtk,
+              recipient_key_version: pending.recipientKeyVersion,
               encrypted_metadata: pending.encryptedMetadata,
               ...(pending.encryptedSenderLabel
                 ? { encrypted_sender_label: pending.encryptedSenderLabel }
@@ -619,6 +622,7 @@ export function SendTransferForm({
           recipientEmail: matchedContact.email,
           ephemeralPublicKey: encodeBase64Url(wrapped.ephemeralPublicKey),
           wrappedMtk: encodeBase64Url(wrapped.wrappedMtk),
+          recipientKeyVersion: matchedContact.keyVersion,
           encryptedMetadata: encodeBase64Url(encryptedMetadata),
           ...(encryptedContactLabel
             ? { encryptedSenderLabel: encryptedContactLabel }

@@ -217,5 +217,36 @@
     "ivB64u": "YGFiY2RlZmdoaWpr",
     "plaintextMessage": "Confirmed receipt and hash check passed.",
     "encryptedAckB64u": "YGFiY2RlZmdoaWpr3LwzlfQt9z35FOXygEXR1YkBV3c2bTlTpi_JmpPq7pw12-9j0MXzehqMH3CCeeLNCM7G7hoCoIY"
+  },
+  "shamirSplit2of3": {
+    "threshold": 2,
+    "totalShares": 3,
+    "deterministicCoeffsB64u": "W2x9jp-wwdLj9AUWJzhJWmt8jZ6vwNHi8wQVJjdIWWo",
+    "shares": [
+      {
+        "index": 1,
+        "dataB64u": "Wm5-ipq2xtrq_g4aKjZGSnpunoq61sb66h4OOipWRko",
+        "packedB64u": "AVpufoqatsba6v4OGio2Rkp6bp6KutbG-uoeDjoqVkZK"
+      },
+      {
+        "index": 2,
+        "dataB64u": "t9r5AyB9nrfU-QEgQ36dpMfqEjNQja7H5BIxUHOOrfQ",
+        "packedB64u": "Arfa-QMgfZ631PkBIEN-naTH6hIzUI2ux-QSMVBzjq30"
+      },
+      {
+        "index": 3,
+        "dataB64u": "7LaEjb_NX2U3DQQ2ZEbU_qyWn63_TX8lFxYkdkTG9J4",
+        "packedB64u": "A-y2hI2_zV9lNw0ENmRG1P6slp-t_01_JRcWJHZExvSe"
+      }
+    ]
+  },
+  "quorumShareWrap": {
+    "ceremonyId": "d1111111-2222-4333-8444-666666666666",
+    "memberUserId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    "shareIndex": 1,
+    "wrapIvB64u": "cHFyc3R1dnd4eXp7",
+    "rewrapIvB64u": "gIGCg4SFhoeIiYqL",
+    "wrappedShareB64u": "cHFyc3R1dnd4eXp74QufgzhFyRuzQpzptwv8wKfL7HNgo11c7GwZgoa6Lm-YtARbitfsOGQU8dAHcdc3gw",
+    "rewrappedCeremonyShareB64u": "gIGCg4SFhoeIiYqLzE-oh_xuSPig7BU22kgjsskvXLZE-TdzRevsdT8aSIyuW4kwOyx7Rd62q8tOX0W-kA"
   }
 }

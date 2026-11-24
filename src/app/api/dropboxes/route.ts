@@ -26,6 +26,7 @@ interface CreatedDropboxRow {
   id: string;
   title: string;
   organization_id: string | null;
+  quorum_threshold: number | null;
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
@@ -87,6 +88,7 @@ export async function POST(request: Request): Promise<Response> {
   const {
     title,
     organization_id,
+    quorum_threshold,
     max_size_bytes,
     max_submissions,
     ttl_seconds,
@@ -99,6 +101,7 @@ export async function POST(request: Request): Promise<Response> {
       : null;
 
   const orgId = organization_id ?? null;
+  const normalizedQuorumThreshold = orgId ? (quorum_threshold ?? null) : null;
   let organizationName: string | null = null;
   let memberRole: OrgRole | null = null;
   let activeRecipientCount: number | null = null;
@@ -164,6 +167,18 @@ export async function POST(request: Request): Promise<Response> {
       return policyViolationResponse(policyCheck.violation);
     }
 
+    if (
+      normalizedQuorumThreshold !== null &&
+      orgRow.active_recipient_count < normalizedQuorumThreshold
+    ) {
+      return jsonNoStore(
+        {
+          error: `Quorum threshold (${normalizedQuorumThreshold}) exceeds active team members (${orgRow.active_recipient_count}).`,
+        },
+        400,
+      );
+    }
+
     organizationName = orgRow.name;
     memberRole = orgRow.member_role;
     activeRecipientCount = orgRow.active_recipient_count;
@@ -191,6 +206,7 @@ export async function POST(request: Request): Promise<Response> {
     `INSERT INTO dropboxes (
        owner_id,
        organization_id,
+       quorum_threshold,
        title,
        max_size_bytes,
        max_submissions,
@@ -204,14 +220,16 @@ export async function POST(request: Request): Promise<Response> {
        $3,
        $4,
        $5,
-       $6::jsonb,
+       $6,
+       $7::jsonb,
        'active',
-       NOW() + make_interval(secs => $7)
+       NOW() + make_interval(secs => $8)
      )
      RETURNING
        id,
        title,
        organization_id,
+       quorum_threshold,
        max_size_bytes,
        max_submissions,
        submission_count,
@@ -222,6 +240,7 @@ export async function POST(request: Request): Promise<Response> {
     [
       session.user.id,
       orgId,
+      normalizedQuorumThreshold,
       title,
       max_size_bytes,
       max_submissions,
@@ -244,6 +263,7 @@ export async function POST(request: Request): Promise<Response> {
         organizationName,
         memberRole,
         activeRecipientCount,
+        quorumThreshold: row.quorum_threshold,
         maxSizeBytes: Number(row.max_size_bytes),
         maxSubmissions: row.max_submissions,
         submissionCount: row.submission_count,

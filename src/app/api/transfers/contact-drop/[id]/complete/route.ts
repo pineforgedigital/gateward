@@ -92,6 +92,7 @@ export async function POST(
   const {
     ephemeral_public_key,
     wrapped_mtk,
+    recipient_key_version,
     encrypted_metadata,
     encrypted_sender_label,
     notify_recipient_email,
@@ -170,12 +171,25 @@ export async function POST(
         throw new ContactPairRevokedError();
       }
 
+      let resolvedKeyVersion = recipient_key_version;
+      if (resolvedKeyVersion === undefined) {
+        const verRes = await client.query<{ version: number }>(
+          `SELECT version
+           FROM user_keys
+           WHERE user_id = $1 AND status = 'active'
+           LIMIT 1`,
+          [pendingRow.recipient_id],
+        );
+        resolvedKeyVersion = verRes.rows[0]?.version ?? 1;
+      }
+
       const updatedRes = await client.query<CompletedContactDropRow>(
         `UPDATE transfers
          SET encrypted_metadata = $2,
              ephemeral_public_key = $3,
              wrapped_mtk = $4,
-             encrypted_sender_label = COALESCE($5, encrypted_sender_label),
+             recipient_key_version = $5,
+             encrypted_sender_label = COALESCE($6, encrypted_sender_label),
              status = 'active'
          WHERE id = $1
          RETURNING id, recipient_id, burn_after_view, expires_at`,
@@ -184,6 +198,7 @@ export async function POST(
           decodeEncryptedMetadataBase64Url(encrypted_metadata),
           Buffer.from(decodeBase64Url(ephemeral_public_key)),
           Buffer.from(decodeBase64Url(wrapped_mtk)),
+          resolvedKeyVersion,
           encryptedSenderLabelBuf,
         ],
       );

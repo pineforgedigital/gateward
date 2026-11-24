@@ -453,6 +453,7 @@ export function ContactsConsole({
           body: JSON.stringify({
             ephemeral_public_key: encodeBase64Url(wrapped.ephemeralPublicKey),
             wrapped_mtk: encodeBase64Url(wrapped.wrappedMtk),
+            recipient_key_version: selectedRecipient.keyVersion,
             encrypted_metadata: encodeBase64Url(encryptedMetadata),
           }),
         },
@@ -599,6 +600,7 @@ export function ContactsConsole({
 
       const data = (await res.json()) as {
         transfer_uuid: string;
+        recipient_key_version?: number;
         encrypted_metadata: string;
         ephemeral_public_key: string;
         wrapped_mtk: string;
@@ -607,10 +609,11 @@ export function ContactsConsole({
         download_urls: string[];
       };
 
+      const decryptKey = getPrivateKey(data.recipient_key_version) ?? privKey;
       mtk = await unwrapMtkForRecipient(
         decodeBase64Url(data.wrapped_mtk),
         decodeBase64Url(data.ephemeral_public_key),
-        privKey,
+        decryptKey,
         data.transfer_uuid,
       );
 

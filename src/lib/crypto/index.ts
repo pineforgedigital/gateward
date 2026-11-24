@@ -130,6 +130,8 @@ export {
   type PreparedPasswordRotation,
   preparePasswordChangeRotation,
   type RewrappedTransferLabel,
+  type RewrappedUserKey,
+  type VersionedUserKeyInput,
 } from "./password-change";
 
 export {
@@ -147,18 +149,48 @@ export {
 
 export {
   buildMemberWrapAad,
+  buildQuorumCeremonyRewrapAad,
+  buildQuorumShareWrapAad,
+  type DeterministicWrapOptions,
   HKDF_INFO_MTK_WRAP,
   HKDF_INFO_MTK_WRAP_MEMBER,
+  HKDF_INFO_QUORUM_CEREMONY_REWRAP,
+  HKDF_INFO_QUORUM_SHARE_WRAP,
   type RecipientPublicKeyInput,
+  rewrapQuorumShareForCeremony,
+  type RewrappedCeremonyShareResult,
+  unwrapCeremonyQuorumShare,
   unwrapMtkForMember,
   unwrapMtkForRecipient,
+  unwrapQuorumShareForMember,
   WRAPPED_MTK_BYTES,
+  WRAPPED_QUORUM_SHARE_BYTES,
   wrapMtkForMember,
   wrapMtkForRecipient,
   wrapMtkForRecipients,
+  wrapQuorumShareForMember,
+  wrapQuorumSharesForRecipients,
   type WrappedMemberMtkResult,
   type WrappedMtkResult,
+  type WrappedQuorumShareResult,
 } from "./asymmetric";
+
+export {
+  combineShares,
+  gf256Add,
+  gf256Div,
+  gf256Inv,
+  gf256Mul,
+  gf256Pow,
+  packQuorumShare,
+  QUORUM_SHARE_PAYLOAD_BYTES,
+  SHAMIR_MAX_SHARES,
+  SHAMIR_MIN_THRESHOLD,
+  type ShamirShare,
+  type ShamirSplitOptions,
+  splitSecret,
+  unpackQuorumShare,
+} from "./shamir";
 
 export {
   deriveSplitPinKeys,

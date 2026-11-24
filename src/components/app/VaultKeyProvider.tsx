@@ -48,28 +48,50 @@ interface PrfExtensionResults {
   };
 }
 
+export interface UserVaultKeyVersion {
+  version: number;
+  status: "active" | "decrypt_only";
+  publicKey: string;
+  encryptedPrivateKey: string;
+  createdAt: string;
+  rotatedAt: string | null;
+}
+
 export interface RotateVaultKeysParams {
   kek: CryptoKey;
   privateKeyPkcs8: Uint8Array<ArrayBuffer>;
   nextAccountKeys: VaultAccountKeys;
+  privateKeysByVersion?: ReadonlyMap<number, Uint8Array<ArrayBuffer>>;
+  nextKeyVersions?: UserVaultKeyVersion[];
+}
+
+export interface AddRotatedIdentityKeyParams {
+  version: number;
+  publicKey: string;
+  encryptedPrivateKey: string;
+  privateKeyPkcs8: Uint8Array<ArrayBuffer>;
+  createdAt?: string;
 }
 
 interface VaultKeyContextValue {
   userId: string | null;
   accountKeys: VaultAccountKeys | null;
+  keyVersions: UserVaultKeyVersion[];
+  activeKeyVersion: number;
   canUnlockWithPassword: boolean;
   canUnlockWithPasskeyPrf: boolean;
   isUnlocked: boolean;
   isUnlockModalOpen: boolean;
   openUnlockModal: () => void;
   closeUnlockModal: () => void;
-  getPrivateKey: () => Uint8Array<ArrayBuffer> | null;
+  getPrivateKey: (version?: number) => Uint8Array<ArrayBuffer> | null;
   getKek: () => CryptoKey | null;
   unlockWithPassword: (params: UnlockVaultParams) => Promise<void>;
   unlockWithAccountPassword: (password: string) => Promise<void>;
   unlockWithPasskeyPrf: () => Promise<void>;
   refreshPrfPasskeys: () => Promise<void>;
   rotateVaultKeys: (params: RotateVaultKeysParams) => void;
+  addRotatedIdentityKey: (params: AddRotatedIdentityKeyParams) => void;
   lockKeys: () => void;
 }
 
@@ -80,6 +102,7 @@ interface VaultKeyProviderProps {
   userId?: string | null;
   accountKeys?: VaultAccountKeys | null;
   initialPrfPasskeys?: VaultPrfPasskey[];
+  initialKeyVersions?: UserVaultKeyVersion[];
 }
 
 export function VaultKeyProvider({
@@ -87,19 +110,33 @@ export function VaultKeyProvider({
   userId = null,
   accountKeys = null,
   initialPrfPasskeys = [],
+  initialKeyVersions = [],
 }: VaultKeyProviderProps) {
   const privateKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const privateKeysByVersionRef = useRef<Map<number, Uint8Array<ArrayBuffer>>>(
+    new Map(),
+  );
   const kekRef = useRef<CryptoKey | null>(null);
   const [rotatedAccountKeys, setRotatedAccountKeys] =
     useState<VaultAccountKeys | null>(null);
+  const [rotatedKeyVersions, setRotatedKeyVersions] = useState<
+    UserVaultKeyVersion[] | null
+  >(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [prfPasskeys, setPrfPasskeys] =
     useState<VaultPrfPasskey[]>(initialPrfPasskeys);
 
   const effectiveAccountKeys = rotatedAccountKeys ?? accountKeys;
+  const effectiveKeyVersions = rotatedKeyVersions ?? initialKeyVersions;
+  const activeKeyVersion =
+    effectiveKeyVersions.find((k) => k.status === "active")?.version ?? 1;
 
-  const lockKeys = useCallback(() => {
+  const wipeAllRamKeys = useCallback(() => {
+    for (const buf of privateKeysByVersionRef.current.values()) {
+      buf.fill(0);
+    }
+    privateKeysByVersionRef.current.clear();
     if (privateKeyRef.current) {
       privateKeyRef.current.fill(0);
       privateKeyRef.current = null;
@@ -108,12 +145,36 @@ export function VaultKeyProvider({
     setIsUnlocked(false);
   }, []);
 
+  const lockKeys = useCallback(() => {
+    wipeAllRamKeys();
+  }, [wipeAllRamKeys]);
+
   const rotateVaultKeys = useCallback(
-    ({ kek, privateKeyPkcs8, nextAccountKeys }: RotateVaultKeysParams) => {
-      if (privateKeyRef.current) {
+    ({
+      kek,
+      privateKeyPkcs8,
+      nextAccountKeys,
+      privateKeysByVersion,
+      nextKeyVersions,
+    }: RotateVaultKeysParams) => {
+      for (const buf of privateKeysByVersionRef.current.values()) {
+        if (buf !== privateKeyPkcs8) {
+          buf.fill(0);
+        }
+      }
+      privateKeysByVersionRef.current.clear();
+      if (privateKeyRef.current && privateKeyRef.current !== privateKeyPkcs8) {
         privateKeyRef.current.fill(0);
       }
       privateKeyRef.current = privateKeyPkcs8;
+      if (privateKeysByVersion) {
+        for (const [ver, buf] of privateKeysByVersion.entries()) {
+          privateKeysByVersionRef.current.set(ver, buf);
+        }
+      }
+      if (nextKeyVersions) {
+        setRotatedKeyVersions(nextKeyVersions);
+      }
       kekRef.current = kek;
       setRotatedAccountKeys(nextAccountKeys);
       setPrfPasskeys([]);
@@ -122,23 +183,55 @@ export function VaultKeyProvider({
     [],
   );
 
+  const addRotatedIdentityKey = useCallback(
+    ({
+      version,
+      publicKey,
+      encryptedPrivateKey,
+      privateKeyPkcs8,
+      createdAt,
+    }: AddRotatedIdentityKeyParams) => {
+      const nowIso = createdAt ?? new Date().toISOString();
+      const baseList = effectiveKeyVersions.map((item) =>
+        item.status === "active"
+          ? { ...item, status: "decrypt_only" as const, rotatedAt: nowIso }
+          : item,
+      );
+      setRotatedKeyVersions([
+        {
+          version,
+          status: "active",
+          publicKey,
+          encryptedPrivateKey,
+          createdAt: nowIso,
+          rotatedAt: null,
+        },
+        ...baseList,
+      ]);
+      if (effectiveAccountKeys) {
+        setRotatedAccountKeys({
+          kdfSalt: effectiveAccountKeys.kdfSalt,
+          encryptedPrivateKey,
+        });
+      }
+      privateKeysByVersionRef.current.set(version, privateKeyPkcs8);
+      privateKeyRef.current = privateKeyPkcs8;
+    },
+    [effectiveAccountKeys, effectiveKeyVersions],
+  );
+
   useEffect(() => {
     // Clear key material strictly on page unload/navigation away rather than
     // React empty-deps unmount cleanup so React 19 StrictMode does not false-wipe.
     function handlePageHide() {
-      if (privateKeyRef.current) {
-        privateKeyRef.current.fill(0);
-        privateKeyRef.current = null;
-      }
-      kekRef.current = null;
-      setIsUnlocked(false);
+      wipeAllRamKeys();
     }
 
     window.addEventListener("pagehide", handlePageHide);
     return () => {
       window.removeEventListener("pagehide", handlePageHide);
     };
-  }, []);
+  }, [wipeAllRamKeys]);
 
   const refreshPrfPasskeys = useCallback(async () => {
     const res = await fetch("/api/auth/passkeys/prf/credentials", {
@@ -165,6 +258,50 @@ export function VaultKeyProvider({
     );
   }, []);
 
+  const populateVersionedKeysWithKek = useCallback(
+    async (
+      kek: CryptoKey,
+      fallbackActivePrivateKey: Uint8Array<ArrayBuffer>,
+    ) => {
+      for (const buf of privateKeysByVersionRef.current.values()) {
+        if (buf !== fallbackActivePrivateKey) {
+          buf.fill(0);
+        }
+      }
+      privateKeysByVersionRef.current.clear();
+
+      let activeUnwrapped: Uint8Array<ArrayBuffer> | null = null;
+      for (const entry of effectiveKeyVersions) {
+        try {
+          const pk = await unwrapPrivateKeyWithKek(
+            decodeBase64Url(entry.encryptedPrivateKey),
+            kek,
+          );
+          privateKeysByVersionRef.current.set(entry.version, pk);
+          if (entry.status === "active") {
+            activeUnwrapped = pk;
+          }
+        } catch {
+          // Historical key wrapped under an older password before recovery remains skipped.
+        }
+      }
+
+      if (activeUnwrapped) {
+        if (fallbackActivePrivateKey !== activeUnwrapped) {
+          fallbackActivePrivateKey.fill(0);
+        }
+        privateKeyRef.current = activeUnwrapped;
+      } else {
+        privateKeysByVersionRef.current.set(
+          activeKeyVersion,
+          fallbackActivePrivateKey,
+        );
+        privateKeyRef.current = fallbackActivePrivateKey;
+      }
+    },
+    [activeKeyVersion, effectiveKeyVersions],
+  );
+
   const unlockWithPassword = useCallback(
     async ({ password, kdfSaltB64, encryptedPrivateKeyB64 }: UnlockVaultParams) => {
       const kdfSalt = decodeBase64Url(kdfSaltB64);
@@ -177,12 +314,13 @@ export function VaultKeyProvider({
 
       if (privateKeyRef.current) {
         privateKeyRef.current.fill(0);
+        privateKeyRef.current = null;
       }
-      privateKeyRef.current = unwrappedPrivateKey;
+      await populateVersionedKeysWithKek(kek, unwrappedPrivateKey);
       kekRef.current = kek;
       setIsUnlocked(true);
     },
-    [],
+    [populateVersionedKeysWithKek],
   );
 
   const canUnlockWithPassword = Boolean(effectiveAccountKeys?.kdfSalt);
@@ -325,14 +463,18 @@ export function VaultKeyProvider({
 
       if (privateKeyRef.current) {
         privateKeyRef.current.fill(0);
+        privateKeyRef.current = null;
       }
-      privateKeyRef.current = recovered.privateKeyPkcs8;
+      await populateVersionedKeysWithKek(
+        recovered.kek,
+        recovered.privateKeyPkcs8,
+      );
       kekRef.current = recovered.kek;
       setIsUnlocked(true);
     } finally {
       prfOutput.fill(0);
     }
-  }, [userId]);
+  }, [populateVersionedKeysWithKek, userId]);
 
   const openUnlockModal = useCallback(() => {
     setIsUnlockModalOpen(true);
@@ -342,13 +484,26 @@ export function VaultKeyProvider({
     setIsUnlockModalOpen(false);
   }, []);
 
-  const getPrivateKey = useCallback(() => privateKeyRef.current, []);
+  const getPrivateKey = useCallback(
+    (version?: number) => {
+      if (version !== undefined) {
+        return (
+          privateKeysByVersionRef.current.get(version) ??
+          (version === activeKeyVersion ? privateKeyRef.current : null)
+        );
+      }
+      return privateKeyRef.current;
+    },
+    [activeKeyVersion],
+  );
   const getKek = useCallback(() => kekRef.current, []);
 
   const value = useMemo<VaultKeyContextValue>(
     () => ({
       userId,
       accountKeys: effectiveAccountKeys,
+      keyVersions: effectiveKeyVersions,
+      activeKeyVersion,
       canUnlockWithPassword,
       canUnlockWithPasskeyPrf,
       isUnlocked,
@@ -362,11 +517,14 @@ export function VaultKeyProvider({
       unlockWithPasskeyPrf,
       refreshPrfPasskeys,
       rotateVaultKeys,
+      addRotatedIdentityKey,
       lockKeys,
     }),
     [
       userId,
       effectiveAccountKeys,
+      effectiveKeyVersions,
+      activeKeyVersion,
       canUnlockWithPassword,
       canUnlockWithPasskeyPrf,
       isUnlocked,
@@ -380,6 +538,7 @@ export function VaultKeyProvider({
       unlockWithPasskeyPrf,
       refreshPrfPasskeys,
       rotateVaultKeys,
+      addRotatedIdentityKey,
       lockKeys,
     ],
   );

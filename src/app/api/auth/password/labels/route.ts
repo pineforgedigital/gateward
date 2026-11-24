@@ -15,13 +15,19 @@ interface LabeledTransferRow {
   encrypted_sender_label: Buffer;
 }
 
+interface UserKeyRow {
+  version: number;
+  status: string;
+  encrypted_private_key: Buffer;
+}
+
 export async function GET(): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
 
-  const [userRes, labelsRes] = await Promise.all([
+  const [userRes, labelsRes, keysRes] = await Promise.all([
     query<PasswordSlotRow>(
       `SELECT kdf_salt, encrypted_private_key
        FROM users
@@ -40,6 +46,14 @@ export async function GET(): Promise<Response> {
        ORDER BY created_at DESC`,
       [session.user.id],
     ),
+    query<UserKeyRow>(
+      `SELECT version, status, encrypted_private_key
+       FROM user_keys
+       WHERE user_id = $1
+         AND status IN ('active', 'decrypt_only')
+       ORDER BY version DESC`,
+      [session.user.id],
+    ),
   ]);
 
   const user = userRes.rows[0];
@@ -56,6 +70,13 @@ export async function GET(): Promise<Response> {
       id: row.id,
       encrypted_sender_label: encodeBase64Url(
         new Uint8Array(row.encrypted_sender_label),
+      ),
+    })),
+    user_keys: keysRes.rows.map((row) => ({
+      version: row.version,
+      status: row.status,
+      encrypted_private_key: encodeBase64Url(
+        new Uint8Array(row.encrypted_private_key),
       ),
     })),
   });

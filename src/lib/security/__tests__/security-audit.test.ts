@@ -129,9 +129,11 @@ describe("Gateward static security & threat-model audit", () => {
       nonce: "testNonce123",
       isDev: false,
       storageOrigin: "https://r2.example.com",
+      allowByosHttpsConnect: true,
     });
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("worker-src 'self'");
+    expect(csp).toContain("https:");
   });
 });

@@ -14,10 +14,12 @@ interface PublicDropboxRow {
   id: string;
   title: string;
   organization_id: string | null;
+  quorum_threshold: number | null;
   max_size_bytes: string;
   intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
+  owner_key_version: number;
   user_org_name: string | null;
   user_brand_logo_url: string | null;
   user_brand_accent_hex: string | null;
@@ -29,6 +31,7 @@ interface PublicDropboxRow {
 interface TeamRecipientKeyRow {
   user_id: string;
   public_key: Buffer;
+  key_version: number;
 }
 
 export async function GET(
@@ -45,10 +48,20 @@ export async function GET(
        d.id,
        d.title,
        d.organization_id,
+       d.quorum_threshold,
        d.max_size_bytes,
        d.intake_schema_json,
        d.expires_at,
        u.public_key AS owner_public_key,
+       COALESCE(
+         (
+           SELECT uk.version
+           FROM user_keys uk
+           WHERE uk.user_id = u.id AND uk.status = 'active'
+           LIMIT 1
+         ),
+         1
+       )::int AS owner_key_version,
        u.org_name AS user_org_name,
        u.brand_logo_url AS user_brand_logo_url,
        u.brand_accent_hex AS user_brand_accent_hex,
@@ -73,7 +86,18 @@ export async function GET(
 
   if (row.organization_id) {
     const recipientsRes = await query<TeamRecipientKeyRow>(
-      `SELECT om.user_id, u.public_key
+      `SELECT
+         om.user_id,
+         u.public_key,
+         COALESCE(
+           (
+             SELECT uk.version
+             FROM user_keys uk
+             WHERE uk.user_id = u.id AND uk.status = 'active'
+             LIMIT 1
+           ),
+           1
+         )::int AS key_version
        FROM organization_members om
        JOIN users u ON u.id = om.user_id
        WHERE om.organization_id = $1
@@ -82,7 +106,11 @@ export async function GET(
       [row.organization_id],
     );
 
-    if (recipientsRes.rows.length === 0) {
+    if (
+      recipientsRes.rows.length === 0 ||
+      (row.quorum_threshold !== null &&
+        recipientsRes.rows.length < row.quorum_threshold)
+    ) {
       return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
     }
 
@@ -97,13 +125,16 @@ export async function GET(
       title: row.title,
       is_team: true,
       organization_name: branding.orgName ?? row.team_org_name,
+      quorum_threshold: row.quorum_threshold,
       max_size_bytes: Number(row.max_size_bytes),
       intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
       expires_at: row.expires_at.toISOString(),
       owner_public_key: null,
+      owner_key_version: null,
       recipients: recipientsRes.rows.map((r) => ({
         user_id: r.user_id,
         public_key: encodeBase64Url(new Uint8Array(r.public_key)),
+        key_version: r.key_version,
       })),
       branding: {
         org_name: branding.orgName,
@@ -124,10 +155,12 @@ export async function GET(
     title: row.title,
     is_team: false,
     organization_name: null,
+    quorum_threshold: null,
     max_size_bytes: Number(row.max_size_bytes),
     intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
     expires_at: row.expires_at.toISOString(),
     owner_public_key: encodeBase64Url(new Uint8Array(row.owner_public_key)),
+    owner_key_version: row.owner_key_version,
     recipients: null,
     branding: {
       org_name: branding.orgName,

@@ -6,16 +6,23 @@ import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
 import {
   type BundleFileEntry,
+  combineShares,
   decodeBase64Url,
   decryptChunks,
   decryptMetadata,
   deriveTransferKeys,
+  encodeBase64Url,
   extractFileSlices,
+  generateIdentityKeyPair,
   type IntakeResponseEntry,
   MAX_INTAKE_FIELDS,
   normalizeTransferFiles,
+  rewrapQuorumShareForCeremony,
+  type ShamirShare,
+  unwrapCeremonyQuorumShare,
   unwrapMtkForMember,
   unwrapMtkForRecipient,
+  unwrapQuorumShareForMember,
   zeroByteBuffers,
 } from "@/lib/crypto";
 import type {
@@ -71,6 +78,7 @@ export function DropboxesConsole({
     : planTier;
   const limits = getPlanLimits(effectivePlanTier);
   const {
+    userId,
     isUnlocked: keysUnlocked,
     getPrivateKey,
     unlockWithPassword,
@@ -90,6 +98,7 @@ export function DropboxesConsole({
     planTier === "free" ? 100 * 1024 * 1024 : 512 * 1024 * 1024,
   );
   const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
+  const [quorumThreshold, setQuorumThreshold] = useState<number | null>(null);
   const [ttlSeconds, setTtlSeconds] = useState<number>(
     planTier === "free" ? 86400 : 604800,
   );
@@ -103,12 +112,49 @@ export function DropboxesConsole({
   // Key unlock & decryption state
   const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
   const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
+  const ceremonyKeysRef = useRef<Map<string, Uint8Array<ArrayBuffer>>>(
+    new Map(),
+  );
   const [unlockPassword, setUnlockPassword] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
   const [decryptProgressLabel, setDecryptProgressLabel] = useState<
     string | null
   >(null);
+  const [activeCeremonyTransferId, setActiveCeremonyTransferId] = useState<
+    string | null
+  >(null);
+  const [ceremonyBusyKey, setCeremonyBusyKey] = useState<string | null>(null);
+  const [ceremoniesByTransfer, setCeremoniesByTransfer] = useState<
+    Record<
+      string,
+      {
+        loading: boolean;
+        error: string | null;
+        myEnvelope: {
+          ephemeral_public_key: string;
+          wrapped_share: string;
+          share_index: number;
+          recipient_key_version: number;
+        } | null;
+        ceremonies: {
+          id: string;
+          initiator_user_id: string;
+          initiator_email: string;
+          ceremony_public_key: string;
+          required_shares: number;
+          valid_total_shares: number;
+          approvals: {
+            approver_user_id: string;
+            approver_email: string;
+            share_index: number;
+            created_at: string;
+          }[];
+          expires_at: string;
+        }[];
+      }
+    >
+  >({});
   const [decryptedBundle, setDecryptedBundle] = useState<{
     transferId: string;
     files: BundleFileEntry[];
@@ -128,6 +174,7 @@ export function DropboxesConsole({
     }, 30_000);
 
     const activeDownloadUrls = activeDownloadUrlsRef.current;
+    const ceremonyKeys = ceremonyKeysRef.current;
     const clearRamBuffers = () => {
       for (const url of activeDownloadUrls) {
         URL.revokeObjectURL(url);
@@ -137,6 +184,10 @@ export function DropboxesConsole({
         zeroByteBuffers(decryptedChunksRef.current);
         decryptedChunksRef.current = [];
       }
+      for (const buf of ceremonyKeys.values()) {
+        buf.fill(0);
+      }
+      ceremonyKeys.clear();
     };
 
     window.addEventListener("pagehide", clearRamBuffers);
@@ -148,9 +199,15 @@ export function DropboxesConsole({
   }, []);
 
   useEffect(() => {
-    if (!keysUnlocked && decryptedChunksRef.current.length > 0) {
-      zeroByteBuffers(decryptedChunksRef.current);
-      decryptedChunksRef.current = [];
+    if (!keysUnlocked) {
+      if (decryptedChunksRef.current.length > 0) {
+        zeroByteBuffers(decryptedChunksRef.current);
+        decryptedChunksRef.current = [];
+      }
+      for (const buf of ceremonyKeysRef.current.values()) {
+        buf.fill(0);
+      }
+      ceremonyKeysRef.current.clear();
     }
   }, [keysUnlocked]);
 
@@ -191,6 +248,9 @@ export function DropboxesConsole({
         body: JSON.stringify({
           title: title.trim(),
           organization_id: scopeOrgId || null,
+          ...(scopeOrgId && quorumThreshold !== null
+            ? { quorum_threshold: quorumThreshold }
+            : {}),
           max_size_bytes: maxSizeBytes,
           max_submissions: maxSubmissions,
           ttl_seconds: ttlSeconds,
@@ -218,6 +278,7 @@ export function DropboxesConsole({
 
       setDropboxes((prev) => [payload.dropbox!, ...prev]);
       setTitle("");
+      setQuorumThreshold(null);
       setIntakeDrafts([]);
     } catch (error) {
       setErrorMessage(
@@ -334,6 +395,349 @@ export function DropboxesConsole({
     }
   }
 
+  async function handleLoadCeremonies(transferId: string) {
+    setActiveCeremonyTransferId(transferId);
+    setErrorMessage(null);
+    setCeremoniesByTransfer((prev) => ({
+      ...prev,
+      [transferId]: {
+        loading: true,
+        error: null,
+        myEnvelope: prev[transferId]?.myEnvelope ?? null,
+        ceremonies: prev[transferId]?.ceremonies ?? [],
+      },
+    }));
+
+    try {
+      const res = await fetch(
+        `/api/transfers/${transferId}/quorum/ceremonies`,
+        { cache: "no-store" },
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        my_envelope?: {
+          ephemeral_public_key: string;
+          wrapped_share: string;
+          share_index: number;
+          recipient_key_version: number;
+        };
+        ceremonies?: {
+          id: string;
+          initiator_user_id: string;
+          initiator_email: string;
+          ceremony_public_key: string;
+          required_shares: number;
+          valid_total_shares: number;
+          approvals: {
+            approver_user_id: string;
+            approver_email: string;
+            share_index: number;
+            created_at: string;
+          }[];
+          expires_at: string;
+        }[];
+      } | null;
+
+      if (!res.ok) {
+        throw new Error(data?.error ?? "Failed to load quorum ceremonies.");
+      }
+
+      setCeremoniesByTransfer((prev) => ({
+        ...prev,
+        [transferId]: {
+          loading: false,
+          error: null,
+          myEnvelope: data?.my_envelope ?? null,
+          ceremonies: data?.ceremonies ?? [],
+        },
+      }));
+    } catch (err) {
+      setCeremoniesByTransfer((prev) => ({
+        ...prev,
+        [transferId]: {
+          loading: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to load quorum ceremonies.",
+          myEnvelope: prev[transferId]?.myEnvelope ?? null,
+          ceremonies: prev[transferId]?.ceremonies ?? [],
+        },
+      }));
+    }
+  }
+
+  async function handleStartCeremony(transferId: string) {
+    setCeremonyBusyKey(`start-${transferId}`);
+    setErrorMessage(null);
+    let ephemeralPriv: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      const kp = await generateIdentityKeyPair();
+      ephemeralPriv = kp.privateKeyPkcs8;
+      const res = await fetch(
+        `/api/transfers/${transferId}/quorum/ceremonies`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ceremony_public_key: encodeBase64Url(kp.publicKey),
+          }),
+        },
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        ceremony?: { id: string };
+      } | null;
+      if (!res.ok || !data?.ceremony?.id) {
+        throw new Error(data?.error ?? "Failed to initiate quorum ceremony.");
+      }
+      ceremonyKeysRef.current.set(data.ceremony.id, kp.privateKeyPkcs8);
+      ephemeralPriv = null;
+      await handleLoadCeremonies(transferId);
+    } catch (err) {
+      if (ephemeralPriv) ephemeralPriv.fill(0);
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Failed to initiate quorum ceremony.",
+      );
+    } finally {
+      setCeremonyBusyKey(null);
+    }
+  }
+
+  async function handleApproveCeremony(
+    transferId: string,
+    ceremonyId: string,
+    ceremonyPublicKeyB64: string,
+  ) {
+    const myEnv = ceremoniesByTransfer[transferId]?.myEnvelope;
+    const basePriv = getPrivateKey(myEnv?.recipient_key_version) ?? getPrivateKey();
+    if (!basePriv || !userId || !myEnv) {
+      setErrorMessage("Unlock your identity private key above first.");
+      return;
+    }
+
+    setCeremonyBusyKey(`approve-${ceremonyId}`);
+    setErrorMessage(null);
+    let unwrappedShare: ShamirShare | null = null;
+    try {
+      unwrappedShare = await unwrapQuorumShareForMember(
+        decodeBase64Url(myEnv.wrapped_share),
+        decodeBase64Url(myEnv.ephemeral_public_key),
+        basePriv,
+        transferId,
+        userId,
+        myEnv.share_index,
+      );
+      const rewrapped = await rewrapQuorumShareForCeremony(
+        unwrappedShare,
+        decodeBase64Url(ceremonyPublicKeyB64),
+        transferId,
+        ceremonyId,
+        userId,
+      );
+      const res = await fetch(
+        `/api/transfers/${transferId}/quorum/ceremonies/${ceremonyId}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ephemeral_public_key: encodeBase64Url(rewrapped.ephemeralPublicKey),
+            rewrapped_share: encodeBase64Url(rewrapped.rewrappedShare),
+          }),
+        },
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? "Failed to approve quorum ceremony.");
+      }
+      await handleLoadCeremonies(transferId);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to approve quorum ceremony.",
+      );
+    } finally {
+      if (unwrappedShare) {
+        unwrappedShare.data.fill(0);
+      }
+      setCeremonyBusyKey(null);
+    }
+  }
+
+  async function handleFinalizeCeremony(
+    item: InboundTransferSummaryItem,
+    ceremonyId: string,
+  ) {
+    const ceremonyPrivKey = ceremonyKeysRef.current.get(ceremonyId);
+    const myEnv = ceremoniesByTransfer[item.id]?.myEnvelope;
+    const basePriv = getPrivateKey(myEnv?.recipient_key_version) ?? getPrivateKey();
+    if (!ceremonyPrivKey || !basePriv || !userId) {
+      setErrorMessage(
+        "Ceremony ephemeral key is missing from RAM or vault is locked.",
+      );
+      return;
+    }
+
+    wipeDecryptedRam();
+    setCeremonyBusyKey(`finalize-${ceremonyId}`);
+    setDecryptingId(item.id);
+    setDecryptProgressLabel("Finalizing quorum threshold & gathering shares...");
+    setErrorMessage(null);
+
+    const collectedShares: ShamirShare[] = [];
+    let mtk: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      const res = await fetch(
+        `/api/transfers/${item.id}/quorum/ceremonies/${ceremonyId}/finalize`,
+        { method: "POST" },
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        transfer_uuid?: string;
+        encrypted_metadata?: string;
+        initiator_envelope?: {
+          ephemeral_public_key: string;
+          wrapped_share: string;
+          share_index: number;
+          recipient_key_version: number;
+        };
+        approvals?: {
+          approver_user_id: string;
+          share_index: number;
+          ephemeral_public_key: string;
+          rewrapped_share: string;
+        }[];
+        download_urls?: string[];
+      } | null;
+
+      if (
+        !res.ok ||
+        !data?.transfer_uuid ||
+        !data.encrypted_metadata ||
+        !data.initiator_envelope ||
+        !Array.isArray(data.approvals) ||
+        !Array.isArray(data.download_urls)
+      ) {
+        throw new Error(
+          data?.error ?? `Failed to finalize quorum ceremony (HTTP ${res.status}).`,
+        );
+      }
+
+      const initiatorPriv =
+        getPrivateKey(data.initiator_envelope.recipient_key_version) ?? basePriv;
+      const initiatorShare = await unwrapQuorumShareForMember(
+        decodeBase64Url(data.initiator_envelope.wrapped_share),
+        decodeBase64Url(data.initiator_envelope.ephemeral_public_key),
+        initiatorPriv,
+        data.transfer_uuid,
+        userId,
+        data.initiator_envelope.share_index,
+      );
+      collectedShares.push(initiatorShare);
+
+      for (const approval of data.approvals) {
+        const peerShare = await unwrapCeremonyQuorumShare(
+          decodeBase64Url(approval.rewrapped_share),
+          decodeBase64Url(approval.ephemeral_public_key),
+          ceremonyPrivKey,
+          data.transfer_uuid,
+          ceremonyId,
+          approval.approver_user_id,
+        );
+        collectedShares.push(peerShare);
+      }
+
+      mtk = combineShares(collectedShares);
+      const { metadataKey, payloadKey } = await deriveTransferKeys(
+        mtk,
+        data.transfer_uuid,
+      );
+      const metadata = await decryptMetadata(
+        decodeBase64Url(data.encrypted_metadata),
+        metadataKey,
+        data.transfer_uuid,
+      );
+
+      const urls = data.download_urls;
+      const transferUuid = data.transfer_uuid;
+      async function* fetchQuorumChunks(): AsyncGenerator<Uint8Array> {
+        for (let i = 0; i < urls.length; i++) {
+          const url = urls[i];
+          if (!url) throw new Error(`Missing download URL for chunk ${i}.`);
+          setDecryptProgressLabel(
+            `Downloading & decrypting chunk ${i + 1} of ${urls.length}...`,
+          );
+          const chunkRes = await fetch(url);
+          if (!chunkRes.ok) {
+            throw new Error(
+              `Chunk ${i + 1} download failed (HTTP ${chunkRes.status}).`,
+            );
+          }
+          yield new Uint8Array(await chunkRes.arrayBuffer());
+        }
+      }
+
+      const parts: Uint8Array<ArrayBuffer>[] = [];
+      for await (const part of decryptChunks(fetchQuorumChunks(), {
+        payloadKey,
+        transferUuid,
+        expectedChunkCount: metadata.chunkCount,
+      })) {
+        parts.push(part.plaintext);
+      }
+
+      const files = normalizeTransferFiles(
+        metadata,
+        `inbound-${item.id.slice(0, 8)}`,
+      );
+      decryptedChunksRef.current = parts;
+
+      ceremonyPrivKey.fill(0);
+      ceremonyKeysRef.current.delete(ceremonyId);
+      setActiveCeremonyTransferId(null);
+
+      setInboundTransfers((prev) =>
+        prev.map((t) =>
+          t.id === item.id
+            ? {
+                ...t,
+                downloadCount: t.downloadCount + 1,
+                liveStatus: "viewed",
+              }
+            : t,
+        ),
+      );
+      setDecryptedBundle({
+        transferId: item.id,
+        files,
+        totalSizeBytes: metadata.originalSizeBytes,
+        chunks: parts,
+        ...(metadata.intakeResponses && metadata.intakeResponses.length > 0
+          ? { intakeResponses: metadata.intakeResponses }
+          : {}),
+      });
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Failed to finalize quorum ceremony.",
+      );
+    } finally {
+      for (const s of collectedShares) {
+        s.data.fill(0);
+      }
+      if (mtk) {
+        mtk.fill(0);
+      }
+      setCeremonyBusyKey(null);
+      setDecryptingId(null);
+      setDecryptProgressLabel(null);
+    }
+  }
+
   async function handleDecryptSubmission(item: InboundTransferSummaryItem) {
     const privKey = getPrivateKey();
     if (!privKey) {
@@ -376,6 +780,7 @@ export function DropboxesConsole({
         transfer_uuid: string;
         wrap_mode?: "member" | "recipient";
         envelope_user_id?: string | null;
+        recipient_key_version?: number;
         encrypted_metadata: string;
         ephemeral_public_key: string;
         wrapped_mtk: string;
@@ -383,19 +788,20 @@ export function DropboxesConsole({
         download_urls: string[];
       };
 
+      const decryptKey = getPrivateKey(data.recipient_key_version) ?? privKey;
       mtk =
         data.wrap_mode === "member" && data.envelope_user_id
           ? await unwrapMtkForMember(
               decodeBase64Url(data.wrapped_mtk),
               decodeBase64Url(data.ephemeral_public_key),
-              privKey,
+              decryptKey,
               data.transfer_uuid,
               data.envelope_user_id,
             )
           : await unwrapMtkForRecipient(
               decodeBase64Url(data.wrapped_mtk),
               decodeBase64Url(data.ephemeral_public_key),
-              privKey,
+              decryptKey,
               data.transfer_uuid,
             );
 
@@ -560,7 +966,10 @@ export function DropboxesConsole({
               <select
                 id="dropbox-scope"
                 value={scopeOrgId}
-                onChange={(e) => setScopeOrgId(e.target.value)}
+                onChange={(e) => {
+                  setScopeOrgId(e.target.value);
+                  setQuorumThreshold(null);
+                }}
                 className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
               >
                 <option value="">Personal Dropbox (Your X25519 key only)</option>
@@ -649,6 +1058,39 @@ export function DropboxesConsole({
               className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 font-mono text-sm text-zinc-100 focus:border-accent focus:outline-none"
             />
           </div>
+
+          {selectedOrg && selectedOrg.activeMemberCount >= 2 && (
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="dropbox-quorum"
+                className="block font-mono text-xs text-muted uppercase"
+              >
+                Quorum Threshold (Shamir M-of-N)
+              </label>
+              <select
+                id="dropbox-quorum"
+                value={quorumThreshold ?? ""}
+                onChange={(e) =>
+                  setQuorumThreshold(
+                    e.target.value ? Number(e.target.value) : null,
+                  )
+                }
+                className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
+              >
+                <option value="">
+                  None (Any 1 active member can decrypt)
+                </option>
+                {Array.from(
+                  { length: Math.min(10, selectedOrg.activeMemberCount) - 1 },
+                  (_, i) => i + 2,
+                ).map((m) => (
+                  <option key={m} value={m}>
+                    {m}-of-{selectedOrg.activeMemberCount} Quorum Required
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="sm:col-span-4 space-y-2 rounded-md border border-border bg-canvas p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -821,6 +1263,11 @@ export function DropboxesConsole({
                           {d.activeRecipientCount !== null
                             ? ` · ${d.activeRecipientCount} keys`
                             : ""}
+                        </span>
+                      )}
+                      {d.quorumThreshold !== null && d.quorumThreshold >= 2 && (
+                        <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300 uppercase">
+                          {d.quorumThreshold}-of-N Quorum
                         </span>
                       )}
                     </div>
@@ -1035,80 +1482,222 @@ export function DropboxesConsole({
               const isAvailable =
                 item.liveStatus === "active" || item.liveStatus === "viewed";
               const isDecrypting = decryptingId === item.id;
+              const isQuorumItem =
+                item.quorumThreshold !== null && item.quorumThreshold >= 2;
+              const ceremonyPanelOpen = activeCeremonyTransferId === item.id;
+              const ceremonyState = ceremoniesByTransfer[item.id];
 
               return (
-                <div
-                  key={item.id}
-                  className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded border px-2 py-0.5 font-mono text-[11px] uppercase ${
-                          item.liveStatus === "burned"
-                            ? "border-danger/40 bg-danger/10 text-danger"
-                            : item.liveStatus === "expired"
-                              ? "border-border bg-elevated text-muted"
-                              : "border-accent/40 bg-accent/10 text-accent"
-                        }`}
-                      >
-                        {item.liveStatus}
-                      </span>
-                      <span className="text-sm font-medium text-zinc-100">
-                        {item.dropboxTitle ?? "Dropbox submission"}
-                      </span>
-                      {item.organizationName && (
-                        <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300 uppercase">
-                          Team · {item.organizationName}
+                <div key={item.id} className="space-y-3 py-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded border px-2 py-0.5 font-mono text-[11px] uppercase ${
+                            item.liveStatus === "burned"
+                              ? "border-danger/40 bg-danger/10 text-danger"
+                              : item.liveStatus === "expired"
+                                ? "border-border bg-elevated text-muted"
+                                : "border-accent/40 bg-accent/10 text-accent"
+                          }`}
+                        >
+                          {item.liveStatus}
                         </span>
-                      )}
-                      <span className="font-mono text-xs text-muted">
-                        {item.id}
-                      </span>
-                    </div>
-                    <p className="font-mono text-xs text-muted">
-                      {formatBytes(item.totalSizeBytes)} · {item.chunkCount}{" "}
-                      {item.chunkCount === 1 ? "chunk" : "chunks"} · Downloads:{" "}
-                      {item.downloadCount} ·{" "}
-                      {isAvailable
-                        ? formatRemainingTime(item.expiresAt, nowMs)
-                        : item.storagePurgedAt
-                          ? "Storage purged"
-                          : item.liveStatus}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    {isAvailable && (
-                      <>
-                        {item.hasKeyEnvelope ? (
-                          <button
-                            type="button"
-                            disabled={!keysUnlocked || isDecrypting}
-                            onClick={() => handleDecryptSubmission(item)}
-                            className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            {isDecrypting
-                              ? "Decrypting..."
-                              : "Decrypt & Download"}
-                          </button>
-                        ) : (
-                          <span className="rounded border border-border bg-canvas px-2.5 py-1 font-mono text-[11px] text-muted">
-                            Uploaded before you joined
+                        <span className="text-sm font-medium text-zinc-100">
+                          {item.dropboxTitle ?? "Dropbox submission"}
+                        </span>
+                        {item.organizationName && (
+                          <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300 uppercase">
+                            Team · {item.organizationName}
                           </span>
                         )}
-                        {item.canBurn && (
-                          <button
-                            type="button"
-                            onClick={() => handleBurnSubmission(item.id)}
-                            className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20"
-                          >
-                            Revoke / Burn
-                          </button>
+                        {isQuorumItem && (
+                          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300 uppercase">
+                            {item.quorumThreshold}-of-N Quorum
+                          </span>
                         )}
-                      </>
-                    )}
+                        <span className="font-mono text-xs text-muted">
+                          {item.id}
+                        </span>
+                      </div>
+                      <p className="font-mono text-xs text-muted">
+                        {formatBytes(item.totalSizeBytes)} · {item.chunkCount}{" "}
+                        {item.chunkCount === 1 ? "chunk" : "chunks"} · Downloads:{" "}
+                        {item.downloadCount} ·{" "}
+                        {isAvailable
+                          ? formatRemainingTime(item.expiresAt, nowMs)
+                          : item.storagePurgedAt
+                            ? "Storage purged"
+                            : item.liveStatus}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {isAvailable && (
+                        <>
+                          {item.hasKeyEnvelope ? (
+                            isQuorumItem ? (
+                              <button
+                                type="button"
+                                disabled={!keysUnlocked || isDecrypting}
+                                onClick={() =>
+                                  ceremonyPanelOpen
+                                    ? setActiveCeremonyTransferId(null)
+                                    : void handleLoadCeremonies(item.id)
+                                }
+                                className="rounded border border-amber-500/50 bg-amber-500/15 px-3.5 py-1.5 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                {ceremonyPanelOpen
+                                  ? "Hide Quorum"
+                                  : "Quorum Ceremony"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!keysUnlocked || isDecrypting}
+                                onClick={() => handleDecryptSubmission(item)}
+                                className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                {isDecrypting
+                                  ? "Decrypting..."
+                                  : "Decrypt & Download"}
+                              </button>
+                            )
+                          ) : (
+                            <span className="rounded border border-border bg-canvas px-2.5 py-1 font-mono text-[11px] text-muted">
+                              Uploaded before you joined
+                            </span>
+                          )}
+                          {item.canBurn && (
+                            <button
+                              type="button"
+                              onClick={() => handleBurnSubmission(item.id)}
+                              className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20"
+                            >
+                              Revoke / Burn
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
+
+                  {isQuorumItem && ceremonyPanelOpen && (
+                    <div className="space-y-3 rounded-md border border-amber-500/30 bg-canvas p-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-amber-300 uppercase">
+                          Quorum Unlock Ceremony ({item.quorumThreshold} shares
+                          required)
+                        </span>
+                        <button
+                          type="button"
+                          disabled={ceremonyBusyKey !== null}
+                          onClick={() => void handleStartCeremony(item.id)}
+                          className="rounded border border-accent/40 bg-accent/15 px-3 py-1 font-semibold text-accent hover:bg-accent/25 disabled:opacity-40"
+                        >
+                          {ceremonyBusyKey === `start-${item.id}`
+                            ? "Starting..."
+                            : "Start Ceremony"}
+                        </button>
+                      </div>
+
+                      {ceremonyState?.loading && (
+                        <p className="font-mono text-muted">
+                          Loading active quorum ceremonies...
+                        </p>
+                      )}
+                      {ceremonyState?.error && (
+                        <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-danger">
+                          {ceremonyState.error}
+                        </p>
+                      )}
+                      {!ceremonyState?.loading &&
+                        (ceremonyState?.ceremonies.length ?? 0) === 0 && (
+                          <p className="text-muted">
+                            No active ceremonies. Start one to invite peer
+                            approvals.
+                          </p>
+                        )}
+                      {ceremonyState?.ceremonies.map((c) => {
+                        const isInitiator = c.initiator_user_id === userId;
+                        const hasApproved = c.approvals.some(
+                          (a) => a.approver_user_id === userId,
+                        );
+                        const hasLocalCeremonyKey =
+                          ceremonyKeysRef.current.has(c.id);
+                        const thresholdMet =
+                          c.valid_total_shares >= c.required_shares;
+
+                        return (
+                          <div
+                            key={c.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded border border-border bg-surface px-3 py-2.5"
+                          >
+                            <div className="space-y-0.5">
+                              <p className="font-mono text-zinc-200">
+                                Initiated by {c.initiator_email} · Approvals:{" "}
+                                {c.valid_total_shares}/{c.required_shares}
+                              </p>
+                              <p className="font-mono text-[11px] text-muted">
+                                Ceremony {c.id.slice(0, 8)} ·{" "}
+                                {c.approvals.length > 0
+                                  ? `Approved by ${c.approvals.map((a) => a.approver_email).join(", ")}`
+                                  : "Awaiting peer share approval"}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {!isInitiator && !hasApproved && (
+                                <button
+                                  type="button"
+                                  disabled={
+                                    ceremonyBusyKey !== null || !keysUnlocked
+                                  }
+                                  onClick={() =>
+                                    void handleApproveCeremony(
+                                      item.id,
+                                      c.id,
+                                      c.ceremony_public_key,
+                                    )
+                                  }
+                                  className="rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1 font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40"
+                                >
+                                  {ceremonyBusyKey === `approve-${c.id}`
+                                    ? "Approving..."
+                                    : "Approve Share"}
+                                </button>
+                              )}
+                              {!isInitiator && hasApproved && (
+                                <span className="font-mono text-[11px] text-accent">
+                                  Approved
+                                </span>
+                              )}
+                              {isInitiator && (
+                                <button
+                                  type="button"
+                                  disabled={
+                                    ceremonyBusyKey !== null ||
+                                    !hasLocalCeremonyKey ||
+                                    !thresholdMet ||
+                                    !keysUnlocked
+                                  }
+                                  onClick={() =>
+                                    void handleFinalizeCeremony(item, c.id)
+                                  }
+                                  className="rounded bg-accent px-3 py-1 font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                                >
+                                  {ceremonyBusyKey === `finalize-${c.id}`
+                                    ? "Finalizing..."
+                                    : hasLocalCeremonyKey
+                                      ? "Finalize & Decrypt"
+                                      : "Key in Creator Tab Only"}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}

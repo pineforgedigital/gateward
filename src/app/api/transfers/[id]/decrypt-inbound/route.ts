@@ -13,10 +13,13 @@ interface LockedTransferRow {
   id: string;
   recipient_id: string | null;
   organization_id: string | null;
+  quorum_threshold: number | null;
+  storage_org_id: string | null;
   direction: string;
   encrypted_metadata: Buffer;
   ephemeral_public_key: Buffer | null;
   wrapped_mtk: Buffer | null;
+  recipient_key_version: number | null;
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
@@ -27,10 +30,11 @@ interface LockedTransferRow {
 async function purgeExpiredInbound(
   transferId: string,
   chunkCount: number,
+  storageOrgId: string | null,
   ipHash: string,
 ): Promise<void> {
   try {
-    await deleteTransferChunks(transferId, chunkCount);
+    await deleteTransferChunks(transferId, chunkCount, storageOrgId);
     await withTransaction(async (client) => {
       await client.query(
         `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
@@ -79,10 +83,13 @@ export async function POST(
          t.id,
          t.recipient_id,
          d.organization_id,
+         d.quorum_threshold,
+         t.storage_org_id,
          t.direction,
          t.encrypted_metadata,
          t.ephemeral_public_key,
          t.wrapped_mtk,
+         t.recipient_key_version,
          t.chunk_count,
          t.total_size_bytes,
          t.burn_after_view,
@@ -100,7 +107,11 @@ export async function POST(
       !tx ||
       (tx.direction !== "inbound_dropbox" && tx.direction !== "contact_drop")
     ) {
-      return { kind: "unavailable" as const, expiredChunkCount: null };
+      return {
+        kind: "unavailable" as const,
+        expiredChunkCount: null,
+        storageOrgId: null,
+      };
     }
 
     if (tx.organization_id !== null) {
@@ -121,8 +132,19 @@ export async function POST(
         };
       }
 
+      if (tx.quorum_threshold !== null && tx.quorum_threshold >= 2) {
+        return {
+          kind: "quorum_required" as const,
+          quorumThreshold: tx.quorum_threshold,
+        };
+      }
+
       if (tx.status !== "active") {
-        return { kind: "unavailable" as const, expiredChunkCount: null };
+        return {
+          kind: "unavailable" as const,
+          expiredChunkCount: null,
+          storageOrgId: null,
+        };
       }
 
       if (tx.expires_at.getTime() <= Date.now()) {
@@ -130,14 +152,19 @@ export async function POST(
           `UPDATE transfers SET status = 'expired' WHERE id = $1`,
           [tx.id],
         );
-        return { kind: "unavailable" as const, expiredChunkCount: tx.chunk_count };
+        return {
+          kind: "unavailable" as const,
+          expiredChunkCount: tx.chunk_count,
+          storageOrgId: tx.storage_org_id,
+        };
       }
 
       const envelopeRes = await client.query<{
         ephemeral_public_key: Buffer;
         wrapped_mtk: Buffer;
+        recipient_key_version: number | null;
       }>(
-        `SELECT ephemeral_public_key, wrapped_mtk
+        `SELECT ephemeral_public_key, wrapped_mtk, recipient_key_version
          FROM transfer_key_envelopes
          WHERE transfer_id = $1
            AND user_id = $2
@@ -172,6 +199,7 @@ export async function POST(
         kind: "active" as const,
         wrapMode: "member" as const,
         envelopeUserId: session.user.id,
+        recipientKeyVersion: envelope.recipient_key_version ?? 1,
         row: {
           ...tx,
           ephemeral_public_key: envelope.ephemeral_public_key,
@@ -181,7 +209,11 @@ export async function POST(
     }
 
     if (tx.recipient_id !== session.user.id || tx.status !== "active") {
-      return { kind: "unavailable" as const, expiredChunkCount: null };
+      return {
+        kind: "unavailable" as const,
+        expiredChunkCount: null,
+        storageOrgId: null,
+      };
     }
 
     if (tx.expires_at.getTime() <= Date.now()) {
@@ -189,11 +221,19 @@ export async function POST(
         `UPDATE transfers SET status = 'expired' WHERE id = $1`,
         [tx.id],
       );
-      return { kind: "unavailable" as const, expiredChunkCount: tx.chunk_count };
+      return {
+        kind: "unavailable" as const,
+        expiredChunkCount: tx.chunk_count,
+        storageOrgId: tx.storage_org_id,
+      };
     }
 
     if (!tx.ephemeral_public_key || !tx.wrapped_mtk) {
-      return { kind: "unavailable" as const, expiredChunkCount: null };
+      return {
+        kind: "unavailable" as const,
+        expiredChunkCount: null,
+        storageOrgId: null,
+      };
     }
 
     await client.query(
@@ -215,6 +255,7 @@ export async function POST(
       kind: "active" as const,
       wrapMode: "recipient" as const,
       envelopeUserId: null,
+      recipientKeyVersion: tx.recipient_key_version ?? 1,
       row: {
         ...tx,
         ephemeral_public_key: tx.ephemeral_public_key,
@@ -223,13 +264,29 @@ export async function POST(
     };
   });
 
+  if (outcome.kind === "quorum_required") {
+    return jsonNoStore(
+      {
+        error: "Quorum approval ceremony is required to decrypt this submission.",
+        code: "QUORUM_REQUIRED",
+        quorum_threshold: outcome.quorumThreshold,
+      },
+      403,
+    );
+  }
+
   if (outcome.kind === "forbidden") {
     return jsonNoStore({ error: outcome.error }, 403);
   }
 
   if (outcome.kind === "unavailable") {
     if (outcome.expiredChunkCount !== null) {
-      void purgeExpiredInbound(id, outcome.expiredChunkCount, ipHash);
+      void purgeExpiredInbound(
+        id,
+        outcome.expiredChunkCount,
+        outcome.storageOrgId,
+        ipHash,
+      );
     }
     return unavailableResponse();
   }
@@ -237,6 +294,7 @@ export async function POST(
   const downloadUrls = await createPresignedGetUrls(
     outcome.row.id,
     outcome.row.chunk_count,
+    outcome.row.storage_org_id,
   );
 
   return jsonNoStore({
@@ -244,6 +302,7 @@ export async function POST(
     direction: outcome.row.direction,
     wrap_mode: outcome.wrapMode,
     envelope_user_id: outcome.envelopeUserId,
+    recipient_key_version: outcome.recipientKeyVersion,
     encrypted_metadata: encodeBase64Url(
       new Uint8Array(outcome.row.encrypted_metadata),
     ),

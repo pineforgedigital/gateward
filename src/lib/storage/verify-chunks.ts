@@ -156,8 +156,9 @@ export async function verifyTransferChunksInStorage(
   transferId: string,
   chunkCount: number,
   totalSizeBytes: number,
+  storageOrgId?: string | null,
 ): Promise<ChunkVerificationResult> {
-  const stored = await listTransferChunks(transferId);
+  const stored = await listTransferChunks(transferId, storageOrgId);
   return evaluateStoredChunks(stored, chunkCount, totalSizeBytes);
 }
 

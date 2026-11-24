@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 interface ReaperCandidateRow {
   id: string;
   chunk_count: number;
+  storage_org_id: string | null;
   status: "pending" | "active" | "expired" | "burned";
 }
 
@@ -19,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const candidates = await query<ReaperCandidateRow>(
-    `SELECT id, chunk_count, status
+    `SELECT id, chunk_count, storage_org_id, status
      FROM transfers
      WHERE storage_purged_at IS NULL
        AND (
@@ -41,7 +42,7 @@ export async function POST(request: Request): Promise<Response> {
 
   for (const row of candidates.rows) {
     try {
-      await deleteTransferPrefixObjects(row.id);
+      await deleteTransferPrefixObjects(row.id, row.storage_org_id);
       const nextStatus = row.status === "burned" ? "burned" : "expired";
 
       const updated = await withTransaction(async (client) => {
@@ -67,6 +68,10 @@ export async function POST(request: Request): Promise<Response> {
         );
         await client.query(
           `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
+          [row.id],
+        );
+        await client.query(
+          `DELETE FROM quorum_ceremonies WHERE transfer_id = $1`,
           [row.id],
         );
         if (nextStatus === "expired") {
@@ -136,6 +141,8 @@ export async function POST(request: Request): Promise<Response> {
     `DELETE FROM rate_limits WHERE expires_at <= NOW()`,
   );
   const rateLimitsPurged = expiredRateLimitsRes.rowCount ?? 0;
+
+  await query(`DELETE FROM quorum_ceremonies WHERE expires_at <= NOW()`);
 
   return jsonNoStore({
     ok: true,

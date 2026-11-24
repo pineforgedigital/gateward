@@ -20,10 +20,12 @@ interface PublicDropboxRow {
   id: string;
   title: string;
   organization_id: string | null;
+  quorum_threshold: number | null;
   max_size_bytes: string;
   intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
+  owner_key_version: number;
   user_org_name: string | null;
   user_brand_logo_url: string | null;
   user_brand_accent_hex: string | null;
@@ -35,6 +37,7 @@ interface PublicDropboxRow {
 interface TeamRecipientRow {
   user_id: string;
   public_key: Buffer;
+  key_version: number;
 }
 
 export default async function PublicDropboxPage({
@@ -54,10 +57,20 @@ export default async function PublicDropboxPage({
          d.id,
          d.title,
          d.organization_id,
+         d.quorum_threshold,
          d.max_size_bytes,
          d.intake_schema_json,
          d.expires_at,
          u.public_key AS owner_public_key,
+         COALESCE(
+           (
+             SELECT uk.version
+             FROM user_keys uk
+             WHERE uk.user_id = u.id AND uk.status = 'active'
+             LIMIT 1
+           ),
+           1
+         )::int AS owner_key_version,
          u.org_name AS user_org_name,
          u.brand_logo_url AS user_brand_logo_url,
          u.brand_accent_hex AS user_brand_accent_hex,
@@ -80,7 +93,18 @@ export default async function PublicDropboxPage({
       const intakeSchema = parseStoredIntakeSchema(row.intake_schema_json);
       if (row.organization_id) {
         const recipientsRes = await query<TeamRecipientRow>(
-          `SELECT om.user_id, u.public_key
+          `SELECT
+             om.user_id,
+             u.public_key,
+             COALESCE(
+               (
+                 SELECT uk.version
+                 FROM user_keys uk
+                 WHERE uk.user_id = u.id AND uk.status = 'active'
+                 LIMIT 1
+               ),
+               1
+             )::int AS key_version
            FROM organization_members om
            JOIN users u ON u.id = om.user_id
            WHERE om.organization_id = $1
@@ -89,7 +113,11 @@ export default async function PublicDropboxPage({
           [row.organization_id],
         );
 
-        if (recipientsRes.rows.length > 0) {
+        const quorumSatisfied =
+          row.quorum_threshold === null ||
+          recipientsRes.rows.length >= row.quorum_threshold;
+
+        if (recipientsRes.rows.length > 0 && quorumSatisfied) {
           branding = sanitizeStoredBranding({
             org_name: row.team_org_name,
             brand_logo_url: row.team_brand_logo_url,
@@ -100,13 +128,16 @@ export default async function PublicDropboxPage({
             title: row.title,
             isTeam: true,
             organizationName: branding.orgName ?? row.team_org_name,
+            quorumThreshold: row.quorum_threshold,
             maxSizeBytes: Number(row.max_size_bytes),
             intakeSchema,
             expiresAt: row.expires_at.toISOString(),
             ownerPublicKey: null,
+            ownerKeyVersion: null,
             recipients: recipientsRes.rows.map((r) => ({
               userId: r.user_id,
               publicKey: encodeBase64Url(new Uint8Array(r.public_key)),
+              keyVersion: r.key_version,
             })),
           };
         }
@@ -116,12 +147,14 @@ export default async function PublicDropboxPage({
           title: row.title,
           isTeam: false,
           organizationName: null,
+          quorumThreshold: null,
           maxSizeBytes: Number(row.max_size_bytes),
           intakeSchema,
           expiresAt: row.expires_at.toISOString(),
           ownerPublicKey: encodeBase64Url(
             new Uint8Array(row.owner_public_key),
           ),
+          ownerKeyVersion: row.owner_key_version,
           recipients: null,
         };
         branding = sanitizeStoredBranding({

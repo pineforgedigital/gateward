@@ -70,7 +70,30 @@ export async function POST(request: Request): Promise<Response> {
           Buffer.from(decodeBase64Url(recovery_encrypted_private_key)),
         ],
       );
-      return result.rows[0];
+      const created = result.rows[0];
+      if (!created) {
+        return undefined;
+      }
+
+      await client.query(
+        `INSERT INTO user_keys (
+           user_id,
+           version,
+           public_key,
+           encrypted_private_key,
+           recovery_encrypted_private_key,
+           status
+         )
+         VALUES ($1, 1, $2, $3, $4, 'active')`,
+        [
+          created.id,
+          Buffer.from(decodeBase64Url(public_key)),
+          Buffer.from(decodeBase64Url(encrypted_private_key)),
+          Buffer.from(decodeBase64Url(recovery_encrypted_private_key)),
+        ],
+      );
+
+      return created;
     });
   } catch (error) {
     if (

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppNav, VaultStatusPill } from "@/components/app/AppNav";
 import {
+  type UserVaultKeyVersion,
   VaultKeyProvider,
   type VaultPrfPasskey,
 } from "@/components/app/VaultKeyProvider";
@@ -24,6 +25,15 @@ interface PrfPasskeyRow {
   prf_wrapped_vault_key: Buffer;
 }
 
+interface UserKeyVersionRow {
+  version: number;
+  status: string;
+  public_key: Buffer;
+  encrypted_private_key: Buffer;
+  created_at: Date;
+  rotated_at: Date | null;
+}
+
 export default async function AuthenticatedAppLayout({
   children,
 }: Readonly<{
@@ -34,7 +44,7 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const [keyRes, prfRes] = await Promise.all([
+  const [keyRes, prfRes, keyVersionsRes] = await Promise.all([
     query<UserVaultKeyRow>(
       `SELECT kdf_salt, encrypted_private_key
        FROM users
@@ -49,6 +59,14 @@ export default async function AuthenticatedAppLayout({
          AND prf_salt IS NOT NULL
          AND prf_wrapped_vault_key IS NOT NULL
        ORDER BY prf_enrolled_at DESC NULLS LAST, created_at DESC`,
+      [session.user.id],
+    ),
+    query<UserKeyVersionRow>(
+      `SELECT version, status, public_key, encrypted_private_key, created_at, rotated_at
+       FROM user_keys
+       WHERE user_id = $1
+         AND status IN ('active', 'decrypt_only')
+       ORDER BY version DESC`,
       [session.user.id],
     ),
   ]);
@@ -75,11 +93,25 @@ export default async function AuthenticatedAppLayout({
     ),
   }));
 
+  const initialKeyVersions: UserVaultKeyVersion[] = keyVersionsRes.rows.map(
+    (row) => ({
+      version: row.version,
+      status: row.status === "active" ? "active" : "decrypt_only",
+      publicKey: encodeBase64Url(new Uint8Array(row.public_key)),
+      encryptedPrivateKey: encodeBase64Url(
+        new Uint8Array(row.encrypted_private_key),
+      ),
+      createdAt: row.created_at.toISOString(),
+      rotatedAt: row.rotated_at ? row.rotated_at.toISOString() : null,
+    }),
+  );
+
   return (
     <VaultKeyProvider
       userId={session.user.id}
       accountKeys={accountKeys}
       initialPrfPasskeys={prfPasskeys}
+      initialKeyVersions={initialKeyVersions}
     >
       <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
         <AppNav userEmail={session.user.email} planTier={session.user.planTier} />

@@ -11,6 +11,8 @@ const require = createRequire(path.join(process.cwd(), "package.json"));
 const { Pool } = require("pg");
 const {
   S3Client,
+  CreateBucketCommand,
+  DeleteBucketCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
 } = require("@aws-sdk/client-s3");
@@ -637,8 +639,11 @@ async function main() {
         SMTP_FROM,
         ENABLE_DEV_BILLING_SIMULATOR: "true",
         ALLOW_DEV_LOOPBACK_WEBHOOKS: "true",
+        ALLOW_DEV_LOOPBACK_STORAGE: "true",
         WEBHOOK_SECRET_ENCRYPTION_KEY:
           "e2e-dev-webhook-enc-key-00000000000000000000000000000000",
+        BYOS_CREDENTIAL_ENCRYPTION_KEY:
+          "e2e-dev-byos-cred-enc-key-00000000000000000000000000000000",
       },
     },
   );
@@ -4002,7 +4007,7 @@ async function main() {
         recovery_encrypted_private_key: b64uEncode(
           m9SenderBundle.recoveryEncryptedPrivateKey,
         ),
-        recovery_key: b64uEncode(m9SenderBundle.recoveryKeyRaw),
+        tos_accepted: true,
       }),
     });
     assert.equal(m9SignupRes.status, 201);
@@ -4560,6 +4565,876 @@ async function main() {
     console.log(
       "[18/18] Advanced workflows (max_downloads race, available_at embargo, structured dropbox intake & X25519 recipient ack) passed",
     );
+
+    // =========================================================================
+    // 19. M10 Deep Crypto Capstone: M-of-N Shamir Quorum, Key Rotation & BYOS S3
+    // =========================================================================
+    {
+      const gfAdd = (a, b) => (a ^ b) & 0xff;
+      const gfMul = (a, b) => {
+        let x = a & 0xff;
+        let y = b & 0xff;
+        let p = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          p ^= x & -(y & 1);
+          x = ((x << 1) ^ (0x1b & -((x >> 7) & 1))) & 0xff;
+          y >>= 1;
+        }
+        return p & 0xff;
+      };
+      const gfInv = (a) => {
+        let res = 1;
+        let cur = a & 0xff;
+        let exp = 254;
+        while (exp > 0) {
+          if (exp & 1) res = gfMul(res, cur);
+          cur = gfMul(cur, cur);
+          exp >>>= 1;
+        }
+        return res & 0xff;
+      };
+      const gfDiv = (num, den) => gfMul(num, gfInv(den));
+      const splitShamir = (secretBytes, threshold, totalShares) => {
+        const degCount = threshold - 1;
+        const coeffs = webcrypto.getRandomValues(
+          new Uint8Array(secretBytes.byteLength * degCount),
+        );
+        const shares = Array.from(
+          { length: totalShares },
+          (_, i) => ({
+            index: i + 1,
+            data: new Uint8Array(secretBytes.byteLength),
+          }),
+        );
+        for (let bi = 0; bi < secretBytes.byteLength; bi++) {
+          const a0 = secretBytes[bi] & 0xff;
+          const base = bi * degCount;
+          for (let s = 0; s < totalShares; s++) {
+            const x = s + 1;
+            let y = 0;
+            for (let d = degCount - 1; d >= 0; d--) {
+              y = gfAdd(gfMul(y, x), coeffs[base + d] & 0xff);
+            }
+            shares[s].data[bi] = gfAdd(gfMul(y, x), a0);
+          }
+        }
+        return shares;
+      };
+      const combineShamir = (shares) => {
+        const len = shares[0].data.byteLength;
+        const out = new Uint8Array(len);
+        for (let bi = 0; bi < len; bi++) {
+          let sum = 0;
+          for (let i = 0; i < shares.length; i++) {
+            const xi = shares[i].index;
+            let num = 1;
+            let den = 1;
+            for (let j = 0; j < shares.length; j++) {
+              if (i === j) continue;
+              const xj = shares[j].index;
+              num = gfMul(num, xj);
+              den = gfMul(den, gfAdd(xi, xj));
+            }
+            sum = gfAdd(sum, gfMul(shares[i].data[bi], gfDiv(num, den)));
+          }
+          out[bi] = sum;
+        }
+        return out;
+      };
+      const packShare = (share) => {
+        const out = new Uint8Array(1 + share.data.byteLength);
+        out[0] = share.index & 0xff;
+        out.set(share.data, 1);
+        return out;
+      };
+      const unpackShare = (buf) => ({
+        index: buf[0],
+        data: new Uint8Array(buf.subarray(1)),
+      });
+
+      const registerM10User = async (label, ip) => {
+        const email = `m10-${label}-${Date.now()}@example.com`;
+        const password = `M10Capstone$${label}2026!`;
+        const bundle = await createAccountBundle(email, password);
+        const jar = new ClientJar(ip);
+        const res = await jar.req("/api/auth/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: bundle.email,
+            kdf_salt: b64uEncode(bundle.kdfSalt),
+            auth_verifier: b64uEncode(bundle.authVerifier),
+            public_key: b64uEncode(bundle.publicKey),
+            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
+            recovery_encrypted_private_key: b64uEncode(
+              bundle.recoveryEncryptedPrivateKey,
+            ),
+            tos_accepted: true,
+          }),
+        });
+        assert.equal(res.status, 201, `M10 signup failed: ${res.text}`);
+        bundle.id = res.json.user.id;
+        createdUserIds.push(bundle.id);
+        const privKey = await unwrapPrivateKeyWithKek(
+          password,
+          b64uEncode(bundle.kdfSalt),
+          b64uEncode(bundle.encryptedPrivateKey),
+        );
+        return { jar, bundle, password, privKey };
+      };
+
+      const m10Alice = await registerM10User("alice", "198.51.100.201");
+      const m10Bob = await registerM10User("bob", "198.51.100.202");
+      const m10Carol = await registerM10User("carol", "198.51.100.203");
+
+      // Upgrade Alice to Team & create org with 3 active members
+      const switchRes = await m10Alice.jar.req("/api/billing/dev-switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tier: "team" }),
+      });
+      assert.equal(switchRes.status, 200);
+
+      const m10OrgRes = await m10Alice.jar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "M10 Quorum & BYOS Org" }),
+      });
+      assert.equal(m10OrgRes.status, 201);
+      const m10OrgId = m10OrgRes.json.organization.id;
+      createdOrgIds.push(m10OrgId);
+
+      const inviteAndAccept = async (memberUser) => {
+        const inv = await m10Alice.jar.req(`/api/orgs/${m10OrgId}/members`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: memberUser.bundle.email, role: "member" }),
+        });
+        assert.equal(inv.status, 201);
+        const memberId = inv.json.member.id;
+        const acc = await memberUser.jar.req(
+          `/api/orgs/${m10OrgId}/members/${memberId}/accept`,
+          { method: "POST" },
+        );
+        assert.equal(acc.status, 200);
+        return memberId;
+      };
+      const m10BobMemberId = await inviteAndAccept(m10Bob);
+      await inviteAndAccept(m10Carol);
+
+      // 19a. 2-of-3 Shamir Quorum Dropbox + Member Revocation Safety
+      const qBoxRes = await m10Alice.jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M10 2-of-3 Quorum Drop",
+          organization_id: m10OrgId,
+          quorum_threshold: 2,
+          max_size_bytes: 10 * 1024 * 1024,
+          max_submissions: 5,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(qBoxRes.status, 201, `Create quorum box failed: ${qBoxRes.text}`);
+      assert.equal(qBoxRes.json.dropbox.quorumThreshold, 2);
+      const qBoxId = qBoxRes.json.dropbox.id;
+      createdDropboxIds.push(qBoxId);
+
+      const qPubRes = await fetch(`${BASE_URL}/api/dropboxes/${qBoxId}/public`);
+      assert.equal(qPubRes.status, 200);
+      const qPubJson = await qPubRes.json();
+      assert.equal(qPubJson.quorum_threshold, 2);
+      assert.equal(qPubJson.recipients.length, 3);
+
+      const qPlain = textEncoder.encode("quorum-secret-payload-2-of-3");
+      const qInitRes = await new ClientJar("198.51.100.204").req(
+        `/api/dropboxes/${qBoxId}/init`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chunk_count: 1,
+            total_size_bytes: qPlain.byteLength,
+            ttl_seconds: 3600,
+          }),
+        },
+      );
+      assert.equal(qInitRes.status, 201);
+      assert.equal(qInitRes.json.quorum_threshold, 2);
+      const qTxId = qInitRes.json.transfer_uuid;
+      createdTransferIds.push(qTxId);
+
+      const qMtk = webcrypto.getRandomValues(new Uint8Array(32));
+      const qShares = splitShamir(qMtk, 2, qInitRes.json.recipients.length);
+      const qKeys = await deriveTransferKeys(qMtk, qTxId);
+
+      assert.equal(
+        (
+          await fetch(qInitRes.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: await encryptAesGcm(
+              qKeys.payloadKey,
+              qPlain,
+              buildChunkAad(qTxId, 0, true),
+            ),
+          })
+        ).status,
+        200,
+      );
+
+      const qEnvelopes = [];
+      for (let i = 0; i < qInitRes.json.recipients.length; i++) {
+        const rec = qInitRes.json.recipients[i];
+        const share = qShares[i];
+        const wrappedShare = await wrapMtkWithInfo(
+          packShare(share),
+          b64uDecode(rec.public_key),
+          qTxId,
+          "gateward-v1-quorum-share-wrap",
+          `${qTxId}:${rec.user_id}:${share.index}`,
+        );
+        qEnvelopes.push({
+          user_id: rec.user_id,
+          share_index: share.index,
+          recipient_key_version: rec.key_version,
+          ephemeral_public_key: b64uEncode(wrappedShare.ephemeralPublicKey),
+          wrapped_mtk: b64uEncode(wrappedShare.wrappedMtk),
+        });
+      }
+
+      const qMetaObj = {
+        version: 1,
+        kind: "file",
+        filename: "quorum-evidence.txt",
+        mimeType: "text/plain",
+        originalSizeBytes: qPlain.byteLength,
+        chunkCount: 1,
+        chunkSizeBytes: 5 * 1024 * 1024,
+      };
+      const qCompRes = await new ClientJar("198.51.100.205").req(
+        `/api/dropboxes/${qBoxId}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            transfer_uuid: qTxId,
+            recipient_envelopes: qEnvelopes,
+            encrypted_metadata: b64uEncode(
+              await encryptAesGcm(
+                qKeys.metadataKey,
+                textEncoder.encode(JSON.stringify(qMetaObj)),
+                textEncoder.encode(qTxId),
+              ),
+            ),
+          }),
+        },
+      );
+      assert.equal(qCompRes.status, 200, `Quorum complete failed: ${qCompRes.text}`);
+
+      // Single-member direct decrypt must fail with 403 QUORUM_REQUIRED
+      const blockedSingleDecrypt = await m10Alice.jar.req(
+        `/api/transfers/${qTxId}/decrypt-inbound`,
+        { method: "POST" },
+      );
+      assert.equal(blockedSingleDecrypt.status, 403);
+      assert.equal(blockedSingleDecrypt.json.code, "QUORUM_REQUIRED");
+
+      // Alice starts ceremony
+      const cerKp = await subtle.generateKey({ name: "X25519" }, true, [
+        "deriveBits",
+      ]);
+      const cerPub = new Uint8Array(await subtle.exportKey("raw", cerKp.publicKey));
+      const cerPriv = new Uint8Array(
+        await subtle.exportKey("pkcs8", cerKp.privateKey),
+      );
+      const cerStartRes = await m10Alice.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ceremony_public_key: b64uEncode(cerPub) }),
+        },
+      );
+      assert.equal(cerStartRes.status, 201);
+      const ceremonyId = cerStartRes.json.ceremony.id;
+
+      // Finalize alone fails with 409 QUORUM_THRESHOLD_NOT_MET
+      const finAloneRes = await m10Alice.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies/${ceremonyId}/finalize`,
+        { method: "POST" },
+      );
+      assert.equal(finAloneRes.status, 409);
+      assert.equal(finAloneRes.json.code, "QUORUM_THRESHOLD_NOT_MET");
+
+      // Bob approves share -> Alice revokes Bob -> finalize MUST STILL return 409!
+      const bobCerGet = await m10Bob.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies`,
+      );
+      assert.equal(bobCerGet.status, 200);
+      const bobPackedShare = await unwrapMtkWithInfo(
+        b64uDecode(bobCerGet.json.my_envelope.wrapped_share),
+        b64uDecode(bobCerGet.json.my_envelope.ephemeral_public_key),
+        m10Bob.privKey,
+        qTxId,
+        "gateward-v1-quorum-share-wrap",
+        `${qTxId}:${m10Bob.bundle.id}:${bobCerGet.json.my_envelope.share_index}`,
+      );
+      const bobRewrap = await wrapMtkWithInfo(
+        bobPackedShare,
+        cerPub,
+        qTxId,
+        "gateward-v1-quorum-ceremony-rewrap",
+        `${qTxId}:${ceremonyId}:${m10Bob.bundle.id}`,
+      );
+      const bobAppRes = await m10Bob.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies/${ceremonyId}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ephemeral_public_key: b64uEncode(bobRewrap.ephemeralPublicKey),
+            rewrapped_share: b64uEncode(bobRewrap.wrappedMtk),
+          }),
+        },
+      );
+      assert.equal(bobAppRes.status, 200);
+
+      // Revoke Bob immediately invalidates his pending approval
+      const revokeM10BobRes = await m10Alice.jar.req(
+        `/api/orgs/${m10OrgId}/members/${m10BobMemberId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "revoked" }),
+        },
+      );
+      assert.equal(revokeM10BobRes.status, 200);
+
+      const finAfterRevoke = await m10Alice.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies/${ceremonyId}/finalize`,
+        { method: "POST" },
+      );
+      assert.equal(finAfterRevoke.status, 409);
+      assert.equal(finAfterRevoke.json.code, "QUORUM_THRESHOLD_NOT_MET");
+
+      // Carol approves -> Alice finalizes -> GF(256) reconstruction & decryption succeed
+      const carolCerGet = await m10Carol.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies`,
+      );
+      assert.equal(carolCerGet.status, 200);
+      const carolPackedShare = await unwrapMtkWithInfo(
+        b64uDecode(carolCerGet.json.my_envelope.wrapped_share),
+        b64uDecode(carolCerGet.json.my_envelope.ephemeral_public_key),
+        m10Carol.privKey,
+        qTxId,
+        "gateward-v1-quorum-share-wrap",
+        `${qTxId}:${m10Carol.bundle.id}:${carolCerGet.json.my_envelope.share_index}`,
+      );
+      const carolRewrap = await wrapMtkWithInfo(
+        carolPackedShare,
+        cerPub,
+        qTxId,
+        "gateward-v1-quorum-ceremony-rewrap",
+        `${qTxId}:${ceremonyId}:${m10Carol.bundle.id}`,
+      );
+      const carolAppRes = await m10Carol.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies/${ceremonyId}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ephemeral_public_key: b64uEncode(carolRewrap.ephemeralPublicKey),
+            rewrapped_share: b64uEncode(carolRewrap.wrappedMtk),
+          }),
+        },
+      );
+      assert.equal(carolAppRes.status, 200);
+
+      const finOkRes = await m10Alice.jar.req(
+        `/api/transfers/${qTxId}/quorum/ceremonies/${ceremonyId}/finalize`,
+        { method: "POST" },
+      );
+      assert.equal(finOkRes.status, 200, `Quorum finalize failed: ${finOkRes.text}`);
+      assert.equal(finOkRes.json.approvals.length, 1);
+      assert.equal(finOkRes.json.approvals[0].approver_user_id, m10Carol.bundle.id);
+
+      const aliceOwnShare = unpackShare(
+        await unwrapMtkWithInfo(
+          b64uDecode(finOkRes.json.initiator_envelope.wrapped_share),
+          b64uDecode(finOkRes.json.initiator_envelope.ephemeral_public_key),
+          m10Alice.privKey,
+          qTxId,
+          "gateward-v1-quorum-share-wrap",
+          `${qTxId}:${m10Alice.bundle.id}:${finOkRes.json.initiator_envelope.share_index}`,
+        ),
+      );
+      const peerShareFromCeremony = unpackShare(
+        await unwrapMtkWithInfo(
+          b64uDecode(finOkRes.json.approvals[0].rewrapped_share),
+          b64uDecode(finOkRes.json.approvals[0].ephemeral_public_key),
+          cerPriv,
+          qTxId,
+          "gateward-v1-quorum-ceremony-rewrap",
+          `${qTxId}:${ceremonyId}:${finOkRes.json.approvals[0].approver_user_id}`,
+        ),
+      );
+      const recQMtk = combineShamir([aliceOwnShare, peerShareFromCeremony]);
+      assert.deepEqual(recQMtk, qMtk);
+      const recQKeys = await deriveTransferKeys(recQMtk, qTxId);
+      const qChunkCt = new Uint8Array(
+        await (await fetch(finOkRes.json.download_urls[0])).arrayBuffer(),
+      );
+      const qDecrypted = await decryptAesGcm(
+        recQKeys.payloadKey,
+        qChunkCt,
+        buildChunkAad(qTxId, 0, true),
+      );
+      assert.deepEqual(qDecrypted, qPlain);
+
+      const govQuorumDb = await pool.query(
+        `SELECT event_type FROM governance_audit_events WHERE scope_id = $1 AND event_type = 'quorum.approved'`,
+        [m10OrgId],
+      );
+      assert.ok(govQuorumDb.rowCount >= 1);
+
+      // 19b. Versioned X25519 Identity Key Rotation + Multi-Version Password Change
+      const rotBoxRes = await m10Carol.jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Carol Key-Rotation Test Box",
+          max_size_bytes: 5 * 1024 * 1024,
+          max_submissions: 5,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(rotBoxRes.status, 201);
+      const rotBoxId = rotBoxRes.json.dropbox.id;
+      createdDropboxIds.push(rotBoxId);
+
+      const submitPersonalDrop = async (label) => {
+        const plain = textEncoder.encode(`carol-drop-${label}`);
+        const init = await new ClientJar("198.51.100.206").req(
+          `/api/dropboxes/${rotBoxId}/init`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chunk_count: 1,
+              total_size_bytes: plain.byteLength,
+              ttl_seconds: 3600,
+            }),
+          },
+        );
+        assert.equal(init.status, 201);
+        const txId = init.json.transfer_uuid;
+        createdTransferIds.push(txId);
+        const pubInfo = await (
+          await fetch(`${BASE_URL}/api/dropboxes/${rotBoxId}/public`)
+        ).json();
+        const mtk = webcrypto.getRandomValues(new Uint8Array(32));
+        const keys = await deriveTransferKeys(mtk, txId);
+        const wrap = await wrapMtkForRecipient(
+          mtk,
+          b64uDecode(pubInfo.owner_public_key),
+          txId,
+        );
+        assert.equal(
+          (
+            await fetch(init.json.upload_urls[0], {
+              method: "PUT",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: await encryptAesGcm(
+                keys.payloadKey,
+                plain,
+                buildChunkAad(txId, 0, true),
+              ),
+            })
+          ).status,
+          200,
+        );
+        const comp = await new ClientJar("198.51.100.207").req(
+          `/api/dropboxes/${rotBoxId}/complete`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              transfer_uuid: txId,
+              ephemeral_public_key: b64uEncode(wrap.ephemeralPublicKey),
+              wrapped_mtk: b64uEncode(wrap.wrappedMtk),
+              recipient_key_version: pubInfo.owner_key_version,
+              encrypted_metadata: b64uEncode(
+                await encryptAesGcm(
+                  keys.metadataKey,
+                  textEncoder.encode(
+                    JSON.stringify({
+                      version: 1,
+                      kind: "file",
+                      filename: `${label}.txt`,
+                      mimeType: "text/plain",
+                      originalSizeBytes: plain.byteLength,
+                      chunkCount: 1,
+                      chunkSizeBytes: 5 * 1024 * 1024,
+                    }),
+                  ),
+                  textEncoder.encode(txId),
+                ),
+              ),
+            }),
+          },
+        );
+        assert.equal(comp.status, 200);
+        return { txId, plain, expectedVersion: pubInfo.owner_key_version };
+      };
+
+      const dropV1 = await submitPersonalDrop("v1");
+      assert.equal(dropV1.expectedVersion, 1);
+
+      // Carol rotates her X25519 identity key (v1 -> v2)
+      const carolOldSplit = await deriveSplitPasswordKeys(
+        m10Carol.password,
+        m10Carol.bundle.kdfSalt,
+      );
+      const carolV2Kp = await subtle.generateKey({ name: "X25519" }, true, [
+        "deriveBits",
+      ]);
+      const carolV2Pub = new Uint8Array(
+        await subtle.exportKey("raw", carolV2Kp.publicKey),
+      );
+      const carolV2Priv = new Uint8Array(
+        await subtle.exportKey("pkcs8", carolV2Kp.privateKey),
+      );
+      const wrappedCarolV2 = await encryptAesGcm(
+        carolOldSplit.kek,
+        carolV2Priv,
+        textEncoder.encode("gateward-v1-account-privkey-kek"),
+      );
+      const rotRes = await m10Carol.jar.req("/api/auth/keys/rotate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          public_key: b64uEncode(carolV2Pub),
+          encrypted_private_key: b64uEncode(wrappedCarolV2),
+        }),
+      });
+      assert.equal(rotRes.status, 200);
+      assert.equal(rotRes.json.version, 2);
+
+      const keysListRes = await m10Carol.jar.req("/api/auth/keys");
+      assert.equal(keysListRes.status, 200);
+      assert.equal(keysListRes.json.active_version, 2);
+      assert.equal(keysListRes.json.keys.length, 2);
+      assert.equal(
+        keysListRes.json.keys.find((k) => k.version === 1).status,
+        "decrypt_only",
+      );
+
+      const dropV2 = await submitPersonalDrop("v2");
+      assert.equal(dropV2.expectedVersion, 2);
+
+      // Password change atomically re-wraps BOTH v1 and v2 keys
+      const carolLabelsRes = await m10Carol.jar.req("/api/auth/password/labels");
+      assert.equal(carolLabelsRes.status, 200);
+      assert.equal(carolLabelsRes.json.user_keys.length, 2);
+
+      const newCarolPass = "M10CarolRotatedPass!2026";
+      const newCarolSalt = webcrypto.getRandomValues(new Uint8Array(16));
+      const carolNewSplit = await deriveSplitPasswordKeys(
+        newCarolPass,
+        newCarolSalt,
+      );
+      const rewrappedUserKeys = [];
+      let newPrimaryEncPrivB64 = "";
+      for (const uk of carolLabelsRes.json.user_keys) {
+        const plainPriv = await unwrapPrivateKeyWithKek(
+          m10Carol.password,
+          carolLabelsRes.json.kdf_salt,
+          uk.encrypted_private_key,
+        );
+        const rewrapped = b64uEncode(
+          await encryptAesGcm(
+            carolNewSplit.kek,
+            plainPriv,
+            textEncoder.encode("gateward-v1-account-privkey-kek"),
+          ),
+        );
+        rewrappedUserKeys.push({ version: uk.version, encrypted_private_key: rewrapped });
+        if (uk.status === "active") newPrimaryEncPrivB64 = rewrapped;
+      }
+
+      const pwdChangeRes = await m10Carol.jar.req("/api/auth/password/change", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_auth_verifier: b64uEncode(carolOldSplit.authVerifier),
+          new_kdf_salt: b64uEncode(newCarolSalt),
+          new_auth_verifier: b64uEncode(carolNewSplit.authVerifier),
+          new_encrypted_private_key: newPrimaryEncPrivB64,
+          rewrapped_labels: [],
+          rewrapped_user_keys: rewrappedUserKeys,
+        }),
+      });
+      assert.equal(pwdChangeRes.status, 200);
+
+      // Reload keys under new password and decrypt BOTH v1 and v2 drops
+      const keysAfterPwd = await m10Carol.jar.req("/api/auth/keys");
+      assert.equal(keysAfterPwd.status, 200);
+      const carolUnwrappedByVersion = new Map();
+      for (const uk of keysAfterPwd.json.keys) {
+        carolUnwrappedByVersion.set(
+          uk.version,
+          await unwrapPrivateKeyWithKek(
+            newCarolPass,
+            keysAfterPwd.json.kdf_salt,
+            uk.encrypted_private_key,
+          ),
+        );
+      }
+
+      for (const dropItem of [dropV1, dropV2]) {
+        const decRes = await m10Carol.jar.req(
+          `/api/transfers/${dropItem.txId}/decrypt-inbound`,
+          { method: "POST" },
+        );
+        assert.equal(decRes.status, 200);
+        assert.equal(decRes.json.recipient_key_version, dropItem.expectedVersion);
+        const decPriv = carolUnwrappedByVersion.get(
+          decRes.json.recipient_key_version,
+        );
+        const decMtk = await unwrapMtkForRecipient(
+          b64uDecode(decRes.json.wrapped_mtk),
+          b64uDecode(decRes.json.ephemeral_public_key),
+          decPriv,
+          dropItem.txId,
+        );
+        const decKeys = await deriveTransferKeys(decMtk, dropItem.txId);
+        const ct = new Uint8Array(
+          await (await fetch(decRes.json.download_urls[0])).arrayBuffer(),
+        );
+        const pt = await decryptAesGcm(
+          decKeys.payloadKey,
+          ct,
+          buildChunkAad(dropItem.txId, 0, true),
+        );
+        assert.deepEqual(pt, dropItem.plain);
+      }
+
+      // 19c. Envelope-Encrypted BYOS S3/R2 Storage (Dedicated MinIO Bucket + Purge)
+      const byosBucket = `gateward-byos-e2e-${Date.now()}`;
+      await s3.send(new CreateBucketCommand({ Bucket: byosBucket }));
+      try {
+        // SSRF check: metadata IP must be blocked (400)
+        const ssrfBad = await m10Alice.jar.req(
+          `/api/orgs/${m10OrgId}/storage`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              endpoint: "http://169.254.169.254",
+              region: "us-east-1",
+              bucket: byosBucket,
+              force_path_style: true,
+              access_key_id: S3_ACCESS_KEY_ID,
+              secret_access_key: S3_SECRET_ACCESS_KEY,
+              enabled: true,
+            }),
+          },
+        );
+        assert.equal(ssrfBad.status, 400);
+
+        // Save valid MinIO BYOS bucket config (127.0.0.1 loopback enabled for E2E)
+        const byosSaveRes = await m10Alice.jar.req(
+          `/api/orgs/${m10OrgId}/storage`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              endpoint: "http://127.0.0.1:9000",
+              region: "us-east-1",
+              bucket: byosBucket,
+              force_path_style: true,
+              access_key_id: S3_ACCESS_KEY_ID,
+              secret_access_key: S3_SECRET_ACCESS_KEY,
+              enabled: true,
+            }),
+          },
+        );
+        assert.equal(byosSaveRes.status, 200);
+        assert.ok(byosSaveRes.json.config.accessKeyIdPreview.startsWith("****"));
+
+        const byosTestRes = await m10Alice.jar.req(
+          `/api/orgs/${m10OrgId}/storage/test`,
+          { method: "POST" },
+        );
+        assert.equal(byosTestRes.status, 200);
+        assert.equal(byosTestRes.json.ok, true);
+
+        // Create team dropbox -> upload goes ONLY to byosBucket, NOT default S3_BUCKET
+        const byosBoxRes = await m10Alice.jar.req("/api/dropboxes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "BYOS Storage Bucket Dropbox",
+            organization_id: m10OrgId,
+            max_size_bytes: 10 * 1024 * 1024,
+            max_submissions: 5,
+            ttl_seconds: 86400,
+          }),
+        });
+        assert.equal(byosBoxRes.status, 201);
+        const byosBoxId = byosBoxRes.json.dropbox.id;
+        createdDropboxIds.push(byosBoxId);
+
+        const byosPlain = textEncoder.encode("byos-dedicated-bucket-payload");
+        const byosInit = await new ClientJar("198.51.100.208").req(
+          `/api/dropboxes/${byosBoxId}/init`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chunk_count: 1,
+              total_size_bytes: byosPlain.byteLength,
+              ttl_seconds: 3600,
+            }),
+          },
+        );
+        assert.equal(byosInit.status, 201);
+        const byosTxId = byosInit.json.transfer_uuid;
+        createdTransferIds.push(byosTxId);
+
+        const byosMtk = webcrypto.getRandomValues(new Uint8Array(32));
+        const byosKeys = await deriveTransferKeys(byosMtk, byosTxId);
+        assert.equal(
+          (
+            await fetch(byosInit.json.upload_urls[0], {
+              method: "PUT",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: await encryptAesGcm(
+                byosKeys.payloadKey,
+                byosPlain,
+                buildChunkAad(byosTxId, 0, true),
+              ),
+            })
+          ).status,
+          200,
+        );
+        const byosEnvelopes = [];
+        for (const rec of byosInit.json.recipients) {
+          const w = await wrapMtkForMember(
+            byosMtk,
+            b64uDecode(rec.public_key),
+            byosTxId,
+            rec.user_id,
+          );
+          byosEnvelopes.push({
+            user_id: rec.user_id,
+            recipient_key_version: rec.key_version,
+            ephemeral_public_key: b64uEncode(w.ephemeralPublicKey),
+            wrapped_mtk: b64uEncode(w.wrappedMtk),
+          });
+        }
+        const byosCompRes = await new ClientJar("198.51.100.209").req(
+          `/api/dropboxes/${byosBoxId}/complete`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              transfer_uuid: byosTxId,
+              recipient_envelopes: byosEnvelopes,
+              encrypted_metadata: b64uEncode(
+                await encryptAesGcm(
+                  byosKeys.metadataKey,
+                  textEncoder.encode(
+                    JSON.stringify({
+                      version: 1,
+                      kind: "file",
+                      filename: "byos.bin",
+                      mimeType: "application/octet-stream",
+                      originalSizeBytes: byosPlain.byteLength,
+                      chunkCount: 1,
+                      chunkSizeBytes: 5 * 1024 * 1024,
+                    }),
+                  ),
+                  textEncoder.encode(byosTxId),
+                ),
+              ),
+            }),
+          },
+        );
+        assert.equal(byosCompRes.status, 200);
+
+        // Verify chunk exists in BYOS bucket and NOT in default S3_BUCKET
+        await s3.send(
+          new HeadObjectCommand({
+            Bucket: byosBucket,
+            Key: `transfers/${byosTxId}/chunk-0`,
+          }),
+        );
+        let inDefaultBucket = true;
+        try {
+          await s3.send(
+            new HeadObjectCommand({
+              Bucket: S3_BUCKET,
+              Key: `transfers/${byosTxId}/chunk-0`,
+            }),
+          );
+        } catch {
+          inDefaultBucket = false;
+        }
+        assert.equal(inDefaultBucket, false);
+
+        // Cannot delete active BYOS config while unpurged transfer exists (409)
+        const delBlocked = await m10Alice.jar.req(
+          `/api/orgs/${m10OrgId}/storage`,
+          { method: "DELETE" },
+        );
+        assert.equal(delBlocked.status, 409);
+        assert.equal(delBlocked.json.code, "BYOS_ACTIVE_TRANSFERS_EXIST");
+
+        // Burn transfer -> verifies object purged from BYOS bucket -> config delete succeeds
+        const burnByosRes = await m10Alice.jar.req(
+          `/api/transfers/${byosTxId}/burn`,
+          { method: "POST" },
+        );
+        assert.equal(burnByosRes.status, 200);
+
+        let stillInByos = true;
+        try {
+          await s3.send(
+            new HeadObjectCommand({
+              Bucket: byosBucket,
+              Key: `transfers/${byosTxId}/chunk-0`,
+            }),
+          );
+        } catch {
+          stillInByos = false;
+        }
+        assert.equal(stillInByos, false);
+
+        const delOk = await m10Alice.jar.req(`/api/orgs/${m10OrgId}/storage`, {
+          method: "DELETE",
+        });
+        assert.equal(delOk.status, 200);
+
+        const govByosRes = await pool.query(
+          `SELECT event_type
+           FROM governance_audit_events
+           WHERE scope_id = $1
+             AND event_type IN ('storage.updated', 'storage.deleted')`,
+          [m10OrgId],
+        );
+        const govTypes = new Set(govByosRes.rows.map((r) => r.event_type));
+        assert.ok(govTypes.has("storage.updated"));
+        assert.ok(govTypes.has("storage.deleted"));
+      } finally {
+        await s3.send(new DeleteBucketCommand({ Bucket: byosBucket })).catch(() => undefined);
+      }
+
+      console.log(
+        "[19/19] M10 Deep Crypto (2-of-3 Shamir quorum + revocation safety, versioned X25519 key rotation, BYOS S3/R2 isolation & purge) passed",
+      );
+    }
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {

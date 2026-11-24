@@ -5,7 +5,7 @@ import {
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { createPresignedPutUrls } from "@/lib/storage/s3";
+import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
@@ -16,12 +16,15 @@ interface ActiveDropboxRow {
   owner_id: string;
   organization_id: string | null;
   org_owner_id: string | null;
+  quorum_threshold: number | null;
+  owner_key_version: number;
   max_size_bytes: string;
 }
 
 interface TeamRecipientRow {
   user_id: string;
   public_key: Buffer;
+  key_version: number;
 }
 
 interface InitTransferRow {
@@ -66,6 +69,16 @@ export async function POST(
        d.owner_id,
        d.organization_id,
        o.owner_id AS org_owner_id,
+       d.quorum_threshold,
+       COALESCE(
+         (
+           SELECT uk.version
+           FROM user_keys uk
+           WHERE uk.user_id = d.owner_id AND uk.status = 'active'
+           LIMIT 1
+         ),
+         1
+       )::int AS owner_key_version,
        d.max_size_bytes
      FROM dropboxes d
      LEFT JOIN organizations o ON o.id = d.organization_id
@@ -90,10 +103,23 @@ export async function POST(
     );
   }
 
-  let teamRecipients: { user_id: string; public_key: string }[] | null = null;
+  let teamRecipients:
+    | { user_id: string; public_key: string; key_version: number }[]
+    | null = null;
   if (dropbox.organization_id) {
     const recRes = await query<TeamRecipientRow>(
-      `SELECT om.user_id, u.public_key
+      `SELECT
+         om.user_id,
+         u.public_key,
+         COALESCE(
+           (
+             SELECT uk.version
+             FROM user_keys uk
+             WHERE uk.user_id = u.id AND uk.status = 'active'
+             LIMIT 1
+           ),
+           1
+         )::int AS key_version
        FROM organization_members om
        JOIN users u ON u.id = om.user_id
        WHERE om.organization_id = $1
@@ -101,17 +127,23 @@ export async function POST(
        ORDER BY om.created_at ASC`,
       [dropbox.organization_id],
     );
-    if (recRes.rows.length === 0) {
+    if (
+      recRes.rows.length === 0 ||
+      (dropbox.quorum_threshold !== null &&
+        recRes.rows.length < dropbox.quorum_threshold)
+    ) {
       return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
     }
     teamRecipients = recRes.rows.map((r) => ({
       user_id: r.user_id,
       public_key: encodeBase64Url(new Uint8Array(r.public_key)),
+      key_version: r.key_version,
     }));
   }
 
   // Anchor team dropbox audit events to org owner's chain so every active user's chain remains valid.
   const anchorRecipientId = dropbox.org_owner_id ?? dropbox.owner_id;
+  const storageOrgId = await getEnabledByosOrgId(dropbox.organization_id);
 
   const created = await withTransaction(async (client) => {
     const insertRes = await client.query<InitTransferRow>(
@@ -119,6 +151,7 @@ export async function POST(
          sender_id,
          recipient_id,
          dropbox_id,
+         storage_org_id,
          direction,
          encrypted_metadata,
          chunk_count,
@@ -131,18 +164,20 @@ export async function POST(
          NULL,
          $1,
          $2,
-         'inbound_dropbox',
          $3,
+         'inbound_dropbox',
          $4,
          $5,
+         $6,
          FALSE,
          'pending',
-         NOW() + make_interval(secs => $6)
+         NOW() + make_interval(secs => $7)
        )
        RETURNING id, expires_at`,
       [
         anchorRecipientId,
         dropbox.id,
+        storageOrgId,
         Buffer.alloc(0),
         chunk_count,
         total_size_bytes,
@@ -156,13 +191,21 @@ export async function POST(
     return jsonNoStore({ error: "Failed to initialize inbound upload." }, 500);
   }
 
-  const uploadUrls = await createPresignedPutUrls(created.id, chunk_count);
+  const uploadUrls = await createPresignedPutUrls(
+    created.id,
+    chunk_count,
+    storageOrgId,
+  );
 
   return jsonNoStore(
     {
       transfer_uuid: created.id,
       expires_at: created.expires_at.toISOString(),
       upload_urls: uploadUrls,
+      quorum_threshold: dropbox.quorum_threshold,
+      owner_key_version: dropbox.organization_id
+        ? null
+        : dropbox.owner_key_version,
       ...(teamRecipients ? { recipients: teamRecipients } : {}),
     },
     201,

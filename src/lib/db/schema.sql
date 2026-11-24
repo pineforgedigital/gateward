@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   max_submissions INT NOT NULL DEFAULT 10,
   submission_count INT NOT NULL DEFAULT 0,
   intake_schema_json JSONB,                  -- Optional structured intake prompt definitions (max 10 fields)
+  quorum_threshold INT CHECK (quorum_threshold IS NULL OR (quorum_threshold >= 2 AND quorum_threshold <= 10)),
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -101,6 +102,8 @@ CREATE TABLE IF NOT EXISTS transfers (
   max_downloads INT CHECK (max_downloads IS NULL OR (max_downloads >= 1 AND max_downloads <= 25)),
   download_count INT NOT NULL DEFAULT 0,
   available_at TIMESTAMPTZ,                  -- Optional embargoed/scheduled release timestamp (< expires_at)
+  recipient_key_version INT,                 -- X25519 user_keys version targeted by asymmetric wraps
+  storage_org_id UUID REFERENCES organizations(id) ON DELETE SET NULL, -- Non-null when routed to org BYOS S3/R2
   pin_salt BYTEA,                            -- 16-byte salt if 2FA PIN enabled
   pin_verifier_hash TEXT,                    -- Argon2id hash of client-derived pinAuthVerifier
   failed_pin_attempts INT NOT NULL DEFAULT 0,
@@ -129,19 +132,44 @@ CREATE INDEX IF NOT EXISTS idx_transfers_sender ON transfers(sender_id, created_
 CREATE INDEX IF NOT EXISTS idx_transfers_recipient ON transfers(recipient_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfers_reaper ON transfers(status, expires_at) WHERE storage_purged_at IS NULL;
 
--- Per-Member X25519-Wrapped MTKs for Team Dropbox Submissions
+-- Per-Member X25519-Wrapped MTKs or Shamir Quorum Shares for Team Dropbox Submissions
 CREATE TABLE IF NOT EXISTS transfer_key_envelopes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   transfer_id UUID NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   ephemeral_public_key BYTEA NOT NULL,
   wrapped_mtk BYTEA NOT NULL,
+  share_index SMALLINT CHECK (share_index IS NULL OR (share_index >= 1 AND share_index <= 10)),
+  recipient_key_version INT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (transfer_id, user_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_transfer_key_envelopes_user
   ON transfer_key_envelopes(user_id, transfer_id);
+
+-- M-of-N Zero-Knowledge Quorum Decrypt Ceremonies
+CREATE TABLE IF NOT EXISTS quorum_ceremonies (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
+  initiator_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ceremony_public_key BYTEA NOT NULL,
+  required_shares INT NOT NULL CHECK (required_shares >= 2 AND required_shares <= 10),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_quorum_ceremonies_transfer
+  ON quorum_ceremonies(transfer_id, expires_at DESC);
+
+CREATE TABLE IF NOT EXISTS quorum_ceremony_approvals (
+  ceremony_id UUID NOT NULL REFERENCES quorum_ceremonies(id) ON DELETE CASCADE,
+  approver_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ephemeral_public_key BYTEA NOT NULL,
+  rewrapped_share BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (ceremony_id, approver_user_id)
+);
 
 -- Encrypted One-Shot Recipient Acknowledgements (X25519 + HKDF-SHA-256 + AES-256-GCM)
 CREATE TABLE IF NOT EXISTS transfer_acknowledgements (
@@ -347,7 +375,11 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'webhook.deleted',
       'dropbox.closed',
       'session.revoked',
-      'password.changed'
+      'password.changed',
+      'identity_key.rotated',
+      'storage.updated',
+      'storage.deleted',
+      'quorum.approved'
     )
   ),
   target_id TEXT,
@@ -360,3 +392,39 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
 
 CREATE INDEX IF NOT EXISTS idx_governance_audit_scope_seq
   ON governance_audit_events(scope_type, scope_id, seq ASC);
+
+-- 17. Versioned X25519 Identity Keys
+CREATE TABLE IF NOT EXISTS user_keys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  version INT NOT NULL CHECK (version >= 1),
+  public_key BYTEA NOT NULL,
+  encrypted_private_key BYTEA NOT NULL,
+  recovery_encrypted_private_key BYTEA,
+  status TEXT NOT NULL CHECK (status IN ('active', 'decrypt_only', 'retired')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rotated_at TIMESTAMPTZ,
+  UNIQUE (user_id, version)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_keys_single_active
+  ON user_keys(user_id)
+  WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_user_keys_user_version
+  ON user_keys(user_id, version DESC);
+
+-- 18. Organization Envelope-Encrypted BYOS S3/R2 Storage Configs
+CREATE TABLE IF NOT EXISTS org_storage_configs (
+  organization_id UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL,
+  region TEXT NOT NULL,
+  bucket TEXT NOT NULL,
+  force_path_style BOOLEAN NOT NULL DEFAULT TRUE,
+  encrypted_access_key_id BYTEA NOT NULL,
+  encrypted_secret_access_key BYTEA NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  verified_at TIMESTAMPTZ,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

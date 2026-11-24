@@ -1,11 +1,14 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { query } from "@/lib/db";
+import { decryptByosCredential } from "@/lib/storage/byos-crypto";
 
 export const PRESIGNED_PUT_EXPIRES_SECONDS = 600; // 10 minutes
 export const PRESIGNED_GET_EXPIRES_SECONDS = 300; // 5 minutes base
@@ -115,6 +118,145 @@ function getPresignS3Client(config: StorageConfig): S3Client {
   return globalThis.__gatewardS3Presign;
 }
 
+interface OrgStorageRow {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  force_path_style: boolean;
+  encrypted_access_key_id: Buffer;
+  encrypted_secret_access_key: Buffer;
+}
+
+export interface ResolvedStorageBackend {
+  readonly config: StorageConfig;
+  readonly internalClient: S3Client;
+  readonly presignClient: S3Client;
+}
+
+/**
+ * Returns `organizationId` if that org has an active BYOS S3/R2 storage config, else `null`.
+ */
+export async function getEnabledByosOrgId(
+  organizationId: string | null | undefined,
+): Promise<string | null> {
+  if (!organizationId) {
+    return null;
+  }
+  const res = await query<{ organization_id: string }>(
+    `SELECT organization_id
+     FROM org_storage_configs
+     WHERE organization_id = $1
+       AND enabled = TRUE
+     LIMIT 1`,
+    [organizationId],
+  );
+  return res.rows[0]?.organization_id ?? null;
+}
+
+/**
+ * Resolves either Gateward's default S3/MinIO storage backend or an organization's
+ * envelope-encrypted BYOS S3/R2 bucket when `storageOrgId` is set.
+ */
+export async function resolveStorageBackend(
+  storageOrgId?: string | null,
+): Promise<ResolvedStorageBackend> {
+  if (!storageOrgId) {
+    const config = getStorageConfig();
+    return {
+      config,
+      internalClient: getInternalS3Client(config),
+      presignClient: getPresignS3Client(config),
+    };
+  }
+
+  const res = await query<OrgStorageRow>(
+    `SELECT
+       endpoint,
+       region,
+       bucket,
+       force_path_style,
+       encrypted_access_key_id,
+       encrypted_secret_access_key
+     FROM org_storage_configs
+     WHERE organization_id = $1
+     LIMIT 1`,
+    [storageOrgId],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new Error(
+      `BYOS storage configuration missing for organization ${storageOrgId}.`,
+    );
+  }
+
+  const [accessKeyId, secretAccessKey] = await Promise.all([
+    decryptByosCredential(
+      storageOrgId,
+      "access_key_id",
+      new Uint8Array(row.encrypted_access_key_id),
+    ),
+    decryptByosCredential(
+      storageOrgId,
+      "secret_access_key",
+      new Uint8Array(row.encrypted_secret_access_key),
+    ),
+  ]);
+
+  const normalizedEndpoint = row.endpoint.replace(/\/+$/, "");
+  const config: StorageConfig = {
+    internalEndpoint: normalizedEndpoint,
+    publicEndpoint: normalizedEndpoint,
+    region: row.region,
+    bucket: row.bucket,
+    accessKeyId,
+    secretAccessKey,
+    forcePathStyle: row.force_path_style,
+  };
+  const client = createS3Client(normalizedEndpoint, config);
+  return {
+    config,
+    internalClient: client,
+    presignClient: client,
+  };
+}
+
+/**
+ * Verifies read/list connectivity against a BYOS S3/R2 bucket using HeadBucket + ListObjectsV2.
+ */
+export async function testByosConnection(params: {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  forcePathStyle: boolean;
+  accessKeyId: string;
+  secretAccessKey: string;
+}): Promise<{ ok: true; latencyMs: number }> {
+  const endpoint = params.endpoint.replace(/\/+$/, "");
+  const client = createS3Client(endpoint, {
+    internalEndpoint: endpoint,
+    publicEndpoint: endpoint,
+    region: params.region,
+    bucket: params.bucket,
+    accessKeyId: params.accessKeyId,
+    secretAccessKey: params.secretAccessKey,
+    forcePathStyle: params.forcePathStyle,
+  });
+
+  const startedAt = Date.now();
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: params.bucket }));
+    await client.send(
+      new ListObjectsV2Command({ Bucket: params.bucket, MaxKeys: 1 }),
+    );
+    return {
+      ok: true,
+      latencyMs: Math.max(1, Date.now() - startedAt),
+    };
+  } finally {
+    client.destroy();
+  }
+}
+
 /**
  * Returns the deterministic S3 object key for a transfer chunk.
  */
@@ -140,12 +282,17 @@ export function computePresignedGetTtlSeconds(chunkCount: number): number {
 export async function createPresignedPutUrls(
   transferId: string,
   chunkCount: number,
+  storageOrgId?: string | null,
 ): Promise<string[]> {
   const indices: number[] = [];
   for (let i = 0; i < chunkCount; i++) {
     indices.push(i);
   }
-  const map = await createPresignedPutUrlsForIndices(transferId, indices);
+  const map = await createPresignedPutUrlsForIndices(
+    transferId,
+    indices,
+    storageOrgId,
+  );
   return indices.map((i) => map[i]!);
 }
 
@@ -155,9 +302,9 @@ export async function createPresignedPutUrls(
 export async function createPresignedPutUrlsForIndices(
   transferId: string,
   chunkIndices: readonly number[],
+  storageOrgId?: string | null,
 ): Promise<Record<number, string>> {
-  const config = getStorageConfig();
-  const client = getPresignS3Client(config);
+  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
 
   const entries = await Promise.all(
     chunkIndices.map(async (chunkIndex) => {
@@ -166,7 +313,7 @@ export async function createPresignedPutUrlsForIndices(
         Key: getChunkObjectKey(transferId, chunkIndex),
         ContentType: "application/octet-stream",
       });
-      const url = await getSignedUrl(client, command, {
+      const url = await getSignedUrl(presignClient, command, {
         expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
       });
       return [chunkIndex, url] as const;
@@ -186,9 +333,9 @@ export async function createPresignedPutUrlsForIndices(
 export async function createPresignedGetUrls(
   transferId: string,
   chunkCount: number,
+  storageOrgId?: string | null,
 ): Promise<string[]> {
-  const config = getStorageConfig();
-  const client = getPresignS3Client(config);
+  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
   const expiresIn = computePresignedGetTtlSeconds(chunkCount);
 
   const tasks: Promise<string>[] = [];
@@ -198,7 +345,7 @@ export async function createPresignedGetUrls(
       Key: getChunkObjectKey(transferId, i),
     });
     tasks.push(
-      getSignedUrl(client, command, {
+      getSignedUrl(presignClient, command, {
         expiresIn,
       }),
     );
@@ -211,16 +358,16 @@ export async function createPresignedGetUrls(
  */
 export async function listTransferChunks(
   transferId: string,
+  storageOrgId?: string | null,
 ): Promise<StoredChunkInfo[]> {
-  const config = getStorageConfig();
-  const client = getInternalS3Client(config);
+  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
   const prefix = `transfers/${transferId}/chunk-`;
 
   const chunks: StoredChunkInfo[] = [];
   let continuationToken: string | undefined;
 
   do {
-    const res = await client.send(
+    const res = await internalClient.send(
       new ListObjectsV2Command({
         Bucket: config.bucket,
         Prefix: prefix,
@@ -256,13 +403,13 @@ export async function listTransferChunks(
 export async function deleteTransferChunks(
   transferId: string,
   chunkCount: number,
+  storageOrgId?: string | null,
 ): Promise<void> {
   if (chunkCount <= 0) {
     return;
   }
 
-  const config = getStorageConfig();
-  const client = getInternalS3Client(config);
+  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
 
   for (let start = 0; start < chunkCount; start += DELETE_BATCH_LIMIT) {
     const end = Math.min(start + DELETE_BATCH_LIMIT, chunkCount);
@@ -271,7 +418,7 @@ export async function deleteTransferChunks(
       objects.push({ Key: getChunkObjectKey(transferId, i) });
     }
 
-    await client.send(
+    await internalClient.send(
       new DeleteObjectsCommand({
         Bucket: config.bucket,
         Delete: {
@@ -288,16 +435,16 @@ export async function deleteTransferChunks(
  */
 export async function deleteTransferPrefixObjects(
   transferId: string,
+  storageOrgId?: string | null,
 ): Promise<number> {
-  const config = getStorageConfig();
-  const client = getInternalS3Client(config);
+  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
   const prefix = `transfers/${transferId}/`;
 
   let deletedCount = 0;
   let continuationToken: string | undefined;
 
   do {
-    const res = await client.send(
+    const res = await internalClient.send(
       new ListObjectsV2Command({
         Bucket: config.bucket,
         Prefix: prefix,
@@ -311,7 +458,7 @@ export async function deleteTransferPrefixObjects(
 
     for (let i = 0; i < keys.length; i += DELETE_BATCH_LIMIT) {
       const batch = keys.slice(i, i + DELETE_BATCH_LIMIT);
-      await client.send(
+      await internalClient.send(
         new DeleteObjectsCommand({
           Bucket: config.bucket,
           Delete: {

@@ -31,6 +31,7 @@ interface AcceptedContactRow {
   created_at: Date;
   email: string;
   public_key: Buffer;
+  key_version: number;
 }
 
 interface PendingContactRow {
@@ -105,7 +106,16 @@ export async function loadUserContactsWorkspace(
            c.fingerprint_verified,
            c.created_at,
            u.email,
-           u.public_key
+           u.public_key,
+           COALESCE(
+             (
+               SELECT uk.version
+               FROM user_keys uk
+               WHERE uk.user_id = u.id AND uk.status = 'active'
+               LIMIT 1
+             ),
+             1
+           )::int AS key_version
          FROM contacts c
          JOIN users u ON u.id = c.contact_user_id
          WHERE c.user_id = $1
@@ -183,6 +193,7 @@ export async function loadUserContactsWorkspace(
         contactUserId: row.contact_user_id,
         email: row.email,
         publicKey: encodeBase64Url(pubBytes),
+        keyVersion: row.key_version,
         fingerprint: formatKeyFingerprint(
           await computePublicKeyFingerprint(pubBytes),
         ),

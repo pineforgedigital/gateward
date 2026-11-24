@@ -50,6 +50,34 @@ export function isDevLoopbackWebhooksAllowed(
   }
 }
 
+/**
+ * Permits `http://127.0.0.1` / `http://localhost` / `http://[::1]` BYOS storage endpoints
+ * ONLY when `ALLOW_DEV_LOOPBACK_STORAGE=true` (or `ALLOW_DEV_LOOPBACK_WEBHOOKS=true`)
+ * AND `NEXT_PUBLIC_APP_URL` is local.
+ */
+export function isDevLoopbackStorageAllowed(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const storageFlag =
+    env.ALLOW_DEV_LOOPBACK_STORAGE?.trim().toLowerCase() === "true" ||
+    env.ALLOW_DEV_LOOPBACK_WEBHOOKS?.trim().toLowerCase() === "true";
+  if (!storageFlag) {
+    return false;
+  }
+
+  const rawAppUrl = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!rawAppUrl) {
+    return env.NODE_ENV !== "production";
+  }
+
+  try {
+    const parsed = new URL(rawAppUrl);
+    return LOOPBACK_APP_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function parseIpv4ToUint32(ip: string): number | null {
   if (!isIPv4(ip)) {
     return null;
@@ -228,11 +256,9 @@ function isLoopbackLiteralOrLocalhost(hostname: string): boolean {
   return v4 !== null && ipv4InCidr(v4, 0x7f00_0000, 8);
 }
 
-/**
- * Validates static webhook URL syntax & scheme policy before DNS resolution.
- */
-export function validateWebhookUrlSyntax(
+function validateTargetUrlSyntax(
   rawUrl: string,
+  targetLabel: string,
   options?: SsrfValidationOptions,
 ): SsrfValidationResult {
   const allowDevLoopback =
@@ -243,19 +269,19 @@ export function validateWebhookUrlSyntax(
   try {
     parsed = new URL(rawUrl.trim());
   } catch {
-    return { ok: false, error: "Webhook URL must be a valid URL." };
+    return { ok: false, error: `${targetLabel} must be a valid URL.` };
   }
 
   if (parsed.username || parsed.password) {
     return {
       ok: false,
-      error: "Webhook URL must not contain embedded credentials.",
+      error: `${targetLabel} must not contain embedded credentials.`,
     };
   }
 
   const hostname = parsed.hostname.toLowerCase();
   if (!hostname) {
-    return { ok: false, error: "Webhook URL is missing a hostname." };
+    return { ok: false, error: `${targetLabel} is missing a hostname.` };
   }
 
   const isLoopbackHost = isLoopbackLiteralOrLocalhost(hostname);
@@ -266,14 +292,14 @@ export function validateWebhookUrlSyntax(
       return {
         ok: false,
         error: isProd
-          ? "Webhook URLs must use HTTPS."
-          : "Webhook URLs must use HTTPS (unless explicit dev loopback is enabled for 127.0.0.1/::1).",
+          ? `${targetLabel}s must use HTTPS.`
+          : `${targetLabel}s must use HTTPS (unless explicit dev loopback is enabled for 127.0.0.1/::1).`,
       };
     }
   } else {
     return {
       ok: false,
-      error: "Webhook URL scheme must be HTTPS.",
+      error: `${targetLabel} scheme must be HTTPS.`,
     };
   }
 
@@ -284,7 +310,7 @@ export function validateWebhookUrlSyntax(
   ) {
     return {
       ok: false,
-      error: "Webhook target hostname is not allowed.",
+      error: `${targetLabel} target hostname is not allowed.`,
     };
   }
 
@@ -294,12 +320,22 @@ export function validateWebhookUrlSyntax(
     if (isBlockedIpAddress(bareHost, { allowLoopback })) {
       return {
         ok: false,
-        error: "Webhook target IP address is blocked by SSRF protection.",
+        error: `${targetLabel} target IP address is blocked by SSRF protection.`,
       };
     }
   }
 
   return { ok: true, normalizedUrl: parsed.toString() };
+}
+
+/**
+ * Validates static webhook URL syntax & scheme policy before DNS resolution.
+ */
+export function validateWebhookUrlSyntax(
+  rawUrl: string,
+  options?: SsrfValidationOptions,
+): SsrfValidationResult {
+  return validateTargetUrlSyntax(rawUrl, "Webhook URL", options);
 }
 
 async function defaultDnsLookup(
@@ -308,21 +344,22 @@ async function defaultDnsLookup(
   return lookup(hostname, { all: true, verbatim: true });
 }
 
-/**
- * Performs full pre-registration / pre-dispatch SSRF validation, including
- * DNS resolution and checks against private, loopback, metadata, and IPv4-mapped IPv6 ranges.
- */
-export async function assertSafeWebhookTarget(
+async function assertSafeTargetUrl(
   rawUrl: string,
+  targetLabel: string,
+  defaultAllowDevLoopback: boolean,
   options?: SsrfValidationOptions,
 ): Promise<SsrfValidationResult> {
-  const syntax = validateWebhookUrlSyntax(rawUrl, options);
+  const effectiveOptions: SsrfValidationOptions = {
+    ...options,
+    allowDevLoopback: options?.allowDevLoopback ?? defaultAllowDevLoopback,
+  };
+  const syntax = validateTargetUrlSyntax(rawUrl, targetLabel, effectiveOptions);
   if (!syntax.ok || !syntax.normalizedUrl) {
     return syntax;
   }
 
-  const allowDevLoopback =
-    options?.allowDevLoopback ?? isDevLoopbackWebhooksAllowed();
+  const allowDevLoopback = effectiveOptions.allowDevLoopback === true;
   const parsed = new URL(syntax.normalizedUrl);
   const bareHost = parsed.hostname.replace(/^\[|\]$/g, "");
   const isLoopbackHost = isLoopbackLiteralOrLocalhost(bareHost);
@@ -339,14 +376,14 @@ export async function assertSafeWebhookTarget(
   } catch {
     return {
       ok: false,
-      error: "Webhook hostname could not be resolved.",
+      error: `${targetLabel} hostname could not be resolved.`,
     };
   }
 
   if (!resolved || resolved.length === 0) {
     return {
       ok: false,
-      error: "Webhook hostname resolved to no IP addresses.",
+      error: `${targetLabel} hostname resolved to no IP addresses.`,
     };
   }
 
@@ -354,11 +391,42 @@ export async function assertSafeWebhookTarget(
     if (isBlockedIpAddress(record.address, { allowLoopback: allowLoopbackIp })) {
       return {
         ok: false,
-        error:
-          "Webhook hostname resolved to a private, metadata, or blocked IP range.",
+        error: `${targetLabel} hostname resolved to a private, metadata, or blocked IP range.`,
       };
     }
   }
 
   return syntax;
+}
+
+/**
+ * Performs full pre-registration / pre-dispatch SSRF validation, including
+ * DNS resolution and checks against private, loopback, metadata, and IPv4-mapped IPv6 ranges.
+ */
+export async function assertSafeWebhookTarget(
+  rawUrl: string,
+  options?: SsrfValidationOptions,
+): Promise<SsrfValidationResult> {
+  return assertSafeTargetUrl(
+    rawUrl,
+    "Webhook",
+    isDevLoopbackWebhooksAllowed(),
+    options,
+  );
+}
+
+/**
+ * Validates BYOS S3/R2 endpoint URLs against SSRF (always blocking cloud metadata
+ * and private/link-local CIDRs; permitting localhost only when dev loopback storage is enabled).
+ */
+export async function assertSafeStorageEndpoint(
+  rawUrl: string,
+  options?: SsrfValidationOptions,
+): Promise<SsrfValidationResult> {
+  return assertSafeTargetUrl(
+    rawUrl,
+    "Storage endpoint",
+    isDevLoopbackStorageAllowed(),
+    options,
+  );
 }

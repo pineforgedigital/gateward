@@ -77,6 +77,7 @@ export const contactDropCompleteSchema = z.object({
     "ephemeral_public_key",
   ),
   wrapped_mtk: exactBase64UrlBytesSchema(WRAPPED_MTK_BYTES, "wrapped_mtk"),
+  recipient_key_version: z.number().int().min(1).optional(),
   encrypted_metadata: completeTransferSchema.shape.encrypted_metadata,
   encrypted_sender_label: encryptedSenderLabelSchema.optional(),
   notify_recipient_email: z.boolean().default(false),
@@ -103,6 +104,7 @@ export interface AcceptedContactItem {
   contactUserId: string;
   email: string;
   publicKey: string;
+  keyVersion: number;
   fingerprint: string;
   fingerprintVerified: boolean;
   createdAt: string;

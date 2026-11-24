@@ -28,6 +28,7 @@ interface LockedTransferRow {
   recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   organization_id: string | null;
+  storage_org_id: string | null;
   encrypted_metadata: Buffer;
   chunk_count: number;
   total_size_bytes: string;
@@ -54,9 +55,10 @@ async function purgeExpiredTransfer(
   transferId: string,
   _chunkCount: number,
   ipHash: string,
+  storageOrgId: string | null = null,
 ): Promise<void> {
   try {
-    await deleteTransferPrefixObjects(transferId);
+    await deleteTransferPrefixObjects(transferId, storageOrgId);
     await withTransaction(async (client) => {
       const updated = await client.query<{ id: string }>(
         `UPDATE transfers
@@ -127,6 +129,7 @@ export async function POST(
          t.recipient_id,
          t.direction,
          d.organization_id,
+         t.storage_org_id,
          t.encrypted_metadata,
          t.chunk_count,
          t.total_size_bytes,
@@ -172,6 +175,7 @@ export async function POST(
       return {
         kind: "unavailable" as const,
         expiredChunkCount: row.chunk_count,
+        storageOrgId: row.storage_org_id,
       };
     }
 
@@ -291,6 +295,7 @@ export async function POST(
           return {
             kind: "auto_burned" as const,
             chunkCount: row.chunk_count,
+            storageOrgId: row.storage_org_id,
           };
         }
 
@@ -416,7 +421,7 @@ export async function POST(
 
   if (outcome.kind === "auto_burned") {
     try {
-      await deleteTransferPrefixObjects(id);
+      await deleteTransferPrefixObjects(id, outcome.storageOrgId);
       await withTransaction(async (client) => {
         const purged = await client.query<{ id: string }>(
           `UPDATE transfers
@@ -452,7 +457,12 @@ export async function POST(
 
   if (outcome.kind === "unavailable") {
     if (outcome.expiredChunkCount !== null) {
-      void purgeExpiredTransfer(id, outcome.expiredChunkCount, ipHash);
+      void purgeExpiredTransfer(
+        id,
+        outcome.expiredChunkCount,
+        ipHash,
+        outcome.storageOrgId ?? null,
+      );
     }
     return unavailableResponse();
   }
@@ -460,6 +470,7 @@ export async function POST(
   const downloadUrls = await createPresignedGetUrls(
     outcome.row.id,
     outcome.row.chunk_count,
+    outcome.row.storage_org_id,
   );
 
   return jsonNoStore({

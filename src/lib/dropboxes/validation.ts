@@ -6,6 +6,7 @@ import {
   MAX_INTAKE_KEY_CHARS,
   MAX_INTAKE_LABEL_CHARS,
   WRAPPED_MTK_BYTES,
+  WRAPPED_QUORUM_SHARE_BYTES,
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
 import type { OrgRole } from "@/lib/orgs/validation";
@@ -42,6 +43,7 @@ export interface DropboxSummaryItem {
   organizationName: string | null;
   memberRole: OrgRole | null;
   activeRecipientCount: number | null;
+  quorumThreshold: number | null;
   maxSizeBytes: number;
   maxSubmissions: number;
   submissionCount: number;
@@ -58,6 +60,7 @@ export interface InboundTransferSummaryItem {
   dropboxTitle: string | null;
   organizationId: string | null;
   organizationName: string | null;
+  quorumThreshold: number | null;
   hasKeyEnvelope: boolean;
   canBurn: boolean;
   chunkCount: number;
@@ -158,33 +161,48 @@ export function parseStoredIntakeSchema(
   return parsed.data;
 }
 
-export const createDropboxSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Title is required.")
-    .max(120, "Title must be 120 characters or fewer."),
-  organization_id: z.string().uuid().nullable().optional(),
-  max_size_bytes: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_DROPBOX_SIZE_BYTES)
-    .default(DEFAULT_DROPBOX_MAX_SIZE_BYTES),
-  max_submissions: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_DROPBOX_SUBMISSIONS)
-    .default(DEFAULT_DROPBOX_MAX_SUBMISSIONS),
-  ttl_seconds: z
-    .number()
-    .int()
-    .min(MIN_TTL_SECONDS)
-    .max(MAX_TTL_SECONDS)
-    .default(MAX_TTL_SECONDS),
-  intake_schema: dropboxIntakeSchema.nullable().optional(),
-});
+export const createDropboxSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, "Title is required.")
+      .max(120, "Title must be 120 characters or fewer."),
+    organization_id: z.string().uuid().nullable().optional(),
+    quorum_threshold: z.number().int().min(2).max(10).nullable().optional(),
+    max_size_bytes: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_DROPBOX_SIZE_BYTES)
+      .default(DEFAULT_DROPBOX_MAX_SIZE_BYTES),
+    max_submissions: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_DROPBOX_SUBMISSIONS)
+      .default(DEFAULT_DROPBOX_MAX_SUBMISSIONS),
+    ttl_seconds: z
+      .number()
+      .int()
+      .min(MIN_TTL_SECONDS)
+      .max(MAX_TTL_SECONDS)
+      .default(MAX_TTL_SECONDS),
+    intake_schema: dropboxIntakeSchema.nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.quorum_threshold !== undefined &&
+      data.quorum_threshold !== null &&
+      !data.organization_id
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["quorum_threshold"],
+        message: "quorum_threshold requires a team organization_id.",
+      });
+    }
+  });
 
 export const dropboxInitSchema = z
   .object({
@@ -208,13 +226,34 @@ export const dropboxInitSchema = z
     }
   });
 
+function exactOneOfBase64UrlBytesSchema(
+  allowedBytes: readonly number[],
+  label: string,
+) {
+  return z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/, `${label} must be unpadded Base64URL.`)
+    .refine((value) => {
+      try {
+        return allowedBytes.includes(decodeBase64Url(value).byteLength);
+      } catch {
+        return false;
+      }
+    }, `${label} must decode to ${allowedBytes.join(" or ")} bytes.`);
+}
+
 export const recipientEnvelopeSchema = z.object({
   user_id: z.string().uuid(),
   ephemeral_public_key: exactBase64UrlBytesSchema(
     X25519_PUBLIC_KEY_BYTES,
     "ephemeral_public_key",
   ),
-  wrapped_mtk: exactBase64UrlBytesSchema(WRAPPED_MTK_BYTES, "wrapped_mtk"),
+  wrapped_mtk: exactOneOfBase64UrlBytesSchema(
+    [WRAPPED_MTK_BYTES, WRAPPED_QUORUM_SHARE_BYTES],
+    "wrapped_mtk",
+  ),
+  share_index: z.number().int().min(1).max(10).optional(),
+  recipient_key_version: z.number().int().min(1).optional(),
 });
 
 export const dropboxCompleteSchema = z
@@ -228,6 +267,7 @@ export const dropboxCompleteSchema = z
       WRAPPED_MTK_BYTES,
       "wrapped_mtk",
     ).optional(),
+    recipient_key_version: z.number().int().min(1).optional(),
     recipient_envelopes: z
       .array(recipientEnvelopeSchema)
       .min(1, "At least one recipient key envelope is required.")
