@@ -12,6 +12,8 @@ export const dynamic = "force-dynamic";
 interface TransferListRow {
   id: string;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  delivery_mode: "magic_link" | "split_key_email";
+  email_sent_at: Date | null;
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
@@ -44,6 +46,8 @@ export async function GET(request: Request): Promise<Response> {
     `SELECT
        id,
        direction,
+       delivery_mode,
+       email_sent_at,
        chunk_count,
        total_size_bytes,
        burn_after_view,
@@ -75,6 +79,10 @@ export async function GET(request: Request): Promise<Response> {
       return {
         id: row.id,
         direction: row.direction,
+        delivery_mode: row.delivery_mode,
+        email_sent_at: row.email_sent_at
+          ? row.email_sent_at.toISOString()
+          : null,
         chunk_count: row.chunk_count,
         total_size_bytes: Number(row.total_size_bytes),
         burn_after_view: row.burn_after_view,

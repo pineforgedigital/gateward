@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 interface TransferRow {
   id: string;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  delivery_mode: "magic_link" | "split_key_email";
+  email_sent_at: Date | null;
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
@@ -31,6 +33,8 @@ export default async function DashboardPage() {
     `SELECT
        id,
        direction,
+       delivery_mode,
+       email_sent_at,
        chunk_count,
        total_size_bytes,
        burn_after_view,
@@ -51,6 +55,8 @@ export default async function DashboardPage() {
   const items: DashboardTransferItem[] = result.rows.map((row) => ({
     id: row.id,
     direction: row.direction,
+    deliveryMode: row.delivery_mode,
+    emailSentAt: row.email_sent_at ? row.email_sent_at.toISOString() : null,
     chunkCount: row.chunk_count,
     totalSizeBytes: Number(row.total_size_bytes),
     burnAfterView: row.burn_after_view,

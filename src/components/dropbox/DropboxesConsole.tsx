@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
   decodeBase64Url,
   decryptChunks,
   decryptMetadata,
-  deriveSplitPasswordKeys,
   deriveTransferKeys,
   unwrapMtkForRecipient,
-  unwrapPrivateKeyWithKek,
 } from "@/lib/crypto";
 import type {
   DropboxSummaryItem,
@@ -45,7 +44,12 @@ export function DropboxesConsole({
   accountKeys,
   initialNowMs,
 }: DropboxesConsoleProps) {
-  const privateKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const {
+    isUnlocked: keysUnlocked,
+    getPrivateKey,
+    unlockWithPassword,
+    lockKeys,
+  } = useVaultKey();
 
   const [dropboxes, setDropboxes] =
     useState<DropboxSummaryItem[]>(initialDropboxes);
@@ -65,7 +69,6 @@ export function DropboxesConsole({
   // Key unlock & decryption state
   const [unlockPassword, setUnlockPassword] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
-  const [keysUnlocked, setKeysUnlocked] = useState(false);
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
   const [decryptProgressLabel, setDecryptProgressLabel] = useState<
     string | null
@@ -82,17 +85,8 @@ export function DropboxesConsole({
       setNowMs(Date.now());
     }, 30_000);
 
-    const clearPrivateKey = () => {
-      if (privateKeyRef.current) {
-        privateKeyRef.current.fill(0);
-        privateKeyRef.current = null;
-      }
-    };
-
-    window.addEventListener("pagehide", clearPrivateKey);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("pagehide", clearPrivateKey);
     };
   }, []);
 
@@ -178,17 +172,12 @@ export function DropboxesConsole({
     setIsUnlocking(true);
     setErrorMessage(null);
     try {
-      const { kek } = await deriveSplitPasswordKeys(
-        unlockPassword,
-        decodeBase64Url(accountKeys.kdfSalt),
-      );
-      const privKeyPkcs8 = await unwrapPrivateKeyWithKek(
-        decodeBase64Url(accountKeys.encryptedPrivateKey),
-        kek,
-      );
-      privateKeyRef.current = privKeyPkcs8;
+      await unlockWithPassword({
+        password: unlockPassword,
+        kdfSaltB64: accountKeys.kdfSalt,
+        encryptedPrivateKeyB64: accountKeys.encryptedPrivateKey,
+      });
       setUnlockPassword("");
-      setKeysUnlocked(true);
     } catch {
       setErrorMessage(
         "Could not unlock your private key. Check your account password.",
@@ -199,15 +188,11 @@ export function DropboxesConsole({
   }
 
   function handleLockKeys() {
-    if (privateKeyRef.current) {
-      privateKeyRef.current.fill(0);
-      privateKeyRef.current = null;
-    }
-    setKeysUnlocked(false);
+    lockKeys();
   }
 
   async function handleDecryptSubmission(item: InboundTransferSummaryItem) {
-    const privKey = privateKeyRef.current;
+    const privKey = getPrivateKey();
     if (!privKey) {
       setErrorMessage("Unlock your identity private key above first.");
       return;

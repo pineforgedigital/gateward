@@ -2,13 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useVaultKey } from "@/components/app/VaultKeyProvider";
 
 export function SignOutButton() {
   const router = useRouter();
+  const { lockKeys } = useVaultKey();
   const [isPending, setIsPending] = useState(false);
 
   async function handleSignOut() {
     setIsPending(true);
+    lockKeys();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
       router.push("/login");

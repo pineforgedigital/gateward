@@ -28,6 +28,13 @@ const IP_HASH_PEPPER =
 const CRON_SECRET =
   process.env.CRON_SECRET ??
   "e2e-dev-cron-secret-000000000000000000000000000000";
+const MAILPIT_API_URL =
+  process.env.MAILPIT_API_URL ?? "http://127.0.0.1:8025";
+const SMTP_HOST = process.env.SMTP_HOST ?? "127.0.0.1";
+const SMTP_PORT = process.env.SMTP_PORT ?? "1025";
+const SMTP_SECURE = process.env.SMTP_SECURE ?? "false";
+const SMTP_FROM =
+  process.env.SMTP_FROM ?? "Gateward <noreply@gateward.dev>";
 
 const subtle = webcrypto.subtle;
 const textEncoder = new TextEncoder();
@@ -217,12 +224,24 @@ async function deriveSplitPinKeys(pin, pinSalt) {
   };
 }
 
-async function deriveTransferKeys(mtk, transferUuid, pinKey) {
+async function deriveTransferKeys(mtk, transferUuid, pinKey, serverKeyShare) {
   let ikm = mtk;
-  if (pinKey) {
-    ikm = new Uint8Array(mtk.byteLength + pinKey.byteLength);
-    ikm.set(mtk, 0);
-    ikm.set(pinKey, mtk.byteLength);
+  if (serverKeyShare || pinKey) {
+    const totalLength =
+      mtk.byteLength +
+      (serverKeyShare ? serverKeyShare.byteLength : 0) +
+      (pinKey ? pinKey.byteLength : 0);
+    ikm = new Uint8Array(totalLength);
+    let offset = 0;
+    ikm.set(mtk, offset);
+    offset += mtk.byteLength;
+    if (serverKeyShare) {
+      ikm.set(serverKeyShare, offset);
+      offset += serverKeyShare.byteLength;
+    }
+    if (pinKey) {
+      ikm.set(pinKey, offset);
+    }
   }
   const baseKey = await subtle.importKey("raw", ikm, "HKDF", false, [
     "deriveKey",
@@ -407,19 +426,68 @@ async function waitForServerReady() {
   throw new Error(`Timed out waiting for Next.js server on ${BASE_URL}.`);
 }
 
+async function assertS3Present(s3, transferUuid) {
+  const head = await s3.send(
+    new HeadObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: `transfers/${transferUuid}/chunk-0`,
+    }),
+  );
+  assert.ok(
+    head.$metadata?.httpStatusCode === 200,
+    `Expected MinIO chunk-0 for ${transferUuid} to exist before burn`,
+  );
+}
+
 async function assertS3Gone(s3, transferUuid) {
   let missing = false;
   try {
     await s3.send(
       new HeadObjectCommand({
         Bucket: S3_BUCKET,
-        Key: `transfers/${transferUuid}/chunk-000000`,
+        Key: `transfers/${transferUuid}/chunk-0`,
       }),
     );
   } catch {
     missing = true;
   }
   assert.equal(missing, true, `Expected MinIO chunk for ${transferUuid} to be purged`);
+}
+
+async function clearMailpitMessages() {
+  const res = await fetch(`${MAILPIT_API_URL}/api/v1/messages`, {
+    method: "DELETE",
+  });
+  assert.equal(res.status, 200, "Expected Mailpit delete all messages to succeed");
+}
+
+async function listMailpitMessages() {
+  const res = await fetch(`${MAILPIT_API_URL}/api/v1/messages`);
+  assert.equal(res.status, 200, "Expected Mailpit messages list to succeed");
+  const json = await res.json();
+  return json.messages ?? [];
+}
+
+async function waitForMailpitMessage(toEmail, subjectSubstring) {
+  const target = toEmail.toLowerCase();
+  const needle = subjectSubstring.toLowerCase();
+  for (let i = 0; i < 30; i++) {
+    const messages = await listMailpitMessages();
+    const match = messages.find((msg) => {
+      const recipients = (msg.To ?? []).map((r) => String(r.Address).toLowerCase());
+      const subject = String(msg.Subject ?? "").toLowerCase();
+      return recipients.includes(target) && subject.includes(needle);
+    });
+    if (match) {
+      const detailRes = await fetch(`${MAILPIT_API_URL}/api/v1/message/${match.ID}`);
+      assert.equal(detailRes.status, 200);
+      return await detailRes.json();
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(
+    `Timed out waiting for Mailpit message to ${toEmail} containing "${subjectSubstring}"`,
+  );
 }
 
 async function main() {
@@ -450,6 +518,10 @@ async function main() {
         S3_FORCE_PATH_STYLE: "true",
         IP_HASH_PEPPER,
         CRON_SECRET,
+        SMTP_HOST,
+        SMTP_PORT,
+        SMTP_SECURE,
+        SMTP_FROM,
       },
     },
   );
@@ -472,7 +544,8 @@ async function main() {
 
   try {
     await waitForServerReady();
-    console.log(`[1/8] Server ready at ${BASE_URL}`);
+    await clearMailpitMessages();
+    console.log(`[1/9] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -572,7 +645,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/8] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/9] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -655,6 +728,7 @@ async function main() {
     );
     assert.equal(textDecoder.decode(decMagic), magicSecret);
 
+    await assertS3Present(s3, magicId);
     assert.equal(
       (
         await anonReveal.req(`/api/transfers/${magicId}/confirm-burn`, {
@@ -674,7 +748,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/8] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/9] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -781,7 +855,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/8] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/9] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     const badBrand = await alice.req("/api/settings/branding", {
@@ -954,7 +1028,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/8] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/9] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1098,7 +1172,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/8] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/9] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1154,7 +1228,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/8] Sliding-window 429 rate limiting passed");
+    console.log("[7/9] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1183,7 +1257,399 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/8] Public CSP headers & reaper cleanup passed");
+    console.log("[8/9] Public CSP headers & reaper cleanup passed");
+
+    // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
+    await clearMailpitMessages();
+
+    const splitSecret = "split-key-two-key-turn-secret-payload";
+    const splitBytes = textEncoder.encode(splitSecret);
+    const keyA = webcrypto.getRandomValues(new Uint8Array(32));
+    const keyB = webcrypto.getRandomValues(new Uint8Array(32));
+
+    const splitInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: splitBytes.byteLength,
+        ttl_seconds: 86400,
+        burn_after_view: true,
+        delivery_mode: "split_key_email",
+        server_key_share: b64uEncode(keyB),
+        recipient_email: bobBundle.email,
+      }),
+    });
+    assert.equal(splitInit.status, 201);
+    const splitEmailId = splitInit.json.transfer_uuid;
+    createdTransferIds.push(splitEmailId);
+
+    const splitKeys = await deriveTransferKeys(
+      keyA,
+      splitEmailId,
+      undefined,
+      keyB,
+    );
+    const splitMeta = await encryptAesGcm(
+      splitKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain; charset=utf-8",
+          originalSizeBytes: splitBytes.byteLength,
+          chunkCount: 1,
+          chunkSizeBytes: 5 * 1024 * 1024,
+        }),
+      ),
+      textEncoder.encode(splitEmailId),
+    );
+    const splitChunk = await encryptAesGcm(
+      splitKeys.payloadKey,
+      splitBytes,
+      buildChunkAad(splitEmailId, 0, true),
+    );
+    assert.equal(
+      (
+        await fetch(splitInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: splitChunk,
+        })
+      ).status,
+      200,
+    );
+    await assertS3Present(s3, splitEmailId);
+    assert.equal(
+      (
+        await alice.req(`/api/transfers/${splitEmailId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ encrypted_metadata: b64uEncode(splitMeta) }),
+        })
+      ).status,
+      200,
+    );
+
+    const listBeforeEmail = await alice.req("/api/transfers?status=all&limit=50");
+    assert.equal(listBeforeEmail.status, 200);
+    const dashRowBefore = listBeforeEmail.json.transfers.find(
+      (t) => t.id === splitEmailId,
+    );
+    assert.ok(dashRowBefore);
+    assert.equal(dashRowBefore.delivery_mode, "split_key_email");
+    assert.equal(dashRowBefore.email_sent_at, null);
+
+    const sendEmailRes = await alice.req(
+      `/api/transfers/${splitEmailId}/send-email`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient_email: bobBundle.email,
+          key_a: b64uEncode(keyA),
+        }),
+      },
+    );
+    assert.equal(sendEmailRes.status, 200);
+
+    const dupEmailRes = await alice.req(
+      `/api/transfers/${splitEmailId}/send-email`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient_email: bobBundle.email,
+          key_a: b64uEncode(keyA),
+        }),
+      },
+    );
+    assert.equal(dupEmailRes.status, 409);
+
+    const listAfterEmail = await alice.req("/api/transfers?status=all&limit=50");
+    assert.equal(listAfterEmail.status, 200);
+    const dashRowAfter = listAfterEmail.json.transfers.find(
+      (t) => t.id === splitEmailId,
+    );
+    assert.ok(dashRowAfter && typeof dashRowAfter.email_sent_at === "string");
+
+    const handoffEmail = await waitForMailpitMessage(
+      bobBundle.email,
+      "Encrypted handoff",
+    );
+    const keyAMatch = String(handoffEmail.Text ?? "").match(
+      new RegExp(`/d/${splitEmailId}#([A-Za-z0-9_-]+)`),
+    );
+    assert.ok(keyAMatch && keyAMatch[1] === b64uEncode(keyA));
+    const extractedKeyA = b64uDecode(keyAMatch[1]);
+
+    // Wrong email on OTP request must return uniform 200 without sending email
+    const wrongOtpReq = await fetch(
+      `${BASE_URL}/api/transfers/${splitEmailId}/otp/request`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.91",
+        },
+        body: JSON.stringify({ email: "wrong-recipient@example.com" }),
+      },
+    );
+    assert.equal(wrongOtpReq.status, 200);
+    const allMailAfterWrong = await listMailpitMessages();
+    assert.equal(
+      allMailAfterWrong.some((m) =>
+        (m.To ?? []).some(
+          (r) => String(r.Address).toLowerCase() === "wrong-recipient@example.com",
+        ),
+      ),
+      false,
+    );
+
+    // Reveal without OTP or with wrong OTP must fail 401 INVALID_OTP
+    const splitRevealJar = new ClientJar("198.51.100.92");
+    const missingOtpRev = await splitRevealJar.req(
+      `/api/transfers/${splitEmailId}/reveal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+    assert.equal(missingOtpRev.status, 401);
+    assert.equal(missingOtpRev.json.error, "OTP_REQUIRED");
+
+    // Request valid OTP, read from Mailpit, reveal KeyB + decrypt
+    const validOtpReq = await splitRevealJar.req(
+      `/api/transfers/${splitEmailId}/otp/request`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: bobBundle.email }),
+      },
+    );
+    assert.equal(validOtpReq.status, 200);
+
+    const otpEmail = await waitForMailpitMessage(
+      bobBundle.email,
+      "verification code",
+    );
+    const otpMatch = String(otpEmail.Text ?? "").match(/\b(\d{6})\b/);
+    assert.ok(otpMatch, "Expected 6-digit OTP code in Mailpit email");
+    const otpCode = otpMatch[1];
+
+    const wrongOtpCode = otpCode === "000000" ? "111111" : "000000";
+    const wrongOtpRev = await splitRevealJar.req(
+      `/api/transfers/${splitEmailId}/reveal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ otp_code: wrongOtpCode }),
+      },
+    );
+    assert.equal(wrongOtpRev.status, 401);
+    assert.equal(wrongOtpRev.json.error, "INVALID_OTP");
+
+    const splitRev = await splitRevealJar.req(
+      `/api/transfers/${splitEmailId}/reveal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ otp_code: otpCode }),
+      },
+    );
+    assert.equal(splitRev.status, 200);
+    assert.equal(splitRev.json.server_key_share, b64uEncode(keyB));
+
+    const combinedKeys = await deriveTransferKeys(
+      extractedKeyA,
+      splitEmailId,
+      undefined,
+      b64uDecode(splitRev.json.server_key_share),
+    );
+    const splitDecryptedChunk = await decryptAesGcm(
+      combinedKeys.payloadKey,
+      new Uint8Array(
+        await (await fetch(splitRev.json.download_urls[0])).arrayBuffer(),
+      ),
+      buildChunkAad(splitEmailId, 0, true),
+    );
+    assert.equal(textDecoder.decode(splitDecryptedChunk), splitSecret);
+
+    assert.equal(
+      (
+        await splitRevealJar.req(
+          `/api/transfers/${splitEmailId}/confirm-burn`,
+          { method: "POST" },
+        )
+      ).status,
+      200,
+    );
+    await assertS3Gone(s3, splitEmailId);
+    const shreddedCheck = await pool.query(
+      `SELECT status, server_key_share FROM transfers WHERE id = $1`,
+      [splitEmailId],
+    );
+    assert.equal(shreddedCheck.rows[0].status, "burned");
+    assert.equal(shreddedCheck.rows[0].server_key_share, null);
+    assert.equal(
+      (
+        await splitRevealJar.req(`/api/transfers/${splitEmailId}/reveal`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ otp_code: otpCode }),
+        })
+      ).status,
+      410,
+    );
+
+    // Re-pair Alice & Bob (after Scenario 6 revocation) + Undo-Send Pending Burn + Zero-Key Email Notify
+    const rePairReq = await alice.req("/api/contacts/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: bobBundle.email }),
+    });
+    assert.equal(rePairReq.status, 201);
+    assert.equal(
+      (
+        await bob.req(`/api/contacts/${rePairReq.json.contact.id}/accept`, {
+          method: "POST",
+        })
+      ).status,
+      200,
+    );
+
+    const undoDropInit = await alice.req("/api/transfers/contact-drop/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient_id: bobBundle.id,
+        chunk_count: 1,
+        total_size_bytes: 16,
+      }),
+    });
+    assert.equal(undoDropInit.status, 201);
+    const undoDropId = undoDropInit.json.transfer_uuid;
+    createdTransferIds.push(undoDropId);
+    assert.equal(
+      (
+        await alice.req(`/api/transfers/${undoDropId}/burn`, {
+          method: "POST",
+        })
+      ).status,
+      200,
+    );
+
+    const notifyDropText = "notified-contact-drop-zero-key";
+    const notifyDropBytes = textEncoder.encode(notifyDropText);
+    const notifyInit = await alice.req("/api/transfers/contact-drop/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient_id: bobBundle.id,
+        chunk_count: 1,
+        total_size_bytes: notifyDropBytes.byteLength,
+        burn_after_view: true,
+      }),
+    });
+    assert.equal(notifyInit.status, 201);
+    const notifyDropId = notifyInit.json.transfer_uuid;
+    createdTransferIds.push(notifyDropId);
+
+    const notifyMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const notifyWrapped = await wrapMtkForRecipient(
+      notifyMtk,
+      bobBundle.publicKey,
+      notifyDropId,
+    );
+    const notifyKeys = await deriveTransferKeys(notifyMtk, notifyDropId);
+    const notifyMeta = await encryptAesGcm(
+      notifyKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain; charset=utf-8",
+          originalSizeBytes: notifyDropBytes.byteLength,
+          chunkCount: 1,
+          chunkSizeBytes: 5 * 1024 * 1024,
+        }),
+      ),
+      textEncoder.encode(notifyDropId),
+    );
+    const notifyChunk = await encryptAesGcm(
+      notifyKeys.payloadKey,
+      notifyDropBytes,
+      buildChunkAad(notifyDropId, 0, true),
+    );
+    assert.equal(
+      (
+        await fetch(notifyInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: notifyChunk,
+        })
+      ).status,
+      200,
+    );
+    await assertS3Present(s3, notifyDropId);
+    assert.equal(
+      (
+        await alice.req(`/api/transfers/contact-drop/${notifyDropId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ephemeral_public_key: b64uEncode(notifyWrapped.ephemeralPublicKey),
+            wrapped_mtk: b64uEncode(notifyWrapped.wrappedMtk),
+            encrypted_metadata: b64uEncode(notifyMeta),
+            notify_recipient_email: true,
+          }),
+        })
+      ).status,
+      200,
+    );
+
+    const notifyEmail = await waitForMailpitMessage(
+      bobBundle.email,
+      "New encrypted drop",
+    );
+    const notifyText = String(notifyEmail.Text ?? "");
+    assert.ok(notifyText.includes("/app/contacts"));
+    assert.ok(notifyText.includes("No decryption keys"));
+    assert.equal(notifyText.includes("#"), false);
+
+    const decNotify = await bob.req(
+      `/api/transfers/${notifyDropId}/decrypt-inbound`,
+      { method: "POST" },
+    );
+    assert.equal(decNotify.status, 200);
+    const bobNotifyMtk = await unwrapMtkForRecipient(
+      b64uDecode(decNotify.json.wrapped_mtk),
+      b64uDecode(decNotify.json.ephemeral_public_key),
+      bobPriv,
+      notifyDropId,
+    );
+    const bobNotifyKeys = await deriveTransferKeys(bobNotifyMtk, notifyDropId);
+    const decNotifyPlain = await decryptAesGcm(
+      bobNotifyKeys.payloadKey,
+      new Uint8Array(
+        await (await fetch(decNotify.json.download_urls[0])).arrayBuffer(),
+      ),
+      buildChunkAad(notifyDropId, 0, true),
+    );
+    assert.equal(textDecoder.decode(decNotifyPlain), notifyDropText);
+    assert.equal(
+      (
+        await bob.req(`/api/transfers/${notifyDropId}/confirm-burn`, {
+          method: "POST",
+        })
+      ).status,
+      200,
+    );
+    await assertS3Gone(s3, notifyDropId);
+    console.log(
+      "[9/9] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+    );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
@@ -1193,12 +1659,13 @@ async function main() {
     throw err;
   } finally {
     try {
+      await clearMailpitMessages().catch(() => undefined);
       for (const tid of createdTransferIds) {
         await s3
           .send(
             new DeleteObjectCommand({
               Bucket: S3_BUCKET,
-              Key: `transfers/${tid}/chunk-000000`,
+              Key: `transfers/${tid}/chunk-0`,
             }),
           )
           .catch(() => undefined);

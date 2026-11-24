@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useVaultKey } from "@/components/app/VaultKeyProvider";
 
 const NAV_ITEMS = [
   { href: "/app", label: "Dashboard", exact: true },
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
 export function AppNav() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { isUnlocked, lockKeys } = useVaultKey();
 
   function isActiveRoute(href: string, exact: boolean): boolean {
     if (exact) {
@@ -44,6 +46,15 @@ export function AppNav() {
             </Link>
           );
         })}
+        {isUnlocked && (
+          <button
+            type="button"
+            onClick={lockKeys}
+            className="ml-1 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-[11px] font-medium text-accent transition-colors hover:border-warning/60 hover:bg-warning/10 hover:text-warning"
+          >
+            Lock Keys
+          </button>
+        )}
       </nav>
 
       <div className="md:hidden">
@@ -81,6 +92,18 @@ export function AppNav() {
                 </Link>
               );
             })}
+            {isUnlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  lockKeys();
+                  setMobileOpen(false);
+                }}
+                className="mt-1 rounded border border-accent/40 bg-accent/10 px-3 py-2 text-left font-mono text-xs font-medium text-accent transition-colors hover:border-warning/60 hover:bg-warning/10 hover:text-warning"
+              >
+                Lock Keys
+              </button>
+            )}
           </nav>
         )}
       </div>

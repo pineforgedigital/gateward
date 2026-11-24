@@ -12,6 +12,8 @@ export type TransferFilterStatus = "all" | LiveTransferStatus;
 export interface DashboardTransferItem {
   id: string;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  deliveryMode: "magic_link" | "split_key_email";
+  emailSentAt: string | null;
   chunkCount: number;
   totalSizeBytes: number;
   burnAfterView: boolean;

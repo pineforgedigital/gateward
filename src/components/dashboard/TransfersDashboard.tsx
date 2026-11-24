@@ -19,6 +19,18 @@ const FILTER_TABS: readonly { id: DashboardTab; label: string }[] = [
   { id: "burned", label: "Burned" },
 ];
 
+function getChannelLabel(item: DashboardTransferItem): string {
+  if (item.direction === "outbound_link") {
+    return item.deliveryMode === "split_key_email"
+      ? "Split-Key Email"
+      : "Magic Link";
+  }
+  if (item.direction === "inbound_dropbox") {
+    return "Dropbox";
+  }
+  return "Contact Drop";
+}
+
 function StatusBadge({ liveStatus }: { liveStatus: LiveTransferStatus }) {
   switch (liveStatus) {
     case "active":
@@ -241,6 +253,18 @@ export function TransfersDashboard({
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge liveStatus={item.liveStatus} />
+                      <span className="inline-flex rounded border border-border bg-elevated px-2 py-0.5 font-mono text-[11px] text-zinc-300 uppercase">
+                        {getChannelLabel(item)}
+                      </span>
+                      {item.emailSentAt ? (
+                        <span className="inline-flex rounded border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent uppercase">
+                          Email Sent
+                        </span>
+                      ) : item.deliveryMode === "split_key_email" ? (
+                        <span className="inline-flex rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning uppercase">
+                          Email Pending
+                        </span>
+                      ) : null}
                       {item.burnAfterView && (
                         <span className="inline-flex rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning uppercase">
                           Burn After View

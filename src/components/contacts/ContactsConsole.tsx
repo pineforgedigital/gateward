@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import type { ContactsWorkspaceData, IncomingContactDropItem } from "@/lib/contacts/validation";
 import {
   calculateChunkCount,
@@ -8,7 +9,6 @@ import {
   decodeBase64Url,
   decryptChunks,
   decryptMetadata,
-  deriveSplitPasswordKeys,
   deriveTransferKeys,
   encodeBase64Url,
   encryptChunks,
@@ -16,7 +16,6 @@ import {
   generateMasterTransferKey,
   type TransferMetadata,
   unwrapMtkForRecipient,
-  unwrapPrivateKeyWithKek,
   wrapMtkForRecipient,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
@@ -45,7 +44,12 @@ interface ContactsConsoleProps {
 }
 
 export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
-  const privateKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const {
+    isUnlocked: keysUnlocked,
+    getPrivateKey,
+    unlockWithPassword,
+    lockKeys,
+  } = useVaultKey();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sendSectionRef = useRef<HTMLElement | null>(null);
 
@@ -74,7 +78,6 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
   // Key unlock & inbound contact drop decryption state
   const [unlockPassword, setUnlockPassword] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
-  const [keysUnlocked, setKeysUnlocked] = useState(false);
   const [decryptingDropId, setDecryptingDropId] = useState<string | null>(null);
   const [decryptProgressLabel, setDecryptProgressLabel] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<{
@@ -98,17 +101,8 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
       setNowMs(Date.now());
     }, 30_000);
 
-    const clearPrivateKey = () => {
-      if (privateKeyRef.current) {
-        privateKeyRef.current.fill(0);
-        privateKeyRef.current = null;
-      }
-    };
-
-    window.addEventListener("pagehide", clearPrivateKey);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("pagehide", clearPrivateKey);
     };
   }, []);
 
@@ -452,17 +446,12 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
     setIsUnlocking(true);
     setErrorMessage(null);
     try {
-      const { kek } = await deriveSplitPasswordKeys(
-        unlockPassword,
-        decodeBase64Url(workspace.accountKeys.kdfSalt),
-      );
-      const privKeyPkcs8 = await unwrapPrivateKeyWithKek(
-        decodeBase64Url(workspace.accountKeys.encryptedPrivateKey),
-        kek,
-      );
-      privateKeyRef.current = privKeyPkcs8;
+      await unlockWithPassword({
+        password: unlockPassword,
+        kdfSaltB64: workspace.accountKeys.kdfSalt,
+        encryptedPrivateKeyB64: workspace.accountKeys.encryptedPrivateKey,
+      });
       setUnlockPassword("");
-      setKeysUnlocked(true);
     } catch {
       setErrorMessage(
         "Could not unlock your private key. Check your account password.",
@@ -473,17 +462,13 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
   }
 
   function handleLockKeys() {
-    if (privateKeyRef.current) {
-      privateKeyRef.current.fill(0);
-      privateKeyRef.current = null;
-    }
-    setKeysUnlocked(false);
+    lockKeys();
     setRevealedSecret(null);
     setShowRevealedText(false);
   }
 
   async function handleDecryptDrop(item: IncomingContactDropItem) {
-    const privKey = privateKeyRef.current;
+    const privKey = getPrivateKey();
     if (!privKey) {
       setErrorMessage("Unlock your identity private key above first.");
       return;
