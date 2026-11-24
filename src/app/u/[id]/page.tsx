@@ -7,6 +7,7 @@ import {
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { parseStoredIntakeSchema } from "@/lib/dropboxes/validation";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import {
   buildBrandAccentCss,
   sanitizeStoredBranding,
@@ -46,7 +47,9 @@ export default async function PublicDropboxPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const hdrs = await headers();
+  const nonce = hdrs.get("x-nonce") ?? undefined;
+  const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
 
   let dropbox: PublicDropboxInfo | null = null;
   let branding: BrandingConfig | null = null;
@@ -89,7 +92,7 @@ export default async function PublicDropboxPage({
     );
 
     const row = result.rows[0];
-    if (row) {
+    if (row && (!customOrgId || row.organization_id === customOrgId)) {
       const intakeSchema = parseStoredIntakeSchema(row.intake_schema_json);
       if (row.organization_id) {
         const recipientsRes = await query<TeamRecipientRow>(

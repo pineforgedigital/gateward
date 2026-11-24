@@ -1,3 +1,4 @@
+import { isStripeConfigured, StripeBillingProvider } from "@/lib/billing/stripe";
 import { query } from "@/lib/db";
 import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 
@@ -19,6 +20,10 @@ export interface BillingProvider {
     targetTier: PlanTier,
     interval: "monthly" | "annual",
   ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }>;
+  createPortalSession?(
+    userId: string,
+    returnUrl?: string,
+  ): Promise<{ portalUrl: string }>;
   switchPlanDev?(
     userId: string,
     targetTier: PlanTier,
@@ -116,8 +121,12 @@ class LocalDevBillingProvider implements BillingProvider {
   }
 }
 
-const singletonProvider = new LocalDevBillingProvider();
+const localDevProvider = new LocalDevBillingProvider();
+const stripeProvider = new StripeBillingProvider();
 
 export function getBillingProvider(): BillingProvider {
-  return singletonProvider;
+  if (!isDevBillingSimulatorEnabled() && isStripeConfigured()) {
+    return stripeProvider;
+  }
+  return localDevProvider;
 }

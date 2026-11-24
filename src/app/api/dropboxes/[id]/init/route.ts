@@ -4,6 +4,7 @@ import {
   dropboxInitSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -90,8 +91,9 @@ export async function POST(
     [id],
   );
 
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
   const dropbox = dropboxRes.rows[0];
-  if (!dropbox) {
+  if (!dropbox || (customOrgId && dropbox.organization_id !== customOrgId)) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 

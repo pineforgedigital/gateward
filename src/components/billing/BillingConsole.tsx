@@ -19,6 +19,7 @@ interface BillingConsoleProps {
   initialUsage: UserUsageSummary;
   devSimulatorEnabled: boolean;
   billingProviderName: string;
+  hasBillingCustomer?: boolean;
 }
 
 function formatLimitCount(limit: number | null): string {
@@ -68,12 +69,14 @@ export function BillingConsole({
   initialUsage,
   devSimulatorEnabled,
   billingProviderName,
+  hasBillingCustomer = false,
 }: BillingConsoleProps) {
   const router = useRouter();
   const [planTier, setPlanTier] = useState<PlanTier>(initialPlanTier);
   const [planUpdatedAt, setPlanUpdatedAt] = useState(initialPlanUpdatedAt);
   const [usage, setUsage] = useState<UserUsageSummary>(initialUsage);
   const [switchingTier, setSwitchingTier] = useState<PlanTier | null>(null);
+  const [stripeBusy, setStripeBusy] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -115,6 +118,66 @@ export function BillingConsole({
       );
     } finally {
       setSwitchingTier(null);
+    }
+  }
+
+  async function handleStripeCheckout(targetTier: "pro" | "team") {
+    if (stripeBusy) return;
+    setStripeBusy(`checkout-${targetTier}`);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tier: targetTier }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        error?: string;
+        checkout_url?: string | null;
+      } | null;
+      if (!res.ok) {
+        throw new Error(json?.error ?? "Unable to start Stripe checkout.");
+      }
+      if (json?.checkout_url) {
+        window.location.assign(json.checkout_url);
+      } else {
+        router.refresh();
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to start Stripe checkout.",
+      );
+    } finally {
+      setStripeBusy(null);
+    }
+  }
+
+  async function handleOpenPortal() {
+    if (stripeBusy) return;
+    setStripeBusy("portal");
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/billing/portal", { method: "POST" });
+      const json = (await res.json().catch(() => null)) as {
+        error?: string;
+        portal_url?: string;
+      } | null;
+      if (!res.ok || !json?.portal_url) {
+        throw new Error(json?.error ?? "Unable to open Stripe Billing Portal.");
+      }
+      window.location.assign(json.portal_url);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to open Stripe Billing Portal.",
+      );
+    } finally {
+      setStripeBusy(null);
     }
   }
 
@@ -310,6 +373,69 @@ export function BillingConsole({
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {!devSimulatorEnabled && billingProviderName === "stripe" && (
+        <section className="space-y-4 rounded-lg border border-border bg-surface p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-mono text-xs tracking-widest text-accent uppercase">
+                Stripe Subscription Management
+              </p>
+              <h2 className="mt-1 text-base font-semibold text-zinc-50">
+                Upgrade Plan or Manage Billing
+              </h2>
+            </div>
+            {hasBillingCustomer && (
+              <button
+                type="button"
+                disabled={stripeBusy !== null}
+                onClick={() => void handleOpenPortal()}
+                className="rounded border border-border bg-elevated px-3.5 py-2 text-xs font-medium text-zinc-100 hover:border-accent/60 hover:text-accent disabled:opacity-40"
+              >
+                {stripeBusy === "portal"
+                  ? "Opening Portal..."
+                  : "Manage Billing Portal"}
+              </button>
+            )}
+          </div>
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="rounded border border-danger/40 bg-danger/10 p-3 text-xs text-rose-200"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-3">
+            {planTier === "free" && (
+              <button
+                type="button"
+                disabled={stripeBusy !== null}
+                onClick={() => void handleStripeCheckout("pro")}
+                className="rounded bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+              >
+                {stripeBusy === "checkout-pro"
+                  ? "Redirecting..."
+                  : "Upgrade to Pro ($9/mo)"}
+              </button>
+            )}
+            {planTier !== "team" && (
+              <button
+                type="button"
+                disabled={stripeBusy !== null}
+                onClick={() => void handleStripeCheckout("team")}
+                className="rounded border border-accent/50 bg-accent/15 px-4 py-2 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-40"
+              >
+                {stripeBusy === "checkout-team"
+                  ? "Redirecting..."
+                  : "Upgrade to Team ($29/mo)"}
+              </button>
+            )}
           </div>
         </section>
       )}

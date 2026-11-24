@@ -24,6 +24,7 @@ export default async function BillingPage() {
       initialUsage={usage}
       devSimulatorEnabled={status.devSimulatorEnabled}
       billingProviderName={status.providerName}
+      hasBillingCustomer={Boolean(status.billingCustomerId)}
     />
   );
 }

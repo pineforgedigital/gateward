@@ -25,6 +25,10 @@ export const GOVERNANCE_EVENT_TYPES = [
   "storage.updated",
   "storage.deleted",
   "quorum.approved",
+  "domain.added",
+  "domain.verified",
+  "domain.deleted",
+  "billing.plan_changed",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { OrgDomainsPanel } from "@/components/team/OrgDomainsPanel";
 import { OrgPolicyPanel } from "@/components/team/OrgPolicyPanel";
 import { OrgStoragePanel } from "@/components/team/OrgStoragePanel";
 import type { PlanTier } from "@/lib/entitlements/plans";
@@ -828,6 +829,11 @@ export function TeamConsole({
                 />
 
                 <OrgStoragePanel
+                  organizationId={org.id}
+                  canEdit={org.myRole === "owner" || org.myRole === "admin"}
+                />
+
+                <OrgDomainsPanel
                   organizationId={org.id}
                   canEdit={org.myRole === "owner" || org.myRole === "admin"}
                 />

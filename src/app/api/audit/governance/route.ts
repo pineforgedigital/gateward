@@ -95,25 +95,27 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const isVerify = verify === "1";
-  const orderClause = isVerify ? "ORDER BY seq ASC" : "ORDER BY seq DESC LIMIT 200";
+  const orderClause = isVerify
+    ? "ORDER BY gae.seq ASC"
+    : "ORDER BY gae.seq DESC LIMIT 200";
 
   const res = await query<GovernanceAuditRow>(
     `SELECT
-       seq::text AS seq,
-       id,
-       scope_type,
-       scope_id,
-       actor_user_id,
-       event_type,
-       target_id,
-       metadata_json,
-       ip_hash,
-       prev_event_hash,
-       event_hash,
-       created_at
-     FROM governance_audit_events
-     WHERE scope_type = $1
-       AND scope_id = $2
+       gae.seq::text AS seq,
+       gae.id,
+       gae.scope_type,
+       gae.scope_id,
+       gae.actor_user_id,
+       gae.event_type,
+       gae.target_id,
+       gae.metadata_json,
+       gae.ip_hash,
+       gae.prev_event_hash,
+       gae.event_hash,
+       gae.created_at
+     FROM governance_audit_events gae
+     WHERE gae.scope_type = $1
+       AND gae.scope_id = $2
      ${orderClause}`,
     [scope, scopeId],
   );

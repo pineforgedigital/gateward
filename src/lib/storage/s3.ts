@@ -475,3 +475,19 @@ export async function deleteTransferPrefixObjects(
 
   return deletedCount;
 }
+
+/**
+ * Performs a lightweight S3/MinIO readiness check (`HeadBucket`) on the default bucket.
+ */
+export async function checkDefaultStorageHealth(): Promise<boolean> {
+  try {
+    const { config, internalClient } = await resolveStorageBackend(null);
+    await internalClient.send(
+      new HeadBucketCommand({ Bucket: config.bucket }),
+      { abortSignal: AbortSignal.timeout(4000) },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}

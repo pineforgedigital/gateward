@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  CUSTOM_HOSTNAME_HEADER,
+  CUSTOM_ORG_ID_HEADER,
+  resolveVerifiedCustomDomainOrgId,
+} from "@/lib/orgs/domains";
+import {
   buildSecurityHeaders,
   generateNonce,
   resolveAdditionalStorageOrigins,
@@ -8,10 +13,10 @@ import {
 import { isDevLoopbackStorageAllowed } from "@/lib/security/ssrf";
 
 /**
- * Applies a fresh per-request CSP nonce and hardened security headers
- * across all dynamic pages and API routes.
+ * Applies a fresh per-request CSP nonce, hardened security headers, and verified
+ * multi-tenant custom domain context across all dynamic pages and API routes.
  */
-export function proxy(request: NextRequest): NextResponse {
+export async function proxy(request: NextRequest): Promise<NextResponse> {
   const isDev = process.env.NODE_ENV !== "production";
   const nonce = generateNonce();
   const storageOrigin = resolveStorageOrigin(
@@ -40,6 +45,18 @@ export function proxy(request: NextRequest): NextResponse {
   });
 
   const requestHeaders = new Headers(request.headers);
+  // Strip any untrusted client-supplied custom-domain headers before resolving Host.
+  requestHeaders.delete(CUSTOM_ORG_ID_HEADER);
+  requestHeaders.delete(CUSTOM_HOSTNAME_HEADER);
+
+  const resolvedTenant = await resolveVerifiedCustomDomainOrgId(
+    request.headers.get("host"),
+  );
+  if (resolvedTenant) {
+    requestHeaders.set(CUSTOM_ORG_ID_HEADER, resolvedTenant.orgId);
+    requestHeaders.set(CUSTOM_HOSTNAME_HEADER, resolvedTenant.hostname);
+  }
+
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set(
     "Content-Security-Policy",

@@ -9,6 +9,7 @@ import {
   dropboxCompleteSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   persistVerifiedChunks,
@@ -69,12 +70,14 @@ export async function POST(
     encrypted_metadata,
   } = parsed.data;
 
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
   const pendingLookup = await query<{
     chunk_count: number;
     total_size_bytes: string;
     storage_org_id: string | null;
+    organization_id: string | null;
   }>(
-    `SELECT t.chunk_count, t.total_size_bytes, t.storage_org_id
+    `SELECT t.chunk_count, t.total_size_bytes, t.storage_org_id, d.organization_id
      FROM transfers t
      JOIN dropboxes d ON d.id = t.dropbox_id
      WHERE t.id = $1
@@ -89,7 +92,10 @@ export async function POST(
     [transfer_uuid, dropboxId],
   );
   const pendingTransfer = pendingLookup.rows[0];
-  if (!pendingTransfer) {
+  if (
+    !pendingTransfer ||
+    (customOrgId && pendingTransfer.organization_id !== customOrgId)
+  ) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 

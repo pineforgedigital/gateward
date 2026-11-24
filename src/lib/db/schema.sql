@@ -379,7 +379,11 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'identity_key.rotated',
       'storage.updated',
       'storage.deleted',
-      'quorum.approved'
+      'quorum.approved',
+      'domain.added',
+      'domain.verified',
+      'domain.deleted',
+      'billing.plan_changed'
     )
   ),
   target_id TEXT,
@@ -428,3 +432,60 @@ CREATE TABLE IF NOT EXISTS org_storage_configs (
   updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 19. Unified Postgres SKIP LOCKED Background Job Queue
+CREATE TABLE IF NOT EXISTS background_jobs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_type TEXT NOT NULL,
+  payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'completed', 'failed', 'dead_letter')),
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 5 CHECK (max_attempts >= 1 AND max_attempts <= 20),
+  run_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  locked_at TIMESTAMPTZ,
+  locked_by TEXT,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_background_jobs_due
+  ON background_jobs(status, run_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_background_jobs_running_lock
+  ON background_jobs(locked_at)
+  WHERE status = 'running';
+
+-- 20. Billing Webhook Idempotency Log
+CREATE TABLE IF NOT EXISTS billing_webhook_events (
+  event_id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_billing_customer
+  ON users(billing_customer_id)
+  WHERE billing_customer_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_users_billing_subscription
+  ON users(billing_subscription_id)
+  WHERE billing_subscription_id IS NOT NULL;
+
+-- 21. Multi-Tenant Organization Custom Domains
+CREATE TABLE IF NOT EXISTS org_custom_domains (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  hostname TEXT NOT NULL UNIQUE,
+  verification_token TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified')),
+  verified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_custom_domains_org
+  ON org_custom_domains(organization_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_org_custom_domains_verified_host
+  ON org_custom_domains(hostname)
+  WHERE status = 'verified';

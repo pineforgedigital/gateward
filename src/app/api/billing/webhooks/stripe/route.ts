@@ -1,0 +1,332 @@
+import type { PoolClient } from "pg";
+import {
+  getStripeWebhookSecret,
+  mapStripePriceIdToPlanTier,
+} from "@/lib/billing/stripe";
+import { verifyStripeWebhookSignature } from "@/lib/billing/stripe-signature";
+import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { type PlanTier, PLAN_TIERS } from "@/lib/entitlements/plans";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+interface StripeEventEnvelope {
+  id?: unknown;
+  type?: unknown;
+  data?: {
+    object?: Record<string, unknown>;
+  };
+}
+
+interface LockedUserBillingRow {
+  id: string;
+  plan_tier: string;
+  billing_customer_id: string | null;
+  billing_subscription_id: string | null;
+}
+
+function asNonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : null;
+}
+
+function asPlanTier(value: unknown): PlanTier | null {
+  const s = asNonEmptyString(value);
+  if (s && (PLAN_TIERS as readonly string[]).includes(s)) {
+    return s as PlanTier;
+  }
+  return null;
+}
+
+function extractStripeCustomerId(value: unknown): string | null {
+  if (typeof value === "string" && value.trim().length > 0) {
+    return value.trim();
+  }
+  if (typeof value === "object" && value !== null && "id" in value) {
+    return asNonEmptyString((value as { id?: unknown }).id);
+  }
+  return null;
+}
+
+function extractStripeSubscriptionPriceId(
+  obj: Record<string, unknown>,
+): string | null {
+  const items = obj.items as { data?: unknown[] } | undefined;
+  if (!Array.isArray(items?.data) || items.data.length === 0) {
+    return null;
+  }
+  const first = items.data[0] as { price?: { id?: unknown } } | undefined;
+  return asNonEmptyString(first?.price?.id);
+}
+
+async function findAndLockTargetUser(
+  client: PoolClient,
+  params: {
+    userId: string | null;
+    subscriptionId: string | null;
+    customerId: string | null;
+  },
+): Promise<LockedUserBillingRow | null> {
+  if (params.userId) {
+    const byId = await client.query<LockedUserBillingRow>(
+      `SELECT id, plan_tier, billing_customer_id, billing_subscription_id
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [params.userId],
+    );
+    if (byId.rows[0]) return byId.rows[0];
+  }
+  if (params.subscriptionId) {
+    const bySub = await client.query<LockedUserBillingRow>(
+      `SELECT id, plan_tier, billing_customer_id, billing_subscription_id
+       FROM users
+       WHERE billing_subscription_id = $1
+       FOR UPDATE`,
+      [params.subscriptionId],
+    );
+    if (bySub.rows[0]) return bySub.rows[0];
+  }
+  if (params.customerId) {
+    const byCust = await client.query<LockedUserBillingRow>(
+      `SELECT id, plan_tier, billing_customer_id, billing_subscription_id
+       FROM users
+       WHERE billing_customer_id = $1
+       FOR UPDATE`,
+      [params.customerId],
+    );
+    if (byCust.rows[0]) return byCust.rows[0];
+  }
+  return null;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const webhookSecret = getStripeWebhookSecret();
+  if (!webhookSecret) {
+    return jsonNoStore(
+      { error: "Stripe webhook secret is not configured on this server." },
+      503,
+    );
+  }
+
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return jsonNoStore({ error: "Unable to read webhook payload body." }, 400);
+  }
+
+  const signatureHeader = request.headers.get("stripe-signature");
+  const sigCheck = await verifyStripeWebhookSignature(
+    webhookSecret,
+    rawBody,
+    signatureHeader,
+  );
+  if (!sigCheck.ok) {
+    return jsonNoStore({ error: sigCheck.reason }, 400);
+  }
+
+  let event: StripeEventEnvelope;
+  try {
+    event = JSON.parse(rawBody) as StripeEventEnvelope;
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON webhook payload." }, 400);
+  }
+
+  const eventId = asNonEmptyString(event.id);
+  const eventType = asNonEmptyString(event.type);
+  const obj =
+    typeof event.data?.object === "object" && event.data.object !== null
+      ? event.data.object
+      : null;
+
+  if (!eventId || !eventType || !obj) {
+    return jsonNoStore(
+      { error: "Webhook event is missing id, type, or data.object." },
+      400,
+    );
+  }
+
+  const ipHash = hashClientIp(request);
+
+  const outcome = await withTransaction(async (client) => {
+    const dedupRes = await client.query<{ event_id: string }>(
+      `INSERT INTO billing_webhook_events (event_id, provider, event_type)
+       VALUES ($1, 'stripe', $2)
+       ON CONFLICT (event_id) DO NOTHING
+       RETURNING event_id`,
+      [eventId, eventType],
+    );
+
+    if (dedupRes.rowCount !== 1) {
+      return { duplicate: true, handled: false, userId: null };
+    }
+
+    const metadata =
+      typeof obj.metadata === "object" && obj.metadata !== null
+        ? (obj.metadata as Record<string, unknown>)
+        : {};
+    const metaUserId = asNonEmptyString(metadata.gateward_user_id);
+    const metaTier = asPlanTier(metadata.target_tier);
+    const customerId = extractStripeCustomerId(obj.customer);
+
+    if (eventType === "checkout.session.completed") {
+      const clientRefUserId = asNonEmptyString(obj.client_reference_id);
+      const subscriptionId = asNonEmptyString(obj.subscription);
+      const targetUser = await findAndLockTargetUser(client, {
+        userId: metaUserId ?? clientRefUserId,
+        subscriptionId,
+        customerId,
+      });
+
+      if (!targetUser) {
+        return { duplicate: false, handled: false, userId: null };
+      }
+
+      const nextTier: PlanTier =
+        metaTier && metaTier !== "free" ? metaTier : "pro";
+
+      await client.query(
+        `UPDATE users
+         SET plan_tier = $2,
+             billing_customer_id = COALESCE($3, billing_customer_id),
+             billing_subscription_id = COALESCE($4, billing_subscription_id),
+             plan_updated_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [targetUser.id, nextTier, customerId, subscriptionId],
+      );
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: targetUser.id,
+        actorUserId: targetUser.id,
+        eventType: "billing.plan_changed",
+        targetId: eventId,
+        metadata: {
+          provider: "stripe",
+          event_type: eventType,
+          previous_tier: targetUser.plan_tier,
+          next_tier: nextTier,
+        },
+        ipHash,
+      });
+
+      return { duplicate: false, handled: true, userId: targetUser.id };
+    }
+
+    if (eventType === "customer.subscription.updated") {
+      const subscriptionId = asNonEmptyString(obj.id);
+      const subscriptionStatus = asNonEmptyString(obj.status);
+      const targetUser = await findAndLockTargetUser(client, {
+        userId: metaUserId,
+        subscriptionId,
+        customerId,
+      });
+
+      if (!targetUser) {
+        return { duplicate: false, handled: false, userId: null };
+      }
+
+      const priceTier = mapStripePriceIdToPlanTier(
+        extractStripeSubscriptionPriceId(obj),
+      );
+      const isInactive =
+        subscriptionStatus === "canceled" ||
+        subscriptionStatus === "unpaid" ||
+        subscriptionStatus === "incomplete_expired";
+
+      const nextTier: PlanTier = isInactive
+        ? "free"
+        : (priceTier ??
+          metaTier ??
+          (asPlanTier(targetUser.plan_tier) ?? "free"));
+
+      await client.query(
+        `UPDATE users
+         SET plan_tier = $2,
+             billing_customer_id = COALESCE($3, billing_customer_id),
+             billing_subscription_id = $4,
+             plan_updated_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [
+          targetUser.id,
+          nextTier,
+          customerId,
+          isInactive ? null : subscriptionId,
+        ],
+      );
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: targetUser.id,
+        actorUserId: targetUser.id,
+        eventType: "billing.plan_changed",
+        targetId: eventId,
+        metadata: {
+          provider: "stripe",
+          event_type: eventType,
+          previous_tier: targetUser.plan_tier,
+          next_tier: nextTier,
+        },
+        ipHash,
+      });
+
+      return { duplicate: false, handled: true, userId: targetUser.id };
+    }
+
+    if (eventType === "customer.subscription.deleted") {
+      const subscriptionId = asNonEmptyString(obj.id);
+      const targetUser = await findAndLockTargetUser(client, {
+        userId: metaUserId,
+        subscriptionId,
+        customerId,
+      });
+
+      if (!targetUser) {
+        return { duplicate: false, handled: false, userId: null };
+      }
+
+      await client.query(
+        `UPDATE users
+         SET plan_tier = 'free',
+             billing_customer_id = COALESCE($2, billing_customer_id),
+             billing_subscription_id = NULL,
+             plan_updated_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [targetUser.id, customerId],
+      );
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: targetUser.id,
+        actorUserId: targetUser.id,
+        eventType: "billing.plan_changed",
+        targetId: eventId,
+        metadata: {
+          provider: "stripe",
+          event_type: eventType,
+          previous_tier: targetUser.plan_tier,
+          next_tier: "free",
+        },
+        ipHash,
+      });
+
+      return { duplicate: false, handled: true, userId: targetUser.id };
+    }
+
+    return { duplicate: false, handled: false, userId: null };
+  });
+
+  return jsonNoStore({
+    received: true,
+    duplicate: outcome.duplicate,
+    event_type: eventType,
+    handled: outcome.handled,
+  });
+}

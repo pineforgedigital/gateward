@@ -640,6 +640,11 @@ async function main() {
         ENABLE_DEV_BILLING_SIMULATOR: "true",
         ALLOW_DEV_LOOPBACK_WEBHOOKS: "true",
         ALLOW_DEV_LOOPBACK_STORAGE: "true",
+        ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE: "true",
+        STRIPE_WEBHOOK_SECRET:
+          "whsec_e2e_test_stripe_secret_000000000000000000000000",
+        STRIPE_PRICE_PRO: "price_e2e_pro",
+        STRIPE_PRICE_TEAM: "price_e2e_team",
         WEBHOOK_SECRET_ENCRYPTION_KEY:
           "e2e-dev-webhook-enc-key-00000000000000000000000000000000",
         BYOS_CREDENTIAL_ENCRYPTION_KEY:
@@ -664,6 +669,8 @@ async function main() {
   const createdTransferIds = [];
   const createdDropboxIds = [];
   const createdOrgIds = [];
+  const createdJobIds = [];
+  const createdStripeEventIds = [];
 
   try {
     await waitForServerReady();
@@ -5436,6 +5443,420 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 20. M11 Production Infrastructure: SKIP LOCKED Worker, Stripe Webhooks,
+    //     Multi-Tenant Custom Domains & Health/Metrics Observability
+    // =========================================================================
+    {
+      const STRIPE_E2E_SECRET =
+        "whsec_e2e_test_stripe_secret_000000000000000000000000";
+
+      // 20a. Readiness health check + Prometheus internal metrics
+      const healthRes = await fetch(`${BASE_URL}/api/health`);
+      assert.equal(healthRes.status, 200);
+      const healthJson = await healthRes.json();
+      assert.equal(healthJson.status, "ok");
+      assert.equal(healthJson.checks.db, "ok");
+      assert.equal(healthJson.checks.storage, "ok");
+      assert.equal(typeof healthJson.uptime_seconds, "number");
+
+      const metricsUnauth = await fetch(`${BASE_URL}/api/internal/metrics`);
+      assert.equal(metricsUnauth.status, 401);
+
+      const metricsAuth = await fetch(`${BASE_URL}/api/internal/metrics`, {
+        headers: { Authorization: `Bearer ${CRON_SECRET}` },
+      });
+      assert.equal(metricsAuth.status, 200);
+      assert.ok(
+        (metricsAuth.headers.get("content-type") ?? "").includes("text/plain"),
+      );
+      const metricsText = await metricsAuth.text();
+      assert.ok(metricsText.includes('gateward_transfers_total{status="active"}'));
+      assert.ok(metricsText.includes('gateward_background_jobs_total{status="pending"}'));
+      assert.ok(metricsText.includes("gateward_organizations_total "));
+
+      // Register fresh M11 user
+      const m11Email = `m11-infra-${Date.now()}@example.com`;
+      const m11Pass = "M11Infra$ecret2026!";
+      const m11Bundle = await createAccountBundle(m11Email, m11Pass);
+      const m11Jar = new ClientJar("198.51.100.220");
+      const m11SignupRes = await m11Jar.req("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: m11Bundle.email,
+          kdf_salt: b64uEncode(m11Bundle.kdfSalt),
+          auth_verifier: b64uEncode(m11Bundle.authVerifier),
+          public_key: b64uEncode(m11Bundle.publicKey),
+          encrypted_private_key: b64uEncode(m11Bundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m11Bundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m11SignupRes.status, 201);
+      m11Bundle.id = m11SignupRes.json.user.id;
+      createdUserIds.push(m11Bundle.id);
+
+      // 20b. Stripe Webhook HMAC-SHA-256 verification, replay idempotency & lifecycle
+      const signStripe = async (rawBody, tsSec = Math.floor(Date.now() / 1000)) => {
+        const key = await subtle.importKey(
+          "raw",
+          textEncoder.encode(STRIPE_E2E_SECRET),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"],
+        );
+        const sigBuf = await subtle.sign(
+          "HMAC",
+          key,
+          textEncoder.encode(`${tsSec}.${rawBody}`),
+        );
+        const hex = Buffer.from(sigBuf).toString("hex");
+        return `t=${tsSec},v1=${hex}`;
+      };
+
+      const evtCheckoutId = `evt_e2e_checkout_${Date.now()}`;
+      createdStripeEventIds.push(evtCheckoutId);
+      const checkoutBody = JSON.stringify({
+        id: evtCheckoutId,
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: `cs_e2e_${Date.now()}`,
+            client_reference_id: m11Bundle.id,
+            customer: `cus_e2e_${m11Bundle.id.slice(0, 8)}`,
+            subscription: `sub_e2e_${m11Bundle.id.slice(0, 8)}`,
+            metadata: {
+              gateward_user_id: m11Bundle.id,
+              target_tier: "pro",
+            },
+          },
+        },
+      });
+
+      // Bad signature -> 400
+      const badSigRes = await fetch(`${BASE_URL}/api/billing/webhooks/stripe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "stripe-signature": `t=${Math.floor(Date.now() / 1000)},v1=${"a".repeat(64)}`,
+        },
+        body: checkoutBody,
+      });
+      assert.equal(badSigRes.status, 400);
+
+      // Stale timestamp (>300s) -> 400
+      const staleTs = Math.floor(Date.now() / 1000) - 360;
+      const staleSigRes = await fetch(`${BASE_URL}/api/billing/webhooks/stripe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "stripe-signature": await signStripe(checkoutBody, staleTs),
+        },
+        body: checkoutBody,
+      });
+      assert.equal(staleSigRes.status, 400);
+
+      // Valid signed checkout.session.completed -> 200 upgrades user to 'pro'
+      const validCheckoutSig = await signStripe(checkoutBody);
+      const okCheckoutRes = await fetch(`${BASE_URL}/api/billing/webhooks/stripe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "stripe-signature": validCheckoutSig,
+        },
+        body: checkoutBody,
+      });
+      assert.equal(okCheckoutRes.status, 200);
+      const okCheckoutJson = await okCheckoutRes.json();
+      assert.equal(okCheckoutJson.received, true);
+      assert.equal(okCheckoutJson.duplicate, false);
+      assert.equal(okCheckoutJson.handled, true);
+
+      // Replay same event -> 200 { duplicate: true } without double-logging audit
+      const replayRes = await fetch(`${BASE_URL}/api/billing/webhooks/stripe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "stripe-signature": validCheckoutSig,
+        },
+        body: checkoutBody,
+      });
+      assert.equal(replayRes.status, 200);
+      assert.equal((await replayRes.json()).duplicate, true);
+
+      const statusAfterPro = await m11Jar.req("/api/billing/status");
+      assert.equal(statusAfterPro.status, 200);
+      assert.equal(statusAfterPro.json.plan_tier, "pro");
+
+      // customer.subscription.deleted -> downgrades user back to 'free'
+      const evtDeleteId = `evt_e2e_sub_del_${Date.now()}`;
+      createdStripeEventIds.push(evtDeleteId);
+      const deleteSubBody = JSON.stringify({
+        id: evtDeleteId,
+        type: "customer.subscription.deleted",
+        data: {
+          object: {
+            id: `sub_e2e_${m11Bundle.id.slice(0, 8)}`,
+            customer: `cus_e2e_${m11Bundle.id.slice(0, 8)}`,
+            metadata: { gateward_user_id: m11Bundle.id },
+          },
+        },
+      });
+      const delSubRes = await fetch(`${BASE_URL}/api/billing/webhooks/stripe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "stripe-signature": await signStripe(deleteSubBody),
+        },
+        body: deleteSubBody,
+      });
+      assert.equal(delSubRes.status, 200);
+
+      const statusAfterFree = await m11Jar.req("/api/billing/status");
+      assert.equal(statusAfterFree.status, 200);
+      assert.equal(statusAfterFree.json.plan_tier, "free");
+
+      const govBillingDb = await pool.query(
+        `SELECT metadata_json
+         FROM governance_audit_events
+         WHERE scope_id = $1 AND event_type = 'billing.plan_changed'
+         ORDER BY seq ASC`,
+        [m11Bundle.id],
+      );
+      assert.equal(govBillingDb.rowCount, 2);
+      assert.equal(govBillingDb.rows[0].metadata_json.next_tier, "pro");
+      assert.equal(govBillingDb.rows[1].metadata_json.next_tier, "free");
+
+      // 20c. Postgres SKIP LOCKED job runner + dead-letter + retry
+      const goodJobInsert = await pool.query(
+        `INSERT INTO background_jobs (job_type, payload_json, max_attempts)
+         VALUES ('reaper.sweep', '{}'::jsonb, 2)
+         RETURNING id`,
+      );
+      const goodJobId = goodJobInsert.rows[0].id;
+      createdJobIds.push(goodJobId);
+
+      // Poison email.send job (max_attempts = 1 + missing body fields -> transitions directly to dead_letter)
+      const poisonJobInsert = await pool.query(
+        `INSERT INTO background_jobs (job_type, payload_json, max_attempts)
+         VALUES (
+           'email.send',
+           '{"to":"poison-e2e@example.com","subject":"bad"}'::jsonb,
+           1
+         )
+         RETURNING id`,
+      );
+      const poisonJobId = poisonJobInsert.rows[0].id;
+      createdJobIds.push(poisonJobId);
+
+      const runJobsRes = await fetch(`${BASE_URL}/api/internal/jobs/run`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${CRON_SECRET}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ limit: 10, job_types: ["reaper.sweep", "email.send"] }),
+      });
+      assert.equal(runJobsRes.status, 200);
+      const runJobsJson = await runJobsRes.json();
+      assert.ok(runJobsJson.completed >= 1);
+      assert.ok(runJobsJson.dead_letter >= 1);
+
+      // Verify dead-letter endpoint redacts email.send PII
+      const dlRes = await fetch(`${BASE_URL}/api/internal/jobs/dead-letter`, {
+        headers: { Authorization: `Bearer ${CRON_SECRET}` },
+      });
+      assert.equal(dlRes.status, 200);
+      const dlJson = await dlRes.json();
+      const foundPoison = dlJson.jobs.find((j) => j.id === poisonJobId);
+      assert.ok(foundPoison);
+      assert.equal(foundPoison.payload.redacted, true);
+      assert.equal(foundPoison.payload.to, undefined);
+
+      // Fix payload into valid Mailpit-routable payload OR reaper.sweep & retry cleanly
+      await pool.query(
+        `UPDATE background_jobs
+         SET job_type = 'reaper.sweep', payload_json = '{}'::jsonb
+         WHERE id = $1`,
+        [poisonJobId],
+      );
+      const retryRes = await fetch(
+        `${BASE_URL}/api/internal/jobs/${poisonJobId}/retry`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${CRON_SECRET}` },
+        },
+      );
+      assert.equal(retryRes.status, 200);
+
+      const runRetryRes = await fetch(`${BASE_URL}/api/internal/jobs/run`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${CRON_SECRET}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ limit: 5, job_types: ["reaper.sweep"] }),
+      });
+      assert.equal(runRetryRes.status, 200);
+      const retriedRow = await pool.query(
+        `SELECT status FROM background_jobs WHERE id = $1`,
+        [poisonJobId],
+      );
+      assert.equal(retriedRow.rows[0].status, "completed");
+
+      // 20d. Multi-Tenant Custom Domains + Host header cross-tenant isolation
+      assert.equal(
+        (
+          await m11Jar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      const m11OrgRes = await m11Jar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Acme CPA Custom Domain Org" }),
+      });
+      assert.equal(m11OrgRes.status, 201);
+      const m11OrgId = m11OrgRes.json.organization.id;
+      createdOrgIds.push(m11OrgId);
+
+      const customHost = `vault-${Date.now()}.acmecpa.example`;
+      const addDomRes = await m11Jar.req(`/api/orgs/${m11OrgId}/domains`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: customHost }),
+      });
+      assert.equal(addDomRes.status, 201);
+      const domainId = addDomRes.json.domain.id;
+      const domainToken = addDomRes.json.domain.verificationToken;
+      assert.equal(addDomRes.json.domain.status, "pending");
+
+      const verifyDomRes = await m11Jar.req(
+        `/api/orgs/${m11OrgId}/domains/${domainId}/verify`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dev_override_txt: domainToken }),
+        },
+      );
+      assert.equal(verifyDomRes.status, 200);
+      assert.equal(verifyDomRes.json.domain.status, "verified");
+
+      // Create an org dropbox AND a personal dropbox for cross-tenant isolation check
+      const orgBoxRes = await m11Jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Acme CPA Isolated Vault",
+          organization_id: m11OrgId,
+          max_size_bytes: 10 * 1024 * 1024,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(orgBoxRes.status, 201);
+      const orgBoxId = orgBoxRes.json.dropbox.id;
+      createdDropboxIds.push(orgBoxId);
+
+      const personalBoxRes = await m11Jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Unrelated Personal Dropbox",
+          max_size_bytes: 10 * 1024 * 1024,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(personalBoxRes.status, 201);
+      const personalBoxId = personalBoxRes.json.dropbox.id;
+      createdDropboxIds.push(personalBoxId);
+
+      const httpGetWithHost = (reqPath, hostHeader, extraHeaders = {}) =>
+        new Promise((resolve, reject) => {
+          const req = http.request(
+            {
+              hostname: "127.0.0.1",
+              port: PORT,
+              path: reqPath,
+              method: "GET",
+              headers: {
+                Host: hostHeader,
+                ...extraHeaders,
+              },
+            },
+            (res) => {
+              const chunks = [];
+              res.on("data", (d) => chunks.push(d));
+              res.on("end", () =>
+                resolve({
+                  status: res.statusCode,
+                  body: Buffer.concat(chunks).toString("utf8"),
+                }),
+              );
+            },
+          );
+          req.on("error", reject);
+          req.end();
+        });
+
+      // Accessing own org's dropbox over customHost succeeds (200)
+      const ownHostApi = await httpGetWithHost(
+        `/api/dropboxes/${orgBoxId}/public`,
+        customHost,
+      );
+      assert.equal(ownHostApi.status, 200);
+
+      // Accessing personal dropbox over customHost MUST return uniform 410 (tenant isolation)
+      const crossHostApi = await httpGetWithHost(
+        `/api/dropboxes/${personalBoxId}/public`,
+        customHost,
+      );
+      assert.equal(crossHostApi.status, 410);
+
+      // Accessing /u/[personalBoxId] HTML over customHost shows unavailable screen, not personal title
+      const crossHostPage = await httpGetWithHost(`/u/${personalBoxId}`, customHost);
+      assert.equal(crossHostPage.status, 200);
+      assert.equal(crossHostPage.body.includes("Unrelated Personal Dropbox"), false);
+
+      // Spoofing x-gateward-custom-org-id on primary host is stripped by proxy.ts
+      const spoofedPrimary = await httpGetWithHost(
+        `/api/dropboxes/${personalBoxId}/public`,
+        `127.0.0.1:${PORT}`,
+        { "x-gateward-custom-org-id": m11OrgId },
+      );
+      assert.equal(spoofedPrimary.status, 200);
+
+      // Delete custom domain & verify governance audit chain events
+      const delDomRes = await m11Jar.req(
+        `/api/orgs/${m11OrgId}/domains/${domainId}`,
+        { method: "DELETE" },
+      );
+      assert.equal(delDomRes.status, 200);
+
+      const govDomainDb = await pool.query(
+        `SELECT event_type
+         FROM governance_audit_events
+         WHERE scope_id = $1
+           AND event_type IN ('domain.added', 'domain.verified', 'domain.deleted')`,
+        [m11OrgId],
+      );
+      const domTypes = new Set(govDomainDb.rows.map((r) => r.event_type));
+      assert.ok(domTypes.has("domain.added"));
+      assert.ok(domTypes.has("domain.verified"));
+      assert.ok(domTypes.has("domain.deleted"));
+
+      console.log(
+        "[20/20] M11 Production Infra (SKIP LOCKED jobs + dead-letter/retry, Stripe HMAC webhooks + idempotency, custom domain tenant isolation & /health+/metrics) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {
@@ -5458,6 +5879,18 @@ async function main() {
         }
       }
       await pool.query(`DELETE FROM rate_limits`).catch(() => undefined);
+      if (createdJobIds.length > 0) {
+        await pool.query(
+          `DELETE FROM background_jobs WHERE id = ANY($1::uuid[])`,
+          [createdJobIds],
+        );
+      }
+      if (createdStripeEventIds.length > 0) {
+        await pool.query(
+          `DELETE FROM billing_webhook_events WHERE event_id = ANY($1::text[])`,
+          [createdStripeEventIds],
+        );
+      }
       if (createdTransferIds.length > 0) {
         await pool.query(
           `DELETE FROM audit_events WHERE transfer_id = ANY($1::uuid[])`,

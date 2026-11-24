@@ -1,0 +1,188 @@
+import { z } from "zod";
+import { resolveAuthContext } from "@/lib/auth/context";
+import { query, withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import {
+  checkOrgCreateEntitlement,
+  planUpgradeRequiredResponse,
+} from "@/lib/entitlements/enforce";
+import { normalizePlanTier } from "@/lib/entitlements/plans";
+import {
+  buildDomainVerificationTxtName,
+  verifyCustomDomainTxt,
+} from "@/lib/orgs/domains";
+import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+const verifyBodySchema = z
+  .object({
+    dev_override_txt: z.string().trim().max(128).optional(),
+  })
+  .default({});
+
+interface OrgAccessRow {
+  owner_plan_tier: string;
+  member_role: OrgRole | null;
+}
+
+interface CustomDomainRow {
+  id: string;
+  organization_id: string;
+  hostname: string;
+  verification_token: string;
+  status: "pending" | "verified";
+  verified_at: Date | null;
+  created_at: Date;
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string; domainId: string }> },
+): Promise<Response> {
+  const authResult = await resolveAuthContext(request, "orgs:manage");
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+  const auth = authResult.auth;
+  if (auth.authType !== "session") {
+    return jsonNoStore(
+      { error: "Interactive session is required to verify custom domains." },
+      403,
+    );
+  }
+
+  const limited = await enforceUserRateLimit(
+    auth.user.id,
+    RATE_LIMITS.developerManage,
+  );
+  if (limited) return limited;
+
+  const { id: orgId, domainId } = await context.params;
+  if (
+    !orgIdSchema.safeParse(orgId).success ||
+    !orgIdSchema.safeParse(domainId).success
+  ) {
+    return jsonNoStore({ error: "Invalid identifier." }, 400);
+  }
+
+  let devOverrideTxt: string | null = null;
+  const bodyText = await request.text().catch(() => "");
+  if (bodyText.trim().length > 0) {
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(bodyText);
+    } catch {
+      return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+    }
+    const parsed = verifyBodySchema.safeParse(rawJson);
+    if (!parsed.success) {
+      return jsonNoStore({ error: "Invalid verification payload." }, 400);
+    }
+    devOverrideTxt = parsed.data.dev_override_txt ?? null;
+  }
+
+  const orgRes = await query<OrgAccessRow>(
+    `SELECT
+       owner_u.plan_tier AS owner_plan_tier,
+       om.role AS member_role
+     FROM organizations o
+     JOIN users owner_u ON owner_u.id = o.owner_id
+     LEFT JOIN organization_members om
+       ON om.organization_id = o.id
+      AND om.user_id = $2
+      AND om.status = 'active'
+     WHERE o.id = $1
+     LIMIT 1`,
+    [orgId, auth.user.id],
+  );
+  const org = orgRes.rows[0];
+  if (!org || !org.member_role) {
+    return jsonNoStore({ error: "Organization not found." }, 404);
+  }
+  if (org.member_role !== "owner" && org.member_role !== "admin") {
+    return jsonNoStore(
+      { error: "Only organization owners or admins can verify custom domains." },
+      403,
+    );
+  }
+
+  const teamViolation = checkOrgCreateEntitlement(
+    normalizePlanTier(org.owner_plan_tier),
+  );
+  if (teamViolation) {
+    return planUpgradeRequiredResponse(teamViolation);
+  }
+
+  const domainRes = await query<CustomDomainRow>(
+    `SELECT id, organization_id, hostname, verification_token, status, verified_at, created_at
+     FROM org_custom_domains
+     WHERE id = $1
+       AND organization_id = $2
+     LIMIT 1`,
+    [domainId, orgId],
+  );
+  const domain = domainRes.rows[0];
+  if (!domain) {
+    return jsonNoStore({ error: "Custom domain not found." }, 404);
+  }
+
+  const txtCheck = await verifyCustomDomainTxt(
+    domain.hostname,
+    domain.verification_token,
+    { devOverrideTxt },
+  );
+  if (!txtCheck.verified) {
+    return jsonNoStore(
+      {
+        error: txtCheck.reason ?? "DNS TXT verification failed.",
+        code: "DNS_TXT_VERIFICATION_FAILED",
+      },
+      422,
+    );
+  }
+
+  const ipHash = hashClientIp(request);
+  const updated = await withTransaction(async (client) => {
+    const updateRes = await client.query<CustomDomainRow>(
+      `UPDATE org_custom_domains
+       SET status = 'verified',
+           verified_at = COALESCE(verified_at, NOW())
+       WHERE id = $1
+         AND organization_id = $2
+       RETURNING id, organization_id, hostname, verification_token, status, verified_at, created_at`,
+      [domain.id, orgId],
+    );
+    const row = updateRes.rows[0]!;
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "org",
+      scopeId: orgId,
+      actorUserId: auth.user.id,
+      eventType: "domain.verified",
+      targetId: row.id,
+      metadata: {
+        hostname: row.hostname,
+      },
+      ipHash,
+    });
+
+    return row;
+  });
+
+  return jsonNoStore({
+    domain: {
+      id: updated.id,
+      organizationId: updated.organization_id,
+      hostname: updated.hostname,
+      txtRecordName: buildDomainVerificationTxtName(updated.hostname),
+      verificationToken: updated.verification_token,
+      status: updated.status,
+      verifiedAt: updated.verified_at ? updated.verified_at.toISOString() : null,
+      createdAt: updated.created_at.toISOString(),
+    },
+  });
+}

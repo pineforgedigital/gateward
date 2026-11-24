@@ -1,0 +1,231 @@
+import type { BillingProvider, BillingSubscriptionStatus } from "@/lib/billing/provider";
+import { query } from "@/lib/db";
+import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+
+const STRIPE_API_TIMEOUT_MS = 10_000;
+
+interface UserStripeRow {
+  email: string;
+  plan_tier: string;
+  plan_updated_at: Date;
+  billing_customer_id: string | null;
+  billing_subscription_id: string | null;
+}
+
+function getStripeApiBaseUrl(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const configured = env.STRIPE_API_BASE_URL?.trim();
+  return configured ? configured.replace(/\/+$/, "") : "https://api.stripe.com";
+}
+
+function getAppOrigin(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const raw = env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "http://localhost:3000";
+  }
+}
+
+export function getStripeWebhookSecret(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const secret = env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (!secret || secret.startsWith("replace-with-")) {
+    return null;
+  }
+  return secret;
+}
+
+export function isStripeConfigured(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const secretKey = env.STRIPE_SECRET_KEY?.trim();
+  const proPrice = env.STRIPE_PRICE_PRO?.trim();
+  const teamPrice = env.STRIPE_PRICE_TEAM?.trim();
+  return Boolean(secretKey && proPrice && teamPrice);
+}
+
+export function getStripePriceIdForTier(
+  tier: PlanTier,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  if (tier === "pro") {
+    return env.STRIPE_PRICE_PRO?.trim() || null;
+  }
+  if (tier === "team") {
+    return env.STRIPE_PRICE_TEAM?.trim() || null;
+  }
+  return null;
+}
+
+export function mapStripePriceIdToPlanTier(
+  priceId: string | null | undefined,
+  env: Record<string, string | undefined> = process.env,
+): PlanTier | null {
+  if (!priceId) return null;
+  const trimmed = priceId.trim();
+  if (trimmed && trimmed === env.STRIPE_PRICE_PRO?.trim()) {
+    return "pro";
+  }
+  if (trimmed && trimmed === env.STRIPE_PRICE_TEAM?.trim()) {
+    return "team";
+  }
+  return null;
+}
+
+export class StripeBillingProvider implements BillingProvider {
+  readonly providerName = "stripe";
+  readonly isDevSimulator = false;
+
+  private getSecretKey(): string {
+    const key = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!key) {
+      throw new Error("STRIPE_SECRET_KEY is not configured.");
+    }
+    return key;
+  }
+
+  private async postStripeForm<T extends Record<string, unknown>>(
+    path: string,
+    params: URLSearchParams,
+  ): Promise<T> {
+    const baseUrl = getStripeApiBaseUrl();
+    const res = await fetch(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.getSecretKey()}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(STRIPE_API_TIMEOUT_MS),
+    });
+
+    const data = (await res.json().catch(() => null)) as
+      | (T & { error?: { message?: string } })
+      | null;
+
+    if (!res.ok || !data) {
+      throw new Error(
+        data?.error?.message ?? `Stripe API request failed (HTTP ${res.status}).`,
+      );
+    }
+
+    return data;
+  }
+
+  async getSubscriptionStatus(
+    userId: string,
+  ): Promise<BillingSubscriptionStatus> {
+    const res = await query<UserStripeRow>(
+      `SELECT email, plan_tier, plan_updated_at, billing_customer_id, billing_subscription_id
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new Error("Account not found for Stripe billing status lookup.");
+    }
+
+    return {
+      planTier: normalizePlanTier(row.plan_tier),
+      planUpdatedAt: row.plan_updated_at.toISOString(),
+      billingCustomerId: row.billing_customer_id,
+      billingSubscriptionId: row.billing_subscription_id,
+      providerName: this.providerName,
+      devSimulatorEnabled: false,
+    };
+  }
+
+  async createCheckoutSession(
+    userId: string,
+    targetTier: PlanTier,
+  ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }> {
+    const priceId = getStripePriceIdForTier(targetTier);
+    if (!priceId) {
+      throw new Error(`Stripe price ID is not configured for tier '${targetTier}'.`);
+    }
+
+    const userRes = await query<{
+      email: string;
+      billing_customer_id: string | null;
+    }>(
+      `SELECT email, billing_customer_id
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const user = userRes.rows[0];
+    if (!user) {
+      throw new Error("Account not found.");
+    }
+
+    const origin = getAppOrigin();
+    const form = new URLSearchParams();
+    form.set("mode", "subscription");
+    form.set("line_items[0][price]", priceId);
+    form.set("line_items[0][quantity]", "1");
+    form.set("client_reference_id", userId);
+    form.set("metadata[gateward_user_id]", userId);
+    form.set("metadata[target_tier]", targetTier);
+    form.set("subscription_data[metadata][gateward_user_id]", userId);
+    form.set("subscription_data[metadata][target_tier]", targetTier);
+    form.set("success_url", `${origin}/app/billing?checkout=success`);
+    form.set("cancel_url", `${origin}/app/billing?checkout=cancel`);
+    if (user.billing_customer_id) {
+      form.set("customer", user.billing_customer_id);
+    } else {
+      form.set("customer_email", user.email);
+    }
+
+    const session = await this.postStripeForm<{ url?: string }>(
+      "/v1/checkout/sessions",
+      form,
+    );
+    if (!session.url) {
+      throw new Error("Stripe Checkout response did not include a redirect URL.");
+    }
+
+    return {
+      checkoutUrl: session.url,
+      mode: "external",
+    };
+  }
+
+  async createPortalSession(
+    userId: string,
+    returnUrl?: string,
+  ): Promise<{ portalUrl: string }> {
+    const userRes = await query<{ billing_customer_id: string | null }>(
+      `SELECT billing_customer_id
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const customerId = userRes.rows[0]?.billing_customer_id;
+    if (!customerId) {
+      throw new Error("No active Stripe customer profile is attached to this account.");
+    }
+
+    const form = new URLSearchParams();
+    form.set("customer", customerId);
+    form.set("return_url", returnUrl || `${getAppOrigin()}/app/billing`);
+
+    const portal = await this.postStripeForm<{ url?: string }>(
+      "/v1/billing_portal/sessions",
+      form,
+    );
+    if (!portal.url) {
+      throw new Error("Stripe Billing Portal response did not include a redirect URL.");
+    }
+
+    return { portalUrl: portal.url };
+  }
+}

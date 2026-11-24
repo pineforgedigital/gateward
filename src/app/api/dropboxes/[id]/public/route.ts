@@ -4,6 +4,7 @@ import {
   parseStoredIntakeSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { sanitizeStoredBranding } from "@/lib/settings/branding";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -35,13 +36,14 @@ interface TeamRecipientKeyRow {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
 
   const result = await query<PublicDropboxRow>(
     `SELECT
@@ -80,7 +82,7 @@ export async function GET(
   );
 
   const row = result.rows[0];
-  if (!row) {
+  if (!row || (customOrgId && row.organization_id !== customOrgId)) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 
