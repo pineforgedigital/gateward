@@ -9,15 +9,17 @@ import {
   buildBundleManifest,
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
+  type ChunkByteSource,
   decodeBase64Url,
   deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
   encodeMasterTransferKey,
-  encryptChunks,
   encryptMetadata,
   encryptTransferLabel,
+  fromBlob,
   fromBlobs,
+  fromBytes,
   generateMasterTransferKey,
   generatePinSalt,
   generateServerKeyShare,
@@ -28,6 +30,7 @@ import {
   wrapMtkForRecipient,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
+import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 export interface AcceptedContactTarget {
   contactUserId: string;
@@ -140,6 +143,21 @@ type CompletedTransfer =
       pinProtected: boolean;
     };
 
+interface PendingResumeUpload {
+  transferUuid: string;
+  chunkSource: ChunkByteSource;
+  chunkCount: number;
+  mtkCopy: Uint8Array<ArrayBuffer>;
+  payloadKey: CryptoKey;
+  encryptedMetadata: Uint8Array<ArrayBuffer>;
+  encryptedOutboundLabel: string | null;
+  expiresAt: string;
+  burnAfterView: boolean;
+  pinProtected: boolean;
+  isSplitKeyEmail: boolean;
+  recipientEmail: string;
+}
+
 interface SendTransferFormProps {
   acceptedContacts?: AcceptedContactTarget[];
   planTier?: PlanTier;
@@ -153,6 +171,7 @@ export function SendTransferForm({
   const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
     useVaultKey();
   const dispatchInFlightRef = useRef(false);
+  const pendingResumeRef = useRef<PendingResumeUpload | null>(null);
 
   const [mode, setMode] = useState<PayloadMode>("secret");
   const [deliveryChannel, setDeliveryChannel] =
@@ -174,6 +193,20 @@ export function SendTransferForm({
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
+  const [canResumeUpload, setCanResumeUpload] = useState(false);
+
+  useEffect(() => {
+    const clearPendingResume = () => {
+      if (pendingResumeRef.current) {
+        pendingResumeRef.current.mtkCopy.fill(0);
+        pendingResumeRef.current = null;
+      }
+    };
+    window.addEventListener("pagehide", clearPendingResume);
+    return () => {
+      window.removeEventListener("pagehide", clearPendingResume);
+    };
+  }, []);
 
   const [pendingUndo, setPendingUndo] = useState<PendingUndoSend | null>(null);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState(UNDO_SEND_SECONDS);
@@ -458,7 +491,7 @@ export function SendTransferForm({
         mode === "secret" ? secretBytes!.byteLength : selectedBundleBytes;
 
       let metadata: TransferMetadata;
-      let payloadInput: Uint8Array | Blob | ReturnType<typeof fromBlobs>;
+      let chunkSource: ChunkByteSource;
       if (mode === "secret") {
         const chunkCount = calculateChunkCount(totalSizeBytes);
         metadata = {
@@ -469,7 +502,7 @@ export function SendTransferForm({
           chunkCount,
           chunkSizeBytes: CHUNK_SIZE_BYTES,
         };
-        payloadInput = secretBytes!;
+        chunkSource = fromBytes(secretBytes!);
       } else if (selectedFiles.length === 1) {
         const single = selectedFiles[0]!;
         const chunkCount = calculateChunkCount(single.size);
@@ -482,11 +515,17 @@ export function SendTransferForm({
           chunkCount,
           chunkSizeBytes: CHUNK_SIZE_BYTES,
         };
-        payloadInput = single;
+        chunkSource = fromBlob(single);
       } else {
         metadata = buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES);
-        payloadInput = fromBlobs(selectedFiles);
+        chunkSource = fromBlobs(selectedFiles);
       }
+
+      if (pendingResumeRef.current) {
+        pendingResumeRef.current.mtkCopy.fill(0);
+        pendingResumeRef.current = null;
+      }
+      setCanResumeUpload(false);
 
       const chunkCount = metadata.chunkCount;
 
@@ -551,34 +590,20 @@ export function SendTransferForm({
           initData.transfer_uuid,
         );
 
-        for await (const chunk of encryptChunks(payloadInput, {
+        await uploadEncryptedChunksParallel({
+          source: chunkSource,
           payloadKey: subkeys.payloadKey,
           transferUuid: initData.transfer_uuid,
-        })) {
-          const uploadUrl = initData.upload_urls[chunk.chunkIndex];
-          if (!uploadUrl) {
-            throw new Error(
-              `Missing presigned upload URL for chunk ${chunk.chunkIndex}.`,
-            );
-          }
-
-          setProgress({
-            completedChunks: chunk.chunkIndex,
-            totalChunks: chunk.totalChunks,
-            statusMessage: `Encrypting & uploading locally — chunk ${chunk.chunkIndex + 1} of ${chunk.totalChunks}...`,
-          });
-
-          const putRes = await fetch(uploadUrl, {
-            method: "PUT",
-            headers: { "Content-Type": "application/octet-stream" },
-            body: chunk.ciphertext,
-          });
-          if (!putRes.ok) {
-            throw new Error(
-              `Encrypted chunk ${chunk.chunkIndex + 1} upload failed (HTTP ${putRes.status}).`,
-            );
-          }
-        }
+          chunkCount,
+          uploadUrls: initData.upload_urls,
+          onProgress: ({ completedChunks, totalChunks }) => {
+            setProgress({
+              completedChunks,
+              totalChunks,
+              statusMessage: `Encrypting & uploading chunks (${completedChunks}/${totalChunks})...`,
+            });
+          },
+        });
 
         if (secretBytes) secretBytes.fill(0);
 
@@ -702,45 +727,48 @@ export function SendTransferForm({
         initData.transfer_uuid,
       );
 
-      for await (const chunk of encryptChunks(payloadInput, {
-        payloadKey,
-        transferUuid: initData.transfer_uuid,
-      })) {
-        const uploadUrl = initData.upload_urls[chunk.chunkIndex];
-        if (!uploadUrl) {
-          throw new Error(
-            `Missing presigned upload URL for chunk ${chunk.chunkIndex}.`,
-          );
-        }
-
-        setProgress({
-          completedChunks: chunk.chunkIndex,
-          totalChunks: chunk.totalChunks,
-          statusMessage: `Encrypting & uploading locally — chunk ${chunk.chunkIndex + 1} of ${chunk.totalChunks}...`,
-        });
-
-        const putRes = await fetch(uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: chunk.ciphertext,
-        });
-
-        if (!putRes.ok) {
-          throw new Error(
-            `Encrypted chunk ${chunk.chunkIndex + 1} upload failed (HTTP ${putRes.status}).`,
-          );
-        }
-
-        setProgress({
-          completedChunks: chunk.chunkIndex + 1,
-          totalChunks: chunk.totalChunks,
-          statusMessage: `Encrypted & uploaded chunk ${chunk.chunkIndex + 1} of ${chunk.totalChunks}`,
-        });
-      }
-
       const encryptedOutboundLabel = await buildOptionalEncryptedLabel(
         initData.transfer_uuid,
       );
+
+      const mtkCopy = new Uint8Array(mtk.byteLength);
+      mtkCopy.set(mtk);
+
+      try {
+        await uploadEncryptedChunksParallel({
+          source: chunkSource,
+          payloadKey,
+          transferUuid: initData.transfer_uuid,
+          chunkCount,
+          uploadUrls: initData.upload_urls,
+          onProgress: ({ completedChunks, totalChunks }) => {
+            setProgress({
+              completedChunks,
+              totalChunks,
+              statusMessage: `Encrypting & uploading chunks (${completedChunks}/${totalChunks})...`,
+            });
+          },
+        });
+      } catch (uploadErr) {
+        pendingResumeRef.current = {
+          transferUuid: initData.transfer_uuid,
+          chunkSource,
+          chunkCount,
+          mtkCopy,
+          payloadKey,
+          encryptedMetadata: new Uint8Array(encryptedMetadata),
+          encryptedOutboundLabel: encryptedOutboundLabel ?? null,
+          expiresAt: initData.expires_at,
+          burnAfterView: selectedPreset.burnAfterView,
+          pinProtected: effectivePinEnabled,
+          isSplitKeyEmail,
+          recipientEmail: normalizedEmail,
+        };
+        setCanResumeUpload(true);
+        throw uploadErr;
+      }
+
+      mtkCopy.fill(0);
 
       const completeRes = await fetch(
         `/api/transfers/${initData.transfer_uuid}/complete`,
@@ -812,6 +840,111 @@ export function SendTransferForm({
       if (mtk) mtk.fill(0);
       if (serverKeyShare) serverKeyShare.fill(0);
       if (pinKey) pinKey.fill(0);
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleResumeFailedUpload() {
+    const resume = pendingResumeRef.current;
+    if (!resume || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    setProgress({
+      completedChunks: 0,
+      totalChunks: resume.chunkCount,
+      statusMessage: "Checking persisted chunks on storage server...",
+    });
+
+    try {
+      const resumeRes = await fetch(
+        `/api/transfers/${resume.transferUuid}/resume`,
+        { method: "POST" },
+      );
+      if (!resumeRes.ok) {
+        const err = (await resumeRes.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Unable to resume pending transfer.");
+      }
+
+      const resumeData = (await resumeRes.json()) as {
+        uploaded_chunks: number[];
+        upload_urls: Record<number, string>;
+      };
+
+      await uploadEncryptedChunksParallel({
+        source: resume.chunkSource,
+        payloadKey: resume.payloadKey,
+        transferUuid: resume.transferUuid,
+        chunkCount: resume.chunkCount,
+        uploadUrls: resumeData.upload_urls,
+        skipChunkIndices: new Set(resumeData.uploaded_chunks),
+        onProgress: ({ completedChunks, totalChunks }) => {
+          setProgress({
+            completedChunks,
+            totalChunks,
+            statusMessage: `Resuming upload (${completedChunks}/${totalChunks})...`,
+          });
+        },
+      });
+
+      const completeRes = await fetch(
+        `/api/transfers/${resume.transferUuid}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            encrypted_metadata: encodeBase64Url(resume.encryptedMetadata),
+            ...(resume.encryptedOutboundLabel
+              ? { encrypted_sender_label: resume.encryptedOutboundLabel }
+              : {}),
+          }),
+        },
+      );
+      if (!completeRes.ok) {
+        const err = (await completeRes.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Failed to finalize resumed transfer.");
+      }
+
+      const encodedMtk = encodeMasterTransferKey(resume.mtkCopy);
+      resume.mtkCopy.fill(0);
+      pendingResumeRef.current = null;
+      setCanResumeUpload(false);
+
+      if (resume.isSplitKeyEmail) {
+        setPendingUndo({
+          kind: "split_key_email",
+          transferUuid: resume.transferUuid,
+          recipientEmail: resume.recipientEmail,
+          keyABase64Url: encodedMtk,
+          expiresAt: resume.expiresAt,
+          burnAfterView: resume.burnAfterView,
+          pinProtected: resume.pinProtected,
+        });
+        setUndoSecondsLeft(UNDO_SEND_SECONDS);
+      } else {
+        setCompleted({
+          channel: "magic_link",
+          shareUrl: `${window.location.origin}/d/${resume.transferUuid}#${encodedMtk}`,
+          transferUuid: resume.transferUuid,
+          expiresAt: resume.expiresAt,
+          burnAfterView: resume.burnAfterView,
+          pinProtected: resume.pinProtected,
+        });
+      }
+
+      setSecretText("");
+      setSelectedFiles([]);
+      setProgress(null);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Resume upload failed.",
+      );
+      setProgress(null);
+    } finally {
       setIsSubmitting(false);
     }
   }
@@ -1474,9 +1607,19 @@ export function SendTransferForm({
         errorMessage && (
           <div
             role="alert"
-            className="mt-5 rounded-md border border-danger/40 bg-danger/10 p-3.5 text-sm text-rose-200"
+            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger/40 bg-danger/10 p-3.5 text-sm text-rose-200"
           >
-            {errorMessage}
+            <span>{errorMessage}</span>
+            {canResumeUpload && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleResumeFailedUpload()}
+                className="rounded-md bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-40"
+              >
+                Resume Failed Upload
+              </button>
+            )}
           </div>
         )
       )}

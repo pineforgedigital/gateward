@@ -2,7 +2,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
-import { deleteTransferChunks } from "@/lib/storage/s3";
+import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
@@ -102,19 +102,23 @@ export async function POST(
     );
   }
 
-  await deleteTransferChunks(row.id, row.chunk_count);
+  await deleteTransferPrefixObjects(row.id);
 
   const ipHash = hashClientIp(request);
   const purgedAt = await withTransaction(async (client) => {
     const updated = await client.query<{ storage_purged_at: Date }>(
       `UPDATE transfers
        SET storage_purged_at = COALESCE(storage_purged_at, NOW()),
+           burn_grace_until = NULL,
            server_key_share = NULL
        WHERE id = $1
        RETURNING storage_purged_at`,
       [row.id],
     );
 
+    await client.query(`DELETE FROM transfer_chunks WHERE transfer_id = $1`, [
+      row.id,
+    ]);
     await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
       row.id,
     ]);

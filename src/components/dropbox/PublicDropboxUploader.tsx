@@ -9,8 +9,8 @@ import {
   decodeBase64Url,
   deriveTransferKeys,
   encodeBase64Url,
-  encryptChunks,
   encryptMetadata,
+  fromBlob,
   fromBlobs,
   generateMasterTransferKey,
   type TransferMetadata,
@@ -18,6 +18,7 @@ import {
   wrapMtkForRecipients,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
+import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 export interface PublicDropboxInfo {
   id: string;
@@ -171,42 +172,23 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
 
       const payloadSource =
         selectedFiles.length === 1
-          ? selectedFiles[0]!
+          ? fromBlob(selectedFiles[0]!)
           : fromBlobs(selectedFiles);
 
-      for await (const chunk of encryptChunks(payloadSource, {
+      await uploadEncryptedChunksParallel({
+        source: payloadSource,
         payloadKey: transferKeys.payloadKey,
         transferUuid: initData.transfer_uuid,
-      })) {
-        const putUrl = initData.upload_urls[chunk.chunkIndex];
-        if (!putUrl) {
-          throw new Error(`Missing upload URL for chunk ${chunk.chunkIndex}.`);
-        }
-
-        setProgress({
-          completedChunks: chunk.chunkIndex,
-          totalChunks: chunk.totalChunks,
-          label: `Encrypting to recipient's public key — chunk ${chunk.chunkIndex + 1} of ${chunk.totalChunks}...`,
-        });
-
-        const putRes = await fetch(putUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: chunk.ciphertext,
-        });
-
-        if (!putRes.ok) {
-          throw new Error(
-            `Chunk ${chunk.chunkIndex + 1} upload failed (HTTP ${putRes.status}).`,
-          );
-        }
-
-        setProgress({
-          completedChunks: chunk.chunkIndex + 1,
-          totalChunks: chunk.totalChunks,
-          label: `Encrypted & uploaded chunk ${chunk.chunkIndex + 1} of ${chunk.totalChunks}`,
-        });
-      }
+        chunkCount,
+        uploadUrls: initData.upload_urls,
+        onProgress: ({ completedChunks, totalChunks }) => {
+          setProgress({
+            completedChunks,
+            totalChunks,
+            label: `Encrypting & uploading chunks (${completedChunks}/${totalChunks})...`,
+          });
+        },
+      });
 
       const completeRes = await fetch(
         `/api/dropboxes/${activeDropbox.id}/complete`,

@@ -4,7 +4,11 @@ import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
+import {
+  createPresignedGetUrls,
+  deleteTransferPrefixObjects,
+} from "@/lib/storage/s3";
+import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   MAX_OTP_ATTEMPTS,
@@ -37,21 +41,25 @@ interface LockedOtpRow {
 
 async function purgeExpiredTransfer(
   transferId: string,
-  chunkCount: number,
+  _chunkCount: number,
   ipHash: string,
 ): Promise<void> {
   try {
-    await deleteTransferChunks(transferId, chunkCount);
+    await deleteTransferPrefixObjects(transferId);
     await withTransaction(async (client) => {
       const updated = await client.query<{ id: string }>(
         `UPDATE transfers
          SET storage_purged_at = NOW(),
+             burn_grace_until = NULL,
              server_key_share = NULL
          WHERE id = $1
            AND storage_purged_at IS NULL
          RETURNING id`,
         [transferId],
       );
+      await client.query(`DELETE FROM transfer_chunks WHERE transfer_id = $1`, [
+        transferId,
+      ]);
       await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
         transferId,
       ]);
@@ -251,13 +259,21 @@ export async function POST(
       );
     }
 
+    const burnGraceSeconds = row.burn_after_view
+      ? computeBurnGraceSeconds(row.chunk_count)
+      : 0;
+
     await client.query(
       `UPDATE transfers
        SET download_count = download_count + 1,
            status = CASE WHEN burn_after_view THEN 'burned' ELSE status END,
-           server_key_share = CASE WHEN burn_after_view THEN NULL ELSE server_key_share END
+           server_key_share = CASE WHEN burn_after_view THEN NULL ELSE server_key_share END,
+           burn_grace_until = CASE
+             WHEN burn_after_view THEN NOW() + make_interval(secs => $2)
+             ELSE burn_grace_until
+           END
        WHERE id = $1`,
-      [row.id],
+      [row.id, burnGraceSeconds],
     );
 
     await insertAuditEvent(client, {
@@ -291,15 +307,20 @@ export async function POST(
 
   if (outcome.kind === "auto_burned") {
     try {
-      await deleteTransferChunks(id, outcome.chunkCount);
+      await deleteTransferPrefixObjects(id);
       await withTransaction(async (client) => {
         const purged = await client.query<{ id: string }>(
           `UPDATE transfers
            SET storage_purged_at = NOW(),
+               burn_grace_until = NULL,
                server_key_share = NULL
            WHERE id = $1
              AND storage_purged_at IS NULL
            RETURNING id`,
+          [id],
+        );
+        await client.query(
+          `DELETE FROM transfer_chunks WHERE transfer_id = $1`,
           [id],
         );
         await client.query(

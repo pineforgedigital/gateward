@@ -1,0 +1,215 @@
+import { decryptChunk, deriveTransferKeys } from "@/lib/crypto";
+
+export interface OpfsDecryptRequest {
+  readonly type: "decrypt";
+  readonly transferUuid: string;
+  readonly mtkBuffer: ArrayBuffer;
+  readonly pinKeyBuffer: ArrayBuffer | null;
+  readonly serverKeyShareBuffer: ArrayBuffer | null;
+  readonly downloadUrls: readonly string[];
+  readonly expectedChunkCount: number;
+  readonly tempFilename: string;
+  readonly concurrency?: number;
+}
+
+export interface OpfsWipeRequest {
+  readonly type: "wipe";
+  readonly tempFilename: string;
+}
+
+export type OpfsWorkerRequest = OpfsDecryptRequest | OpfsWipeRequest;
+
+export type OpfsWorkerResponse =
+  | {
+      readonly type: "progress";
+      readonly completedChunks: number;
+      readonly totalChunks: number;
+    }
+  | {
+      readonly type: "complete";
+      readonly tempFilename: string;
+      readonly totalBytesWritten: number;
+    }
+  | {
+      readonly type: "wiped";
+      readonly tempFilename: string;
+    }
+  | {
+      readonly type: "error";
+      readonly message: string;
+    };
+
+interface SyncAccessHandle {
+  write(data: ArrayBufferView | ArrayBuffer, options?: { at?: number }): number;
+  flush(): void;
+  close(): void;
+  truncate(newSize: number): void;
+}
+
+interface WorkerFileHandle extends FileSystemFileHandle {
+  createSyncAccessHandle(): Promise<SyncAccessHandle>;
+}
+
+const workerScope = globalThis as unknown as {
+  addEventListener: (
+    type: "message",
+    listener: (event: MessageEvent<OpfsWorkerRequest>) => void,
+  ) => void;
+  postMessage: (message: OpfsWorkerResponse) => void;
+};
+
+async function handleWipe(tempFilename: string): Promise<void> {
+  const root = await navigator.storage.getDirectory();
+  try {
+    const fileHandle = (await root.getFileHandle(
+      tempFilename,
+    )) as WorkerFileHandle;
+    const syncHandle = await fileHandle.createSyncAccessHandle();
+    try {
+      syncHandle.truncate(0);
+      syncHandle.flush();
+    } finally {
+      syncHandle.close();
+    }
+  } catch {
+    // Ignore if already removed or missing.
+  }
+
+  try {
+    await root.removeEntry(tempFilename);
+  } catch {
+    // Ignore missing entry.
+  }
+
+  workerScope.postMessage({ type: "wiped", tempFilename });
+}
+
+async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
+  const mtk = new Uint8Array(req.mtkBuffer);
+  const pinKey = req.pinKeyBuffer ? new Uint8Array(req.pinKeyBuffer) : undefined;
+  const serverKeyShare = req.serverKeyShareBuffer
+    ? new Uint8Array(req.serverKeyShareBuffer)
+    : undefined;
+
+  let payloadKey: CryptoKey;
+  try {
+    const keys = await deriveTransferKeys(
+      mtk,
+      req.transferUuid,
+      pinKey,
+      serverKeyShare,
+    );
+    payloadKey = keys.payloadKey;
+  } finally {
+    mtk.fill(0);
+    if (pinKey) pinKey.fill(0);
+    if (serverKeyShare) serverKeyShare.fill(0);
+  }
+
+  const root = await navigator.storage.getDirectory();
+  const fileHandle = (await root.getFileHandle(req.tempFilename, {
+    create: true,
+  })) as WorkerFileHandle;
+  const syncHandle = await fileHandle.createSyncAccessHandle();
+  syncHandle.truncate(0);
+
+  const totalChunks = req.expectedChunkCount;
+  const concurrency = Math.max(
+    1,
+    Math.min(4, Math.trunc(req.concurrency ?? 3)),
+  );
+  let writeOffset = 0;
+
+  try {
+    for (let batchStart = 0; batchStart < totalChunks; batchStart += concurrency) {
+      const batchEnd = Math.min(totalChunks, batchStart + concurrency);
+      const cipherBatch = await Promise.all(
+        Array.from({ length: batchEnd - batchStart }, async (_, idxOffset) => {
+          const chunkIndex = batchStart + idxOffset;
+          const url = req.downloadUrls[chunkIndex];
+          if (!url) {
+            throw new Error(`Missing download URL for chunk ${chunkIndex}.`);
+          }
+          const res = await fetch(url);
+          if (!res.ok) {
+            throw new Error(
+              `Failed to download chunk ${chunkIndex + 1} (HTTP ${res.status}).`,
+            );
+          }
+          return new Uint8Array(await res.arrayBuffer());
+        }),
+      );
+
+      for (let i = 0; i < cipherBatch.length; i++) {
+        const chunkIndex = batchStart + i;
+        const encryptedChunk = cipherBatch[i]!;
+        const plaintext = await decryptChunk({
+          ciphertext: encryptedChunk,
+          payloadKey,
+          transferUuid: req.transferUuid,
+          chunkIndex,
+          isLastChunk: chunkIndex === totalChunks - 1,
+        });
+
+        try {
+          syncHandle.write(plaintext, { at: writeOffset });
+          writeOffset += plaintext.byteLength;
+        } finally {
+          plaintext.fill(0);
+        }
+
+        workerScope.postMessage({
+          type: "progress",
+          completedChunks: chunkIndex + 1,
+          totalChunks,
+        });
+      }
+    }
+
+    syncHandle.flush();
+    syncHandle.close();
+
+    workerScope.postMessage({
+      type: "complete",
+      tempFilename: req.tempFilename,
+      totalBytesWritten: writeOffset,
+    });
+  } catch (err) {
+    try {
+      syncHandle.truncate(0);
+      syncHandle.flush();
+      syncHandle.close();
+    } catch {
+      // ignore handle close error
+    }
+    try {
+      await root.removeEntry(req.tempFilename);
+    } catch {
+      // ignore removal error
+    }
+    throw err;
+  }
+}
+
+workerScope.addEventListener("message", (event: MessageEvent<OpfsWorkerRequest>) => {
+  const payload = event.data;
+  if (payload.type === "wipe") {
+    void handleWipe(payload.tempFilename).catch((err) => {
+      workerScope.postMessage({
+        type: "error",
+        message: err instanceof Error ? err.message : "Failed to wipe OPFS file.",
+      });
+    });
+    return;
+  }
+
+  void handleDecryptToOpfs(payload).catch((err) => {
+    workerScope.postMessage({
+      type: "error",
+      message:
+        err instanceof Error
+          ? err.message
+          : "Streaming decryption failed in OPFS worker.",
+    });
+  });
+});

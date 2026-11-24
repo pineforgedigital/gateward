@@ -2,7 +2,7 @@ import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { verifyCronBearerToken } from "@/lib/security/cron-auth";
 import { hashIp } from "@/lib/security/ip-hash";
-import { deleteTransferChunks } from "@/lib/storage/s3";
+import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +23,10 @@ export async function POST(request: Request): Promise<Response> {
      FROM transfers
      WHERE storage_purged_at IS NULL
        AND (
-         (status = 'pending' AND created_at <= NOW() - INTERVAL '1 hour')
+         (status = 'pending' AND (created_at <= NOW() - INTERVAL '24 hours' OR expires_at <= NOW()))
          OR (status = 'active' AND expires_at <= NOW())
-         OR status IN ('expired', 'burned')
+         OR status = 'expired'
+         OR (status = 'burned' AND (burn_grace_until IS NULL OR burn_grace_until <= NOW()))
        )
      ORDER BY created_at ASC
      LIMIT 100`,
@@ -40,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
 
   for (const row of candidates.rows) {
     try {
-      await deleteTransferChunks(row.id, row.chunk_count);
+      await deleteTransferPrefixObjects(row.id);
       const nextStatus = row.status === "burned" ? "burned" : "expired";
 
       const updated = await withTransaction(async (client) => {
@@ -48,6 +49,7 @@ export async function POST(request: Request): Promise<Response> {
           `UPDATE transfers
            SET status = $2,
                storage_purged_at = NOW(),
+               burn_grace_until = NULL,
                server_key_share = NULL
            WHERE id = $1
              AND storage_purged_at IS NULL
@@ -55,6 +57,10 @@ export async function POST(request: Request): Promise<Response> {
           [row.id, nextStatus],
         );
 
+        await client.query(
+          `DELETE FROM transfer_chunks WHERE transfer_id = $1`,
+          [row.id],
+        );
         await client.query(
           `DELETE FROM transfer_otps WHERE transfer_id = $1`,
           [row.id],

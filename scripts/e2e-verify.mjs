@@ -657,7 +657,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/14] Server ready at ${BASE_URL}`);
+    console.log(`[1/15] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -757,7 +757,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/14] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/15] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -860,7 +860,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/14] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/15] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -967,7 +967,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/14] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/15] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     // First confirm Free plan denies custom branding, then upgrade Alice to Pro
@@ -1161,7 +1161,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/14] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/15] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1305,7 +1305,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/14] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/15] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1361,7 +1361,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/14] Sliding-window 429 rate limiting passed");
+    console.log("[7/15] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1390,7 +1390,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/14] Public CSP headers & reaper cleanup passed");
+    console.log("[8/15] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1781,7 +1781,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/14] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/15] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1897,7 +1897,7 @@ async function main() {
     }
 
     console.log(
-      "[10/14] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/15] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2097,7 +2097,7 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/14] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/15] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
@@ -2262,7 +2262,7 @@ async function main() {
     assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
 
     console.log(
-      "[12/14] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+      "[12/15] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
     );
 
     // 13. Organizations, RBAC, Multi-Recipient X25519 Team Dropboxes & Revocation
@@ -2727,7 +2727,7 @@ async function main() {
     );
 
     console.log(
-      "[13/14] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
+      "[13/15] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
     // 14. Public Growth Site (/, /verify, /solutions) & Passkey PRF Vault APIs
@@ -2745,7 +2745,8 @@ async function main() {
       assert.ok(pn1 && pn2 && pn1 !== pn2, `${pubPath} CSP nonces must rotate`);
       assert.equal(pubR1.headers.get("referrer-policy"), "no-referrer");
       assert.ok(
-        pubHtml.includes(marker),
+        pubHtml.includes(marker) ||
+        pubHtml.includes(marker.replaceAll("&", "&amp;")),
         `${pubPath} missing expected marker: ${marker}`,
       );
       assert.equal(
@@ -2851,7 +2852,273 @@ async function main() {
     assert.equal(prfCredsAfterDelete.json.credentials.length, 0);
 
     console.log(
-      "[14/14] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
+      "[14/15] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
+    );
+
+    // 15. Resumable Multi-GiB Uploads, S3 Chunk Verification, Concurrency Race & Orphan Reaper
+    const FIVE_MIB = 5 * 1024 * 1024;
+    const resumeTotalSize = FIVE_MIB + 64;
+    const resumeInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 2,
+        total_size_bytes: resumeTotalSize,
+        ttl_seconds: 86400,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(resumeInit.status, 201);
+    const tResumeId = resumeInit.json.transfer_uuid;
+    createdTransferIds.push(tResumeId);
+
+    const rMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const rKeys = await deriveTransferKeys(rMtk, tResumeId);
+    const rChunk0Plain = new Uint8Array(FIVE_MIB);
+    for (let offset = 0; offset < FIVE_MIB; offset += 65_536) {
+      webcrypto.getRandomValues(
+        rChunk0Plain.subarray(offset, Math.min(offset + 65_536, FIVE_MIB)),
+      );
+    }
+    const rChunk1Plain = webcrypto.getRandomValues(new Uint8Array(64));
+    const rChunk0Enc = await encryptAesGcm(
+      rKeys.payloadKey,
+      rChunk0Plain,
+      buildChunkAad(tResumeId, 0, false),
+    );
+    const rChunk1Enc = await encryptAesGcm(
+      rKeys.payloadKey,
+      rChunk1Plain,
+      buildChunkAad(tResumeId, 1, true),
+    );
+    const rMetaEnc = await encryptAesGcm(
+      rKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "file",
+          filename: "resumable-test.bin",
+          mimeType: "application/octet-stream",
+          originalSizeBytes: resumeTotalSize,
+          chunkCount: 2,
+          chunkSizeBytes: FIVE_MIB,
+        }),
+      ),
+      textEncoder.encode(tResumeId),
+    );
+
+    // Upload ONLY chunk 0 -> /complete must reject missing chunk 1
+    assert.equal(
+      (
+        await fetch(resumeInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: rChunk0Enc,
+        })
+      ).status,
+      200,
+    );
+    const incompleteComplete = await alice.req(
+      `/api/transfers/${tResumeId}/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ encrypted_metadata: b64uEncode(rMetaEnc) }),
+      },
+    );
+    assert.equal(incompleteComplete.status, 400);
+    assert.deepEqual(incompleteComplete.json.missing_chunks, [1]);
+
+    // Call /resume -> should return uploaded=[0], missing=[1], and PUT URL ONLY for chunk 1
+    const resumeRes = await alice.req(`/api/transfers/${tResumeId}/resume`, {
+      method: "POST",
+    });
+    assert.equal(resumeRes.status, 200);
+    assert.deepEqual(resumeRes.json.uploaded_chunks, [0]);
+    assert.deepEqual(resumeRes.json.missing_chunks, [1]);
+    assert.equal(resumeRes.json.upload_urls["0"], undefined);
+    assert.ok(resumeRes.json.upload_urls["1"]);
+
+    // Finish uploading chunk 1 using resumed URL, then /complete succeeds & persists transfer_chunks
+    assert.equal(
+      (
+        await fetch(resumeRes.json.upload_urls["1"], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: rChunk1Enc,
+        })
+      ).status,
+      200,
+    );
+    const goodComplete = await alice.req(
+      `/api/transfers/${tResumeId}/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ encrypted_metadata: b64uEncode(rMetaEnc) }),
+      },
+    );
+    assert.equal(goodComplete.status, 200);
+
+    const tcRows = await pool.query(
+      `SELECT chunk_index, size_bytes FROM transfer_chunks WHERE transfer_id = $1 ORDER BY chunk_index ASC`,
+      [tResumeId],
+    );
+    assert.equal(tcRows.rows.length, 2);
+    assert.equal(Number(tcRows.rows[0].size_bytes), FIVE_MIB + 28);
+    assert.equal(Number(tcRows.rows[1].size_bytes), 64 + 28);
+
+    const dCspRes = await fetch(`${BASE_URL}/d/${tResumeId}`);
+    assert.equal(dCspRes.status, 200);
+    assert.ok(
+      (dCspRes.headers.get("content-security-policy") ?? "").includes(
+        "worker-src 'self'",
+      ),
+    );
+
+    // Concurrency Race Stress Test on Burn-After-View (8 parallel /reveal requests -> strictly 1 winner)
+    const racePayload = textEncoder.encode("burn-concurrency-race-secret");
+    const raceInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: racePayload.byteLength,
+        ttl_seconds: 86400,
+        burn_after_view: true,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(raceInit.status, 201);
+    const tRaceId = raceInit.json.transfer_uuid;
+    createdTransferIds.push(tRaceId);
+    const raceMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const raceKeys = await deriveTransferKeys(raceMtk, tRaceId);
+    const raceChunkEnc = await encryptAesGcm(
+      raceKeys.payloadKey,
+      racePayload,
+      buildChunkAad(tRaceId, 0, true),
+    );
+    const raceMetaEnc = await encryptAesGcm(
+      raceKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain; charset=utf-8",
+          originalSizeBytes: racePayload.byteLength,
+          chunkCount: 1,
+          chunkSizeBytes: FIVE_MIB,
+        }),
+      ),
+      textEncoder.encode(tRaceId),
+    );
+    assert.equal(
+      (
+        await fetch(raceInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: raceChunkEnc,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await alice.req(`/api/transfers/${tRaceId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ encrypted_metadata: b64uEncode(raceMetaEnc) }),
+        })
+      ).status,
+      200,
+    );
+
+    const raceResults = await Promise.all(
+      Array.from({ length: 8 }, (_, idx) =>
+        fetch(`${BASE_URL}/api/transfers/${tRaceId}/reveal`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": `198.51.100.${150 + idx}`,
+          },
+          body: "{}",
+        }),
+      ),
+    );
+    const raceStatuses = raceResults.map((r) => r.status);
+    assert.equal(
+      raceStatuses.filter((s) => s === 200).length,
+      1,
+      `Expected strictly 1 winner from 8 concurrent reveals, got: ${raceStatuses.join(",")}`,
+    );
+    assert.equal(raceStatuses.filter((s) => s === 410).length, 7);
+
+    // Reaper must respect burn_grace_until lease until /confirm-burn completes
+    const graceCheck = await pool.query(
+      `SELECT status, burn_grace_until, storage_purged_at FROM transfers WHERE id = $1`,
+      [tRaceId],
+    );
+    assert.equal(graceCheck.rows[0].status, "burned");
+    assert.ok(graceCheck.rows[0].burn_grace_until !== null);
+    assert.equal(graceCheck.rows[0].storage_purged_at, null);
+
+    await fetch(`${BASE_URL}/api/internal/reaper`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${CRON_SECRET}` },
+    });
+    await assertS3Present(s3, tRaceId);
+
+    const confirmRaceRes = await fetch(
+      `${BASE_URL}/api/transfers/${tRaceId}/confirm-burn`,
+      { method: "POST" },
+    );
+    assert.equal(confirmRaceRes.status, 200);
+    await assertS3Gone(s3, tRaceId, 1);
+
+    // Abandoned pending upload orphan sweep via reaper
+    const orphanPayload = textEncoder.encode("abandoned-pending-chunk");
+    const orphanInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: orphanPayload.byteLength,
+        ttl_seconds: 86400,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(orphanInit.status, 201);
+    const tOrphanId = orphanInit.json.transfer_uuid;
+    createdTransferIds.push(tOrphanId);
+    assert.equal(
+      (
+        await fetch(orphanInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: new Uint8Array(orphanPayload.byteLength + 28),
+        })
+      ).status,
+      200,
+    );
+    await assertS3Present(s3, tOrphanId);
+    await pool.query(
+      `UPDATE transfers SET created_at = NOW() - INTERVAL '25 hours' WHERE id = $1`,
+      [tOrphanId],
+    );
+    const reaperOrphanRes = await fetch(`${BASE_URL}/api/internal/reaper`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${CRON_SECRET}` },
+    });
+    assert.equal(reaperOrphanRes.status, 200);
+    const reaperOrphanJson = await reaperOrphanRes.json();
+    assert.ok(reaperOrphanJson.pending_orphans_purged >= 1);
+    await assertS3Gone(s3, tOrphanId, 1);
+
+    console.log(
+      "[15/15] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

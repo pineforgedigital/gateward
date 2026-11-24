@@ -8,6 +8,10 @@ import { sendEmail } from "@/lib/email/mailer";
 import { renderContactDropNotificationEmail } from "@/lib/email/templates";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  persistVerifiedChunks,
+  verifyTransferChunksInStorage,
+} from "@/lib/storage/verify-chunks";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
   decodeEncryptedLabelBase64Url,
@@ -24,6 +28,8 @@ interface PendingContactDropRow {
   id: string;
   recipient_id: string | null;
   burn_after_view: boolean;
+  chunk_count: number;
+  total_size_bytes: string;
 }
 
 interface CompletedContactDropRow {
@@ -100,12 +106,44 @@ export async function POST(
     if (limited) return limited;
   }
 
+  const preCheckRes = await query<PendingContactDropRow>(
+    `SELECT id, recipient_id, burn_after_view, chunk_count, total_size_bytes
+     FROM transfers
+     WHERE id = $1
+       AND sender_id = $2
+       AND direction = 'contact_drop'
+       AND status = 'pending'
+       AND expires_at > NOW()
+     LIMIT 1`,
+    [id, session.user.id],
+  );
+  const preCheck = preCheckRes.rows[0];
+  if (!preCheck || !preCheck.recipient_id) {
+    return jsonNoStore({ error: "Pending contact drop not found or expired." }, 404);
+  }
+
+  const verification = await verifyTransferChunksInStorage(
+    preCheck.id,
+    preCheck.chunk_count,
+    Number(preCheck.total_size_bytes),
+  );
+  if (!verification.ok) {
+    return jsonNoStore(
+      {
+        error: verification.error,
+        missing_chunks: verification.missingChunks,
+        mismatched_chunks: verification.mismatchedChunks,
+      },
+      400,
+    );
+  }
+
   const ipHash = hashClientIp(request);
 
   try {
     const completed = await withTransaction(async (client) => {
       const pendingRes = await client.query<PendingContactDropRow>(
-        `SELECT id, recipient_id, burn_after_view
+        `SELECT id, recipient_id, burn_after_view, chunk_count, total_size_bytes
          FROM transfers
          WHERE id = $1
            AND sender_id = $2
@@ -153,6 +191,7 @@ export async function POST(
         throw new ContactDropNotFoundError();
       }
 
+      await persistVerifiedChunks(client, updatedRow.id, verification.chunks);
       await insertAuditEvent(client, {
         transferId: updatedRow.id,
         actorUserId: session.user.id,

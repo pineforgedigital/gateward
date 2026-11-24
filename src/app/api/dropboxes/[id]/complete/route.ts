@@ -1,11 +1,15 @@
 import { decodeBase64Url } from "@/lib/crypto";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import {
   dropboxCompleteSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import {
+  persistVerifiedChunks,
+  verifyTransferChunksInStorage,
+} from "@/lib/storage/verify-chunks";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
   decodeEncryptedMetadataBase64Url,
@@ -58,6 +62,45 @@ export async function POST(
     recipient_envelopes,
     encrypted_metadata,
   } = parsed.data;
+
+  const pendingLookup = await query<{
+    chunk_count: number;
+    total_size_bytes: string;
+  }>(
+    `SELECT t.chunk_count, t.total_size_bytes
+     FROM transfers t
+     JOIN dropboxes d ON d.id = t.dropbox_id
+     WHERE t.id = $1
+       AND t.dropbox_id = $2
+       AND t.direction = 'inbound_dropbox'
+       AND t.status = 'pending'
+       AND t.expires_at > NOW()
+       AND d.status = 'active'
+       AND d.expires_at > NOW()
+       AND d.submission_count < d.max_submissions
+     LIMIT 1`,
+    [transfer_uuid, dropboxId],
+  );
+  const pendingTransfer = pendingLookup.rows[0];
+  if (!pendingTransfer) {
+    return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
+  }
+
+  const verification = await verifyTransferChunksInStorage(
+    transfer_uuid,
+    pendingTransfer.chunk_count,
+    Number(pendingTransfer.total_size_bytes),
+  );
+  if (!verification.ok) {
+    return jsonNoStore(
+      {
+        error: verification.error,
+        missing_chunks: verification.missingChunks,
+        mismatched_chunks: verification.mismatchedChunks,
+      },
+      400,
+    );
+  }
 
   const ipHash = hashClientIp(request);
 
@@ -153,6 +196,7 @@ export async function POST(
           );
         }
 
+        await persistVerifiedChunks(client, row.id, verification.chunks);
         await insertAuditEvent(client, {
           transferId: row.id,
           eventType: "created",
@@ -194,6 +238,7 @@ export async function POST(
         throw new DropboxUnavailableError();
       }
 
+      await persistVerifiedChunks(client, row.id, verification.chunks);
       await insertAuditEvent(client, {
         transferId: row.id,
         eventType: "created",

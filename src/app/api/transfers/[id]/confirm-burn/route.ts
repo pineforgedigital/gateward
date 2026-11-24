@@ -1,14 +1,13 @@
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
-import { deleteTransferChunks } from "@/lib/storage/s3";
+import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
 
 interface BurnStatusRow {
-  chunk_count: number;
   burn_after_view: boolean;
   status: string;
   storage_purged_at: Date | null;
@@ -24,7 +23,7 @@ export async function POST(
   }
 
   const lookup = await query<BurnStatusRow>(
-    `SELECT chunk_count, burn_after_view, status, storage_purged_at
+    `SELECT burn_after_view, status, storage_purged_at
      FROM transfers
      WHERE id = $1
      LIMIT 1`,
@@ -43,13 +42,14 @@ export async function POST(
     return jsonNoStore({ purged: true });
   }
 
-  await deleteTransferChunks(id, row.chunk_count);
+  await deleteTransferPrefixObjects(id);
 
   const ipHash = hashClientIp(request);
   await withTransaction(async (client) => {
     const purged = await client.query<{ id: string }>(
       `UPDATE transfers
        SET storage_purged_at = NOW(),
+           burn_grace_until = NULL,
            server_key_share = NULL
        WHERE id = $1
          AND storage_purged_at IS NULL
@@ -57,6 +57,9 @@ export async function POST(
       [id],
     );
 
+    await client.query(`DELETE FROM transfer_chunks WHERE transfer_id = $1`, [
+      id,
+    ]);
     await client.query(`DELETE FROM transfer_otps WHERE transfer_id = $1`, [
       id,
     ]);

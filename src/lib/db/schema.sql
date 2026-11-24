@@ -109,8 +109,18 @@ CREATE TABLE IF NOT EXISTS transfers (
   encrypted_sender_label BYTEA,              -- Optional KEK-encrypted private label/note/tags (AES-256-GCM)
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'burned')),
   expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 7 days
+  burn_grace_until TIMESTAMPTZ,              -- Grace window protecting active multi-GiB Burn-After-View streams
   storage_purged_at TIMESTAMPTZ,             -- Set once MinIO/R2 chunks are confirmed deleted
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS transfer_chunks (
+  transfer_id UUID NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
+  chunk_index INT NOT NULL CHECK (chunk_index >= 0),
+  size_bytes BIGINT NOT NULL CHECK (size_bytes >= 0),
+  etag TEXT,
+  uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (transfer_id, chunk_index)
 );
 
 CREATE INDEX IF NOT EXISTS idx_transfers_sender ON transfers(sender_id, created_at DESC);

@@ -21,6 +21,14 @@ import {
 } from "@/lib/crypto";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
+import {
+  probeOpfsAvailability,
+  removeOpfsTempFileMainThread,
+  resolveDownloadStrategy,
+  streamDecryptToOpfs,
+  sweepStaleOpfsTempFiles,
+  wipeOpfsTempFileInWorker,
+} from "@/lib/transfers/opfs-stream";
 
 type RevealViewState =
   | { kind: "initializing" }
@@ -36,8 +44,12 @@ type RevealViewState =
   }
   | {
     kind: "revealed_files";
+    storage: "ram" | "opfs";
     files: BundleFileEntry[];
-    chunks: Uint8Array<ArrayBuffer>[];
+    chunks: Uint8Array<ArrayBuffer>[] | null;
+    opfsFile: File | null;
+    tempFilename: string | null;
+    opfsWarning: string | null;
     metadata: TransferMetadata;
     burnAfterView: boolean;
   }
@@ -76,6 +88,8 @@ export function RevealTransferClient({
   const mtkRef = useRef<Uint8Array | null>(null);
   const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
   const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
+  const opfsAvailableRef = useRef(false);
+  const opfsTempFilenameRef = useRef<string | null>(null);
 
   const [state, setState] = useState<RevealViewState>({ kind: "initializing" });
   const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
@@ -129,6 +143,15 @@ export function RevealTransferClient({
       }
     }
 
+    void sweepStaleOpfsTempFiles()
+      .then(() => probeOpfsAvailability())
+      .then((available) => {
+        opfsAvailableRef.current = available;
+      })
+      .catch(() => {
+        opfsAvailableRef.current = false;
+      });
+
     queueMicrotask(() => {
       setState(nextState);
     });
@@ -136,7 +159,7 @@ export function RevealTransferClient({
 
   useEffect(() => {
     const activeDownloadUrls = activeDownloadUrlsRef.current;
-    const clearSecrets = () => {
+    const clearRamAndUrls = () => {
       for (const url of activeDownloadUrls) {
         URL.revokeObjectURL(url);
       }
@@ -151,10 +174,23 @@ export function RevealTransferClient({
       }
     };
 
-    window.addEventListener("pagehide", clearSecrets);
+    const handlePageHide = () => {
+      clearRamAndUrls();
+      if (opfsTempFilenameRef.current) {
+        removeOpfsTempFileMainThread(opfsTempFilenameRef.current);
+        opfsTempFilenameRef.current = null;
+      }
+    };
+
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
-      window.removeEventListener("pagehide", clearSecrets);
-      clearSecrets();
+      window.removeEventListener("pagehide", handlePageHide);
+      clearRamAndUrls();
+      if (opfsTempFilenameRef.current) {
+        const leftover = opfsTempFilenameRef.current;
+        opfsTempFilenameRef.current = null;
+        void wipeOpfsTempFileInWorker(leftover);
+      }
     };
   }, []);
 
@@ -336,6 +372,64 @@ export function RevealTransferClient({
       }
 
       const totalChunks = metadata.chunkCount;
+      const strategy = resolveDownloadStrategy({
+        totalSizeBytes: metadata.originalSizeBytes,
+        opfsAvailable: opfsAvailableRef.current,
+        isSecret: metadata.kind === "secret",
+      });
+
+      if (strategy === "opfs") {
+        setState({
+          kind: "decrypting",
+          completedChunks: 0,
+          totalChunks,
+          label: `Streaming chunk 1 of ${totalChunks} via OPFS Web Worker...`,
+        });
+
+        const opfsResult = await streamDecryptToOpfs({
+          transferUuid: revealData.transfer_uuid,
+          mtk,
+          pinKey,
+          serverKeyShare,
+          downloadUrls: revealData.download_urls,
+          expectedChunkCount: totalChunks,
+          onProgress: (completedChunks, total) => {
+            setState({
+              kind: "decrypting",
+              completedChunks,
+              totalChunks: total,
+              label: `Streaming & decrypting chunk ${completedChunks} of ${total} into OPFS...`,
+            });
+          },
+        });
+
+        opfsTempFilenameRef.current = opfsResult.tempFilename;
+
+        if (revealData.burn_after_view) {
+          void fetch(`/api/transfers/${revealData.transfer_uuid}/confirm-burn`, {
+            method: "POST",
+          }).catch(() => undefined);
+        }
+
+        const files = normalizeTransferFiles(
+          metadata,
+          "gateward-decrypted-file",
+        );
+        setPreviewEntry(null);
+        setState({
+          kind: "revealed_files",
+          storage: "opfs",
+          files,
+          chunks: null,
+          opfsFile: opfsResult.file,
+          tempFilename: opfsResult.tempFilename,
+          opfsWarning: null,
+          metadata,
+          burnAfterView: revealData.burn_after_view,
+        });
+        return;
+      }
+
       setState({
         kind: "decrypting",
         completedChunks: 0,
@@ -423,8 +517,15 @@ export function RevealTransferClient({
         setPreviewEntry(null);
         setState({
           kind: "revealed_files",
+          storage: "ram",
           files,
           chunks: decryptedParts,
+          opfsFile: null,
+          tempFilename: null,
+          opfsWarning:
+            strategy === "ram_with_warning"
+              ? "OPFS streaming is unavailable in this browser context (for example, Private Browsing). Payload is held in browser RAM."
+              : null,
           metadata,
           burnAfterView: revealData.burn_after_view,
         });
@@ -447,14 +548,27 @@ export function RevealTransferClient({
 
   function handleDownloadEntry(entry: BundleFileEntry) {
     if (state.kind !== "revealed_files") return;
-    const slices = extractFileSlices(
-      state.chunks,
-      entry.byteOffset,
-      entry.byteLength,
-    );
-    const blob = new Blob(slices, {
-      type: entry.mimeType || "application/octet-stream",
-    });
+
+    let blob: Blob;
+    if (state.storage === "opfs" && state.opfsFile) {
+      blob = state.opfsFile.slice(
+        entry.byteOffset,
+        entry.byteOffset + entry.byteLength,
+        entry.mimeType || "application/octet-stream",
+      );
+    } else if (state.chunks) {
+      const slices = extractFileSlices(
+        state.chunks,
+        entry.byteOffset,
+        entry.byteLength,
+      );
+      blob = new Blob(slices, {
+        type: entry.mimeType || "application/octet-stream",
+      });
+    } else {
+      return;
+    }
+
     const objectUrl = URL.createObjectURL(blob);
     activeDownloadUrlsRef.current.add(objectUrl);
 
@@ -476,6 +590,20 @@ export function RevealTransferClient({
     for (const entry of state.files) {
       handleDownloadEntry(entry);
     }
+  }
+
+  async function handleWipeTempStorage() {
+    if (state.kind !== "revealed_files") return;
+    if (state.tempFilename) {
+      const target = state.tempFilename;
+      opfsTempFilenameRef.current = null;
+      await wipeOpfsTempFileInWorker(target);
+    }
+    if (decryptedChunksRef.current.length > 0) {
+      zeroByteBuffers(decryptedChunksRef.current);
+      decryptedChunksRef.current = [];
+    }
+    setState({ kind: "unavailable" });
   }
 
   if (state.kind === "initializing") {
@@ -776,8 +904,10 @@ export function RevealTransferClient({
                 : `Encrypted Bundle Decrypted (${state.files.length} files)`}
             </h1>
             <p className="mt-1 font-mono text-xs text-muted">
-              Total size: {formatBytes(state.metadata.originalSizeBytes)} · Held
-              in browser RAM only
+              Total size: {formatBytes(state.metadata.originalSizeBytes)} ·{" "}
+              {state.storage === "opfs"
+                ? "Streamed via OPFS Web Worker (~25 MiB peak RAM)"
+                : "Held in browser RAM only"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -785,6 +915,15 @@ export function RevealTransferClient({
               <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
                 BURNED ON REVEAL
               </span>
+            )}
+            {state.storage === "opfs" && (
+              <button
+                type="button"
+                onClick={() => void handleWipeTempStorage()}
+                className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger hover:bg-danger/20"
+              >
+                Wipe OPFS Temp File
+              </button>
             )}
             {state.files.length > 1 && (
               <button
@@ -798,6 +937,15 @@ export function RevealTransferClient({
           </div>
         </div>
 
+        {state.opfsWarning && (
+          <div
+            role="alert"
+            className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-3.5 text-xs text-amber-200"
+          >
+            {state.opfsWarning}
+          </div>
+        )}
+
         <ul className="mt-6 divide-y divide-border rounded-md border border-border bg-canvas">
           {state.files.map((entry, idx) => {
             const previewInfo = classifyPreviewableFile(
@@ -805,7 +953,8 @@ export function RevealTransferClient({
               entry.mimeType,
               entry.size,
             );
-            const canPreview = previewInfo.kind !== "unsupported";
+            const canPreview =
+              state.chunks !== null && previewInfo.kind !== "unsupported";
 
             return (
               <li
@@ -837,7 +986,7 @@ export function RevealTransferClient({
                     onClick={() => handleDownloadEntry(entry)}
                     className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
                   >
-                    Download
+                    {state.storage === "opfs" ? "Save Decrypted File" : "Download"}
                   </button>
                 </div>
               </li>
@@ -846,7 +995,7 @@ export function RevealTransferClient({
         </ul>
 
         <FilePreviewModal
-          file={previewEntry}
+          file={state.chunks !== null ? previewEntry : null}
           decryptedChunks={state.chunks}
           onClose={() => setPreviewEntry(null)}
           onDownload={handleDownloadEntry}

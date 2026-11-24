@@ -1,7 +1,11 @@
 import { getCurrentSession } from "@/lib/auth/session";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import {
+  persistVerifiedChunks,
+  verifyTransferChunksInStorage,
+} from "@/lib/storage/verify-chunks";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   completeTransferSchema,
@@ -11,6 +15,12 @@ import {
 } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
+
+interface PendingCompleteLookupRow {
+  id: string;
+  chunk_count: number;
+  total_size_bytes: string;
+}
 
 interface CompleteRow {
   id: string;
@@ -53,6 +63,37 @@ export async function POST(
     );
   }
 
+  const pendingRes = await query<PendingCompleteLookupRow>(
+    `SELECT id, chunk_count, total_size_bytes
+     FROM transfers
+     WHERE id = $1
+       AND sender_id = $2
+       AND status = 'pending'
+       AND expires_at > NOW()
+     LIMIT 1`,
+    [id, session.user.id],
+  );
+  const pending = pendingRes.rows[0];
+  if (!pending) {
+    return unavailableResponse();
+  }
+
+  const verification = await verifyTransferChunksInStorage(
+    pending.id,
+    pending.chunk_count,
+    Number(pending.total_size_bytes),
+  );
+  if (!verification.ok) {
+    return jsonNoStore(
+      {
+        error: verification.error,
+        missing_chunks: verification.missingChunks,
+        mismatched_chunks: verification.mismatchedChunks,
+      },
+      400,
+    );
+  }
+
   const encryptedMetadata = decodeEncryptedMetadataBase64Url(
     parsed.data.encrypted_metadata,
   );
@@ -80,6 +121,7 @@ export async function POST(
       return null;
     }
 
+    await persistVerifiedChunks(client, row.id, verification.chunks);
     await insertAuditEvent(client, {
       transferId: row.id,
       actorUserId: session.user.id,

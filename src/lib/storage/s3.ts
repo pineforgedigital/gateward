@@ -1,15 +1,23 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const PRESIGNED_PUT_EXPIRES_SECONDS = 600; // 10 minutes
-export const PRESIGNED_GET_EXPIRES_SECONDS = 300; // 5 minutes
+export const PRESIGNED_GET_EXPIRES_SECONDS = 300; // 5 minutes base
 
 const DELETE_BATCH_LIMIT = 1000;
+
+export interface StoredChunkInfo {
+  readonly chunkIndex: number;
+  readonly key: string;
+  readonly sizeBytes: number;
+  readonly etag: string | null;
+}
 
 interface StorageConfig {
   internalEndpoint: string;
@@ -118,33 +126,62 @@ export function getChunkObjectKey(
 }
 
 /**
- * Generates short-lived (10-minute) S3 presigned PUT URLs for chunk uploads.
+ * Scales presigned GET URL lifetime (300s..3600s) proportionally to chunk count
+ * so multi-gigabyte OPFS downloads never expire mid-transfer.
+ */
+export function computePresignedGetTtlSeconds(chunkCount: number): number {
+  const safeCount = Math.max(1, Math.trunc(chunkCount));
+  return Math.min(3600, Math.max(PRESIGNED_GET_EXPIRES_SECONDS, 300 + safeCount * 10));
+}
+
+/**
+ * Generates short-lived (10-minute) S3 presigned PUT URLs for chunk indices `0..chunkCount-1`.
  */
 export async function createPresignedPutUrls(
   transferId: string,
   chunkCount: number,
 ): Promise<string[]> {
-  const config = getStorageConfig();
-  const client = getPresignS3Client(config);
-
-  const tasks: Promise<string>[] = [];
+  const indices: number[] = [];
   for (let i = 0; i < chunkCount; i++) {
-    const command = new PutObjectCommand({
-      Bucket: config.bucket,
-      Key: getChunkObjectKey(transferId, i),
-      ContentType: "application/octet-stream",
-    });
-    tasks.push(
-      getSignedUrl(client, command, {
-        expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
-      }),
-    );
+    indices.push(i);
   }
-  return Promise.all(tasks);
+  const map = await createPresignedPutUrlsForIndices(transferId, indices);
+  return indices.map((i) => map[i]!);
 }
 
 /**
- * Generates short-lived (5-minute) S3 presigned GET URLs for chunk downloads.
+ * Generates short-lived (10-minute) S3 presigned PUT URLs keyed by explicit chunk indices.
+ */
+export async function createPresignedPutUrlsForIndices(
+  transferId: string,
+  chunkIndices: readonly number[],
+): Promise<Record<number, string>> {
+  const config = getStorageConfig();
+  const client = getPresignS3Client(config);
+
+  const entries = await Promise.all(
+    chunkIndices.map(async (chunkIndex) => {
+      const command = new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: getChunkObjectKey(transferId, chunkIndex),
+        ContentType: "application/octet-stream",
+      });
+      const url = await getSignedUrl(client, command, {
+        expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
+      });
+      return [chunkIndex, url] as const;
+    }),
+  );
+
+  const result: Record<number, string> = {};
+  for (const [idx, url] of entries) {
+    result[idx] = url;
+  }
+  return result;
+}
+
+/**
+ * Generates S3 presigned GET URLs for chunk downloads with TTL scaled to payload size.
  */
 export async function createPresignedGetUrls(
   transferId: string,
@@ -152,6 +189,7 @@ export async function createPresignedGetUrls(
 ): Promise<string[]> {
   const config = getStorageConfig();
   const client = getPresignS3Client(config);
+  const expiresIn = computePresignedGetTtlSeconds(chunkCount);
 
   const tasks: Promise<string>[] = [];
   for (let i = 0; i < chunkCount; i++) {
@@ -161,11 +199,55 @@ export async function createPresignedGetUrls(
     });
     tasks.push(
       getSignedUrl(client, command, {
-        expiresIn: PRESIGNED_GET_EXPIRES_SECONDS,
+        expiresIn,
       }),
     );
   }
   return Promise.all(tasks);
+}
+
+/**
+ * Lists all `transfers/${transferId}/chunk-*` objects currently persisted in S3/MinIO.
+ */
+export async function listTransferChunks(
+  transferId: string,
+): Promise<StoredChunkInfo[]> {
+  const config = getStorageConfig();
+  const client = getInternalS3Client(config);
+  const prefix = `transfers/${transferId}/chunk-`;
+
+  const chunks: StoredChunkInfo[] = [];
+  let continuationToken: string | undefined;
+
+  do {
+    const res = await client.send(
+      new ListObjectsV2Command({
+        Bucket: config.bucket,
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+      }),
+    );
+
+    for (const item of res.Contents ?? []) {
+      const key = item.Key;
+      if (!key || !key.startsWith(prefix)) continue;
+      const suffix = key.slice(prefix.length);
+      if (!/^(0|[1-9]\d*)$/.test(suffix)) continue;
+      const chunkIndex = Number.parseInt(suffix, 10);
+      const etag = item.ETag ? item.ETag.replace(/^"+|"+$/g, "") : null;
+      chunks.push({
+        chunkIndex,
+        key,
+        sizeBytes: item.Size ?? 0,
+        etag,
+      });
+    }
+
+    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
+  return chunks;
 }
 
 /**
@@ -199,4 +281,50 @@ export async function deleteTransferChunks(
       }),
     );
   }
+}
+
+/**
+ * Enumerates and deletes every S3 object under `transfers/${transferId}/` (orphan & burn safe).
+ */
+export async function deleteTransferPrefixObjects(
+  transferId: string,
+): Promise<number> {
+  const config = getStorageConfig();
+  const client = getInternalS3Client(config);
+  const prefix = `transfers/${transferId}/`;
+
+  let deletedCount = 0;
+  let continuationToken: string | undefined;
+
+  do {
+    const res = await client.send(
+      new ListObjectsV2Command({
+        Bucket: config.bucket,
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+      }),
+    );
+
+    const keys = (res.Contents ?? [])
+      .map((obj) => obj.Key)
+      .filter((key): key is string => Boolean(key));
+
+    for (let i = 0; i < keys.length; i += DELETE_BATCH_LIMIT) {
+      const batch = keys.slice(i, i + DELETE_BATCH_LIMIT);
+      await client.send(
+        new DeleteObjectsCommand({
+          Bucket: config.bucket,
+          Delete: {
+            Objects: batch.map((Key) => ({ Key })),
+            Quiet: true,
+          },
+        }),
+      );
+      deletedCount += batch.length;
+    }
+
+    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  return deletedCount;
 }

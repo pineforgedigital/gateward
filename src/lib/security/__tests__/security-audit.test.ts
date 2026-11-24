@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildContentSecurityPolicy } from "@/lib/security/csp";
 
 function collectFiles(dir: string, predicate: (file: string) => boolean): string[] {
   const results: string[] = [];
@@ -84,5 +85,40 @@ describe("Gateward static security & threat-model audit", () => {
         false,
       );
     }
+  });
+
+  it("bans Chromium-only File System Access APIs across src/ for 100% baseline browser parity", () => {
+    const tsFiles = collectFiles(
+      srcDir,
+      (file) =>
+        (file.endsWith(".ts") || file.endsWith(".tsx")) &&
+        path.basename(file) !== "security-audit.test.ts",
+    );
+    expect(tsFiles.length).toBeGreaterThanOrEqual(40);
+
+    for (const file of tsFiles) {
+      const content = fs.readFileSync(file, "utf8");
+      expect(
+        content,
+        `${file} must not use Chromium-only picker APIs (showSaveFilePicker/showOpenFilePicker/showDirectoryPicker)`,
+      ).not.toMatch(
+        /\b(showSaveFilePicker|showOpenFilePicker|showDirectoryPicker)\b/,
+      );
+      expect(
+        content,
+        `${file} must not use Chromium/desktop createWritable() instead of Worker FileSystemSyncAccessHandle`,
+      ).not.toMatch(/\.createWritable\b/);
+    }
+  });
+
+  it("includes worker-src 'self' in strict CSP while preserving default-src 'none' and object-src 'none'", () => {
+    const csp = buildContentSecurityPolicy({
+      nonce: "testNonce123",
+      isDev: false,
+      storageOrigin: "https://r2.example.com",
+    });
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("worker-src 'self'");
   });
 });

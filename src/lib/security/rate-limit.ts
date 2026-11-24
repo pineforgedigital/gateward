@@ -11,6 +11,7 @@ export interface RateLimitPolicy {
 export const RATE_LIMITS = {
   reveal: { prefix: "reveal", maxRequests: 10, windowSeconds: 60 },
   transferInit: { prefix: "transfer_init", maxRequests: 30, windowSeconds: 3600 },
+  transferResume: { prefix: "transfer_resume", maxRequests: 60, windowSeconds: 3600 },
   dropboxInit: { prefix: "dropbox_init", maxRequests: 10, windowSeconds: 3600 },
   auth: { prefix: "auth", maxRequests: 10, windowSeconds: 900 },
   sendEmail: { prefix: "send_email", maxRequests: 10, windowSeconds: 3600 },
