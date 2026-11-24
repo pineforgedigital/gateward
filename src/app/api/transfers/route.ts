@@ -1,4 +1,5 @@
 import { getCurrentSession } from "@/lib/auth/session";
+import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
@@ -11,9 +12,12 @@ export const dynamic = "force-dynamic";
 
 interface TransferListRow {
   id: string;
+  sender_id: string | null;
+  recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   delivery_mode: "magic_link" | "split_key_email";
   email_sent_at: Date | null;
+  encrypted_sender_label: Buffer | null;
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
@@ -45,9 +49,12 @@ export async function GET(request: Request): Promise<Response> {
   const result = await query<TransferListRow>(
     `SELECT
        id,
+       sender_id,
+       recipient_id,
        direction,
        delivery_mode,
        email_sent_at,
+       encrypted_sender_label,
        chunk_count,
        total_size_bytes,
        burn_after_view,
@@ -76,6 +83,10 @@ export async function GET(request: Request): Promise<Response> {
         now,
       );
 
+      const isLabelOwner =
+        row.sender_id === session.user.id ||
+        (row.sender_id === null && row.recipient_id === session.user.id);
+
       return {
         id: row.id,
         direction: row.direction,
@@ -83,6 +94,11 @@ export async function GET(request: Request): Promise<Response> {
         email_sent_at: row.email_sent_at
           ? row.email_sent_at.toISOString()
           : null,
+        encrypted_sender_label:
+          isLabelOwner && row.encrypted_sender_label
+            ? encodeBase64Url(new Uint8Array(row.encrypted_sender_label))
+            : null,
+        can_edit_label: isLabelOwner,
         chunk_count: row.chunk_count,
         total_size_bytes: Number(row.total_size_bytes),
         burn_after_view: row.burn_after_view,

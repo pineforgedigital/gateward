@@ -454,6 +454,50 @@ async function assertS3Gone(s3, transferUuid) {
   assert.equal(missing, true, `Expected MinIO chunk for ${transferUuid} to be purged`);
 }
 
+async function verifyAuditChainEntries(entries, ownerUserId) {
+  const GENESIS = "0".repeat(64);
+  const ordered = [...entries].sort((a, b) => a.seq - b.seq);
+  let expectedPrev = GENESIS;
+  let ownCount = 0;
+
+  for (const entry of ordered) {
+    const isOwn = entry.chain_user_id === ownerUserId;
+    if (isOwn) {
+      assert.equal(
+        entry.prev_event_hash,
+        expectedPrev,
+        `Chain link broken at seq #${entry.seq}`,
+      );
+    }
+    const canonical = [
+      "gateward-audit-v1",
+      String(entry.seq),
+      entry.id,
+      entry.transfer_id ?? "",
+      entry.actor_user_id ?? "",
+      entry.event_type,
+      String(entry.ip_hash_prefix ?? "").slice(0, 12),
+      new Date(entry.created_at).toISOString(),
+      entry.prev_event_hash,
+    ].join("|");
+    const digest = await subtle.digest(
+      "SHA-256",
+      textEncoder.encode(canonical),
+    );
+    const hex = Buffer.from(digest).toString("hex");
+    assert.equal(
+      entry.event_hash,
+      hex,
+      `Audit SHA-256 digest mismatch at seq #${entry.seq}`,
+    );
+    if (isOwn) {
+      expectedPrev = entry.event_hash;
+      ownCount += 1;
+    }
+  }
+  return ownCount;
+}
+
 async function clearMailpitMessages() {
   const res = await fetch(`${MAILPIT_API_URL}/api/v1/messages`, {
     method: "DELETE",
@@ -545,7 +589,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/9] Server ready at ${BASE_URL}`);
+    console.log(`[1/10] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -645,7 +689,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/9] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/10] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -748,7 +792,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/9] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/10] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -855,7 +899,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/9] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/10] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     const badBrand = await alice.req("/api/settings/branding", {
@@ -1028,7 +1072,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/9] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/10] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1172,7 +1216,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/9] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/10] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1228,7 +1272,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/9] Sliding-window 429 rate limiting passed");
+    console.log("[7/10] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1257,7 +1301,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/9] Public CSP headers & reaper cleanup passed");
+    console.log("[8/10] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1648,7 +1692,117 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/9] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/10] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+    );
+
+    // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
+    const aliceNewPassRes = await alice.req("/api/contacts");
+    assert.equal(aliceNewPassRes.status, 200);
+    const { kek: aliceCurrentKek } = await deriveSplitPasswordKeys(
+      aliceBundle.password,
+      b64uDecode(aliceNewPassRes.json.accountKeys.kdfSalt),
+    );
+    const labelPlainObj = {
+      version: 1,
+      label: "Acme Q4 Wire Credentials",
+      note: "Contact-drop verified with Bob",
+      tags: ["finance", "acme"],
+    };
+    const labelAad = textEncoder.encode(
+      `gateward-v1-transfer-label|${notifyDropId}|${aliceBundle.id}`,
+    );
+    const encryptedLabelBlob = await encryptAesGcm(
+      aliceCurrentKek,
+      textEncoder.encode(JSON.stringify(labelPlainObj)),
+      labelAad,
+    );
+    const encodedLabel = b64uEncode(encryptedLabelBlob);
+
+    const setLabelRes = await alice.req(`/api/transfers/${notifyDropId}/label`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ encrypted_sender_label: encodedLabel }),
+    });
+    assert.equal(setLabelRes.status, 200);
+    assert.equal(setLabelRes.json.has_label, true);
+
+    const aliceTransfers = await alice.req("/api/transfers?status=all&limit=50");
+    assert.equal(aliceTransfers.status, 200);
+    const aliceLabeledRow = aliceTransfers.json.transfers.find(
+      (t) => t.id === notifyDropId,
+    );
+    assert.ok(aliceLabeledRow);
+    assert.equal(aliceLabeledRow.can_edit_label, true);
+    assert.equal(aliceLabeledRow.encrypted_sender_label, encodedLabel);
+
+    const decLabelBytes = await decryptAesGcm(
+      aliceCurrentKek,
+      b64uDecode(aliceLabeledRow.encrypted_sender_label),
+      labelAad,
+    );
+    assert.deepEqual(JSON.parse(textDecoder.decode(decLabelBytes)), labelPlainObj);
+
+    // Recipient Bob must never receive or modify Alice's private sender label
+    const bobTransfers = await bob.req("/api/transfers?status=all&limit=50");
+    assert.equal(bobTransfers.status, 200);
+    const bobReceivedRow = bobTransfers.json.transfers.find(
+      (t) => t.id === notifyDropId,
+    );
+    assert.ok(bobReceivedRow);
+    assert.equal(bobReceivedRow.can_edit_label, false);
+    assert.equal(bobReceivedRow.encrypted_sender_label, null);
+    assert.equal(
+      (
+        await bob.req(`/api/transfers/${notifyDropId}/label`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ encrypted_sender_label: null }),
+        })
+      ).status,
+      404,
+    );
+
+    const clearLabelRes = await alice.req(
+      `/api/transfers/${notifyDropId}/label`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ encrypted_sender_label: null }),
+      },
+    );
+    assert.equal(clearLabelRes.status, 200);
+    assert.equal(clearLabelRes.json.has_label, false);
+
+    // Verify full SHA-256 hash chain for Alice & Bob + transfer_id filtering
+    const aliceAuditFull = await alice.req("/api/audit?verify=1");
+    assert.equal(aliceAuditFull.status, 200);
+    assert.ok(aliceAuditFull.json.events.length >= 6);
+    const verifiedAliceCount = await verifyAuditChainEntries(
+      aliceAuditFull.json.events,
+      aliceBundle.id,
+    );
+    assert.equal(verifiedAliceCount, aliceAuditFull.json.events.length);
+
+    const bobAuditFull = await bob.req("/api/audit?verify=1");
+    assert.equal(bobAuditFull.status, 200);
+    assert.ok(bobAuditFull.json.events.length >= 1);
+    const verifiedBobCount = await verifyAuditChainEntries(
+      bobAuditFull.json.events,
+      bobBundle.id,
+    );
+    assert.equal(verifiedBobCount, bobAuditFull.json.events.length);
+
+    const filteredSplitAudit = await alice.req(
+      `/api/audit?transfer_id=${splitEmailId}`,
+    );
+    assert.equal(filteredSplitAudit.status, 200);
+    assert.ok(filteredSplitAudit.json.events.length >= 3);
+    for (const ev of filteredSplitAudit.json.events) {
+      assert.equal(ev.transfer_id, splitEmailId);
+    }
+
+    console.log(
+      "[10/10] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

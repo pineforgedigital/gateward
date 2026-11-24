@@ -15,6 +15,8 @@ export const MAX_CHUNK_COUNT = 2048; // 2048 * 5 MiB = 10 GiB
 export const MAX_TOTAL_SIZE_BYTES = 10 * 1024 * 1024 * 1024;
 export const MIN_ENCRYPTED_METADATA_BYTES = 28; // 12B IV + 16B GCM tag
 export const MAX_ENCRYPTED_METADATA_BYTES = 16 * 1024;
+export const MIN_ENCRYPTED_LABEL_BYTES = 28; // 12B IV + 16B GCM tag
+export const MAX_ENCRYPTED_LABEL_BYTES = 8 * 1024;
 export const MAX_PIN_ATTEMPTS = 5;
 export const MAX_OTP_ATTEMPTS = 5;
 
@@ -143,6 +145,24 @@ export const revealTransferSchema = z
   })
   .default({});
 
+export const encryptedSenderLabelSchema = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9_-]+$/,
+    "encrypted_sender_label must be an unpadded Base64URL string.",
+  )
+  .refine((value) => {
+    try {
+      const bytes = decodeBase64Url(value);
+      return (
+        bytes.byteLength >= MIN_ENCRYPTED_LABEL_BYTES &&
+        bytes.byteLength <= MAX_ENCRYPTED_LABEL_BYTES
+      );
+    } catch {
+      return false;
+    }
+  }, `encrypted_sender_label must decode to between ${MIN_ENCRYPTED_LABEL_BYTES} and ${MAX_ENCRYPTED_LABEL_BYTES} bytes.`);
+
 export const completeTransferSchema = z.object({
   encrypted_metadata: z
     .string()
@@ -161,11 +181,23 @@ export const completeTransferSchema = z.object({
         return false;
       }
     }, `encrypted_metadata must decode to between ${MIN_ENCRYPTED_METADATA_BYTES} and ${MAX_ENCRYPTED_METADATA_BYTES} bytes.`),
+  encrypted_sender_label: encryptedSenderLabelSchema.optional(),
+});
+
+export const updateTransferLabelSchema = z.object({
+  encrypted_sender_label: encryptedSenderLabelSchema.nullable(),
 });
 
 /**
  * Decodes validated unpadded Base64URL encrypted metadata into a Node Buffer for BYTEA storage.
  */
 export function decodeEncryptedMetadataBase64Url(encoded: string): Buffer {
+  return Buffer.from(decodeBase64Url(encoded));
+}
+
+/**
+ * Decodes validated unpadded Base64URL encrypted private label into a Node Buffer for BYTEA storage.
+ */
+export function decodeEncryptedLabelBase64Url(encoded: string): Buffer {
   return Buffer.from(decodeBase64Url(encoded));
 }

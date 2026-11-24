@@ -1,4 +1,5 @@
 import { query, withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { deleteTransferChunks } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -61,11 +62,11 @@ export async function POST(
     ]);
 
     if (purged.rowCount === 1) {
-      await client.query(
-        `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-         VALUES ($1, 'burned_auto', $2)`,
-        [id, ipHash],
-      );
+      await insertAuditEvent(client, {
+        transferId: id,
+        eventType: "burned_auto",
+        ipHash,
+      });
     }
   });
 

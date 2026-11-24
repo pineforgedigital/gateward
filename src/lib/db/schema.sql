@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   server_key_share BYTEA,                    -- 32-byte KeyB for Split-Key Email delivery (NULL on burn/expiry)
   recipient_email_hash TEXT,                 -- Transfer-scoped salted HMAC-SHA-256 of normalized recipient email
   email_sent_at TIMESTAMPTZ,                 -- Prevents duplicate Split-Key handoff emails
+  encrypted_sender_label BYTEA,              -- Optional KEK-encrypted private label/note/tags (AES-256-GCM)
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'burned')),
   expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 7 days
   storage_purged_at TIMESTAMPTZ,             -- Set once MinIO/R2 chunks are confirmed deleted
@@ -87,19 +88,24 @@ CREATE TABLE IF NOT EXISTS contacts (
   UNIQUE (user_id, contact_user_id)
 );
 
--- 6. Tamper-Evident Audit Events
+-- 6. Tamper-Evident Hash-Chained Audit Events
 CREATE TABLE IF NOT EXISTS audit_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seq BIGSERIAL NOT NULL,
+  chain_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   transfer_id UUID REFERENCES transfers(id) ON DELETE SET NULL,
   actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   event_type TEXT NOT NULL CHECK (event_type IN (
     'created', 'revealed', 'downloaded', 'failed_pin', 'burned_manual', 'burned_auto', 'expired_purged'
   )),
   ip_hash TEXT NOT NULL,                     -- HMAC-SHA-256(ip, rotating_pepper) — never raw IP
+  prev_event_hash TEXT NOT NULL,             -- GENESIS ('0' * 64) or previous event_hash in chain_user_id chain
+  event_hash TEXT NOT NULL,                  -- Lowercase SHA-256 hex digest of canonical event payload
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_transfer ON audit_events(transfer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_chain_user_seq ON audit_events(chain_user_id, seq ASC);
 
 -- 7. Authenticated Sessions (Opaque HttpOnly cookies stored as SHA-256 hashes)
 CREATE TABLE IF NOT EXISTS sessions (

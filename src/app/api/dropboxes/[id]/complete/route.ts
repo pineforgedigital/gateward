@@ -1,5 +1,6 @@
 import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import {
   dropboxCompleteSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
@@ -100,11 +101,11 @@ export async function POST(
         throw new DropboxUnavailableError();
       }
 
-      await client.query(
-        `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
-         VALUES ($1, NULL, 'created', $2)`,
-        [row.id, ipHash],
-      );
+      await insertAuditEvent(client, {
+        transferId: row.id,
+        eventType: "created",
+        ipHash,
+      });
 
       return row;
     });

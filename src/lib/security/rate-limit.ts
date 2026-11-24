@@ -16,6 +16,7 @@ export const RATE_LIMITS = {
   sendEmail: { prefix: "send_email", maxRequests: 10, windowSeconds: 3600 },
   otpRequestIp: { prefix: "otp_req_ip", maxRequests: 5, windowSeconds: 300 },
   otpRequestTransfer: { prefix: "otp_req_tx", maxRequests: 5, windowSeconds: 900 },
+  labelUpdate: { prefix: "label_update", maxRequests: 60, windowSeconds: 300 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

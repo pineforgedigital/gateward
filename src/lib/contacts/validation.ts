@@ -9,6 +9,7 @@ import type { LiveTransferStatus } from "@/lib/transfers/status";
 import {
   completeTransferSchema,
   DEFAULT_TTL_SECONDS,
+  encryptedSenderLabelSchema,
   MAX_CHUNK_COUNT,
   MAX_TTL_SECONDS,
   MIN_TTL_SECONDS,
@@ -77,6 +78,7 @@ export const contactDropCompleteSchema = z.object({
   ),
   wrapped_mtk: exactBase64UrlBytesSchema(WRAPPED_MTK_BYTES, "wrapped_mtk"),
   encrypted_metadata: completeTransferSchema.shape.encrypted_metadata,
+  encrypted_sender_label: encryptedSenderLabelSchema.optional(),
   notify_recipient_email: z.boolean().default(false),
 });
 

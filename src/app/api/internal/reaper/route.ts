@@ -1,4 +1,5 @@
 import { query, withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { verifyCronBearerToken } from "@/lib/security/cron-auth";
 import { hashIp } from "@/lib/security/ip-hash";
 import { deleteTransferChunks } from "@/lib/storage/s3";
@@ -60,11 +61,11 @@ export async function POST(request: Request): Promise<Response> {
         );
 
         if (res.rowCount === 1) {
-          await client.query(
-            `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
-             VALUES ($1, NULL, 'expired_purged', $2)`,
-            [row.id, reaperIpHash],
-          );
+          await insertAuditEvent(client, {
+            transferId: row.id,
+            eventType: "expired_purged",
+            ipHash: reaperIpHash,
+          });
         }
 
         return res.rowCount === 1;

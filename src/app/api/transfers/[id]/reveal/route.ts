@@ -1,6 +1,7 @@
 import { verifyAuthVerifier, verifyOtpCode } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
@@ -55,11 +56,11 @@ async function purgeExpiredTransfer(
         transferId,
       ]);
       if (updated.rowCount === 1) {
-        await client.query(
-          `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-           VALUES ($1, 'expired_purged', $2)`,
-          [transferId, ipHash],
-        );
+        await insertAuditEvent(client, {
+          transferId,
+          eventType: "expired_purged",
+          ipHash,
+        });
       }
     });
   } catch {
@@ -203,11 +204,11 @@ export async function POST(
 
       if (!pinValid) {
         const nextAttempts = row.failed_pin_attempts + 1;
-        await client.query(
-          `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-           VALUES ($1, 'failed_pin', $2)`,
-          [row.id, ipHash],
-        );
+        await insertAuditEvent(client, {
+          transferId: row.id,
+          eventType: "failed_pin",
+          ipHash,
+        });
 
         if (nextAttempts >= MAX_PIN_ATTEMPTS) {
           await client.query(
@@ -259,11 +260,11 @@ export async function POST(
       [row.id],
     );
 
-    await client.query(
-      `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-       VALUES ($1, 'revealed', $2)`,
-      [row.id, ipHash],
-    );
+    await insertAuditEvent(client, {
+      transferId: row.id,
+      eventType: "revealed",
+      ipHash,
+    });
 
     return { kind: "active" as const, row };
   });
@@ -306,11 +307,11 @@ export async function POST(
           [id],
         );
         if (purged.rowCount === 1) {
-          await client.query(
-            `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-             VALUES ($1, 'burned_auto', $2)`,
-            [id, ipHash],
-          );
+          await insertAuditEvent(client, {
+            transferId: id,
+            eventType: "burned_auto",
+            ipHash,
+          });
         }
       });
     } catch {

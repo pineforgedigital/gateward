@@ -14,6 +14,8 @@ export interface DashboardTransferItem {
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   deliveryMode: "magic_link" | "split_key_email";
   emailSentAt: string | null;
+  encryptedSenderLabel: string | null;
+  canEditLabel: boolean;
   chunkCount: number;
   totalSizeBytes: number;
   burnAfterView: boolean;

@@ -1,6 +1,7 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
@@ -37,11 +38,11 @@ async function purgeExpiredInbound(
         [transferId],
       );
       if (updated.rowCount === 1) {
-        await client.query(
-          `INSERT INTO audit_events (transfer_id, event_type, ip_hash)
-           VALUES ($1, 'expired_purged', $2)`,
-          [transferId, ipHash],
-        );
+        await insertAuditEvent(client, {
+          transferId,
+          eventType: "expired_purged",
+          ipHash,
+        });
       }
     });
   } catch {
@@ -92,11 +93,12 @@ export async function POST(
 
     const activeRow = activeRes.rows[0];
     if (activeRow) {
-      await client.query(
-        `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
-         VALUES ($1, $2, 'downloaded', $3)`,
-        [activeRow.id, session.user.id, ipHash],
-      );
+      await insertAuditEvent(client, {
+        transferId: activeRow.id,
+        actorUserId: session.user.id,
+        eventType: "downloaded",
+        ipHash,
+      });
       return { kind: "active" as const, row: activeRow };
     }
 

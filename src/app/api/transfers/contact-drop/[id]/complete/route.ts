@@ -3,12 +3,14 @@ import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropCompleteSchema } from "@/lib/contacts/validation";
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderContactDropNotificationEmail } from "@/lib/email/templates";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
+  decodeEncryptedLabelBase64Url,
   decodeEncryptedMetadataBase64Url,
   transferIdSchema,
 } from "@/lib/transfers/validation";
@@ -83,8 +85,12 @@ export async function POST(
     ephemeral_public_key,
     wrapped_mtk,
     encrypted_metadata,
+    encrypted_sender_label,
     notify_recipient_email,
   } = parsed.data;
+  const encryptedSenderLabelBuf = encrypted_sender_label
+    ? decodeEncryptedLabelBase64Url(encrypted_sender_label)
+    : null;
 
   if (notify_recipient_email) {
     const limited = await enforceUserRateLimit(
@@ -129,6 +135,7 @@ export async function POST(
          SET encrypted_metadata = $2,
              ephemeral_public_key = $3,
              wrapped_mtk = $4,
+             encrypted_sender_label = COALESCE($5, encrypted_sender_label),
              status = 'active'
          WHERE id = $1
          RETURNING id, recipient_id, burn_after_view, expires_at`,
@@ -137,6 +144,7 @@ export async function POST(
           decodeEncryptedMetadataBase64Url(encrypted_metadata),
           Buffer.from(decodeBase64Url(ephemeral_public_key)),
           Buffer.from(decodeBase64Url(wrapped_mtk)),
+          encryptedSenderLabelBuf,
         ],
       );
 
@@ -145,11 +153,12 @@ export async function POST(
         throw new ContactDropNotFoundError();
       }
 
-      await client.query(
-        `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
-         VALUES ($1, $2, 'created', $3)`,
-        [updatedRow.id, session.user.id, ipHash],
-      );
+      await insertAuditEvent(client, {
+        transferId: updatedRow.id,
+        actorUserId: session.user.id,
+        eventType: "created",
+        ipHash,
+      });
 
       return updatedRow;
     });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
@@ -11,9 +12,13 @@ import {
   encodeMasterTransferKey,
   encryptChunks,
   encryptMetadata,
+  encryptTransferLabel,
   generateMasterTransferKey,
   generatePinSalt,
   generateServerKeyShare,
+  TRANSFER_LABEL_MAX_CHARS,
+  TRANSFER_MAX_TAGS,
+  TRANSFER_NOTE_MAX_CHARS,
   type TransferMetadata,
   wrapMtkForRecipient,
 } from "@/lib/crypto";
@@ -107,6 +112,7 @@ type PendingUndoSend =
       ephemeralPublicKey: string;
       wrappedMtk: string;
       encryptedMetadata: string;
+      encryptedSenderLabel?: string;
       expiresAt: string;
       burnAfterView: boolean;
     };
@@ -136,6 +142,8 @@ interface SendTransferFormProps {
 export function SendTransferForm({
   acceptedContacts = [],
 }: SendTransferFormProps) {
+  const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
+    useVaultKey();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dispatchInFlightRef = useRef(false);
 
@@ -150,6 +158,11 @@ export function SendTransferForm({
   const [pinEnabled, setPinEnabled] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [showPin, setShowPin] = useState(false);
+
+  const [showLabelSection, setShowLabelSection] = useState(false);
+  const [privateLabel, setPrivateLabel] = useState("");
+  const [privateNote, setPrivateNote] = useState("");
+  const [privateTagsInput, setPrivateTagsInput] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
@@ -248,6 +261,9 @@ export function SendTransferForm({
               ephemeral_public_key: pending.ephemeralPublicKey,
               wrapped_mtk: pending.wrappedMtk,
               encrypted_metadata: pending.encryptedMetadata,
+              ...(pending.encryptedSenderLabel
+                ? { encrypted_sender_label: pending.encryptedSenderLabel }
+                : {}),
               notify_recipient_email: true,
             }),
           },
@@ -321,6 +337,10 @@ export function SendTransferForm({
     setPinEnabled(false);
     setPinInput("");
     setShowPin(false);
+    setShowLabelSection(false);
+    setPrivateLabel("");
+    setPrivateNote("");
+    setPrivateTagsInput("");
     setProgress(null);
     setErrorMessage(null);
     setPendingUndo(null);
@@ -375,6 +395,36 @@ export function SendTransferForm({
     } finally {
       setIsCancelling(false);
     }
+  }
+
+  async function buildOptionalEncryptedLabel(
+    transferUuid: string,
+  ): Promise<string | undefined> {
+    const trimmedLabel = privateLabel.trim();
+    if (!trimmedLabel) return undefined;
+    const kek = getKek();
+    if (!isUnlocked || !kek || !userId) {
+      throw new Error(
+        "Unlock your Vault keys before attaching a private dashboard label, or clear the label field to continue.",
+      );
+    }
+    const tags = privateTagsInput
+      .split(",")
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0)
+      .slice(0, TRANSFER_MAX_TAGS);
+    const encrypted = await encryptTransferLabel(
+      {
+        version: 1,
+        label: trimmedLabel,
+        ...(privateNote.trim() ? { note: privateNote.trim() } : {}),
+        ...(tags.length > 0 ? { tags } : {}),
+      },
+      kek,
+      transferUuid,
+      userId,
+    );
+    return encodeBase64Url(encrypted);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -504,6 +554,10 @@ export function SendTransferForm({
 
         if (secretBytes) secretBytes.fill(0);
 
+        const encryptedContactLabel = await buildOptionalEncryptedLabel(
+          initData.transfer_uuid,
+        );
+
         setPendingUndo({
           kind: "contact_drop",
           transferUuid: initData.transfer_uuid,
@@ -511,12 +565,19 @@ export function SendTransferForm({
           ephemeralPublicKey: encodeBase64Url(wrapped.ephemeralPublicKey),
           wrappedMtk: encodeBase64Url(wrapped.wrappedMtk),
           encryptedMetadata: encodeBase64Url(encryptedMetadata),
+          ...(encryptedContactLabel
+            ? { encryptedSenderLabel: encryptedContactLabel }
+            : {}),
           expiresAt: initData.expires_at,
           burnAfterView: selectedPreset.burnAfterView,
         });
         setUndoSecondsLeft(UNDO_SEND_SECONDS);
         setSecretText("");
         setSelectedFile(null);
+        setPrivateLabel("");
+        setPrivateNote("");
+        setPrivateTagsInput("");
+        setShowLabelSection(false);
         setProgress(null);
         return;
       }
@@ -637,6 +698,10 @@ export function SendTransferForm({
         });
       }
 
+      const encryptedOutboundLabel = await buildOptionalEncryptedLabel(
+        initData.transfer_uuid,
+      );
+
       const completeRes = await fetch(
         `/api/transfers/${initData.transfer_uuid}/complete`,
         {
@@ -644,6 +709,9 @@ export function SendTransferForm({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             encrypted_metadata: encodeBase64Url(encryptedMetadata),
+            ...(encryptedOutboundLabel
+              ? { encrypted_sender_label: encryptedOutboundLabel }
+              : {}),
           }),
         },
       );
@@ -688,6 +756,10 @@ export function SendTransferForm({
       setPinInput("");
       setPinEnabled(false);
       setShowPin(false);
+      setPrivateLabel("");
+      setPrivateNote("");
+      setPrivateTagsInput("");
+      setShowLabelSection(false);
       setProgress(null);
     } catch (error) {
       const message =
@@ -1245,6 +1317,105 @@ export function SendTransferForm({
           )}
         </div>
       )}
+
+      {/* Optional KEK-Encrypted Private Dashboard Label */}
+      <div className="mt-4 rounded-md border border-border bg-canvas p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-zinc-200">
+              Private Dashboard Label (Zero-Knowledge)
+            </p>
+            <p className="text-[11px] text-muted">
+              Encrypted with your account KEK for your own dashboard search—never visible to recipients or the server.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowLabelSection((prev) => !prev)}
+            className="rounded border border-border bg-elevated px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-accent/60 hover:text-accent"
+          >
+            {showLabelSection ? "Hide Label" : "+ Add Label"}
+          </button>
+        </div>
+
+        {showLabelSection && (
+          <div className="mt-4 space-y-3 border-t border-border pt-4">
+            {!isUnlocked ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-warning/30 bg-warning/10 p-3">
+                <p className="text-xs text-amber-200">
+                  Unlock your Vault in RAM to attach a KEK-encrypted label, or send without one.
+                </p>
+                <button
+                  type="button"
+                  disabled={!canUnlockWithPassword}
+                  onClick={openUnlockModal}
+                  className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                >
+                  Unlock Vault
+                </button>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label
+                    htmlFor="transfer-private-label"
+                    className="block font-mono text-xs text-muted uppercase"
+                  >
+                    Private Label
+                  </label>
+                  <input
+                    id="transfer-private-label"
+                    type="text"
+                    maxLength={TRANSFER_LABEL_MAX_CHARS}
+                    disabled={isSubmitting}
+                    value={privateLabel}
+                    onChange={(e) => setPrivateLabel(e.target.value)}
+                    placeholder="e.g., Acme Corp Q4 Tax Package"
+                    className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="transfer-private-tags"
+                      className="block font-mono text-xs text-muted uppercase"
+                    >
+                      Tags (comma-separated, max {TRANSFER_MAX_TAGS})
+                    </label>
+                    <input
+                      id="transfer-private-tags"
+                      type="text"
+                      disabled={isSubmitting}
+                      value={privateTagsInput}
+                      onChange={(e) => setPrivateTagsInput(e.target.value)}
+                      placeholder="finance, q4, acme"
+                      className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="transfer-private-note"
+                      className="block font-mono text-xs text-muted uppercase"
+                    >
+                      Private Note (optional)
+                    </label>
+                    <input
+                      id="transfer-private-note"
+                      type="text"
+                      maxLength={TRANSFER_NOTE_MAX_CHARS}
+                      disabled={isSubmitting}
+                      value={privateNote}
+                      onChange={(e) => setPrivateNote(e.target.value)}
+                      placeholder="Sent to CFO for review"
+                      className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       {progress && (
         <div

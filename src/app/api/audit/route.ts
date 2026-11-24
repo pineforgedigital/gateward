@@ -1,46 +1,168 @@
+import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
 
+const auditQuerySchema = z.object({
+  transfer_id: z.string().uuid().optional(),
+  event_type: z
+    .enum([
+      "created",
+      "revealed",
+      "downloaded",
+      "failed_pin",
+      "burned_manual",
+      "burned_auto",
+      "expired_purged",
+    ])
+    .optional(),
+  from: z
+    .string()
+    .trim()
+    .refine((val) => !Number.isNaN(Date.parse(val)), "Invalid 'from' timestamp.")
+    .optional(),
+  to: z
+    .string()
+    .trim()
+    .refine((val) => !Number.isNaN(Date.parse(val)), "Invalid 'to' timestamp.")
+    .optional(),
+  scope: z.enum(["all", "mine"]).default("all"),
+  verify: z.enum(["1"]).optional(),
+});
+
 interface AuditRow {
+  seq: string;
   id: string;
+  chain_user_id: string | null;
   transfer_id: string | null;
+  actor_user_id: string | null;
   event_type: string;
   ip_hash: string;
+  prev_event_hash: string;
+  event_hash: string;
   created_at: Date;
 }
 
-export async function GET(): Promise<Response> {
+function serializeAuditRow(row: AuditRow, currentUserId: string) {
+  return {
+    seq: Number.parseInt(row.seq, 10),
+    id: row.id,
+    chain_user_id: row.chain_user_id,
+    is_own_chain: row.chain_user_id === currentUserId,
+    transfer_id: row.transfer_id,
+    actor_user_id: row.actor_user_id,
+    event_type: row.event_type,
+    ip_hash_prefix: row.ip_hash.slice(0, 12),
+    prev_event_hash: row.prev_event_hash,
+    event_hash: row.event_hash,
+    created_at: row.created_at.toISOString(),
+  };
+}
+
+export async function GET(request: Request): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
 
+  const url = new URL(request.url);
+  const rawParams = {
+    transfer_id: url.searchParams.get("transfer_id") || undefined,
+    event_type: url.searchParams.get("event_type") || undefined,
+    from: url.searchParams.get("from") || undefined,
+    to: url.searchParams.get("to") || undefined,
+    scope: url.searchParams.get("scope") || undefined,
+    verify: url.searchParams.get("verify") || undefined,
+  };
+
+  const parsed = auditQuerySchema.safeParse(rawParams);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid audit query parameters.",
+      },
+      400,
+    );
+  }
+
+  const { transfer_id, event_type, from, to, scope, verify } = parsed.data;
+
+  // Full un-truncated chain scan for client-side Web Crypto SHA-256 verification.
+  if (verify === "1") {
+    const fullChain = await query<AuditRow>(
+      `SELECT
+         ae.seq::text AS seq,
+         ae.id,
+         ae.chain_user_id,
+         ae.transfer_id,
+         ae.actor_user_id,
+         ae.event_type,
+         ae.ip_hash,
+         ae.prev_event_hash,
+         ae.event_hash,
+         ae.created_at
+       FROM audit_events ae
+       WHERE ae.chain_user_id = $1
+       ORDER BY ae.seq ASC`,
+      [session.user.id],
+    );
+
+    return jsonNoStore({
+      events: fullChain.rows.map((row) =>
+        serializeAuditRow(row, session.user.id),
+      ),
+    });
+  }
+
+  const conditions: string[] =
+    scope === "mine"
+      ? ["ae.chain_user_id = $1"]
+      : ["(t.sender_id = $1 OR t.recipient_id = $1)"];
+  const values: unknown[] = [session.user.id];
+
+  if (transfer_id) {
+    values.push(transfer_id);
+    conditions.push(`ae.transfer_id = $${values.length}`);
+  }
+  if (event_type) {
+    values.push(event_type);
+    conditions.push(`ae.event_type = $${values.length}`);
+  }
+  if (from) {
+    values.push(new Date(from).toISOString());
+    conditions.push(`ae.created_at >= $${values.length}::timestamptz`);
+  }
+  if (to) {
+    values.push(new Date(to).toISOString());
+    conditions.push(`ae.created_at <= $${values.length}::timestamptz`);
+  }
+
+  const orderClause = transfer_id ? "ORDER BY ae.seq ASC" : "ORDER BY ae.seq DESC";
+
   const result = await query<AuditRow>(
     `SELECT
+       ae.seq::text AS seq,
        ae.id,
+       ae.chain_user_id,
        ae.transfer_id,
+       ae.actor_user_id,
        ae.event_type,
        ae.ip_hash,
+       ae.prev_event_hash,
+       ae.event_hash,
        ae.created_at
      FROM audit_events ae
      JOIN transfers t ON t.id = ae.transfer_id
-     WHERE t.sender_id = $1
-        OR t.recipient_id = $1
-     ORDER BY ae.created_at DESC
+     WHERE ${conditions.join(" AND ")}
+     ${orderClause}
      LIMIT 200`,
-    [session.user.id],
+    values,
   );
 
   return jsonNoStore({
-    events: result.rows.map((row) => ({
-      id: row.id,
-      transfer_id: row.transfer_id,
-      event_type: row.event_type,
-      ip_hash_prefix: row.ip_hash.slice(0, 12),
-      created_at: row.created_at.toISOString(),
-    })),
+    events: result.rows.map((row) => serializeAuditRow(row, session.user.id)),
   });
 }

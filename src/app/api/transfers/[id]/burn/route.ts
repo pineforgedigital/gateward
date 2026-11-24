@@ -1,5 +1,6 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { deleteTransferChunks } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -88,11 +89,12 @@ export async function POST(
     ]);
 
     if (row.storage_purged_at === null) {
-      await client.query(
-        `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
-         VALUES ($1, $2, 'burned_manual', $3)`,
-        [row.id, session.user.id, ipHash],
-      );
+      await insertAuditEvent(client, {
+        transferId: row.id,
+        actorUserId: session.user.id,
+        eventType: "burned_manual",
+        ipHash,
+      });
     }
 
     return updated.rows[0]?.storage_purged_at ?? new Date();

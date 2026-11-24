@@ -32,6 +32,17 @@ export {
 } from "./metadata";
 
 export {
+  buildTransferLabelAad,
+  decryptTransferLabel,
+  encryptTransferLabel,
+  TRANSFER_LABEL_MAX_CHARS,
+  TRANSFER_MAX_TAGS,
+  TRANSFER_NOTE_MAX_CHARS,
+  TRANSFER_TAG_MAX_CHARS,
+  type TransferLabelPayload,
+} from "./labels";
+
+export {
   buildChunkAad,
   calculateChunkCount,
   type ChunkByteSource,

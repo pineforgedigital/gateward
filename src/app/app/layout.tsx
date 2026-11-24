@@ -1,11 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppNav } from "@/components/app/AppNav";
-import { SignOutButton } from "@/components/app/SignOutButton";
+import { AppNav, VaultStatusPill } from "@/components/app/AppNav";
 import { VaultKeyProvider } from "@/components/app/VaultKeyProvider";
 import { getCurrentSession } from "@/lib/auth/session";
+import { encodeBase64Url } from "@/lib/crypto";
+import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+
+interface UserVaultKeyRow {
+  kdf_salt: Buffer | null;
+  encrypted_private_key: Buffer;
+}
 
 export default async function AuthenticatedAppLayout({
   children,
@@ -17,37 +23,64 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
+  const keyRes = await query<UserVaultKeyRow>(
+    `SELECT kdf_salt, encrypted_private_key
+     FROM users
+     WHERE id = $1
+     LIMIT 1`,
+    [session.user.id],
+  );
+  const keyRow = keyRes.rows[0];
+  const accountKeys = keyRow
+    ? {
+        kdfSalt: keyRow.kdf_salt
+          ? encodeBase64Url(new Uint8Array(keyRow.kdf_salt))
+          : null,
+        encryptedPrivateKey: encodeBase64Url(
+          new Uint8Array(keyRow.encrypted_private_key),
+        ),
+      }
+    : null;
+
   return (
-    <VaultKeyProvider>
-      <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-8">
-        <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <div className="flex items-center gap-5">
-            <Link href="/" className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
-              />
-              <span className="font-mono text-sm font-semibold tracking-wider text-zinc-100 uppercase">
-                Gateward
+    <VaultKeyProvider userId={session.user.id} accountKeys={accountKeys}>
+      <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
+        <AppNav userEmail={session.user.email} />
+
+        <div className="flex min-w-0 flex-1 flex-col justify-between">
+          <div>
+            <header className="hidden border-b border-border bg-surface/60 px-8 py-3 md:flex md:items-center md:justify-between">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-xs text-muted uppercase">
+                  Zero-Knowledge Workspace
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <VaultStatusPill />
+                <Link
+                  href="/app/send"
+                  className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+                >
+                  + New Transfer
+                </Link>
+              </div>
+            </header>
+
+            <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+              {children}
+            </main>
+          </div>
+
+          <footer className="border-t border-border px-4 py-5 text-xs text-muted sm:px-8">
+            <div className="mx-auto flex w-full max-w-6xl items-center justify-between">
+              <span>Gateward — A Pineforge Digital product</span>
+              <span className="hidden font-mono text-[11px] sm:inline">
+                Native Web Crypto · Zero-Knowledge Boundary
               </span>
-            </Link>
-
-            <AppNav />
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="hidden font-mono text-xs text-muted lg:inline">
-              {session.user.email}
-            </span>
-            <SignOutButton />
-          </div>
-        </header>
-
-        <main className="mx-auto my-10 w-full max-w-5xl">{children}</main>
-
-        <footer className="mx-auto w-full max-w-5xl border-t border-border pt-6 text-xs text-muted">
-          Gateward — A Pineforge Digital product
-        </footer>
+            </div>
+          </footer>
+        </div>
       </div>
     </VaultKeyProvider>
   );

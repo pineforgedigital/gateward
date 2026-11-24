@@ -1,9 +1,11 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { withTransaction } from "@/lib/db";
+import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   completeTransferSchema,
+  decodeEncryptedLabelBase64Url,
   decodeEncryptedMetadataBase64Url,
   transferIdSchema,
 } from "@/lib/transfers/validation";
@@ -54,19 +56,23 @@ export async function POST(
   const encryptedMetadata = decodeEncryptedMetadataBase64Url(
     parsed.data.encrypted_metadata,
   );
+  const encryptedSenderLabel = parsed.data.encrypted_sender_label
+    ? decodeEncryptedLabelBase64Url(parsed.data.encrypted_sender_label)
+    : null;
   const ipHash = hashClientIp(request);
 
   const completed = await withTransaction(async (client) => {
     const updateResult = await client.query<CompleteRow>(
       `UPDATE transfers
        SET encrypted_metadata = $2,
+           encrypted_sender_label = COALESCE($4, encrypted_sender_label),
            status = 'active'
        WHERE id = $1
          AND sender_id = $3
          AND status = 'pending'
          AND expires_at > NOW()
        RETURNING id, expires_at, burn_after_view`,
-      [id, encryptedMetadata, session.user.id],
+      [id, encryptedMetadata, session.user.id, encryptedSenderLabel],
     );
 
     const row = updateResult.rows[0];
@@ -74,11 +80,12 @@ export async function POST(
       return null;
     }
 
-    await client.query(
-      `INSERT INTO audit_events (transfer_id, actor_user_id, event_type, ip_hash)
-       VALUES ($1, $2, 'created', $3)`,
-      [row.id, session.user.id, ipHash],
-    );
+    await insertAuditEvent(client, {
+      transferId: row.id,
+      actorUserId: session.user.id,
+      eventType: "created",
+      ipHash,
+    });
 
     return row;
   });
