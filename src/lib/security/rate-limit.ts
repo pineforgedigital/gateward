@@ -18,6 +18,7 @@ export const RATE_LIMITS = {
   otpRequestTransfer: { prefix: "otp_req_tx", maxRequests: 5, windowSeconds: 900 },
   labelUpdate: { prefix: "label_update", maxRequests: 60, windowSeconds: 300 },
   orgMemberInvite: { prefix: "org_member_invite", maxRequests: 20, windowSeconds: 3600 },
+  passkeyPrfEnroll: { prefix: "passkey_prf_enroll", maxRequests: 20, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

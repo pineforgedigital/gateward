@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppNav, VaultStatusPill } from "@/components/app/AppNav";
-import { VaultKeyProvider } from "@/components/app/VaultKeyProvider";
+import {
+  VaultKeyProvider,
+  type VaultPrfPasskey,
+} from "@/components/app/VaultKeyProvider";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
@@ -11,6 +14,14 @@ export const dynamic = "force-dynamic";
 interface UserVaultKeyRow {
   kdf_salt: Buffer | null;
   encrypted_private_key: Buffer;
+}
+
+interface PrfPasskeyRow {
+  id: string;
+  label: string | null;
+  transports: string[] | null;
+  prf_salt: Buffer;
+  prf_wrapped_vault_key: Buffer;
 }
 
 export default async function AuthenticatedAppLayout({
@@ -23,13 +34,25 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const keyRes = await query<UserVaultKeyRow>(
-    `SELECT kdf_salt, encrypted_private_key
-     FROM users
-     WHERE id = $1
-     LIMIT 1`,
-    [session.user.id],
-  );
+  const [keyRes, prfRes] = await Promise.all([
+    query<UserVaultKeyRow>(
+      `SELECT kdf_salt, encrypted_private_key
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [session.user.id],
+    ),
+    query<PrfPasskeyRow>(
+      `SELECT id, label, transports, prf_salt, prf_wrapped_vault_key
+       FROM passkeys
+       WHERE user_id = $1
+         AND prf_salt IS NOT NULL
+         AND prf_wrapped_vault_key IS NOT NULL
+       ORDER BY prf_enrolled_at DESC NULLS LAST, created_at DESC`,
+      [session.user.id],
+    ),
+  ]);
+
   const keyRow = keyRes.rows[0];
   const accountKeys = keyRow
     ? {
@@ -42,8 +65,22 @@ export default async function AuthenticatedAppLayout({
       }
     : null;
 
+  const prfPasskeys: VaultPrfPasskey[] = prfRes.rows.map((row) => ({
+    id: row.id,
+    label: row.label,
+    transports: row.transports,
+    prfSalt: encodeBase64Url(new Uint8Array(row.prf_salt)),
+    prfWrappedVaultKey: encodeBase64Url(
+      new Uint8Array(row.prf_wrapped_vault_key),
+    ),
+  }));
+
   return (
-    <VaultKeyProvider userId={session.user.id} accountKeys={accountKeys}>
+    <VaultKeyProvider
+      userId={session.user.id}
+      accountKeys={accountKeys}
+      initialPrfPasskeys={prfPasskeys}
+    >
       <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
         <AppNav userEmail={session.user.email} planTier={session.user.planTier} />
 

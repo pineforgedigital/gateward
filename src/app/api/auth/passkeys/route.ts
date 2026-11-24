@@ -8,6 +8,7 @@ interface PasskeyListRow {
   id: string;
   label: string | null;
   prf_supported: boolean;
+  prf_enrolled_at: Date | null;
   created_at: Date;
   last_used_at: Date | null;
 }
@@ -19,7 +20,7 @@ export async function GET(): Promise<Response> {
   }
 
   const result = await query<PasskeyListRow>(
-    `SELECT id, label, prf_supported, created_at, last_used_at
+    `SELECT id, label, prf_supported, prf_enrolled_at, created_at, last_used_at
      FROM passkeys
      WHERE user_id = $1
      ORDER BY created_at DESC`,
@@ -31,6 +32,7 @@ export async function GET(): Promise<Response> {
       id: row.id,
       label: row.label,
       prfSupported: row.prf_supported,
+      prfEnrolled: row.prf_enrolled_at !== null,
       createdAt: row.created_at.toISOString(),
       lastUsedAt: row.last_used_at ? row.last_used_at.toISOString() : null,
     })),

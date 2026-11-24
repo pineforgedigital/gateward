@@ -55,6 +55,12 @@ export async function POST(): Promise<Response> {
 
   return jsonNoStore({
     challenge_id: challengeId,
-    options,
+    options: {
+      ...options,
+      extensions: {
+        ...(options.extensions ?? {}),
+        prf: {},
+      },
+    },
   });
 }

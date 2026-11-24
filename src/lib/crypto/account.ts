@@ -10,6 +10,7 @@ import {
 export const ACCOUNT_KDF_ITERATIONS = 600_000;
 export const ACCOUNT_KDF_SALT_BYTES = 16;
 export const AUTH_VERIFIER_BYTES = 32;
+export const ACCOUNT_KEK_BYTES = 32;
 export const X25519_PUBLIC_KEY_BYTES = 32;
 export const RECOVERY_KEY_BYTES = 32;
 
@@ -27,6 +28,10 @@ export interface IdentityKeyPair {
 export interface SplitPasswordKeys {
   readonly authVerifier: Uint8Array<ArrayBuffer>;
   readonly kek: CryptoKey;
+}
+
+export interface SplitPasswordRawKeys extends SplitPasswordKeys {
+  readonly rawKek: Uint8Array<ArrayBuffer>;
 }
 
 export interface GeneratedRecoveryKey {
@@ -256,15 +261,15 @@ export function generateKdfSalt(): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * Derives 64 bytes via PBKDF2-HMAC-SHA-256 (600,000 iterations):
- * - First 32 bytes: `authVerifier` (sent to server; server never sees raw password)
- * - Second 32 bytes: non-extractable AES-256-GCM `kek` (stays in browser)
+ * Derives 64 bytes via PBKDF2-HMAC-SHA-256 (600,000 iterations), returning
+ * `authVerifier`, non-extractable `kek`, AND a zeroable `rawKek` copy for
+ * one-time Passkey PRF vault enrollment. Caller MUST zero `rawKek` in `finally`.
  */
-export async function deriveSplitPasswordKeys(
+export async function deriveSplitPasswordRawKek(
   password: string,
   kdfSalt: Uint8Array,
   iterations: number = ACCOUNT_KDF_ITERATIONS,
-): Promise<SplitPasswordKeys> {
+): Promise<SplitPasswordRawKeys> {
   if (typeof password !== "string" || password.length === 0) {
     throw new GatewardCryptoError(
       "INVALID_KEY",
@@ -308,17 +313,42 @@ export async function deriveSplitPasswordKeys(
     const authVerifier = new Uint8Array(
       derivedBytes.subarray(0, AUTH_VERIFIER_BYTES),
     );
+    const rawKek = new Uint8Array(
+      derivedBytes.subarray(
+        AUTH_VERIFIER_BYTES,
+        AUTH_VERIFIER_BYTES + ACCOUNT_KEK_BYTES,
+      ),
+    );
     const kek = await globalThis.crypto.subtle.importKey(
       "raw",
-      toBufferSource(derivedBytes.subarray(AUTH_VERIFIER_BYTES, 64)),
+      rawKek,
       { name: "AES-GCM", length: 256 },
       false,
       ["encrypt", "decrypt"],
     );
-    return { authVerifier, kek };
+    return { authVerifier, rawKek, kek };
   } finally {
     derivedBytes.fill(0);
   }
+}
+
+/**
+ * Derives 64 bytes via PBKDF2-HMAC-SHA-256 (600,000 iterations):
+ * - First 32 bytes: `authVerifier` (sent to server; server never sees raw password)
+ * - Second 32 bytes: non-extractable AES-256-GCM `kek` (stays in browser)
+ */
+export async function deriveSplitPasswordKeys(
+  password: string,
+  kdfSalt: Uint8Array,
+  iterations: number = ACCOUNT_KDF_ITERATIONS,
+): Promise<SplitPasswordKeys> {
+  const { authVerifier, rawKek, kek } = await deriveSplitPasswordRawKek(
+    password,
+    kdfSalt,
+    iterations,
+  );
+  rawKek.fill(0);
+  return { authVerifier, kek };
 }
 
 /**

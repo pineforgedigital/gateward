@@ -657,7 +657,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/13] Server ready at ${BASE_URL}`);
+    console.log(`[1/14] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -757,7 +757,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/13] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/14] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -860,7 +860,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/13] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/14] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -967,7 +967,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/13] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/14] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     // First confirm Free plan denies custom branding, then upgrade Alice to Pro
@@ -1161,7 +1161,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/13] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/14] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1305,7 +1305,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/13] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/14] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1361,7 +1361,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/13] Sliding-window 429 rate limiting passed");
+    console.log("[7/14] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1390,7 +1390,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/13] Public CSP headers & reaper cleanup passed");
+    console.log("[8/14] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1781,7 +1781,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/13] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/14] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1897,7 +1897,7 @@ async function main() {
     }
 
     console.log(
-      "[10/13] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/14] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2097,7 +2097,7 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/13] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/14] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
@@ -2262,7 +2262,7 @@ async function main() {
     assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
 
     console.log(
-      "[12/13] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+      "[12/14] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
     );
 
     // 13. Organizations, RBAC, Multi-Recipient X25519 Team Dropboxes & Revocation
@@ -2727,7 +2727,131 @@ async function main() {
     );
 
     console.log(
-      "[13/13] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
+      "[13/14] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
+    );
+
+    // 14. Public Growth Site (/, /verify, /solutions) & Passkey PRF Vault APIs
+    for (const [pubPath, marker] of [
+      ["/", "Split-Key Email"],
+      ["/verify", "Cryptographic Inspector Lab"],
+      ["/solutions", "CPA & Tax Advisory Firms"],
+    ]) {
+      const pubR1 = await fetch(`${BASE_URL}${pubPath}`);
+      const pubR2 = await fetch(`${BASE_URL}${pubPath}`);
+      assert.equal(pubR1.status, 200, `${pubPath} expected 200`);
+      const pubHtml = await pubR1.text();
+      const pn1 = extractCspNonce(pubR1.headers.get("content-security-policy"));
+      const pn2 = extractCspNonce(pubR2.headers.get("content-security-policy"));
+      assert.ok(pn1 && pn2 && pn1 !== pn2, `${pubPath} CSP nonces must rotate`);
+      assert.equal(pubR1.headers.get("referrer-policy"), "no-referrer");
+      assert.ok(
+        pubHtml.includes(marker),
+        `${pubPath} missing expected marker: ${marker}`,
+      );
+      assert.equal(
+        pubHtml.includes('style="'),
+        false,
+        `${pubPath} must not emit inline style attributes`,
+      );
+    }
+
+    const pkOptionsRes = await alice.req("/api/auth/passkeys/register/options", {
+      method: "POST",
+    });
+    assert.equal(pkOptionsRes.status, 200);
+    assert.ok(
+      pkOptionsRes.json.options?.extensions?.prf !== undefined,
+      "Expected registration options to advertise WebAuthn PRF extension",
+    );
+
+    const testCredId = `e2e-prf-cred-${suffix}`;
+    await pool.query(
+      `INSERT INTO passkeys (id, user_id, public_key, counter, prf_supported, label)
+       VALUES ($1, $2, $3, 0, FALSE, 'E2E PRF Key')`,
+      [
+        testCredId,
+        aliceBundle.id,
+        Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))),
+      ],
+    );
+
+    const badSaltEnroll = await alice.req("/api/auth/passkeys/prf/enroll", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        credential_id: testCredId,
+        prf_salt: b64uEncode(webcrypto.getRandomValues(new Uint8Array(16))),
+        prf_wrapped_vault_key: b64uEncode(
+          webcrypto.getRandomValues(new Uint8Array(109)),
+        ),
+      }),
+    });
+    assert.equal(badSaltEnroll.status, 400);
+
+    const validPrfSaltB64 = b64uEncode(
+      webcrypto.getRandomValues(new Uint8Array(32)),
+    );
+    const validPrfBlobB64 = b64uEncode(
+      webcrypto.getRandomValues(new Uint8Array(109)),
+    );
+
+    const crossUserEnroll = await bob.req("/api/auth/passkeys/prf/enroll", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        credential_id: testCredId,
+        prf_salt: validPrfSaltB64,
+        prf_wrapped_vault_key: validPrfBlobB64,
+      }),
+    });
+    assert.equal(crossUserEnroll.status, 404);
+
+    const aliceEnrollRes = await alice.req("/api/auth/passkeys/prf/enroll", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        credential_id: testCredId,
+        prf_salt: validPrfSaltB64,
+        prf_wrapped_vault_key: validPrfBlobB64,
+      }),
+    });
+    assert.equal(aliceEnrollRes.status, 200);
+    assert.equal(aliceEnrollRes.json.enrolled, true);
+    assert.equal(aliceEnrollRes.json.prf_supported, true);
+
+    const prfCredsRes = await alice.req("/api/auth/passkeys/prf/credentials");
+    assert.equal(prfCredsRes.status, 200);
+    assert.ok(prfCredsRes.json.challenge && prfCredsRes.json.rp_id);
+    const matchedPrf = prfCredsRes.json.credentials.find(
+      (c) => c.id === testCredId,
+    );
+    assert.ok(matchedPrf, "Expected enrolled PRF credential in GET /credentials");
+    assert.equal(matchedPrf.prf_salt, validPrfSaltB64);
+    assert.equal(matchedPrf.prf_wrapped_vault_key, validPrfBlobB64);
+
+    const pkListRes = await alice.req("/api/auth/passkeys");
+    assert.equal(pkListRes.status, 200);
+    const listedPk = pkListRes.json.passkeys.find((p) => p.id === testCredId);
+    assert.ok(listedPk);
+    assert.equal(listedPk.prfSupported, true);
+    assert.equal(listedPk.prfEnrolled, true);
+
+    const deletePrfRes = await alice.req("/api/auth/passkeys/prf/enroll", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential_id: testCredId }),
+    });
+    assert.equal(deletePrfRes.status, 200);
+    assert.equal(deletePrfRes.json.enrolled, false);
+
+    const prfCredsAfterDelete = await alice.req(
+      "/api/auth/passkeys/prf/credentials",
+    );
+    assert.equal(prfCredsAfterDelete.status, 200);
+    assert.equal(prfCredsAfterDelete.json.credentials.length, 0);
+
+    console.log(
+      "[14/14] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

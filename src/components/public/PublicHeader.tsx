@@ -17,7 +17,22 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
         </span>
       </Link>
 
-      <nav aria-label="Public navigation" className="flex items-center gap-3">
+      <nav
+        aria-label="Public navigation"
+        className="flex flex-wrap items-center gap-2 sm:gap-3"
+      >
+        <Link
+          href="/solutions"
+          className="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-zinc-50"
+        >
+          Solutions
+        </Link>
+        <Link
+          href="/verify"
+          className="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-accent"
+        >
+          Verify Lab
+        </Link>
         <Link
           href="/security"
           className="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-zinc-50"

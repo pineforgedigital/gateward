@@ -88,10 +88,18 @@ export async function POST(request: Request): Promise<Response> {
       ],
     );
 
-    // Invalidate all existing sessions after password recovery.
+    // Invalidate all existing sessions and clear password-KEK PRF vault blobs after rotation.
     await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
       challenge.user_id,
     ]);
+    await client.query(
+      `UPDATE passkeys
+       SET prf_salt = NULL,
+           prf_wrapped_vault_key = NULL,
+           prf_enrolled_at = NULL
+       WHERE user_id = $1`,
+      [challenge.user_id],
+    );
 
     return { ok: true as const };
   });

@@ -5,18 +5,23 @@ import { useEffect, useState } from "react";
 interface VaultUnlockModalProps {
   isOpen: boolean;
   canUnlock: boolean;
+  canUnlockWithPasskeyPrf?: boolean;
   onUnlock: (password: string) => Promise<void>;
+  onUnlockWithPasskeyPrf?: () => Promise<void>;
   onClose: () => void;
 }
 
 export function VaultUnlockModal({
   isOpen,
   canUnlock,
+  canUnlockWithPasskeyPrf = false,
   onUnlock,
+  onUnlockWithPasskeyPrf,
   onClose,
 }: VaultUnlockModalProps) {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPrfUnlocking, setIsPrfUnlocking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,15 +46,34 @@ export function VaultUnlockModal({
   }
 
   function handleDismiss() {
-    if (isSubmitting) return;
+    if (isSubmitting || isPrfUnlocking) return;
     setPassword("");
     setErrorMessage(null);
     onClose();
   }
 
+  async function handlePasskeyPrfUnlock() {
+    if (!onUnlockWithPasskeyPrf || isPrfUnlocking || isSubmitting) return;
+    setIsPrfUnlocking(true);
+    setErrorMessage(null);
+    try {
+      await onUnlockWithPasskeyPrf();
+      setPassword("");
+      onClose();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Passkey PRF unlock failed. Use your account password below.",
+      );
+    } finally {
+      setIsPrfUnlocking(false);
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!password || isSubmitting || !canUnlock) return;
+    if (!password || isSubmitting || isPrfUnlocking || !canUnlock) return;
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -102,10 +126,33 @@ export function VaultUnlockModal({
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-          Enter your Gateward account password to unwrap your KEK and X25519
-          identity key locally in browser RAM. Keys are never transmitted or
-          stored in browser storage and clear automatically on page exit or lock.
+          Unwrap your KEK and X25519 identity key locally in browser RAM. Keys
+          are never transmitted or persisted in browser storage and wipe
+          automatically on lock or page exit.
         </p>
+
+        {canUnlockWithPasskeyPrf && onUnlockWithPasskeyPrf && (
+          <div className="mt-4 space-y-3">
+            <button
+              type="button"
+              disabled={isPrfUnlocking || isSubmitting}
+              onClick={handlePasskeyPrfUnlock}
+              className="w-full rounded-md bg-accent px-4 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {isPrfUnlocking
+                ? "Waiting for Biometric / Security Key..."
+                : "Unlock with Passkey (Touch ID / Windows Hello)"}
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-border" />
+              <span className="font-mono text-[10px] text-muted uppercase">
+                or unlock with account password
+              </span>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+          </div>
+        )}
 
         {!canUnlock ? (
           <div className="mt-4 rounded border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
@@ -113,7 +160,7 @@ export function VaultUnlockModal({
             configured for local unlock.
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <div>
               <label
                 htmlFor="vault-unlock-password"
@@ -125,7 +172,7 @@ export function VaultUnlockModal({
                 id="vault-unlock-password"
                 type="password"
                 required
-                autoFocus
+                autoFocus={!canUnlockWithPasskeyPrf}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -144,20 +191,30 @@ export function VaultUnlockModal({
               <button
                 type="button"
                 onClick={handleDismiss}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isPrfUnlocking}
                 className="rounded-md border border-border bg-elevated px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 disabled:opacity-40"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || password.length === 0}
-                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={isSubmitting || isPrfUnlocking || password.length === 0}
+                className={`rounded-md px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  canUnlockWithPasskeyPrf
+                    ? "border border-border bg-elevated text-zinc-100 hover:border-accent/60 hover:text-accent"
+                    : "bg-accent text-zinc-950 hover:bg-emerald-400"
+                }`}
               >
                 {isSubmitting ? "Deriving KEK..." : "Unlock Vault in RAM"}
               </button>
             </div>
           </form>
+        )}
+
+        {!canUnlock && errorMessage && (
+          <p className="mt-3 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {errorMessage}
+          </p>
         )}
       </div>
     </div>

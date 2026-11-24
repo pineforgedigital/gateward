@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS passkeys (
   counter BIGINT NOT NULL DEFAULT 0,
   transports TEXT[],                         -- e.g., {'internal', 'hybrid'}
   prf_supported BOOLEAN NOT NULL DEFAULT FALSE,
+  prf_salt BYTEA,                            -- 32-byte per-credential WebAuthn PRF salt
+  prf_wrapped_vault_key BYTEA,               -- AES-256-GCM wrapped (0x01 || rawKek || privateKeyPkcs8)
+  prf_enrolled_at TIMESTAMPTZ,
   label TEXT,                                -- e.g., "HP OmniBook" or "Pixel 10 Pro"
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_used_at TIMESTAMPTZ

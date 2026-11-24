@@ -79,11 +79,13 @@ export {
   ACCOUNT_KDF_ITERATIONS,
   ACCOUNT_KDF_SALT_BYTES,
   ACCOUNT_KEK_AAD,
+  ACCOUNT_KEK_BYTES,
   ACCOUNT_RECOVERY_AAD,
   AUTH_VERIFIER_BYTES,
   computePublicKeyFingerprint,
   computeRecoveryProof,
   deriveSplitPasswordKeys,
+  deriveSplitPasswordRawKek,
   formatRecoveryKey,
   generateIdentityKeyPair,
   generateKdfSalt,
@@ -96,12 +98,26 @@ export {
   type RewrappedAccountKeys,
   rewrapPrivateKeyWithNewPassword,
   type SplitPasswordKeys,
+  type SplitPasswordRawKeys,
   unwrapPrivateKeyWithKek,
   unwrapPrivateKeyWithRecoveryKey,
   wrapPrivateKeyWithKek,
   wrapPrivateKeyWithRecoveryKey,
   X25519_PUBLIC_KEY_BYTES,
 } from "./account";
+
+export {
+  buildPrfVaultAad,
+  derivePrfVaultWrapKey,
+  generatePrfSalt,
+  HKDF_INFO_PRF_VAULT,
+  PRF_OUTPUT_BYTES,
+  PRF_SALT_BYTES,
+  PRF_VAULT_AAD_PREFIX,
+  PRF_VAULT_BUNDLE_VERSION,
+  unwrapVaultBundleWithPrf,
+  wrapVaultBundleWithPrf,
+} from "./prf";
 
 export {
   buildMemberWrapAad,

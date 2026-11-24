@@ -26,8 +26,13 @@ interface VaultStatusPillProps {
 }
 
 export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
-  const { isUnlocked, canUnlockWithPassword, openUnlockModal, lockKeys } =
-    useVaultKey();
+  const {
+    isUnlocked,
+    canUnlockWithPassword,
+    canUnlockWithPasskeyPrf,
+    openUnlockModal,
+    lockKeys,
+  } = useVaultKey();
 
   if (isUnlocked) {
     return (
@@ -49,7 +54,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
     <button
       type="button"
       onClick={openUnlockModal}
-      disabled={!canUnlockWithPassword}
+      disabled={!canUnlockWithPassword && !canUnlockWithPasskeyPrf}
       className="inline-flex items-center gap-2 rounded-md border border-border bg-elevated px-2.5 py-1.5 font-mono text-[11px] font-medium text-zinc-200 transition-colors hover:border-accent/60 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-muted" />

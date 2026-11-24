@@ -14,12 +14,22 @@ import { VaultUnlockModal } from "@/components/app/VaultUnlockModal";
 import {
   decodeBase64Url,
   deriveSplitPasswordKeys,
+  encodeBase64Url,
   unwrapPrivateKeyWithKek,
+  unwrapVaultBundleWithPrf,
 } from "@/lib/crypto";
 
 export interface VaultAccountKeys {
   kdfSalt: string | null;
   encryptedPrivateKey: string;
+}
+
+export interface VaultPrfPasskey {
+  id: string;
+  label: string | null;
+  transports: string[] | null;
+  prfSalt: string;
+  prfWrappedVaultKey: string;
 }
 
 export interface UnlockVaultParams {
@@ -28,9 +38,21 @@ export interface UnlockVaultParams {
   encryptedPrivateKeyB64: string;
 }
 
+interface PrfExtensionResults {
+  prf?: {
+    enabled?: boolean;
+    results?: {
+      first?: ArrayBuffer;
+      second?: ArrayBuffer;
+    };
+  };
+}
+
 interface VaultKeyContextValue {
   userId: string | null;
+  accountKeys: VaultAccountKeys | null;
   canUnlockWithPassword: boolean;
+  canUnlockWithPasskeyPrf: boolean;
   isUnlocked: boolean;
   isUnlockModalOpen: boolean;
   openUnlockModal: () => void;
@@ -39,6 +61,8 @@ interface VaultKeyContextValue {
   getKek: () => CryptoKey | null;
   unlockWithPassword: (params: UnlockVaultParams) => Promise<void>;
   unlockWithAccountPassword: (password: string) => Promise<void>;
+  unlockWithPasskeyPrf: () => Promise<void>;
+  refreshPrfPasskeys: () => Promise<void>;
   lockKeys: () => void;
 }
 
@@ -48,17 +72,21 @@ interface VaultKeyProviderProps {
   children: ReactNode;
   userId?: string | null;
   accountKeys?: VaultAccountKeys | null;
+  initialPrfPasskeys?: VaultPrfPasskey[];
 }
 
 export function VaultKeyProvider({
   children,
   userId = null,
   accountKeys = null,
+  initialPrfPasskeys = [],
 }: VaultKeyProviderProps) {
   const privateKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const kekRef = useRef<CryptoKey | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
+  const [prfPasskeys, setPrfPasskeys] =
+    useState<VaultPrfPasskey[]>(initialPrfPasskeys);
 
   const lockKeys = useCallback(() => {
     if (privateKeyRef.current) {
@@ -87,6 +115,31 @@ export function VaultKeyProvider({
     };
   }, []);
 
+  const refreshPrfPasskeys = useCallback(async () => {
+    const res = await fetch("/api/auth/passkeys/prf/credentials", {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      credentials: {
+        id: string;
+        label: string | null;
+        transports: string[] | null;
+        prf_salt: string;
+        prf_wrapped_vault_key: string;
+      }[];
+    };
+    setPrfPasskeys(
+      data.credentials.map((c) => ({
+        id: c.id,
+        label: c.label,
+        transports: c.transports,
+        prfSalt: c.prf_salt,
+        prfWrappedVaultKey: c.prf_wrapped_vault_key,
+      })),
+    );
+  }, []);
+
   const unlockWithPassword = useCallback(
     async ({ password, kdfSaltB64, encryptedPrivateKeyB64 }: UnlockVaultParams) => {
       const kdfSalt = decodeBase64Url(kdfSaltB64);
@@ -108,6 +161,7 @@ export function VaultKeyProvider({
   );
 
   const canUnlockWithPassword = Boolean(accountKeys?.kdfSalt);
+  const canUnlockWithPasskeyPrf = prfPasskeys.length > 0;
 
   const unlockWithAccountPassword = useCallback(
     async (password: string) => {
@@ -131,6 +185,130 @@ export function VaultKeyProvider({
     [accountKeys, unlockWithPassword],
   );
 
+  const unlockWithPasskeyPrf = useCallback(async () => {
+    if (!userId) {
+      throw new Error("Authenticated user context is missing.");
+    }
+    if (
+      typeof window === "undefined" ||
+      !window.PublicKeyCredential ||
+      !navigator.credentials
+    ) {
+      throw new Error(
+        "WebAuthn passkeys are unavailable in this browser. Unlock with your account password below.",
+      );
+    }
+
+    const credsRes = await fetch("/api/auth/passkeys/prf/credentials", {
+      cache: "no-store",
+    });
+    if (!credsRes.ok) {
+      throw new Error("Unable to load Passkey PRF credentials.");
+    }
+
+    const credsData = (await credsRes.json()) as {
+      challenge: string;
+      rp_id: string;
+      credentials: {
+        id: string;
+        label: string | null;
+        transports: string[] | null;
+        prf_salt: string;
+        prf_wrapped_vault_key: string;
+      }[];
+    };
+
+    if (credsData.credentials.length === 0) {
+      setPrfPasskeys([]);
+      throw new Error(
+        "No PRF-enrolled passkeys are configured. Unlock with your account password below.",
+      );
+    }
+
+    setPrfPasskeys(
+      credsData.credentials.map((c) => ({
+        id: c.id,
+        label: c.label,
+        transports: c.transports,
+        prfSalt: c.prf_salt,
+        prfWrappedVaultKey: c.prf_wrapped_vault_key,
+      })),
+    );
+
+    const evalByCredential: Record<string, { first: Uint8Array<ArrayBuffer> }> =
+      {};
+    const allowCredentials: PublicKeyCredentialDescriptor[] =
+      credsData.credentials.map((cred) => {
+        evalByCredential[cred.id] = { first: decodeBase64Url(cred.prf_salt) };
+        return {
+          id: decodeBase64Url(cred.id),
+          type: "public-key",
+          ...(cred.transports
+            ? { transports: cred.transports as AuthenticatorTransport[] }
+            : {}),
+        };
+      });
+
+    const credential = (await navigator.credentials.get({
+      publicKey: {
+        challenge: decodeBase64Url(credsData.challenge),
+        rpId: credsData.rp_id,
+        allowCredentials,
+        userVerification: "required",
+        extensions: {
+          prf: {
+            evalByCredential,
+          },
+        } as unknown as AuthenticationExtensionsClientInputs,
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!credential) {
+      throw new Error("Passkey verification was cancelled.");
+    }
+
+    const extResults =
+      credential.getClientExtensionResults() as PrfExtensionResults;
+    const prfFirst = extResults?.prf?.results?.first;
+    if (!prfFirst) {
+      throw new Error(
+        "This browser or authenticator did not return a WebAuthn PRF secret. Unlock with your account password below.",
+      );
+    }
+
+    const rawIdB64 = encodeBase64Url(new Uint8Array(credential.rawId));
+    const matched =
+      credsData.credentials.find(
+        (c) => c.id === credential.id || c.id === rawIdB64,
+      ) ?? null;
+
+    if (!matched) {
+      throw new Error(
+        "Selected passkey does not match an enrolled PRF key slot.",
+      );
+    }
+
+    const prfOutput = new Uint8Array(prfFirst);
+    try {
+      const recovered = await unwrapVaultBundleWithPrf({
+        wrappedVaultKey: decodeBase64Url(matched.prf_wrapped_vault_key),
+        prfOutput,
+        prfSalt: decodeBase64Url(matched.prf_salt),
+        userId,
+        credentialId: matched.id,
+      });
+
+      if (privateKeyRef.current) {
+        privateKeyRef.current.fill(0);
+      }
+      privateKeyRef.current = recovered.privateKeyPkcs8;
+      kekRef.current = recovered.kek;
+      setIsUnlocked(true);
+    } finally {
+      prfOutput.fill(0);
+    }
+  }, [userId]);
+
   const openUnlockModal = useCallback(() => {
     setIsUnlockModalOpen(true);
   }, []);
@@ -145,7 +323,9 @@ export function VaultKeyProvider({
   const value = useMemo<VaultKeyContextValue>(
     () => ({
       userId,
+      accountKeys,
       canUnlockWithPassword,
+      canUnlockWithPasskeyPrf,
       isUnlocked,
       isUnlockModalOpen,
       openUnlockModal,
@@ -154,11 +334,15 @@ export function VaultKeyProvider({
       getKek,
       unlockWithPassword,
       unlockWithAccountPassword,
+      unlockWithPasskeyPrf,
+      refreshPrfPasskeys,
       lockKeys,
     }),
     [
       userId,
+      accountKeys,
       canUnlockWithPassword,
+      canUnlockWithPasskeyPrf,
       isUnlocked,
       isUnlockModalOpen,
       openUnlockModal,
@@ -167,6 +351,8 @@ export function VaultKeyProvider({
       getKek,
       unlockWithPassword,
       unlockWithAccountPassword,
+      unlockWithPasskeyPrf,
+      refreshPrfPasskeys,
       lockKeys,
     ],
   );
@@ -177,7 +363,9 @@ export function VaultKeyProvider({
       <VaultUnlockModal
         isOpen={isUnlockModalOpen}
         canUnlock={canUnlockWithPassword}
+        canUnlockWithPasskeyPrf={canUnlockWithPasskeyPrf}
         onUnlock={unlockWithAccountPassword}
+        onUnlockWithPasskeyPrf={unlockWithPasskeyPrf}
         onClose={closeUnlockModal}
       />
     </VaultKeyContext.Provider>
