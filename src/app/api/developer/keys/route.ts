@@ -6,7 +6,9 @@ import {
   MAX_ACTIVE_API_KEYS_PER_USER,
 } from "@/lib/auth/api-keys";
 import { getCurrentSession } from "@/lib/auth/session";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -152,43 +154,64 @@ export async function POST(request: Request): Promise<Response> {
     expires_in_days !== undefined && expires_in_days !== null
       ? new Date(Date.now() + expires_in_days * 86_400_000)
       : null;
+  const ipHash = hashClientIp(request);
 
-  const inserted = await query<{
-    id: string;
-    organization_id: string | null;
-    name: string;
-    key_prefix: string;
-    scopes: ApiKeyScope[];
-    expires_at: Date | null;
-    last_used_at: Date | null;
-    revoked_at: Date | null;
-    created_at: Date;
-  }>(
-    `INSERT INTO api_keys (
-       id,
-       user_id,
-       organization_id,
-       name,
-       key_prefix,
-       key_hash,
-       scopes,
-       expires_at
-     )
-     VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8)
-     RETURNING id, organization_id, name, key_prefix, scopes, expires_at, last_used_at, revoked_at, created_at`,
-    [
-      keyId,
-      session.user.id,
-      orgId,
-      name,
-      generated.keyPrefix,
-      generated.keyHash,
-      scopes,
-      expiresAt,
-    ],
-  );
+  const row = await withTransaction(async (client) => {
+    const inserted = await client.query<{
+      id: string;
+      organization_id: string | null;
+      name: string;
+      key_prefix: string;
+      scopes: ApiKeyScope[];
+      expires_at: Date | null;
+      last_used_at: Date | null;
+      revoked_at: Date | null;
+      created_at: Date;
+    }>(
+      `INSERT INTO api_keys (
+         id,
+         user_id,
+         organization_id,
+         name,
+         key_prefix,
+         key_hash,
+         scopes,
+         expires_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8)
+       RETURNING id, organization_id, name, key_prefix, scopes, expires_at, last_used_at, revoked_at, created_at`,
+      [
+        keyId,
+        session.user.id,
+        orgId,
+        name,
+        generated.keyPrefix,
+        generated.keyHash,
+        scopes,
+        expiresAt,
+      ],
+    );
+    const created = inserted.rows[0];
+    if (!created) {
+      return null;
+    }
 
-  const row = inserted.rows[0];
+    await insertGovernanceAuditEvent(client, {
+      scopeType: orgId ? "org" : "user",
+      scopeId: orgId ?? session.user.id,
+      actorUserId: session.user.id,
+      eventType: "apikey.created",
+      targetId: created.id,
+      metadata: {
+        key_prefix: created.key_prefix,
+        scope_count: created.scopes.length,
+      },
+      ipHash,
+    });
+
+    return created;
+  });
+
   if (!row) {
     return jsonNoStore({ error: "Failed to create API key." }, 500);
   }

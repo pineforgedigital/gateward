@@ -107,6 +107,13 @@ export {
 } from "./account";
 
 export {
+  type LabeledTransferInput,
+  type PreparedPasswordRotation,
+  preparePasswordChangeRotation,
+  type RewrappedTransferLabel,
+} from "./password-change";
+
+export {
   buildPrfVaultAad,
   derivePrfVaultWrapKey,
   generatePrfSalt,

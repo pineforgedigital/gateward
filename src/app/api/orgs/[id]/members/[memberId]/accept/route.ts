@@ -1,12 +1,14 @@
 import { getCurrentSession } from "@/lib/auth/session";
-import { query } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { orgIdSchema } from "@/lib/orgs/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string; memberId: string }> },
 ): Promise<Response> {
   const session = await getCurrentSession();
@@ -22,25 +24,47 @@ export async function POST(
     return jsonNoStore({ error: "Invalid membership identifier." }, 400);
   }
 
-  const updated = await query<{
-    id: string;
-    organization_id: string;
-    role: string;
-    status: string;
-    joined_at: Date;
-  }>(
-    `UPDATE organization_members
-     SET status = 'active',
-         joined_at = NOW()
-     WHERE id = $1
-       AND organization_id = $2
-       AND user_id = $3
-       AND status = 'pending'
-     RETURNING id, organization_id, role, status, joined_at`,
-    [memberId, orgId, session.user.id],
-  );
+  const ipHash = hashClientIp(request);
+  const row = await withTransaction(async (client) => {
+    const updated = await client.query<{
+      id: string;
+      organization_id: string;
+      role: string;
+      status: string;
+      joined_at: Date;
+    }>(
+      `UPDATE organization_members
+       SET status = 'active',
+           joined_at = NOW()
+       WHERE id = $1
+         AND organization_id = $2
+         AND user_id = $3
+         AND status = 'pending'
+       RETURNING id, organization_id, role, status, joined_at`,
+      [memberId, orgId, session.user.id],
+    );
 
-  const row = updated.rows[0];
+    const accepted = updated.rows[0];
+    if (!accepted) {
+      return null;
+    }
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "org",
+      scopeId: orgId,
+      actorUserId: session.user.id,
+      eventType: "member.accepted",
+      targetId: accepted.id,
+      metadata: {
+        role: accepted.role,
+        user_id: session.user.id,
+      },
+      ipHash,
+    });
+
+    return accepted;
+  });
+
   if (!row) {
     return jsonNoStore({ error: "Pending invitation not found." }, 404);
   }

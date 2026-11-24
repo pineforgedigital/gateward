@@ -48,6 +48,12 @@ interface PrfExtensionResults {
   };
 }
 
+export interface RotateVaultKeysParams {
+  kek: CryptoKey;
+  privateKeyPkcs8: Uint8Array<ArrayBuffer>;
+  nextAccountKeys: VaultAccountKeys;
+}
+
 interface VaultKeyContextValue {
   userId: string | null;
   accountKeys: VaultAccountKeys | null;
@@ -63,6 +69,7 @@ interface VaultKeyContextValue {
   unlockWithAccountPassword: (password: string) => Promise<void>;
   unlockWithPasskeyPrf: () => Promise<void>;
   refreshPrfPasskeys: () => Promise<void>;
+  rotateVaultKeys: (params: RotateVaultKeysParams) => void;
   lockKeys: () => void;
 }
 
@@ -83,10 +90,14 @@ export function VaultKeyProvider({
 }: VaultKeyProviderProps) {
   const privateKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const kekRef = useRef<CryptoKey | null>(null);
+  const [rotatedAccountKeys, setRotatedAccountKeys] =
+    useState<VaultAccountKeys | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [prfPasskeys, setPrfPasskeys] =
     useState<VaultPrfPasskey[]>(initialPrfPasskeys);
+
+  const effectiveAccountKeys = rotatedAccountKeys ?? accountKeys;
 
   const lockKeys = useCallback(() => {
     if (privateKeyRef.current) {
@@ -96,6 +107,20 @@ export function VaultKeyProvider({
     kekRef.current = null;
     setIsUnlocked(false);
   }, []);
+
+  const rotateVaultKeys = useCallback(
+    ({ kek, privateKeyPkcs8, nextAccountKeys }: RotateVaultKeysParams) => {
+      if (privateKeyRef.current) {
+        privateKeyRef.current.fill(0);
+      }
+      privateKeyRef.current = privateKeyPkcs8;
+      kekRef.current = kek;
+      setRotatedAccountKeys(nextAccountKeys);
+      setPrfPasskeys([]);
+      setIsUnlocked(true);
+    },
+    [],
+  );
 
   useEffect(() => {
     // Clear key material strictly on page unload/navigation away rather than
@@ -160,12 +185,12 @@ export function VaultKeyProvider({
     [],
   );
 
-  const canUnlockWithPassword = Boolean(accountKeys?.kdfSalt);
+  const canUnlockWithPassword = Boolean(effectiveAccountKeys?.kdfSalt);
   const canUnlockWithPasskeyPrf = prfPasskeys.length > 0;
 
   const unlockWithAccountPassword = useCallback(
     async (password: string) => {
-      if (!accountKeys?.kdfSalt) {
+      if (!effectiveAccountKeys?.kdfSalt) {
         throw new Error(
           "Account password key slot is unavailable for local unlock.",
         );
@@ -173,8 +198,8 @@ export function VaultKeyProvider({
       try {
         await unlockWithPassword({
           password,
-          kdfSaltB64: accountKeys.kdfSalt,
-          encryptedPrivateKeyB64: accountKeys.encryptedPrivateKey,
+          kdfSaltB64: effectiveAccountKeys.kdfSalt,
+          encryptedPrivateKeyB64: effectiveAccountKeys.encryptedPrivateKey,
         });
       } catch {
         throw new Error(
@@ -182,7 +207,7 @@ export function VaultKeyProvider({
         );
       }
     },
-    [accountKeys, unlockWithPassword],
+    [effectiveAccountKeys, unlockWithPassword],
   );
 
   const unlockWithPasskeyPrf = useCallback(async () => {
@@ -323,7 +348,7 @@ export function VaultKeyProvider({
   const value = useMemo<VaultKeyContextValue>(
     () => ({
       userId,
-      accountKeys,
+      accountKeys: effectiveAccountKeys,
       canUnlockWithPassword,
       canUnlockWithPasskeyPrf,
       isUnlocked,
@@ -336,11 +361,12 @@ export function VaultKeyProvider({
       unlockWithAccountPassword,
       unlockWithPasskeyPrf,
       refreshPrfPasskeys,
+      rotateVaultKeys,
       lockKeys,
     }),
     [
       userId,
-      accountKeys,
+      effectiveAccountKeys,
       canUnlockWithPassword,
       canUnlockWithPasskeyPrf,
       isUnlocked,
@@ -353,6 +379,7 @@ export function VaultKeyProvider({
       unlockWithAccountPassword,
       unlockWithPasskeyPrf,
       refreshPrfPasskeys,
+      rotateVaultKeys,
       lockKeys,
     ],
   );

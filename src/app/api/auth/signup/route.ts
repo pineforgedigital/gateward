@@ -91,7 +91,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore({ error: "Failed to create account." }, 500);
   }
 
-  const session = await createSession(createdUser.id);
+  const session = await createSession(createdUser.id, request);
   const response = jsonNoStore(
     {
       user: {

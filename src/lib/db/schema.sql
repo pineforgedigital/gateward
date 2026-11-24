@@ -176,6 +176,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
+  user_agent_family TEXT,
+  ip_hash_prefix TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -299,3 +301,51 @@ CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due
 
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook
   ON webhook_deliveries(webhook_id, created_at DESC);
+
+-- 15. Organization Security Policies
+CREATE TABLE IF NOT EXISTS org_policies (
+  organization_id UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  require_pin BOOLEAN NOT NULL DEFAULT FALSE,
+  require_split_key_email BOOLEAN NOT NULL DEFAULT FALSE,
+  force_burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
+  max_ttl_seconds INT CHECK (
+    max_ttl_seconds IS NULL OR (max_ttl_seconds >= 300 AND max_ttl_seconds <= 604800)
+  ),
+  allowed_recipient_domains TEXT[] NOT NULL DEFAULT '{}',
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 16. Hash-Chained Security & Governance Audit Log
+CREATE TABLE IF NOT EXISTS governance_audit_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seq BIGSERIAL NOT NULL,
+  scope_type TEXT NOT NULL CHECK (scope_type IN ('user', 'org')),
+  scope_id UUID NOT NULL,
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL CHECK (
+    event_type IN (
+      'member.invited',
+      'member.accepted',
+      'member.revoked',
+      'member.role_changed',
+      'policy.updated',
+      'apikey.created',
+      'apikey.revoked',
+      'webhook.created',
+      'webhook.deleted',
+      'dropbox.closed',
+      'session.revoked',
+      'password.changed'
+    )
+  ),
+  target_id TEXT,
+  metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ip_hash TEXT NOT NULL,
+  prev_event_hash TEXT NOT NULL,
+  event_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_governance_audit_scope_seq
+  ON governance_audit_events(scope_type, scope_id, seq ASC);

@@ -113,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
     [row.credential_id, verification.authenticationInfo.newCounter],
   );
 
-  const session = await createSession(row.user_id);
+  const session = await createSession(row.user_id, request);
   const response = jsonNoStore({
     user: {
       id: row.user_id,

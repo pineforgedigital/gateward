@@ -1,0 +1,62 @@
+import { getCurrentSession } from "@/lib/auth/session";
+import { encodeBase64Url } from "@/lib/crypto";
+import { query } from "@/lib/db";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+interface PasswordSlotRow {
+  kdf_salt: Buffer | null;
+  encrypted_private_key: Buffer;
+}
+
+interface LabeledTransferRow {
+  id: string;
+  encrypted_sender_label: Buffer;
+}
+
+export async function GET(): Promise<Response> {
+  const session = await getCurrentSession();
+  if (!session) {
+    return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
+  const [userRes, labelsRes] = await Promise.all([
+    query<PasswordSlotRow>(
+      `SELECT kdf_salt, encrypted_private_key
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [session.user.id],
+    ),
+    query<LabeledTransferRow>(
+      `SELECT id, encrypted_sender_label
+       FROM transfers
+       WHERE (
+         sender_id = $1
+         OR (sender_id IS NULL AND recipient_id = $1)
+       )
+         AND encrypted_sender_label IS NOT NULL
+       ORDER BY created_at DESC`,
+      [session.user.id],
+    ),
+  ]);
+
+  const user = userRes.rows[0];
+  if (!user) {
+    return jsonNoStore({ error: "Account not found." }, 404);
+  }
+
+  return jsonNoStore({
+    kdf_salt: user.kdf_salt ? encodeBase64Url(new Uint8Array(user.kdf_salt)) : null,
+    encrypted_private_key: encodeBase64Url(
+      new Uint8Array(user.encrypted_private_key),
+    ),
+    labeled_transfers: labelsRes.rows.map((row) => ({
+      id: row.id,
+      encrypted_sender_label: encodeBase64Url(
+        new Uint8Array(row.encrypted_sender_label),
+      ),
+    })),
+  });
+}

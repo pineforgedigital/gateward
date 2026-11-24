@@ -518,19 +518,28 @@ export function TransferDetailDrawer({
             </div>
           </dl>
 
-          {/* Inline Chained Audit Trail */}
+          {/* Inline Chained Audit Trail & Signed Shredding Receipt */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-mono text-xs tracking-wider text-muted uppercase">
                 Hash-Chained Audit Trail
               </p>
-              <button
-                type="button"
-                onClick={() => fetchTimeline(item.id)}
-                className="font-mono text-[11px] text-accent hover:underline"
-              >
-                Refresh
-              </button>
+              <div className="flex items-center gap-3">
+                <a
+                  href={`/api/transfers/${item.id}/receipt`}
+                  download={`gateward-receipt-${item.id}.json`}
+                  className="font-mono text-[11px] text-zinc-300 hover:text-accent hover:underline"
+                >
+                  Download Ed25519 Receipt
+                </a>
+                <button
+                  type="button"
+                  onClick={() => fetchTimeline(item.id)}
+                  className="font-mono text-[11px] text-accent hover:underline"
+                >
+                  Refresh
+                </button>
+              </div>
             </div>
 
             {isLoadingAudit ? (

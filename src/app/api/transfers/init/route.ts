@@ -7,6 +7,11 @@ import {
   checkTransferInitEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import {
+  evaluateTransferAgainstPolicy,
+  loadEffectiveTransferPolicyForUser,
+  policyViolationResponse,
+} from "@/lib/orgs/policies";
 import { hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
@@ -64,7 +69,42 @@ export async function POST(request: Request): Promise<Response> {
     delivery_mode,
     server_key_share,
     recipient_email,
+    organization_id,
   } = parsed.data;
+
+  const targetOrgId = organization_id ?? session.apiKeyOrganizationId ?? null;
+  if (targetOrgId) {
+    const memberCheck = await query<{ id: string }>(
+      `SELECT id
+       FROM organization_members
+       WHERE organization_id = $1
+         AND user_id = $2
+         AND status = 'active'
+       LIMIT 1`,
+      [targetOrgId, session.user.id],
+    );
+    if (memberCheck.rows.length === 0) {
+      return jsonNoStore(
+        { error: "Active organization membership is required for org transfers." },
+        403,
+      );
+    }
+  }
+
+  const effectivePolicy = await loadEffectiveTransferPolicyForUser(
+    session.user.id,
+    targetOrgId,
+  );
+  const policyCheck = evaluateTransferAgainstPolicy(effectivePolicy, {
+    hasPin: Boolean(pin_salt && pin_auth_verifier),
+    deliveryMode: delivery_mode,
+    burnAfterView: burn_after_view,
+    ttlSeconds: ttl_seconds,
+    recipientEmail: recipient_email ?? null,
+  });
+  if (!policyCheck.ok) {
+    return policyViolationResponse(policyCheck.violation);
+  }
 
   const activeRes = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count

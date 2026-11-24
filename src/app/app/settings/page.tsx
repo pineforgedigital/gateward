@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { AccountSecurityPanel } from "@/components/settings/AccountSecurityPanel";
 import { BrandingEditor } from "@/components/settings/BrandingEditor";
 import {
   PasskeyManager,
@@ -27,6 +28,7 @@ interface BrandingRow {
   org_name: string | null;
   brand_logo_url: string | null;
   brand_accent_hex: string | null;
+  has_password_slot: boolean;
 }
 
 export default async function SettingsPage() {
@@ -50,7 +52,11 @@ export default async function SettingsPage() {
       [session.user.id],
     ),
     query<BrandingRow>(
-      `SELECT org_name, brand_logo_url, brand_accent_hex
+      `SELECT
+         org_name,
+         brand_logo_url,
+         brand_accent_hex,
+         (password_verifier_hash IS NOT NULL AND kdf_salt IS NOT NULL) AS has_password_slot
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -67,9 +73,11 @@ export default async function SettingsPage() {
     lastUsedAt: row.last_used_at ? row.last_used_at.toISOString() : null,
   }));
 
-  const initialBranding = brandingResult.rows[0]
-    ? sanitizeStoredBranding(brandingResult.rows[0])
+  const brandingRow = brandingResult.rows[0];
+  const initialBranding = brandingRow
+    ? sanitizeStoredBranding(brandingRow)
     : { orgName: null, brandLogoUrl: null, brandAccentHex: null };
+  const canChangePassword = brandingRow?.has_password_slot ?? false;
 
   const previewAccentCss = buildBrandAccentCss(
     initialBranding.brandAccentHex,
@@ -120,6 +128,8 @@ export default async function SettingsPage() {
       />
 
       <PasskeyManager initialPasskeys={initialPasskeys} />
+
+      <AccountSecurityPanel canChangePassword={canChangePassword} />
     </div>
   );
 }

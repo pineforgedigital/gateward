@@ -1,5 +1,6 @@
 import { parseCliArgs } from "@/cli/args";
 import { executeAuditVerifyCommand } from "@/cli/commands/audit-verify";
+import { executeReceiptVerifyCommand } from "@/cli/commands/receipt-verify";
 import { executeReceiveCommand } from "@/cli/commands/receive";
 import { executeSendCommand } from "@/cli/commands/send";
 
@@ -22,6 +23,9 @@ Usage:
 
   gateward audit verify <file.json> [--json]
     Offline SHA-256 hash-chain verifier for Gateward audit logs
+
+  gateward receipt verify <file.json> [--pubkey <b64url>] [--json]
+    Offline Ed25519 signature verifier for Gateward shredding receipts
 `;
 
 /**
@@ -48,6 +52,11 @@ export async function runCli(argv: readonly string[]): Promise<void> {
 
     if (cmd.kind === "audit_verify") {
       process.exitCode = await executeAuditVerifyCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "receipt_verify") {
+      process.exitCode = await executeReceiptVerifyCommand(cmd);
       return;
     }
   } catch (err) {

@@ -61,7 +61,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore({ error: "Invalid email or password." }, 401);
   }
 
-  const session = await createSession(user.id);
+  const session = await createSession(user.id, request);
   const response = jsonNoStore({
     user: {
       id: user.id,

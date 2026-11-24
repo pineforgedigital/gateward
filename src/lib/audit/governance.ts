@@ -1,0 +1,213 @@
+/**
+ * Isomorphic SHA-256 governance & security audit hash-chain helpers shared between
+ * Postgres writers (Node `crypto.subtle`) and browser/CLI offline verifiers.
+ */
+
+import { normalizeAuditTimestampIso } from "@/lib/audit/chain";
+
+export const GOVERNANCE_GENESIS_HASH = "0".repeat(64);
+export const GOVERNANCE_AUDIT_VERSION = "gateward-gov-audit-v1";
+
+export const GOVERNANCE_EVENT_TYPES = [
+  "member.invited",
+  "member.accepted",
+  "member.revoked",
+  "member.role_changed",
+  "policy.updated",
+  "apikey.created",
+  "apikey.revoked",
+  "webhook.created",
+  "webhook.deleted",
+  "dropbox.closed",
+  "session.revoked",
+  "password.changed",
+] as const;
+
+export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];
+export type GovernanceScopeType = "user" | "org";
+
+export interface GovernanceAuditEntry {
+  readonly seq: number;
+  readonly id: string;
+  readonly scopeType: GovernanceScopeType;
+  readonly scopeId: string;
+  readonly actorUserId: string | null;
+  readonly eventType: string;
+  readonly targetId: string | null;
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly ipHashPrefix: string;
+  readonly createdAt: string;
+  readonly prevEventHash: string;
+  readonly eventHash: string;
+}
+
+export interface GovernanceCanonicalInput {
+  readonly seq: number;
+  readonly id: string;
+  readonly scopeType: GovernanceScopeType;
+  readonly scopeId: string;
+  readonly actorUserId: string | null;
+  readonly eventType: string;
+  readonly targetId: string | null;
+  readonly metadata: unknown;
+  readonly ipHashPrefix: string;
+  readonly createdAt: string | Date;
+  readonly prevEventHash: string;
+}
+
+export interface GovernanceChainVerificationResult {
+  readonly valid: boolean;
+  readonly totalChecked: number;
+  readonly headHash: string | null;
+  readonly brokenAtSeq: number | null;
+  readonly reason: string | null;
+}
+
+const utf8Encoder = new TextEncoder();
+
+function sortJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sortJsonValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    const src = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(src).sort()) {
+      const entry = src[key];
+      if (entry !== undefined) {
+        sorted[key] = sortJsonValue(entry);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Deterministic recursive sorted-key JSON serializer so Postgres `JSONB` key reordering
+ * never breaks offline SHA-256 hash verification or Ed25519 receipt verification.
+ */
+export function canonicalJsonStringify(value: unknown): string {
+  return JSON.stringify(sortJsonValue(value ?? {}));
+}
+
+function bytesToLowerHex(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes);
+  let hex = "";
+  for (let i = 0; i < view.length; i++) {
+    hex += view[i]!.toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+/**
+ * Builds the canonical pipe-delimited string committed into each governance audit row's SHA-256 digest.
+ */
+export function buildGovernanceCanonicalString(
+  input: GovernanceCanonicalInput,
+): string {
+  return [
+    GOVERNANCE_AUDIT_VERSION,
+    String(input.seq),
+    input.id,
+    input.scopeType,
+    input.scopeId,
+    input.actorUserId ?? "",
+    input.eventType,
+    input.targetId ?? "",
+    canonicalJsonStringify(input.metadata ?? {}),
+    input.ipHashPrefix.slice(0, 12),
+    normalizeAuditTimestampIso(input.createdAt),
+    input.prevEventHash,
+  ].join("|");
+}
+
+/**
+ * Computes the lowercase SHA-256 hex digest of a governance audit row using native Web Crypto.
+ */
+export async function computeGovernanceEventHash(
+  input: GovernanceCanonicalInput,
+): Promise<string> {
+  const canonical = buildGovernanceCanonicalString(input);
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    utf8Encoder.encode(canonical),
+  );
+  return bytesToLowerHex(digest);
+}
+
+/**
+ * Verifies the cryptographic integrity of governance audit entries for a single `(scopeType, scopeId)` chain.
+ */
+export async function verifyGovernanceAuditChain(
+  entries: readonly GovernanceAuditEntry[],
+  expectedScopeType?: GovernanceScopeType,
+  expectedScopeId?: string,
+): Promise<GovernanceChainVerificationResult> {
+  if (entries.length === 0) {
+    return {
+      valid: true,
+      totalChecked: 0,
+      headHash: null,
+      brokenAtSeq: null,
+      reason: null,
+    };
+  }
+
+  const ordered = [...entries].sort((a, b) => a.seq - b.seq);
+  let expectedPrev = GOVERNANCE_GENESIS_HASH;
+  let headHash: string | null = null;
+
+  for (const entry of ordered) {
+    if (expectedScopeType && entry.scopeType !== expectedScopeType) {
+      return {
+        valid: false,
+        totalChecked: ordered.length,
+        headHash,
+        brokenAtSeq: entry.seq,
+        reason: `Unexpected scopeType '${entry.scopeType}' at seq #${entry.seq}.`,
+      };
+    }
+    if (expectedScopeId && entry.scopeId !== expectedScopeId) {
+      return {
+        valid: false,
+        totalChecked: ordered.length,
+        headHash,
+        brokenAtSeq: entry.seq,
+        reason: `Unexpected scopeId '${entry.scopeId}' at seq #${entry.seq}.`,
+      };
+    }
+
+    if (entry.prevEventHash !== expectedPrev) {
+      return {
+        valid: false,
+        totalChecked: ordered.length,
+        headHash,
+        brokenAtSeq: entry.seq,
+        reason: `Governance chain link mismatch at seq #${entry.seq}: prev_event_hash does not match prior event.`,
+      };
+    }
+
+    const expectedHash = await computeGovernanceEventHash(entry);
+    if (entry.eventHash !== expectedHash) {
+      return {
+        valid: false,
+        totalChecked: ordered.length,
+        headHash,
+        brokenAtSeq: entry.seq,
+        reason: `Governance digest mismatch at seq #${entry.seq}: event payload does not match stored SHA-256 hash.`,
+      };
+    }
+
+    expectedPrev = entry.eventHash;
+    headHash = entry.eventHash;
+  }
+
+  return {
+    valid: true,
+    totalChecked: ordered.length,
+    headHash,
+    brokenAtSeq: null,
+    reason: null,
+  };
+}

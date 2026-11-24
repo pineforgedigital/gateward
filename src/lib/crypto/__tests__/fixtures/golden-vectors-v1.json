@@ -121,5 +121,70 @@
     "rawBody": "{\"id\":\"d0000000-0000-4000-8000-000000000001\",\"event\":\"transfer.created\",\"occurred_at\":\"2026-11-24T12:00:00.000Z\",\"data\":{\"transfer_id\":\"11111111-2222-4333-8444-555555555555\",\"direction\":\"outbound_link\",\"burn_after_view\":true}}",
     "signatureHex": "2e35d9519997e8064cc09a098804d7fce5ce1f58b575b2f6bc2b136c23ed71e7",
     "header": "t=1795521600,v1=2e35d9519997e8064cc09a098804d7fce5ce1f58b575b2f6bc2b136c23ed71e7"
+  },
+  "governanceAuditChain": {
+    "scopeType": "org",
+    "scopeId": "cccccccc-dddd-4eee-8fff-111111111111",
+    "entries": [
+      {
+        "seq": 10,
+        "id": "g1111111-1111-4111-8111-111111111111",
+        "scopeType": "org",
+        "scopeId": "cccccccc-dddd-4eee-8fff-111111111111",
+        "actorUserId": "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+        "eventType": "policy.updated",
+        "targetId": "cccccccc-dddd-4eee-8fff-111111111111",
+        "metadata": {
+          "allowed_domain_count": 1,
+          "require_pin": true,
+          "max_ttl_seconds": 3600
+        },
+        "ipHashPrefix": "abcdef012345",
+        "createdAt": "2026-11-24T13:00:00.000Z",
+        "prevEventHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "eventHash": "033e989a21d35252e8919e555e723ec0fa93896546893a01657b42dd012ea333"
+      },
+      {
+        "seq": 11,
+        "id": "g2222222-2222-4222-8222-222222222222",
+        "scopeType": "org",
+        "scopeId": "cccccccc-dddd-4eee-8fff-111111111111",
+        "actorUserId": "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+        "eventType": "member.revoked",
+        "targetId": "m1111111-1111-4111-8111-111111111111",
+        "metadata": {
+          "target_user_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          "prior_role": "member"
+        },
+        "ipHashPrefix": "abcdef012345",
+        "createdAt": "2026-11-24T13:02:00.000Z",
+        "prevEventHash": "033e989a21d35252e8919e555e723ec0fa93896546893a01657b42dd012ea333",
+        "eventHash": "7a24ed803a26e587d7ad4644cecbff5490677e57713efc23354e189e1e8a0c27"
+      }
+    ]
+  },
+  "ed25519Receipt": {
+    "receipt": {
+      "version": "gateward-receipt-v1",
+      "transfer_id": "11111111-2222-4333-8444-555555555555",
+      "direction": "outbound_link",
+      "status": "burned",
+      "created_at": "2026-11-24T12:00:00.000Z",
+      "revealed_at": "2026-11-24T12:01:00.500Z",
+      "burned_at": "2026-11-24T12:02:00.000Z",
+      "storage_purged_at": "2026-11-24T12:02:01.000Z",
+      "chunk_count": 1,
+      "envelopes_purged": true,
+      "audit_event_hashes": [
+        "913c7a228bc78b43a83821d1b5c7a09a6737f6d0efb0be37f66c2e54d0183cee",
+        "3446daf9f1453f327f20a8fb75e7d5a6901bbb10822dd5a19eff1d002584409b"
+      ],
+      "issued_at": "2026-11-24T12:05:00.000Z",
+      "key_id": "gw-ed25519-24f6ed6acbfe1009"
+    },
+    "algorithm": "Ed25519",
+    "key_id": "gw-ed25519-24f6ed6acbfe1009",
+    "public_key": "Kay64UG8yvCyLhqU000LxzYeUm0L_hLIl5S8kyKWbdc",
+    "signature": "6fWM_RABx3r-R463WzJwqcDXR-2oGOvLy845BI6ZVHhGkeyBPVZYsNH8V5oSHBF-1GKf0VTr8Bw2d_ryuxupAg"
   }
 }

@@ -11,6 +11,11 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { normalizePlanTier } from "@/lib/entitlements/plans";
+import {
+  evaluateDropboxAgainstPolicy,
+  getOrgPolicy,
+  policyViolationResponse,
+} from "@/lib/orgs/policies";
 import type { OrgRole } from "@/lib/orgs/validation";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -143,6 +148,12 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (boxViolation) {
       return planUpgradeRequiredResponse(boxViolation);
+    }
+
+    const orgPolicy = await getOrgPolicy(orgId);
+    const policyCheck = evaluateDropboxAgainstPolicy(orgPolicy, ttl_seconds);
+    if (!policyCheck.ok) {
+      return policyViolationResponse(policyCheck.violation);
     }
 
     organizationName = orgRow.name;

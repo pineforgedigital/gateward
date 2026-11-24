@@ -1,5 +1,6 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderOrgInviteEmail } from "@/lib/email/templates";
 import {
@@ -14,6 +15,7 @@ import {
   type OrgMemberStatus,
   type OrgRole,
 } from "@/lib/orgs/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -211,6 +213,20 @@ export async function POST(
         );
         savedMember = inserted.rows[0]!;
       }
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "org",
+        scopeId: orgId,
+        actorUserId: session.user.id,
+        eventType: "member.invited",
+        targetId: savedMember.id,
+        metadata: {
+          invited_user_id: targetUser.id,
+          role: invitedRole,
+          reactivated: Boolean(existing),
+        },
+        ipHash: hashClientIp(request),
+      });
 
       return {
         orgName: org.name,

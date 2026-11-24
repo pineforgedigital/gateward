@@ -1,5 +1,6 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { validateMemberMutation } from "@/lib/orgs/rbac";
 import {
   orgIdSchema,
@@ -7,6 +8,7 @@ import {
   type OrgRole,
   updateOrgMemberSchema,
 } from "@/lib/orgs/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
@@ -193,6 +195,8 @@ export async function PATCH(
         }
       }
 
+      const ipHash = hashClientIp(request);
+
       if (saved.status === "revoked") {
         await enqueueWebhookEvent(client, {
           organizationId: orgId,
@@ -203,6 +207,34 @@ export async function PATCH(
             user_id: saved.user_id,
             revoked_by: session.user.id,
           },
+        });
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "org",
+          scopeId: orgId,
+          actorUserId: session.user.id,
+          eventType: "member.revoked",
+          targetId: saved.id,
+          metadata: {
+            target_user_id: saved.user_id,
+            prior_role: target.role,
+          },
+          ipHash,
+        });
+      }
+
+      if (saved.role !== target.role) {
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "org",
+          scopeId: orgId,
+          actorUserId: session.user.id,
+          eventType: "member.role_changed",
+          targetId: saved.id,
+          metadata: {
+            target_user_id: saved.user_id,
+            from_role: target.role,
+            to_role: saved.role,
+          },
+          ipHash,
         });
       }
 

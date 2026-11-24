@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verifyAuditChain } from "@/lib/audit/chain";
+import { verifyGovernanceAuditChain } from "@/lib/audit/governance";
 import {
   computePublicKeyFingerprint,
   decodeBase64Url,
@@ -13,6 +14,7 @@ import {
   unwrapMtkForRecipient,
   unwrapVaultBundleWithPrf,
 } from "@/lib/crypto";
+import { verifySignedReceipt } from "@/lib/receipts/verify";
 import {
   signWebhookPayload,
   verifyWebhookSignature,
@@ -197,5 +199,34 @@ describe("Gateward frozen wire-protocol golden vectors (v1/v2)", () => {
       { nowSec: vectors.webhookSignature.timestamp + 15 },
     );
     expect(tampered.valid).toBe(false);
+  });
+
+  it("verifies frozen gateward-gov-audit-v1 chain and Ed25519 shredding receipt vectors", async () => {
+    const govEntries = vectors.governanceAuditChain.entries.map((entry) => ({
+      ...entry,
+      scopeType: entry.scopeType as "org" | "user",
+    }));
+    const govRes = await verifyGovernanceAuditChain(
+      govEntries,
+      vectors.governanceAuditChain.scopeType as "org" | "user",
+      vectors.governanceAuditChain.scopeId,
+    );
+    expect(govRes.valid).toBe(true);
+    expect(govRes.totalChecked).toBe(2);
+    expect(govRes.headHash).toBe(govEntries[1]?.eventHash);
+
+    const receiptRes = await verifySignedReceipt(vectors.ed25519Receipt);
+    expect(receiptRes.valid).toBe(true);
+    expect(receiptRes.keyId).toBe(vectors.ed25519Receipt.key_id);
+    expect(receiptRes.transferId).toBe(vectors.transferUuid);
+
+    const tamperedReceipt = {
+      ...vectors.ed25519Receipt,
+      receipt: {
+        ...vectors.ed25519Receipt.receipt,
+        envelopes_purged: false,
+      },
+    };
+    expect((await verifySignedReceipt(tamperedReceipt)).valid).toBe(false);
   });
 });

@@ -28,6 +28,13 @@ export interface ParsedAuditVerifyCommand {
   readonly json: boolean;
 }
 
+export interface ParsedReceiptVerifyCommand {
+  readonly kind: "receipt_verify";
+  readonly filePath: string;
+  readonly publicKey: string | null;
+  readonly json: boolean;
+}
+
 export interface ParsedHelpCommand {
   readonly kind: "help";
 }
@@ -36,6 +43,7 @@ export type ParsedCliCommand =
   | ParsedSendCommand
   | ParsedReceiveCommand
   | ParsedAuditVerifyCommand
+  | ParsedReceiptVerifyCommand
   | ParsedHelpCommand;
 
 export interface ParsedMagicLink {
@@ -256,6 +264,41 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
     return {
       kind: "audit_verify",
       filePath,
+      json,
+    };
+  }
+
+  if (subcommand === "receipt" && argv[1] === "verify") {
+    let filePath: string | null = null;
+    let publicKey: string | null = null;
+    let json = false;
+
+    for (let i = 2; i < argv.length; i++) {
+      const arg = argv[i]!;
+      if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg === "--json") {
+        json = true;
+      } else if (arg === "--pubkey") {
+        publicKey = consumeFlagValue(argv, i, arg).trim();
+        i += 1;
+      } else if (arg.startsWith("-")) {
+        throw new Error(`Unknown option for receipt verify: ${arg}`);
+      } else if (!filePath) {
+        filePath = arg;
+      } else {
+        throw new Error(`Unexpected positional argument: ${arg}`);
+      }
+    }
+
+    if (!filePath) {
+      throw new Error("receipt verify requires a path to a signed receipt JSON file.");
+    }
+
+    return {
+      kind: "receipt_verify",
+      filePath,
+      publicKey,
       json,
     };
   }

@@ -159,3 +159,30 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
   - `X-Gateward-Delivery`: delivery UUID
   - `X-Gateward-Timestamp`: Unix epoch seconds (`t`)
   - `X-Gateward-Signature`: `t=<unix_sec>,v1=<lowercase_hex_hmac_sha256>` where HMAC key is `UTF8(signingSecret)` and signed message is `UTF8("${t}.${rawJsonBody}")`. Default consumer replay tolerance: `300` seconds.
+
+---
+
+## 9. Tamper-Evident Governance Audit Hash Chain (`gateward-gov-audit-v1`)
+
+- Scope tuple: `(scope_type, scope_id)` where `scope_type ∈ { "user", "org" }` and `scope_id` is the user UUID or organization UUID.
+- Genesis hash for each `(scope_type, scope_id)` chain: `"0".repeat(64)`.
+- Recursive sorted-key canonical JSON (`canonicalJsonStringify`) sorts object keys lexicographically at every depth so PostgreSQL `JSONB` storage preserves byte-identical canonical representations.
+- Canonical pipe-delimited string (`UTF-8`):
+  ```
+  gateward-gov-audit-v1|<seq>|<id>|<scopeType>|<scopeId>|<actorUserId ?? "">|<eventType>|<targetId ?? "">|<canonicalJsonStringify(metadata)>|<ipHashPrefix.slice(0,12)>|<ISO-8601-UTC-MS>|<prevEventHash>
+  ```
+- Event digest: lowercase 64-char hex `SHA-256(UTF8(canonicalString))`.
+
+---
+
+## 10. Ed25519 Signed Delivery & Shredding Receipts (`gateward-receipt-v1`)
+
+- Key algorithm: `Ed25519` (`32`-byte raw public key published at `GET /api/well-known/receipt-keys`).
+- Key identifier: `key_id = "gw-ed25519-" + lowercase_hex(SHA-256(rawPublicKey32B)).slice(0, 16)`.
+- Signed message (`UTF-8`):
+  ```
+  gateward-receipt-v1\n<canonicalJsonStringify(receipt)>
+  ```
+  where `receipt` includes `version: "gateward-receipt-v1"`, `transfer_id`, `direction`, `status`, `created_at`, `revealed_at`, `burned_at`, `storage_purged_at`, `chunk_count`, `envelopes_purged`, `audit_event_hashes`, `issued_at`, and `key_id`.
+- Envelope fields: `{ receipt, algorithm: "Ed25519", key_id, public_key, signature }` with `public_key` (`32B`) and `signature` (`64B`) encoded as unpadded Base64URL.
+

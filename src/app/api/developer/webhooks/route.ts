@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { getCurrentSession } from "@/lib/auth/session";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { assertSafeWebhookTarget } from "@/lib/security/ssrf";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -168,38 +170,59 @@ export async function POST(request: Request): Promise<Response> {
   const secretCiphertext = Buffer.from(
     await encryptWebhookSecret(webhookId, signingSecret),
   );
+  const ipHash = hashClientIp(request);
 
-  const inserted = await query<{
-    id: string;
-    organization_id: string | null;
-    url: string;
-    events: WebhookEventType[];
-    active: boolean;
-    created_at: Date;
-    disabled_at: Date | null;
-  }>(
-    `INSERT INTO webhooks (
-       id,
-       user_id,
-       organization_id,
-       url,
-       events,
-       secret_ciphertext,
-       active
-     )
-     VALUES ($1, $2, $3, $4, $5::text[], $6, TRUE)
-     RETURNING id, organization_id, url, events, active, created_at, disabled_at`,
-    [
-      webhookId,
-      session.user.id,
-      orgId,
-      ssrfCheck.normalizedUrl,
-      events,
-      secretCiphertext,
-    ],
-  );
+  const row = await withTransaction(async (client) => {
+    const inserted = await client.query<{
+      id: string;
+      organization_id: string | null;
+      url: string;
+      events: WebhookEventType[];
+      active: boolean;
+      created_at: Date;
+      disabled_at: Date | null;
+    }>(
+      `INSERT INTO webhooks (
+         id,
+         user_id,
+         organization_id,
+         url,
+         events,
+         secret_ciphertext,
+         active
+       )
+       VALUES ($1, $2, $3, $4, $5::text[], $6, TRUE)
+       RETURNING id, organization_id, url, events, active, created_at, disabled_at`,
+      [
+        webhookId,
+        session.user.id,
+        orgId,
+        ssrfCheck.normalizedUrl!,
+        events,
+        secretCiphertext,
+      ],
+    );
 
-  const row = inserted.rows[0];
+    const created = inserted.rows[0];
+    if (!created) {
+      return null;
+    }
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: orgId ? "org" : "user",
+      scopeId: orgId ?? session.user.id,
+      actorUserId: session.user.id,
+      eventType: "webhook.created",
+      targetId: created.id,
+      metadata: {
+        event_count: created.events.length,
+      },
+      ipHash,
+    });
+
+    return created;
+  });
+
   if (!row) {
     return jsonNoStore({ error: "Failed to register webhook." }, 500);
   }

@@ -16,6 +16,10 @@ import {
   generateServerKeyShare,
 } from "@/lib/crypto";
 import { deriveSplitPinKeys, generatePinSalt } from "@/lib/crypto/pin";
+import {
+  type ReceiptVerificationResult,
+  verifySignedReceipt,
+} from "@/lib/receipts/verify";
 import { formatBytes } from "@/lib/transfers/format";
 import {
   buildSampleAuditChain,
@@ -25,7 +29,7 @@ import {
   VERIFY_LAB_MAX_BYTES,
 } from "@/lib/verify/inspector";
 
-type LabTab = "cipher" | "audit";
+type LabTab = "cipher" | "audit" | "receipt";
 type LabDeliveryMode = "magic_link" | "split_key_email";
 
 interface CipherRunState {
@@ -79,6 +83,30 @@ export function VerifyLabClient() {
     useState<AuditChainVerificationResult | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [isVerifyingAudit, setIsVerifyingAudit] = useState(false);
+
+  // Tab 3: Offline Ed25519 Signed Receipt Verifier
+  const [receiptJsonInput, setReceiptJsonInput] = useState("");
+  const [receiptPubKeyInput, setReceiptPubKeyInput] = useState("");
+  const [receiptResult, setReceiptResult] =
+    useState<ReceiptVerificationResult | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  async function handleVerifyReceipt() {
+    setReceiptError(null);
+    setReceiptResult(null);
+    try {
+      const parsed = JSON.parse(receiptJsonInput) as unknown;
+      const res = await verifySignedReceipt(
+        parsed,
+        receiptPubKeyInput.trim() || null,
+      );
+      setReceiptResult(res);
+    } catch (err) {
+      setReceiptError(
+        err instanceof Error ? err.message : "Receipt JSON could not be parsed.",
+      );
+    }
+  }
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     setCipherError(null);
@@ -307,6 +335,17 @@ export function VerifyLabClient() {
           }`}
         >
           02 · Offline Audit Hash-Chain Verifier
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("receipt")}
+          className={`rounded-md border px-4 py-2 font-mono text-xs font-medium transition-colors ${
+            activeTab === "receipt"
+              ? "border-accent bg-accent/15 text-accent"
+              : "border-border bg-surface text-zinc-300 hover:border-zinc-500"
+          }`}
+        >
+          03 · Ed25519 Shredding Receipt Verifier
         </button>
       </div>
 
@@ -585,7 +624,7 @@ export function VerifyLabClient() {
             </section>
           )}
         </div>
-      ) : (
+      ) : activeTab === "audit" ? (
         <div className="space-y-6">
           <section className="space-y-4 rounded-lg border border-border bg-surface p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -714,6 +753,86 @@ export function VerifyLabClient() {
               )}
             </section>
           )}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <section className="space-y-4 rounded-lg border border-border bg-surface p-6">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-100">
+                Offline Ed25519 Shredding Receipt Verifier
+              </h2>
+              <p className="mt-1 text-xs text-zinc-400">
+                Paste a downloaded <code>gateward-receipt-*.json</code> certificate
+                to verify Gateward&apos;s Ed25519 signature strictly inside your
+                browser using native Web Crypto.
+              </p>
+            </div>
+
+            <label className="block space-y-1 text-xs text-zinc-300">
+              <span>Optional Override Public Key Raw Base64URL (from /api/well-known/receipt-keys)</span>
+              <input
+                type="text"
+                value={receiptPubKeyInput}
+                onChange={(e) => setReceiptPubKeyInput(e.target.value)}
+                placeholder="Leave blank to verify against embedded envelope public_key"
+                className="w-full rounded-md border border-border bg-canvas px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+              />
+            </label>
+
+            <textarea
+              aria-label="Signed Gateward Receipt JSON"
+              rows={8}
+              value={receiptJsonInput}
+              onChange={(e) => setReceiptJsonInput(e.target.value)}
+              placeholder='Paste signed { "receipt": ..., "algorithm": "Ed25519", "signature": ... } JSON here...'
+              className="w-full rounded-md border border-border bg-canvas p-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+            />
+
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] text-muted">
+                Algorithm: Ed25519 over gateward-receipt-v1\n&lt;canonical-json&gt;
+              </span>
+              <button
+                type="button"
+                disabled={receiptJsonInput.trim().length === 0}
+                onClick={() => void handleVerifyReceipt()}
+                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+              >
+                Verify Ed25519 Receipt Locally
+              </button>
+            </div>
+
+            {receiptError && (
+              <p
+                role="alert"
+                className="rounded border border-danger/40 bg-danger/10 p-3 text-xs text-rose-200"
+              >
+                {receiptError}
+              </p>
+            )}
+
+            {receiptResult && (
+              <div
+                role="status"
+                className={`rounded-md border p-4 text-xs ${
+                  receiptResult.valid
+                    ? "border-accent/40 bg-accent/10 text-emerald-200"
+                    : "border-danger/50 bg-danger/10 text-rose-200"
+                }`}
+              >
+                <p className="font-semibold">
+                  {receiptResult.valid
+                    ? `Ed25519 Signature Valid (${receiptResult.keyId ?? "unknown key"})`
+                    : "Ed25519 Receipt Verification Failed"}
+                </p>
+                <p className="mt-1 font-mono text-[11px]">
+                  {receiptResult.valid
+                    ? `Verified transfer_id: ${receiptResult.transferId ?? "n/a"}`
+                    : receiptResult.reason}
+                </p>
+              </div>
+            )}
+          </section>
         </div>
       )}
     </div>

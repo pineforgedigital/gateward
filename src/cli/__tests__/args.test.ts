@@ -74,5 +74,20 @@ describe("Gateward CLI argument & magic-link parsers", () => {
       filePath: "./audit.json",
       json: true,
     });
+
+    const receiptCmd = parseCliArgs([
+      "receipt",
+      "verify",
+      "./receipt.json",
+      "--pubkey",
+      "AbCdEf",
+      "--json",
+    ]);
+    expect(receiptCmd).toEqual({
+      kind: "receipt_verify",
+      filePath: "./receipt.json",
+      publicKey: "AbCdEf",
+      json: true,
+    });
   });
 });

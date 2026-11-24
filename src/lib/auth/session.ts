@@ -4,9 +4,36 @@ import type { NextResponse } from "next/server";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+import { hashClientIp } from "@/lib/security/ip-hash";
 
 export const SESSION_COOKIE_NAME = "gw_session";
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+
+/**
+ * Extracts a coarse `"Browser / OS"` family label without persisting raw user-agent strings.
+ */
+export function parseUserAgentFamily(userAgentHeader: string | null): string {
+  const ua = userAgentHeader?.trim() ?? "";
+  if (!ua) {
+    return "Unknown client";
+  }
+
+  let browser = "Browser";
+  if (/Edg\//i.test(ua)) browser = "Edge";
+  else if (/Firefox\//i.test(ua)) browser = "Firefox";
+  else if (/Chrome\//i.test(ua) || /CriOS\//i.test(ua)) browser = "Chrome";
+  else if (/Safari\//i.test(ua)) browser = "Safari";
+  else if (/curl|node|undici|gateward/i.test(ua)) browser = "CLI / API";
+
+  let os = "Unknown OS";
+  if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+  else if (/Android/i.test(ua)) os = "Android";
+  else if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+
+  return `${browser} / ${os}`;
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -39,19 +66,25 @@ export function hashSessionToken(token: string): string {
 }
 
 /**
- * Generates an opaque 256-bit session token and persists its SHA-256 hash in `sessions`.
+ * Generates an opaque 256-bit session token and persists its SHA-256 hash in `sessions`
+ * along with coarse browser/OS family and salted IP hash prefix.
  */
 export async function createSession(
   userId: string,
+  request?: Request,
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = encodeBase64Url(randomBytes(32));
   const tokenHash = hashSessionToken(token);
+  const userAgentFamily = parseUserAgentFamily(
+    request?.headers.get("user-agent") ?? null,
+  );
+  const ipHashPrefix = request ? hashClientIp(request).slice(0, 12) : null;
 
   const result = await query<{ expires_at: Date }>(
-    `INSERT INTO sessions (user_id, token_hash, expires_at)
-     VALUES ($1, $2, NOW() + make_interval(secs => $3))
+    `INSERT INTO sessions (user_id, token_hash, user_agent_family, ip_hash_prefix, expires_at)
+     VALUES ($1, $2, $3, $4, NOW() + make_interval(secs => $5))
      RETURNING expires_at`,
-    [userId, tokenHash, SESSION_TTL_SECONDS],
+    [userId, tokenHash, userAgentFamily, ipHashPrefix, SESSION_TTL_SECONDS],
   );
 
   const row = result.rows[0];
@@ -127,6 +160,15 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
   if (!row) {
     return null;
   }
+
+  // Throttled fire-and-forget last_seen_at update so reads never block on writes.
+  void query(
+    `UPDATE sessions
+     SET last_seen_at = NOW()
+     WHERE id = $1
+       AND last_seen_at < NOW() - INTERVAL '60 seconds'`,
+    [row.session_id],
+  ).catch(() => undefined);
 
   return {
     sessionId: row.session_id,

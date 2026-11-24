@@ -77,6 +77,7 @@ export const initTransferSchema = z
     delivery_mode: deliveryModeSchema.default("magic_link"),
     server_key_share: serverKeyShareSchema.optional(),
     recipient_email: recipientEmailSchema.optional(),
+    organization_id: z.string().uuid().nullable().optional(),
   })
   .superRefine((data, ctx) => {
     const expectedChunks = calculateChunkCount(data.total_size_bytes);

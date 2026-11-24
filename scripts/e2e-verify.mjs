@@ -663,7 +663,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/16] Server ready at ${BASE_URL}`);
+    console.log(`[1/17] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -763,7 +763,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/16] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/17] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -866,7 +866,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/16] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/17] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -973,7 +973,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/16] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/17] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     // First confirm Free plan denies custom branding, then upgrade Alice to Pro
@@ -1167,7 +1167,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/16] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/17] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1311,7 +1311,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/16] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/17] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1367,7 +1367,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/16] Sliding-window 429 rate limiting passed");
+    console.log("[7/17] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1396,7 +1396,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/16] Public CSP headers & reaper cleanup passed");
+    console.log("[8/17] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1787,7 +1787,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/16] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/17] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1903,7 +1903,7 @@ async function main() {
     }
 
     console.log(
-      "[10/16] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/17] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2103,7 +2103,7 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/16] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/17] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
@@ -2268,7 +2268,7 @@ async function main() {
     assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
 
     console.log(
-      "[12/16] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+      "[12/17] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
     );
 
     // 13. Organizations, RBAC, Multi-Recipient X25519 Team Dropboxes & Revocation
@@ -2733,7 +2733,7 @@ async function main() {
     );
 
     console.log(
-      "[13/16] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
+      "[13/17] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
     // 14. Public Growth Site (/, /verify, /solutions) & Passkey PRF Vault APIs
@@ -2858,7 +2858,7 @@ async function main() {
     assert.equal(prfCredsAfterDelete.json.credentials.length, 0);
 
     console.log(
-      "[14/16] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
+      "[14/17] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
     );
 
     // 15. Resumable Multi-GiB Uploads, S3 Chunk Verification, Concurrency Race & Orphan Reaper
@@ -3124,7 +3124,7 @@ async function main() {
     await assertS3Gone(s3, tOrphanId, 1);
 
     console.log(
-      "[15/16] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
+      "[15/17] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
     );
 
     // 16. Developer Platform: Scoped API Keys, SSRF Guard, Signed Webhooks & Zero-Knowledge CLI
@@ -3417,7 +3417,568 @@ async function main() {
     }
 
     console.log(
-      "[16/16] Scoped API keys, SSRF guard, signed webhooks & zero-knowledge CLI passed",
+      "[16/17] Scoped API keys, SSRF guard, signed webhooks & zero-knowledge CLI passed",
+    );
+
+    // 17. Enterprise Governance: Org Policies, Governance Audit Chain, Ed25519 Receipts & Session/Password Lifecycle
+    const strictPolicyRes = await alice.req(`/api/orgs/${orgId}/policies`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        require_pin: true,
+        require_split_key_email: false,
+        force_burn_after_view: true,
+        max_ttl_seconds: 3600,
+        allowed_recipient_domains: ["allowed.test"],
+      }),
+    });
+    assert.equal(strictPolicyRes.status, 200);
+    assert.equal(strictPolicyRes.json.policy.requirePin, true);
+
+    const policyMissingPin = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 3600,
+        burn_after_view: true,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(policyMissingPin.status, 403);
+    assert.equal(policyMissingPin.json.code, "ORG_POLICY_VIOLATION");
+    assert.equal(policyMissingPin.json.rule, "require_pin");
+
+    const govPinSalt = webcrypto.getRandomValues(new Uint8Array(16));
+    const govPinKeys = await deriveSplitPinKeys("556677", govPinSalt);
+    const policyNonBurn = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 3600,
+        burn_after_view: false,
+        pin_salt: b64uEncode(govPinSalt),
+        pin_auth_verifier: b64uEncode(govPinKeys.pinAuthVerifier),
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(policyNonBurn.status, 403);
+    assert.equal(policyNonBurn.json.code, "ORG_POLICY_VIOLATION");
+    assert.equal(policyNonBurn.json.rule, "force_burn_after_view");
+
+    const policyTtlExceeded = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 86400,
+        burn_after_view: true,
+        pin_salt: b64uEncode(govPinSalt),
+        pin_auth_verifier: b64uEncode(govPinKeys.pinAuthVerifier),
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(policyTtlExceeded.status, 403);
+    assert.equal(policyTtlExceeded.json.code, "ORG_POLICY_VIOLATION");
+    assert.equal(policyTtlExceeded.json.rule, "max_ttl_seconds");
+
+    const policyDomainRequiresEmail = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 3600,
+        burn_after_view: true,
+        pin_salt: b64uEncode(govPinSalt),
+        pin_auth_verifier: b64uEncode(govPinKeys.pinAuthVerifier),
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(policyDomainRequiresEmail.status, 403);
+    assert.equal(policyDomainRequiresEmail.json.code, "ORG_POLICY_VIOLATION");
+    assert.equal(policyDomainRequiresEmail.json.rule, "allowed_recipient_domains");
+
+    const policyDisallowedDomain = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 3600,
+        burn_after_view: true,
+        pin_salt: b64uEncode(govPinSalt),
+        pin_auth_verifier: b64uEncode(govPinKeys.pinAuthVerifier),
+        delivery_mode: "split_key_email",
+        server_key_share: b64uEncode(webcrypto.getRandomValues(new Uint8Array(32))),
+        recipient_email: "outsider@blocked.test",
+      }),
+    });
+    assert.equal(policyDisallowedDomain.status, 403);
+    assert.equal(policyDisallowedDomain.json.rule, "allowed_recipient_domains");
+
+    const policyCompliantInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 16,
+        ttl_seconds: 3600,
+        burn_after_view: true,
+        pin_salt: b64uEncode(govPinSalt),
+        pin_auth_verifier: b64uEncode(govPinKeys.pinAuthVerifier),
+        delivery_mode: "split_key_email",
+        server_key_share: b64uEncode(webcrypto.getRandomValues(new Uint8Array(32))),
+        recipient_email: "partner@allowed.test",
+      }),
+    });
+    assert.equal(policyCompliantInit.status, 201);
+    createdTransferIds.push(policyCompliantInit.json.transfer_uuid);
+
+    const policyDropboxTtl = await alice.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Policy Constrained Org Box",
+        organization_id: orgId,
+        max_size_bytes: 1024 * 1024,
+        max_submissions: 5,
+        ttl_seconds: 86400,
+      }),
+    });
+    assert.equal(policyDropboxTtl.status, 403);
+    assert.equal(policyDropboxTtl.json.code, "ORG_POLICY_VIOLATION");
+    assert.equal(policyDropboxTtl.json.rule, "max_ttl_seconds");
+
+    const resetPolicyRes = await alice.req(`/api/orgs/${orgId}/policies`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        require_pin: false,
+        require_split_key_email: false,
+        force_burn_after_view: false,
+        max_ttl_seconds: null,
+        allowed_recipient_domains: [],
+      }),
+    });
+    assert.equal(resetPolicyRes.status, 200);
+
+    // Governance Audit Chain verification (org scope)
+    const govOrgAuditRes = await alice.req(
+      `/api/audit/governance?scope=org&org_id=${orgId}&verify=1`,
+    );
+    assert.equal(govOrgAuditRes.status, 200);
+    const govOrgEvents = govOrgAuditRes.json.events;
+    assert.ok(govOrgEvents.some((e) => e.event_type === "member.invited"));
+    assert.ok(govOrgEvents.some((e) => e.event_type === "member.accepted"));
+    assert.ok(govOrgEvents.some((e) => e.event_type === "member.revoked"));
+    assert.ok(govOrgEvents.some((e) => e.event_type === "policy.updated"));
+
+    function sortJsonValueCanonical(val) {
+      if (Array.isArray(val)) return val.map(sortJsonValueCanonical);
+      if (typeof val === "object" && val !== null) {
+        const out = {};
+        for (const k of Object.keys(val).sort()) {
+          if (val[k] !== undefined) out[k] = sortJsonValueCanonical(val[k]);
+        }
+        return out;
+      }
+      return val;
+    }
+
+    async function assertGovernanceChainValid(events, expectedScopeType, expectedScopeId) {
+      let prev = "0".repeat(64);
+      for (const ev of events) {
+        assert.equal(ev.scope_type, expectedScopeType);
+        assert.equal(ev.scope_id, expectedScopeId);
+        assert.equal(ev.prev_event_hash, prev);
+        const canonical = [
+          "gateward-gov-audit-v1",
+          String(ev.seq),
+          ev.id,
+          ev.scope_type,
+          ev.scope_id,
+          ev.actor_user_id ?? "",
+          ev.event_type,
+          ev.target_id ?? "",
+          JSON.stringify(sortJsonValueCanonical(ev.metadata ?? {})),
+          String(ev.ip_hash_prefix ?? "").slice(0, 12),
+          new Date(ev.created_at).toISOString(),
+          ev.prev_event_hash,
+        ].join("|");
+        const digest = await subtle.digest("SHA-256", textEncoder.encode(canonical));
+        assert.equal(ev.event_hash, Buffer.from(digest).toString("hex"));
+        prev = ev.event_hash;
+      }
+    }
+
+    await assertGovernanceChainValid(govOrgEvents, "org", orgId);
+
+    // Ed25519 Signed Shredding Receipt + offline CLI verification
+    const receiptInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 11,
+        ttl_seconds: 3600,
+        burn_after_view: true,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(receiptInit.status, 201);
+    const receiptTxId = receiptInit.json.transfer_uuid;
+    createdTransferIds.push(receiptTxId);
+    const rptMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const rptKeys = await deriveTransferKeys(rptMtk, receiptTxId);
+    const rptChunkEnc = await encryptAesGcm(
+      rptKeys.payloadKey,
+      textEncoder.encode("shred-proof"),
+      buildChunkAad(receiptTxId, 0, true),
+    );
+    const rptMetaEnc = await encryptAesGcm(
+      rptKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain",
+          originalSizeBytes: 11,
+          chunkCount: 1,
+          chunkSizeBytes: 5 * 1024 * 1024,
+        }),
+      ),
+      textEncoder.encode(receiptTxId),
+    );
+    assert.equal(
+      (
+        await fetch(receiptInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: rptChunkEnc,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await alice.req(`/api/transfers/${receiptTxId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ encrypted_metadata: b64uEncode(rptMetaEnc) }),
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await alice.req(`/api/transfers/${receiptTxId}/reveal`, { method: "POST" })).status,
+      200,
+    );
+    assert.equal(
+      (await alice.req(`/api/transfers/${receiptTxId}/confirm-burn`, { method: "POST" }))
+        .status,
+      200,
+    );
+
+    const wellKnownKeysRes = await fetch(`${BASE_URL}/api/well-known/receipt-keys`);
+    assert.equal(wellKnownKeysRes.status, 200);
+    const wellKnownKeysJson = await wellKnownKeysRes.json();
+    const rawReceiptPubB64 = wellKnownKeysJson.keys[0].public_key_raw;
+    assert.ok(rawReceiptPubB64);
+
+    const receiptRes = await alice.req(`/api/transfers/${receiptTxId}/receipt`);
+    assert.equal(receiptRes.status, 200);
+    assert.equal(receiptRes.json.algorithm, "Ed25519");
+    assert.equal(receiptRes.json.receipt.status, "burned");
+    assert.equal(receiptRes.json.receipt.envelopes_purged, true);
+    assert.ok(receiptRes.json.receipt.storage_purged_at);
+    assert.ok(receiptRes.json.receipt.audit_event_hashes.length >= 2);
+
+    const receiptTempDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "gateward-receipt-e2e-"),
+    );
+    try {
+      const receiptPath = path.join(receiptTempDir, "receipt.json");
+      const tamperedReceiptPath = path.join(receiptTempDir, "receipt-bad.json");
+      fs.writeFileSync(receiptPath, JSON.stringify(receiptRes.json));
+
+      const cliReceiptOut = execFileSync(
+        process.execPath,
+        [
+          "bin/gateward.mjs",
+          "receipt",
+          "verify",
+          receiptPath,
+          "--pubkey",
+          rawReceiptPubB64,
+        ],
+        { cwd: process.cwd(), encoding: "utf8" },
+      );
+      assert.ok(cliReceiptOut.includes("VALID Ed25519 receipt"));
+
+      const tamperedReceiptCopy = structuredClone(receiptRes.json);
+      tamperedReceiptCopy.receipt.envelopes_purged = false;
+      fs.writeFileSync(tamperedReceiptPath, JSON.stringify(tamperedReceiptCopy));
+
+      let badReceiptExit = 0;
+      try {
+        execFileSync(
+          process.execPath,
+          [
+            "bin/gateward.mjs",
+            "receipt",
+            "verify",
+            tamperedReceiptPath,
+            "--pubkey",
+            rawReceiptPubB64,
+          ],
+          { cwd: process.cwd(), encoding: "utf8", stdio: "pipe" },
+        );
+      } catch (err) {
+        badReceiptExit = err.status ?? 1;
+      }
+      assert.equal(badReceiptExit, 1);
+    } finally {
+      fs.rmSync(receiptTempDir, { recursive: true, force: true });
+    }
+
+    // Active Session Lifecycle + Zero-Knowledge Authenticated Change Password Preserving Labels
+    const bobSecondJar = new ClientJar("198.51.100.77");
+    const bobSecondLogin = await bobSecondJar.req("/api/auth/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0 Safari/537.36",
+      },
+      body: JSON.stringify({
+        email: bobBundle.email,
+        auth_verifier: b64uEncode(bobBundle.authVerifier),
+      }),
+    });
+    assert.equal(bobSecondLogin.status, 200);
+
+    const bobSessionsRes = await bob.req("/api/auth/sessions");
+    assert.equal(bobSessionsRes.status, 200);
+    assert.ok(bobSessionsRes.json.sessions.length >= 2);
+    assert.ok(
+      bobSessionsRes.json.sessions.some(
+        (s) => !s.isCurrent && s.userAgentFamily === "Chrome / macOS" && s.ipHashPrefix,
+      ),
+    );
+
+    const revokeOthersRes = await bob.req("/api/auth/sessions/revoke-others", {
+      method: "POST",
+    });
+    assert.equal(revokeOthersRes.status, 200);
+    assert.ok(revokeOthersRes.json.revoked_count >= 1);
+
+    const bobSecondAfterRevoke = await bobSecondJar.req("/api/auth/me");
+    assert.equal(bobSecondAfterRevoke.status, 401);
+
+    // Create a labeled transfer under Bob's original password KEK
+    const bobLabelInit = await bob.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 9,
+        ttl_seconds: 3600,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(bobLabelInit.status, 201);
+    const bobLabelTxId = bobLabelInit.json.transfer_uuid;
+    createdTransferIds.push(bobLabelTxId);
+
+    const bobOldSaltRes = await bob.req("/api/auth/password/labels");
+    assert.equal(bobOldSaltRes.status, 200);
+    const bobOldSplit = await deriveSplitPasswordKeys(
+      bobBundle.password,
+      b64uDecode(bobOldSaltRes.json.kdf_salt),
+    );
+    const bobMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const bobTxKeys = await deriveTransferKeys(bobMtk, bobLabelTxId);
+    const bobChunkEnc = await encryptAesGcm(
+      bobTxKeys.payloadKey,
+      textEncoder.encode("bob-label"),
+      buildChunkAad(bobLabelTxId, 0, true),
+    );
+    const bobMetaEnc = await encryptAesGcm(
+      bobTxKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain",
+          originalSizeBytes: 9,
+          chunkCount: 1,
+          chunkSizeBytes: 5 * 1024 * 1024,
+        }),
+      ),
+      textEncoder.encode(bobLabelTxId),
+    );
+    const bobLabelPayload = {
+      version: 1,
+      label: "Bob Rotated Secret Label",
+      note: "Preserved across password change",
+      tags: ["m8"],
+    };
+    const bobOldLabelEnc = await encryptAesGcm(
+      bobOldSplit.kek,
+      textEncoder.encode(JSON.stringify(bobLabelPayload)),
+      textEncoder.encode(`gateward-v1-transfer-label|${bobLabelTxId}|${bobBundle.id}`),
+    );
+    assert.equal(
+      (
+        await fetch(bobLabelInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: bobChunkEnc,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await bob.req(`/api/transfers/${bobLabelTxId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            encrypted_metadata: b64uEncode(bobMetaEnc),
+            encrypted_sender_label: b64uEncode(bobOldLabelEnc),
+          }),
+        })
+      ).status,
+      200,
+    );
+
+    const labelsFetchRes = await bob.req("/api/auth/password/labels");
+    assert.equal(labelsFetchRes.status, 200);
+    assert.ok(
+      labelsFetchRes.json.labeled_transfers.some((l) => l.id === bobLabelTxId),
+    );
+
+    const bobPrivBeforeRotate = await decryptAesGcm(
+      bobOldSplit.kek,
+      b64uDecode(labelsFetchRes.json.encrypted_private_key),
+      textEncoder.encode("gateward-v1-account-privkey-kek"),
+    );
+
+    const bobNewPassword = "BobRotated!2026#";
+    const bobNewSalt = webcrypto.getRandomValues(new Uint8Array(16));
+    const bobNewSplit = await deriveSplitPasswordKeys(bobNewPassword, bobNewSalt);
+    const bobNewWrappedPriv = await encryptAesGcm(
+      bobNewSplit.kek,
+      bobPrivBeforeRotate,
+      textEncoder.encode("gateward-v1-account-privkey-kek"),
+    );
+
+    const rewrappedLabels = [];
+    for (const item of labelsFetchRes.json.labeled_transfers) {
+      const dec = await decryptAesGcm(
+        bobOldSplit.kek,
+        b64uDecode(item.encrypted_sender_label),
+        textEncoder.encode(`gateward-v1-transfer-label|${item.id}|${bobBundle.id}`),
+      );
+      const reEnc = await encryptAesGcm(
+        bobNewSplit.kek,
+        dec,
+        textEncoder.encode(`gateward-v1-transfer-label|${item.id}|${bobBundle.id}`),
+      );
+      rewrappedLabels.push({
+        transfer_id: item.id,
+        encrypted_sender_label: b64uEncode(reEnc),
+      });
+    }
+
+    const changePassRes = await bob.req("/api/auth/password/change", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        current_auth_verifier: b64uEncode(bobOldSplit.authVerifier),
+        new_kdf_salt: b64uEncode(bobNewSalt),
+        new_auth_verifier: b64uEncode(bobNewSplit.authVerifier),
+        new_encrypted_private_key: b64uEncode(bobNewWrappedPriv),
+        rewrapped_labels: rewrappedLabels,
+      }),
+    });
+    assert.equal(changePassRes.status, 200);
+    assert.ok(changePassRes.json.rewrapped_label_count >= 1);
+
+    // Governance Audit Chain verification (Bob user scope)
+    const bobGovAuditRes = await bob.req(
+      "/api/audit/governance?scope=user&verify=1",
+    );
+    assert.equal(bobGovAuditRes.status, 200);
+    assert.ok(
+      bobGovAuditRes.json.events.some((e) => e.event_type === "session.revoked"),
+    );
+    assert.ok(
+      bobGovAuditRes.json.events.some((e) => e.event_type === "password.changed"),
+    );
+    await assertGovernanceChainValid(
+      bobGovAuditRes.json.events,
+      "user",
+      bobBundle.id,
+    );
+
+    // Old password must be rejected (401), new password must succeed (200) & preserve keys + labels
+    const oldPassLoginRes = await new ClientJar("198.51.100.78").req(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: bobBundle.email,
+          auth_verifier: b64uEncode(bobOldSplit.authVerifier),
+        }),
+      },
+    );
+    assert.equal(oldPassLoginRes.status, 401);
+
+    const bobRotatedJar = new ClientJar("198.51.100.79");
+    const newPassLoginRes = await bobRotatedJar.req("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: bobBundle.email,
+        auth_verifier: b64uEncode(bobNewSplit.authVerifier),
+      }),
+    });
+    assert.equal(newPassLoginRes.status, 200);
+
+    const bobPrivAfterRotate = await decryptAesGcm(
+      bobNewSplit.kek,
+      b64uDecode(newPassLoginRes.json.encrypted_private_key),
+      textEncoder.encode("gateward-v1-account-privkey-kek"),
+    );
+    assert.deepEqual(bobPrivAfterRotate, bobPrivBeforeRotate);
+
+    const bobTransfersAfter = await bobRotatedJar.req("/api/transfers");
+    assert.equal(bobTransfersAfter.status, 200);
+    const matchingBobTx = bobTransfersAfter.json.transfers.find(
+      (t) => t.id === bobLabelTxId,
+    );
+    assert.ok(matchingBobTx?.encrypted_sender_label);
+    const decryptedRotatedLabel = JSON.parse(
+      textDecoder.decode(
+        await decryptAesGcm(
+          bobNewSplit.kek,
+          b64uDecode(matchingBobTx.encrypted_sender_label),
+          textEncoder.encode(`gateward-v1-transfer-label|${bobLabelTxId}|${bobBundle.id}`),
+        ),
+      ),
+    );
+    assert.deepEqual(decryptedRotatedLabel, bobLabelPayload);
+
+    console.log(
+      "[17/17] Enterprise governance policies, gov audit chain, Ed25519 receipts & session/password lifecycle passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
@@ -3460,6 +4021,13 @@ async function main() {
         await pool.query(`DELETE FROM organizations WHERE id = ANY($1::uuid[])`, [
           createdOrgIds,
         ]);
+      }
+      const allGovScopes = [...createdUserIds, ...createdOrgIds];
+      if (allGovScopes.length > 0) {
+        await pool.query(
+          `DELETE FROM governance_audit_events WHERE scope_id = ANY($1::uuid[])`,
+          [allGovScopes],
+        );
       }
       if (createdUserIds.length > 0) {
         await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [
