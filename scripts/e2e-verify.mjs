@@ -3374,9 +3374,9 @@ async function main() {
       assert.equal(deliveriesLogRes.status, 200);
       assert.ok(
         deliveriesLogRes.json.deliveries.length >= 3 &&
-          deliveriesLogRes.json.deliveries.every(
-            (d) => d.status === "delivered",
-          ),
+        deliveriesLogRes.json.deliveries.every(
+          (d) => d.status === "delivered",
+        ),
       );
 
       // Offline CLI audit chain verifier (valid -> exit 0, tampered -> exit 1)
@@ -3978,7 +3978,587 @@ async function main() {
     assert.deepEqual(decryptedRotatedLabel, bobLabelPayload);
 
     console.log(
-      "[17/17] Enterprise governance policies, gov audit chain, Ed25519 receipts & session/password lifecycle passed",
+      "[17/18] Enterprise governance policies, gov audit chain, Ed25519 receipts & session/password lifecycle passed",
+    );
+
+    // 18. Advanced Ephemeral Transfer Workflows (M9):
+    //     18a: Exact download budget concurrency race & strict status === 'burned' S3 purge guard
+    //     18b: Embargoed / scheduled release (425 Too Early -> release, burned -> 410 precedence)
+    //     18c: Zero-knowledge structured dropbox intake (plaintext absent in Postgres, recovered client-side)
+    //     18d: Accountless encrypted recipient ack (bad token -> 401, post-burn submit -> 201, replay -> 409, manual burn shred)
+    const m9SenderEmail = `m9-sender-${Date.now()}@example.com`;
+    const m9Password = "M9Workflow$ecret2026!";
+    const m9SenderBundle = await createAccountBundle(m9SenderEmail, m9Password);
+    const m9SenderJar = new ClientJar("198.51.100.181");
+    const m9SignupRes = await m9SenderJar.req("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: m9SenderBundle.email,
+        kdf_salt: b64uEncode(m9SenderBundle.kdfSalt),
+        auth_verifier: b64uEncode(m9SenderBundle.authVerifier),
+        public_key: b64uEncode(m9SenderBundle.publicKey),
+        encrypted_private_key: b64uEncode(m9SenderBundle.encryptedPrivateKey),
+        recovery_encrypted_private_key: b64uEncode(
+          m9SenderBundle.recoveryEncryptedPrivateKey,
+        ),
+        recovery_key: b64uEncode(m9SenderBundle.recoveryKeyRaw),
+      }),
+    });
+    assert.equal(m9SignupRes.status, 201);
+    m9SenderBundle.id = m9SignupRes.json.user.id;
+    createdUserIds.push(m9SenderBundle.id);
+    const m9SenderPriv = await unwrapPrivateKeyWithKek(
+      m9Password,
+      b64uEncode(m9SenderBundle.kdfSalt),
+      b64uEncode(m9SenderBundle.encryptedPrivateKey),
+    );
+
+    // 18a. Exact Download Budget (max_downloads = 3): 5-way concurrency race + strict /confirm-burn guard
+    const budgetInit = await m9SenderJar.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 14,
+        ttl_seconds: 3600,
+        burn_after_view: false,
+        max_downloads: 3,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(budgetInit.status, 201);
+    assert.equal(budgetInit.json.max_downloads, 3);
+    const budgetTxId = budgetInit.json.transfer_uuid;
+    createdTransferIds.push(budgetTxId);
+
+    const budgetMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const budgetKeys = await deriveTransferKeys(budgetMtk, budgetTxId);
+    const budgetChunkEnc = await encryptAesGcm(
+      budgetKeys.payloadKey,
+      textEncoder.encode("budget-3-check"),
+      buildChunkAad(budgetTxId, 0, true),
+    );
+    const budgetMetaEnc = await encryptAesGcm(
+      budgetKeys.metadataKey,
+      textEncoder.encode(
+        JSON.stringify({
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain",
+          originalSizeBytes: 14,
+          chunkCount: 1,
+          chunkSizeBytes: 5 * 1024 * 1024,
+        }),
+      ),
+      textEncoder.encode(budgetTxId),
+    );
+    assert.equal(
+      (
+        await fetch(budgetInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: budgetChunkEnc,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await m9SenderJar.req(`/api/transfers/${budgetTxId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            encrypted_metadata: b64uEncode(budgetMetaEnc),
+          }),
+        })
+      ).status,
+      200,
+    );
+
+    // Early /confirm-burn while active (before budget exhausted) must reject 409 & preserve S3 object
+    const prematureBurn = await fetch(
+      `${BASE_URL}/api/transfers/${budgetTxId}/confirm-burn`,
+      { method: "POST" },
+    );
+    assert.equal(prematureBurn.status, 409);
+
+    const budgetRaceResults = await Promise.all(
+      Array.from({ length: 5 }, (_, idx) =>
+        fetch(`${BASE_URL}/api/transfers/${budgetTxId}/reveal`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": `198.51.100.${182 + idx}`,
+          },
+          body: "{}",
+        }).then(async (res) => ({
+          status: res.status,
+          json: await res.json().catch(() => null),
+        })),
+      ),
+    );
+    const budgetOk = budgetRaceResults.filter((r) => r.status === 200);
+    const budgetGone = budgetRaceResults.filter((r) => r.status === 410);
+    assert.equal(budgetOk.length, 3);
+    assert.equal(budgetGone.length, 2);
+    assert.deepEqual(
+      budgetOk.map((r) => r.json.downloads_remaining).sort((a, b) => b - a),
+      [2, 1, 0],
+    );
+    assert.equal(
+      budgetOk.filter((r) => r.json.is_final_download === true).length,
+      1,
+    );
+    const budgetDbRow = await pool.query(
+      `SELECT status, download_count FROM transfers WHERE id = $1`,
+      [budgetTxId],
+    );
+    assert.equal(budgetDbRow.rows[0].status, "burned");
+    assert.equal(budgetDbRow.rows[0].download_count, 3);
+
+    const finalBurnConfirm = await fetch(
+      `${BASE_URL}/api/transfers/${budgetTxId}/confirm-burn`,
+      { method: "POST" },
+    );
+    assert.equal(finalBurnConfirm.status, 200);
+    await assertS3Gone(s3, budgetTxId);
+
+    // 18b. Embargoed / Scheduled Release (available_at -> 425 -> unlock -> burned -> 410)
+    const releaseAt = new Date(Date.now() + 3500).toISOString();
+    const embargoInit = await m9SenderJar.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 13,
+        ttl_seconds: 3600,
+        burn_after_view: true,
+        available_at: releaseAt,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(embargoInit.status, 201);
+    const embargoTxId = embargoInit.json.transfer_uuid;
+    createdTransferIds.push(embargoTxId);
+
+    const embargoMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const embargoKeys = await deriveTransferKeys(embargoMtk, embargoTxId);
+    assert.equal(
+      (
+        await fetch(embargoInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: await encryptAesGcm(
+            embargoKeys.payloadKey,
+            textEncoder.encode("embargo-hello"),
+            buildChunkAad(embargoTxId, 0, true),
+          ),
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await m9SenderJar.req(`/api/transfers/${embargoTxId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            encrypted_metadata: b64uEncode(
+              await encryptAesGcm(
+                embargoKeys.metadataKey,
+                textEncoder.encode(
+                  JSON.stringify({
+                    version: 1,
+                    kind: "secret",
+                    mimeType: "text/plain",
+                    originalSizeBytes: 13,
+                    chunkCount: 1,
+                    chunkSizeBytes: 5 * 1024 * 1024,
+                  }),
+                ),
+                textEncoder.encode(embargoTxId),
+              ),
+            ),
+          }),
+        })
+      ).status,
+      200,
+    );
+
+    const embargoInfoBefore = await new ClientJar("198.51.100.188").req(
+      `/api/transfers/${embargoTxId}/info`,
+    );
+    assert.equal(embargoInfoBefore.status, 200);
+    assert.equal(embargoInfoBefore.json.embargoed, true);
+    assert.ok(embargoInfoBefore.json.available_at);
+
+    const embargoRevealEarly = await new ClientJar("198.51.100.189").req(
+      `/api/transfers/${embargoTxId}/reveal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+    assert.equal(embargoRevealEarly.status, 425);
+    assert.equal(embargoRevealEarly.json.code, "TRANSFER_NOT_YET_AVAILABLE");
+
+    const embargoOtpEarly = await new ClientJar("198.51.100.190").req(
+      `/api/transfers/${embargoTxId}/otp/request`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "recipient@example.com" }),
+      },
+    );
+    assert.equal(embargoOtpEarly.status, 425);
+    assert.equal(embargoOtpEarly.json.code, "TRANSFER_NOT_YET_AVAILABLE");
+
+    const embargoCountBefore = await pool.query(
+      `SELECT download_count FROM transfers WHERE id = $1`,
+      [embargoTxId],
+    );
+    assert.equal(embargoCountBefore.rows[0].download_count, 0);
+
+    // Wait past embargo window and verify reveal succeeds + post-burn returns uniform 410 (never 425)
+    await new Promise((r) => setTimeout(r, 4000));
+    const embargoInfoAfter = await new ClientJar("198.51.100.191").req(
+      `/api/transfers/${embargoTxId}/info`,
+    );
+    assert.equal(embargoInfoAfter.status, 200);
+    assert.equal(embargoInfoAfter.json.embargoed, false);
+
+    const embargoRevealOpen = await new ClientJar("198.51.100.192").req(
+      `/api/transfers/${embargoTxId}/reveal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+    assert.equal(embargoRevealOpen.status, 200);
+    assert.equal(embargoRevealOpen.json.is_final_download, true);
+
+    // 18d (Part 1): Submit encrypted recipient acknowledgement right on the burned transfer!
+    assert.equal(embargoRevealOpen.json.sender_public_key, b64uEncode(m9SenderBundle.publicKey));
+    assert.ok(embargoRevealOpen.json.ack_token);
+    assert.equal(embargoRevealOpen.json.ack_submitted, false);
+
+    // Burned transfer must return 410 on /info and /otp/request (not 425)
+    const burnedInfo = await new ClientJar("198.51.100.193").req(
+      `/api/transfers/${embargoTxId}/info`,
+    );
+    assert.equal(burnedInfo.status, 410);
+    const burnedOtp = await new ClientJar("198.51.100.194").req(
+      `/api/transfers/${embargoTxId}/otp/request`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "recipient@example.com" }),
+      },
+    );
+    assert.equal(burnedOtp.status, 410);
+
+    // Confirm burn on embargoTxId (S3 gone) BEFORE testing post-burn encrypted ack!
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/transfers/${embargoTxId}/confirm-burn`, {
+          method: "POST",
+        })
+      ).status,
+      200,
+    );
+    await assertS3Gone(s3, embargoTxId);
+
+    const ackPlaintext = "Received invoice payload cleanly and verified hash.";
+    const ackSealed = await wrapMtkWithInfo(
+      textEncoder.encode(ackPlaintext),
+      b64uDecode(embargoRevealOpen.json.sender_public_key),
+      embargoTxId,
+      "gateward-v1-recipient-ack",
+      `gateward-v1-recipient-ack:${embargoTxId}`,
+    );
+
+    const badAckRes = await new ClientJar("198.51.100.195").req(
+      `/api/transfers/${embargoTxId}/ack`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ack_token: "v1.9999999999.InvalidMacSignatureHere",
+          ephemeral_public_key: b64uEncode(ackSealed.ephemeralPublicKey),
+          encrypted_ack: b64uEncode(ackSealed.wrappedMtk),
+        }),
+      },
+    );
+    assert.equal(badAckRes.status, 401);
+
+    const goodAckRes = await new ClientJar("198.51.100.196").req(
+      `/api/transfers/${embargoTxId}/ack`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ack_token: embargoRevealOpen.json.ack_token,
+          ephemeral_public_key: b64uEncode(ackSealed.ephemeralPublicKey),
+          encrypted_ack: b64uEncode(ackSealed.wrappedMtk),
+        }),
+      },
+    );
+    assert.equal(goodAckRes.status, 201);
+
+    const replayAckRes = await new ClientJar("198.51.100.197").req(
+      `/api/transfers/${embargoTxId}/ack`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ack_token: embargoRevealOpen.json.ack_token,
+          ephemeral_public_key: b64uEncode(ackSealed.ephemeralPublicKey),
+          encrypted_ack: b64uEncode(ackSealed.wrappedMtk),
+        }),
+      },
+    );
+    assert.equal(replayAckRes.status, 409);
+
+    const senderListWithAck = await m9SenderJar.req("/api/transfers");
+    assert.equal(senderListWithAck.status, 200);
+    const ackRow = senderListWithAck.json.transfers.find(
+      (t) => t.id === embargoTxId,
+    );
+    assert.ok(ackRow?.acknowledgement?.encrypted_ack);
+    const decryptedAckBytes = await unwrapMtkWithInfo(
+      b64uDecode(ackRow.acknowledgement.encrypted_ack),
+      b64uDecode(ackRow.acknowledgement.ephemeral_public_key),
+      m9SenderPriv,
+      embargoTxId,
+      "gateward-v1-recipient-ack",
+      `gateward-v1-recipient-ack:${embargoTxId}`,
+    );
+    assert.equal(textDecoder.decode(decryptedAckBytes), ackPlaintext);
+
+    // Sender manual burn must shred transfer_acknowledgements and block subsequent acks (410)
+    const manualAckTxInit = await m9SenderJar.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 1,
+        total_size_bytes: 5,
+        ttl_seconds: 3600,
+        burn_after_view: false,
+        delivery_mode: "magic_link",
+      }),
+    });
+    assert.equal(manualAckTxInit.status, 201);
+    const manualAckTxId = manualAckTxInit.json.transfer_uuid;
+    createdTransferIds.push(manualAckTxId);
+    const manualKeys = await deriveTransferKeys(
+      webcrypto.getRandomValues(new Uint8Array(32)),
+      manualAckTxId,
+    );
+    assert.equal(
+      (
+        await fetch(manualAckTxInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: await encryptAesGcm(
+            manualKeys.payloadKey,
+            textEncoder.encode("hello"),
+            buildChunkAad(manualAckTxId, 0, true),
+          ),
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await m9SenderJar.req(`/api/transfers/${manualAckTxId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            encrypted_metadata: b64uEncode(
+              await encryptAesGcm(
+                manualKeys.metadataKey,
+                textEncoder.encode(
+                  JSON.stringify({
+                    version: 1,
+                    kind: "secret",
+                    mimeType: "text/plain",
+                    originalSizeBytes: 5,
+                    chunkCount: 1,
+                    chunkSizeBytes: 5 * 1024 * 1024,
+                  }),
+                ),
+                textEncoder.encode(manualAckTxId),
+              ),
+            ),
+          }),
+        })
+      ).status,
+      200,
+    );
+    const manualReveal = await new ClientJar("198.51.100.198").req(
+      `/api/transfers/${manualAckTxId}/reveal`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+    );
+    assert.equal(manualReveal.status, 200);
+    assert.equal(
+      (
+        await m9SenderJar.req(`/api/transfers/${manualAckTxId}/burn`, {
+          method: "POST",
+        })
+      ).status,
+      200,
+    );
+    const postManualBurnAck = await new ClientJar("198.51.100.199").req(
+      `/api/transfers/${manualAckTxId}/ack`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ack_token: manualReveal.json.ack_token,
+          ephemeral_public_key: b64uEncode(ackSealed.ephemeralPublicKey),
+          encrypted_ack: b64uEncode(ackSealed.wrappedMtk),
+        }),
+      },
+    );
+    assert.equal(postManualBurnAck.status, 410);
+
+    // 18c. Zero-Knowledge Structured Dropbox Intake
+    const intakeSchemaDef = [
+      { key: "company_name", label: "Company Name", kind: "text", required: true },
+      { key: "reference_note", label: "Reference Note", kind: "textarea", required: false },
+    ];
+    const intakeBoxRes = await m9SenderJar.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "M9 Structured Intake Box",
+        max_size_bytes: 10 * 1024 * 1024,
+        max_submissions: 5,
+        ttl_seconds: 86400,
+        intake_schema: intakeSchemaDef,
+      }),
+    });
+    assert.equal(intakeBoxRes.status, 201);
+    const intakeBoxId = intakeBoxRes.json.dropbox.id;
+    createdDropboxIds.push(intakeBoxId);
+    assert.deepEqual(intakeBoxRes.json.dropbox.intakeSchema, intakeSchemaDef);
+
+    const publicIntakeRes = await new ClientJar("198.51.100.200").req(
+      `/api/dropboxes/${intakeBoxId}/public`,
+    );
+    assert.equal(publicIntakeRes.status, 200);
+    assert.deepEqual(publicIntakeRes.json.intake_schema, intakeSchemaDef);
+
+    const anonUploaderJar = new ClientJar("198.51.100.201");
+    const boxInitRes = await anonUploaderJar.req(
+      `/api/dropboxes/${intakeBoxId}/init`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunk_count: 1, total_size_bytes: 12 }),
+      },
+    );
+    assert.equal(boxInitRes.status, 201);
+    const boxTxId = boxInitRes.json.transfer_uuid;
+    createdTransferIds.push(boxTxId);
+
+    const boxMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const boxKeys = await deriveTransferKeys(boxMtk, boxTxId);
+    const boxWrap = await wrapMtkForRecipient(
+      boxMtk,
+      b64uDecode(publicIntakeRes.json.owner_public_key),
+      boxTxId,
+    );
+    const secretAnswer1 = "SecretCorpHoldings99";
+    const secretAnswer2 = "UltraPrivateProjectCode77";
+    const boxMetaObj = {
+      version: 1,
+      kind: "file",
+      filename: "deliverable.txt",
+      mimeType: "text/plain",
+      originalSizeBytes: 12,
+      chunkCount: 1,
+      chunkSizeBytes: 5 * 1024 * 1024,
+      intakeResponses: [
+        { key: "company_name", label: "Company Name", value: secretAnswer1 },
+        { key: "reference_note", label: "Reference Note", value: secretAnswer2 },
+      ],
+    };
+    assert.equal(
+      (
+        await fetch(boxInitRes.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: await encryptAesGcm(
+            boxKeys.payloadKey,
+            textEncoder.encode("intake-bytes"),
+            buildChunkAad(boxTxId, 0, true),
+          ),
+        })
+      ).status,
+      200,
+    );
+    const boxCompRes = await anonUploaderJar.req(
+      `/api/dropboxes/${intakeBoxId}/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transfer_uuid: boxTxId,
+          ephemeral_public_key: b64uEncode(boxWrap.ephemeralPublicKey),
+          wrapped_mtk: b64uEncode(boxWrap.wrappedMtk),
+          encrypted_metadata: b64uEncode(
+            await encryptAesGcm(
+              boxKeys.metadataKey,
+              textEncoder.encode(JSON.stringify(boxMetaObj)),
+              textEncoder.encode(boxTxId),
+            ),
+          ),
+        }),
+      },
+    );
+    assert.equal(boxCompRes.status, 200);
+
+    // Verify plaintext intake answers do NOT appear anywhere in Postgres transfers row
+    const dbBoxTxRes = await pool.query(
+      `SELECT id, encrypted_metadata, encrypted_sender_label
+       FROM transfers
+       WHERE id = $1`,
+      [boxTxId],
+    );
+    const rawHexMeta = Buffer.from(dbBoxTxRes.rows[0].encrypted_metadata).toString("utf8");
+    assert.equal(rawHexMeta.includes(secretAnswer1), false);
+    assert.equal(rawHexMeta.includes(secretAnswer2), false);
+
+    // Decrypt inbound dropbox metadata with sender private key & verify intakeResponses recover cleanly
+    const m9DecInboundRes = await m9SenderJar.req(
+      `/api/transfers/${boxTxId}/decrypt-inbound`,
+      { method: "POST" },
+    );
+    assert.equal(m9DecInboundRes.status, 200);
+    const m9RecMtk = await unwrapMtkForRecipient(
+      b64uDecode(m9DecInboundRes.json.wrapped_mtk),
+      b64uDecode(m9DecInboundRes.json.ephemeral_public_key),
+      m9SenderPriv,
+      boxTxId,
+    );
+    const m9RecTxKeys = await deriveTransferKeys(m9RecMtk, boxTxId);
+    const m9RecMeta = JSON.parse(
+      textDecoder.decode(
+        await decryptAesGcm(
+          m9RecTxKeys.metadataKey,
+          b64uDecode(m9DecInboundRes.json.encrypted_metadata),
+          textEncoder.encode(boxTxId),
+        ),
+      ),
+    );
+    assert.deepEqual(m9RecMeta.intakeResponses, boxMetaObj.intakeResponses);
+
+    console.log(
+      "[18/18] Advanced workflows (max_downloads race, available_at embargo, structured dropbox intake & X25519 recipient ack) passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

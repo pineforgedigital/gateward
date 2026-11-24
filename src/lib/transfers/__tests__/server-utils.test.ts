@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_SIZE_BYTES, encodeBase64Url } from "@/lib/crypto";
+import { CHUNK_SIZE_BYTES, encodeBase64Url, X25519_PUBLIC_KEY_BYTES } from "@/lib/crypto";
 import { extractClientIp, hashIp, hashRecipientEmail, verifyRecipientEmailHash } from "@/lib/security/ip-hash";
 import { getChunkObjectKey } from "@/lib/storage/s3";
 import {
   completeTransferSchema,
   DEFAULT_TTL_SECONDS,
   initTransferSchema,
+  MAX_DOWNLOADS_CAP,
   MAX_TTL_SECONDS,
   MIN_TTL_SECONDS,
+  normalizeDownloadBudget,
   requestOtpSchema,
   revealTransferSchema,
   sendTransferEmailSchema,
+  submitAckSchema,
   transferIdSchema,
+  validateAvailableAtWindow,
 } from "@/lib/transfers/validation";
 
 describe("Transfer API Zod validation", () => {
@@ -193,6 +197,67 @@ describe("Transfer API Zod validation", () => {
     expect(revealTransferSchema.safeParse({ otp_code: "12ab56" }).success).toBe(
       false,
     );
+  });
+
+  it("enforces max_downloads 1..25 bounds, available_at windows, and ack submission payloads", () => {
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 128,
+        max_downloads: MAX_DOWNLOADS_CAP,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 128,
+        max_downloads: MAX_DOWNLOADS_CAP + 1,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      initTransferSchema.safeParse({
+        chunk_count: 1,
+        total_size_bytes: 128,
+        burn_after_view: true,
+        max_downloads: 2,
+      }).success,
+    ).toBe(false);
+
+    expect(normalizeDownloadBudget(true, undefined)).toEqual({
+      burnAfterView: true,
+      maxDownloads: 1,
+    });
+    expect(normalizeDownloadBudget(false, 1)).toEqual({
+      burnAfterView: true,
+      maxDownloads: 1,
+    });
+    expect(normalizeDownloadBudget(false, 5)).toEqual({
+      burnAfterView: false,
+      maxDownloads: 5,
+    });
+
+    const nowMs = Date.parse("2026-11-24T12:00:00.000Z");
+    expect(
+      validateAvailableAtWindow("2026-11-24T12:30:00.000Z", 3600, nowMs).ok,
+    ).toBe(true);
+    expect(
+      validateAvailableAtWindow("2026-11-24T11:59:00.000Z", 3600, nowMs).ok,
+    ).toBe(false);
+    expect(
+      validateAvailableAtWindow("2026-11-24T13:00:00.000Z", 3600, nowMs).ok,
+    ).toBe(false);
+
+    expect(
+      submitAckSchema.safeParse({
+        ack_token: "v1.1795521600.AbCdEfGhIjKlMnOpQr",
+        ephemeral_public_key: encodeBase64Url(
+          new Uint8Array(X25519_PUBLIC_KEY_BYTES).fill(1),
+        ),
+        encrypted_ack: encodeBase64Url(new Uint8Array(40).fill(2)),
+      }).success,
+    ).toBe(true);
   });
 });
 

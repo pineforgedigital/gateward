@@ -6,6 +6,8 @@ export interface ParsedSendCommand {
   readonly kind: "send";
   readonly files: readonly string[];
   readonly burn: boolean;
+  readonly maxDownloads: number | null;
+  readonly availableAt: string | null;
   readonly pin: string | null;
   readonly ttlSeconds: number;
   readonly apiKey: string | null;
@@ -149,6 +151,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
   if (subcommand === "send") {
     const files: string[] = [];
     let burn = false;
+    let maxDownloads: number | null = null;
+    let availableAt: string | null = null;
     let pin: string | null = null;
     let ttlSeconds = CLI_DEFAULT_TTL_SECONDS;
     let apiKey: string | null = null;
@@ -162,6 +166,27 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
         return { kind: "help" };
       } else if (arg === "--burn") {
         burn = true;
+      } else if (arg === "--max-downloads") {
+        const rawMax = consumeFlagValue(argv, i, arg).trim();
+        if (!/^\d+$/.test(rawMax)) {
+          throw new Error("--max-downloads must be an integer between 1 and 25.");
+        }
+        const parsedMax = Number.parseInt(rawMax, 10);
+        if (parsedMax < 1 || parsedMax > 25) {
+          throw new Error("--max-downloads must be between 1 and 25.");
+        }
+        maxDownloads = parsedMax;
+        i += 1;
+      } else if (arg === "--available-at") {
+        const rawDate = consumeFlagValue(argv, i, arg).trim();
+        const ms = Date.parse(rawDate);
+        if (!Number.isFinite(ms)) {
+          throw new Error(
+            `Invalid --available-at ISO-8601 timestamp "${rawDate}".`,
+          );
+        }
+        availableAt = new Date(ms).toISOString();
+        i += 1;
       } else if (arg === "--json") {
         json = true;
       } else if (arg === "--stdin") {
@@ -185,10 +210,21 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
       }
     }
 
+    if (burn && maxDownloads !== null && maxDownloads > 1) {
+      throw new Error("--burn cannot be combined with --max-downloads > 1.");
+    }
+    if (maxDownloads === 1) {
+      burn = true;
+    } else if (burn && maxDownloads === null) {
+      maxDownloads = 1;
+    }
+
     return {
       kind: "send",
       files,
       burn,
+      maxDownloads,
+      availableAt,
       pin,
       ttlSeconds,
       apiKey,

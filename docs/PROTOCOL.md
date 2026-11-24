@@ -74,6 +74,7 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
   }
   ```
   Validation invariants: filenames must be basename-only (`1..255` chars, no `/`, `\`, `.`, `..`, or ASCII control bytes); file ranges must be strictly contiguous starting at `0` with `sum(byteLength) === originalSizeBytes`.
+  Optional zero-knowledge structured intake answers (`intakeResponses?: Array<{ key: string, label: string, value: string }>`, max `10` entries, `key` matching `/^[a-z0-9_]{1,40}$/`, `label` `1..100` chars, `value` `<= 1000` chars) may be included inside `v1` or `v2` metadata and are strictly omitted when absent so legacy ciphertexts remain byte-compatible.
 
 ### 2.4 Chunk Framing (`transfers/<transferUuid>/chunk-<chunkIndex>`)
 - Default chunk size: `CHUNK_SIZE_BYTES = 5,242,880` bytes (`5 MiB`).
@@ -185,4 +186,30 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
   ```
   where `receipt` includes `version: "gateward-receipt-v1"`, `transfer_id`, `direction`, `status`, `created_at`, `revealed_at`, `burned_at`, `storage_purged_at`, `chunk_count`, `envelopes_purged`, `audit_event_hashes`, `issued_at`, and `key_id`.
 - Envelope fields: `{ receipt, algorithm: "Ed25519", key_id, public_key, signature }` with `public_key` (`32B`) and `signature` (`64B`) encoded as unpadded Base64URL.
+
+---
+
+## 11. Accountless Encrypted Recipient Acknowledgements (`gateward-v1-recipient-ack`)
+
+- Optional one-shot confirmation note encrypted strictly in browser RAM by an accountless recipient to the authenticated sender's `X25519` public key.
+- Plaintext constraint: UTF-8 string, trimmed `1..500` characters (`<= 2,000` UTF-8 bytes).
+- Key derivation:
+  1. Recipient generates fresh ephemeral `X25519` keypair `(ephPub, ephPriv)`.
+  2. `sharedSecret = X25519(ephPriv, senderPublicKey)` (`32` bytes).
+  3. `ackKey = HKDF-SHA-256(IKM = sharedSecret, salt = UTF8(transferUuid), info = UTF8("gateward-v1-recipient-ack"), length = 256 bits)`.
+- Encryption:
+  - `aad = UTF8("gateward-v1-recipient-ack:" + transferUuid)`
+  - `encrypted_ack = AES-256-GCM(key = ackKey, iv = 12B random, plaintext = UTF8(message), aad = aad)` (`[12B IV || ciphertext || 16B GCM tag]`, `29..2,028` bytes).
+- Authorization & lifecycle:
+  - Successful `POST /api/transfers/[id]/reveal` returns opaque `sender_public_key` and a stateless 15-minute `ack_token` (`v1.<expUnixSec>.<HMAC-SHA-256>`).
+  - `POST /api/transfers/[id]/ack` allows a single submission (`UNIQUE(transfer_id)`) while `status IN ('active', 'burned')`, `expires_at > NOW()`, and not manually burned.
+  - Preserved until `expires_at` so senders can inspect notes after Burn-After-View; shredded on manual burn or reaper expiry cleanup.
+
+---
+
+## 12. Download Budgets (`max_downloads`) & Embargoed Release (`available_at`)
+
+- **Exact Download Budgets:** Optional integer `max_downloads ∈ [1, 25]` (`null` = unlimited until `expires_at`; `1` aligns identically with `burn_after_view = true`). Atomically decremented via `SELECT ... FOR UPDATE OF t`; transitioning `status = 'burned'`, setting `burn_grace_until`, and triggering S3 purge via `/confirm-burn` strictly on the final allowed download (`is_final_download = true`). Organization `force_burn_after_view = true` rejects `max_downloads > 1` or `null`.
+- **Embargoed / Scheduled Release:** Optional ISO-8601 `available_at` strictly in the future and `< expires_at` (bounded by plan and org TTL ceiling). While `NOW() < available_at`, `POST /reveal` and `POST /otp/request` return HTTP `425 Too Early` (`code: "TRANSFER_NOT_YET_AVAILABLE"`) without decrementing counters, minting OTPs, or exposing ciphertext; `status !== 'active'` or `expires_at <= NOW()` takes precedence and returns uniform HTTP `410`.
+
 

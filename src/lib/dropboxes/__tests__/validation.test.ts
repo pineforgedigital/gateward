@@ -11,6 +11,8 @@ import {
   DEFAULT_DROPBOX_MAX_SUBMISSIONS,
   dropboxCompleteSchema,
   dropboxInitSchema,
+  dropboxIntakeSchema,
+  parseStoredIntakeSchema,
 } from "@/lib/dropboxes/validation";
 import {
   DEFAULT_TTL_SECONDS,
@@ -95,5 +97,44 @@ describe("Dropbox validation schemas & status", () => {
         now,
       ),
     ).toBe("expired");
+  });
+
+  it("validates structured intake_schema bounds, unique keys, and DB parsing", () => {
+    const validSchema = [
+      { key: "company_name", label: "Company Name", kind: "text", required: true },
+      { key: "notes", label: "Additional Notes", kind: "textarea", required: false },
+    ];
+    expect(
+      createDropboxSchema.safeParse({
+        title: "Intake Dropbox",
+        intake_schema: validSchema,
+      }).success,
+    ).toBe(true);
+    expect(parseStoredIntakeSchema(validSchema)).toEqual(validSchema);
+    expect(parseStoredIntakeSchema([])).toBeNull();
+
+    // Duplicate key rejected
+    expect(
+      dropboxIntakeSchema.safeParse([
+        { key: "dup_key", label: "One", kind: "text", required: true },
+        { key: "dup_key", label: "Two", kind: "text", required: false },
+      ]).success,
+    ).toBe(false);
+
+    // Over 10 prompts rejected
+    const eleven = Array.from({ length: 11 }, (_, i) => ({
+      key: `field_${i}`,
+      label: `Field ${i}`,
+      kind: "text" as const,
+      required: false,
+    }));
+    expect(dropboxIntakeSchema.safeParse(eleven).success).toBe(false);
+
+    // Invalid key rejected
+    expect(
+      dropboxIntakeSchema.safeParse([
+        { key: "bad key!", label: "Label", kind: "text", required: false },
+      ]).success,
+    ).toBe(false);
   });
 });

@@ -186,5 +186,36 @@
     "key_id": "gw-ed25519-24f6ed6acbfe1009",
     "public_key": "Kay64UG8yvCyLhqU000LxzYeUm0L_hLIl5S8kyKWbdc",
     "signature": "6fWM_RABx3r-R463WzJwqcDXR-2oGOvLy845BI6ZVHhGkeyBPVZYsNH8V5oSHBF-1GKf0VTr8Bw2d_ryuxupAg"
+  },
+  "metadataV1WithIntake": {
+    "plaintext": {
+      "version": 1,
+      "kind": "file",
+      "filename": "invoice-q4.pdf",
+      "mimeType": "application/pdf",
+      "originalSizeBytes": 1048576,
+      "chunkCount": 1,
+      "chunkSizeBytes": 5242880,
+      "intakeResponses": [
+        {
+          "key": "company_name",
+          "label": "Company Name",
+          "value": "Acme Holdings LLC"
+        },
+        {
+          "key": "reference_note",
+          "label": "Reference Note",
+          "value": "Q4 retainer package"
+        }
+      ]
+    },
+    "encryptedB64u": "UFFSU1RVVldYWVpb5ztnQu6_OA30bCOHVNjZUIb8tYKUtuOkjFBGp91-Izdbc4KeAKYFwBOmK0Fh-V48cjTGvaEj-p5QLpfHgKbFAU3O09_-XLQ48pA01XdkaQUtNb5G6YgxipT9liRXovR1InrEZVAlV-2dbXPOgZnxPSno8SED72diXxvbNvyOIteNEKagddOxpDHnamnoWETA1kMNbkAL7qFTEloxS_8VNC2hBfUHXwbDzQH4PPfPMdrDN0wX9wEStG8XOj7bhw2cqTYWlJbg2EQO4kpocROnT87iVLVChw5X2pshKgv-E9FwJLjzFENQWbLGyeWUz5trbQBdoPoLA6YQv2t2kbX7uePX2wiegwG8-7f-UnFAjTdb3_M56sHvnncK7GM_4wyp5YNIO5ooVOVmVMYjUOUtKMyYx6YbdykG5SxP6aD8A62gwwg5Ueu0EIhyUssXiGUOH525q8ii"
+  },
+  "recipientAck": {
+    "ephemeralPublicKeyB64u": "9InQxrKROLPk1eDEhWOwg_fSHHGxSb1a9RA0aWJs-iw",
+    "ephemeralPrivateKeyPkcs8B64u": "MC4CAQAwBQYDK2VuBCIEIJhJRFqZHpdPZyPOw4YNgZGEjQcBmQQ9lf2ygLHacm9w",
+    "ivB64u": "YGFiY2RlZmdoaWpr",
+    "plaintextMessage": "Confirmed receipt and hash check passed.",
+    "encryptedAckB64u": "YGFiY2RlZmdoaWpr3LwzlfQt9z35FOXygEXR1YkBV3c2bTlTpi_JmpPq7pw12-9j0MXzehqMH3CCeeLNCM7G7hoCoIY"
   }
 }

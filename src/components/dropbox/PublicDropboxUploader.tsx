@@ -13,10 +13,13 @@ import {
   fromBlob,
   fromBlobs,
   generateMasterTransferKey,
+  type IntakeResponseEntry,
+  MAX_INTAKE_VALUE_CHARS,
   type TransferMetadata,
   wrapMtkForRecipient,
   wrapMtkForRecipients,
 } from "@/lib/crypto";
+import type { DropboxIntakeField } from "@/lib/dropboxes/validation";
 import { formatBytes } from "@/lib/transfers/format";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
@@ -26,6 +29,7 @@ export interface PublicDropboxInfo {
   isTeam?: boolean;
   organizationName?: string | null;
   maxSizeBytes: number;
+  intakeSchema?: DropboxIntakeField[] | null;
   expiresAt: string;
   ownerPublicKey: string | null;
   recipients?: { userId: string; publicKey: string }[] | null;
@@ -43,6 +47,7 @@ interface PublicDropboxUploaderProps {
 
 export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [intakeValues, setIntakeValues] = useState<Record<string, string>>({});
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -68,11 +73,28 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
   }
 
   const activeDropbox = dropbox;
+  const intakeFields = activeDropbox.intakeSchema ?? [];
   const totalSelectedBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (selectedFiles.length === 0 || isUploading) return;
+
+    const intakeResponses: IntakeResponseEntry[] = [];
+    for (const field of intakeFields) {
+      const value = (intakeValues[field.key] ?? "").trim();
+      if (field.required && value.length === 0) {
+        setErrorMessage(`Required field "${field.label}" cannot be empty.`);
+        return;
+      }
+      if (value.length > 0) {
+        intakeResponses.push({
+          key: field.key,
+          label: field.label,
+          value,
+        });
+      }
+    }
 
     setIsUploading(true);
     setErrorMessage(null);
@@ -87,8 +109,12 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
             originalSizeBytes: selectedFiles[0]!.size,
             chunkCount: calculateChunkCount(selectedFiles[0]!.size),
             chunkSizeBytes: CHUNK_SIZE_BYTES,
+            ...(intakeResponses.length > 0 ? { intakeResponses } : {}),
           }
-        : buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES);
+        : {
+            ...buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES),
+            ...(intakeResponses.length > 0 ? { intakeResponses } : {}),
+          };
     const chunkCount = metadata.chunkCount;
 
     setProgress({
@@ -227,6 +253,7 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
 
       setDeliveredTransferId(initData.transfer_uuid);
       setSelectedFiles([]);
+      setIntakeValues({});
       setProgress(null);
     } catch (error) {
       setErrorMessage(
@@ -314,6 +341,64 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
           .
         </p>
       </div>
+
+      {intakeFields.length > 0 && (
+        <div className="mt-6 space-y-4 rounded-md border border-border bg-canvas p-4">
+          <p className="font-mono text-xs text-muted uppercase">
+            Encrypted Intake Prompts (Zero-Knowledge)
+          </p>
+          {intakeFields.map((field) => {
+            const inputId = `intake-${field.key}`;
+            const val = intakeValues[field.key] ?? "";
+            return (
+              <div key={field.key}>
+                <label
+                  htmlFor={inputId}
+                  className="block text-xs font-medium text-zinc-200"
+                >
+                  {field.label}
+                  {field.required && (
+                    <span className="ml-1 text-danger">*</span>
+                  )}
+                </label>
+                {field.kind === "textarea" ? (
+                  <textarea
+                    id={inputId}
+                    rows={3}
+                    required={field.required}
+                    maxLength={MAX_INTAKE_VALUE_CHARS}
+                    disabled={isUploading}
+                    value={val}
+                    onChange={(e) =>
+                      setIntakeValues((prev) => ({
+                        ...prev,
+                        [field.key]: e.target.value,
+                      }))
+                    }
+                    className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
+                  />
+                ) : (
+                  <input
+                    id={inputId}
+                    type="text"
+                    required={field.required}
+                    maxLength={MAX_INTAKE_VALUE_CHARS}
+                    disabled={isUploading}
+                    value={val}
+                    onChange={(e) =>
+                      setIntakeValues((prev) => ({
+                        ...prev,
+                        [field.key]: e.target.value,
+                      }))
+                    }
+                    className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="mt-6">
         <MultiFileDropzone

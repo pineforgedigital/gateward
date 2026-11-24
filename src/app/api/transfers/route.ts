@@ -21,11 +21,16 @@ interface TransferListRow {
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
+  max_downloads: number | null;
   download_count: number;
+  available_at: Date | null;
   status: string;
   expires_at: Date;
   storage_purged_at: Date | null;
   created_at: Date;
+  ack_ephemeral_public_key: Buffer | null;
+  ack_encrypted_ack: Buffer | null;
+  ack_created_at: Date | null;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -49,25 +54,31 @@ export async function GET(request: Request): Promise<Response> {
 
   const result = await query<TransferListRow>(
     `SELECT
-       id,
-       sender_id,
-       recipient_id,
-       direction,
-       delivery_mode,
-       email_sent_at,
-       encrypted_sender_label,
-       chunk_count,
-       total_size_bytes,
-       burn_after_view,
-       download_count,
-       status,
-       expires_at,
-       storage_purged_at,
-       created_at
-     FROM transfers
-     WHERE sender_id = $1
-        OR recipient_id = $1
-     ORDER BY created_at DESC
+       t.id,
+       t.sender_id,
+       t.recipient_id,
+       t.direction,
+       t.delivery_mode,
+       t.email_sent_at,
+       t.encrypted_sender_label,
+       t.chunk_count,
+       t.total_size_bytes,
+       t.burn_after_view,
+       t.max_downloads,
+       t.download_count,
+       t.available_at,
+       t.status,
+       t.expires_at,
+       t.storage_purged_at,
+       t.created_at,
+       ta.ephemeral_public_key AS ack_ephemeral_public_key,
+       ta.encrypted_ack AS ack_encrypted_ack,
+       ta.created_at AS ack_created_at
+     FROM transfers t
+     LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
+     WHERE t.sender_id = $1
+        OR t.recipient_id = $1
+     ORDER BY t.created_at DESC
      LIMIT 200`,
     [session.user.id],
   );
@@ -87,6 +98,11 @@ export async function GET(request: Request): Promise<Response> {
       const isLabelOwner =
         row.sender_id === session.user.id ||
         (row.sender_id === null && row.recipient_id === session.user.id);
+      const isAckOwner =
+        row.sender_id === session.user.id &&
+        row.ack_ephemeral_public_key !== null &&
+        row.ack_encrypted_ack !== null &&
+        row.ack_created_at !== null;
 
       return {
         id: row.id,
@@ -103,7 +119,9 @@ export async function GET(request: Request): Promise<Response> {
         chunk_count: row.chunk_count,
         total_size_bytes: Number(row.total_size_bytes),
         burn_after_view: row.burn_after_view,
+        max_downloads: row.max_downloads,
         download_count: row.download_count,
+        available_at: row.available_at ? row.available_at.toISOString() : null,
         status: row.status,
         live_status: liveStatus,
         expires_at: row.expires_at.toISOString(),
@@ -111,6 +129,17 @@ export async function GET(request: Request): Promise<Response> {
           ? row.storage_purged_at.toISOString()
           : null,
         created_at: row.created_at.toISOString(),
+        acknowledgement: isAckOwner
+          ? {
+              ephemeral_public_key: encodeBase64Url(
+                new Uint8Array(row.ack_ephemeral_public_key!),
+              ),
+              encrypted_ack: encodeBase64Url(
+                new Uint8Array(row.ack_encrypted_ack!),
+              ),
+              created_at: row.ack_created_at!.toISOString(),
+            }
+          : null,
       };
     })
     .filter((item) => matchesStatusFilter(item.live_status, filterStatus))

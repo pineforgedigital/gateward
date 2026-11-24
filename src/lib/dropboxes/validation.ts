@@ -2,6 +2,9 @@ import { z } from "zod";
 import {
   calculateChunkCount,
   decodeBase64Url,
+  MAX_INTAKE_FIELDS,
+  MAX_INTAKE_KEY_CHARS,
+  MAX_INTAKE_LABEL_CHARS,
   WRAPPED_MTK_BYTES,
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
@@ -19,6 +22,13 @@ export const MAX_DROPBOX_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB (Team t
 export const DEFAULT_DROPBOX_MAX_SUBMISSIONS = 10;
 export const MAX_DROPBOX_SUBMISSIONS = 100;
 
+export interface DropboxIntakeField {
+  key: string;
+  label: string;
+  kind: "text" | "textarea";
+  required: boolean;
+}
+
 export const UNIFORM_DROPBOX_UNAVAILABLE_BODY = {
   error: "This dropbox is no longer accepting submissions.",
 } as const;
@@ -35,6 +45,7 @@ export interface DropboxSummaryItem {
   maxSizeBytes: number;
   maxSubmissions: number;
   submissionCount: number;
+  intakeSchema: DropboxIntakeField[] | null;
   status: string;
   liveStatus: LiveDropboxStatus;
   expiresAt: string;
@@ -88,6 +99,65 @@ function exactBase64UrlBytesSchema(expectedBytes: number, label: string) {
     }, `${label} must decode to exactly ${expectedBytes} bytes.`);
 }
 
+export const dropboxIntakeFieldSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(
+      /^[a-z0-9_]{1,40}$/,
+      `Field key must be 1-${MAX_INTAKE_KEY_CHARS} lowercase alphanumeric/underscore characters.`,
+    ),
+  label: z
+    .string()
+    .trim()
+    .min(1, "Field prompt label is required.")
+    .max(
+      MAX_INTAKE_LABEL_CHARS,
+      `Field prompt label must be ${MAX_INTAKE_LABEL_CHARS} characters or fewer.`,
+    ),
+  kind: z.enum(["text", "textarea"]).default("text"),
+  required: z.boolean().default(false),
+});
+
+export const dropboxIntakeSchema = z
+  .array(dropboxIntakeFieldSchema)
+  .max(
+    MAX_INTAKE_FIELDS,
+    `At most ${MAX_INTAKE_FIELDS} intake prompts are allowed per dropbox.`,
+  )
+  .superRefine((fields, ctx) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < fields.length; i++) {
+      const k = fields[i]!.key;
+      if (seen.has(k)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [i, "key"],
+          message: `Duplicate intake field key: ${k}`,
+        });
+        return;
+      }
+      seen.add(k);
+    }
+  });
+
+/**
+ * Safely validates JSONB intake prompt definitions read from Postgres.
+ */
+export function parseStoredIntakeSchema(
+  raw: unknown,
+): DropboxIntakeField[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return null;
+  }
+  const parsed = dropboxIntakeSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.length === 0) {
+    return null;
+  }
+  return parsed.data;
+}
+
 export const createDropboxSchema = z.object({
   title: z
     .string()
@@ -113,6 +183,7 @@ export const createDropboxSchema = z.object({
     .min(MIN_TTL_SECONDS)
     .max(MAX_TTL_SECONDS)
     .default(MAX_TTL_SECONDS),
+  intake_schema: dropboxIntakeSchema.nullable().optional(),
 });
 
 export const dropboxInitSchema = z

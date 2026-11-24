@@ -9,6 +9,9 @@ export const dynamic = "force-dynamic";
 interface InfoRow {
   id: string;
   burn_after_view: boolean;
+  max_downloads: number | null;
+  download_count: number;
+  available_at: Date | null;
   delivery_mode: "magic_link" | "split_key_email";
   pin_salt: Buffer | null;
   pin_required: boolean;
@@ -31,6 +34,9 @@ export async function GET(
     `SELECT
        id,
        burn_after_view,
+       max_downloads,
+       download_count,
+       available_at,
        delivery_mode,
        pin_salt,
        (pin_verifier_hash IS NOT NULL AND pin_salt IS NOT NULL) AS pin_required
@@ -43,14 +49,28 @@ export async function GET(
   );
 
   const row = res.rows[0];
-  if (!row) {
+  if (
+    !row ||
+    (row.max_downloads !== null && row.download_count >= row.max_downloads)
+  ) {
     return unavailableResponse();
   }
+
+  const embargoed =
+    row.available_at !== null && row.available_at.getTime() > Date.now();
+  const downloadsRemaining =
+    row.max_downloads !== null
+      ? Math.max(0, row.max_downloads - row.download_count)
+      : null;
 
   return jsonNoStore({
     available: true,
     transfer_uuid: row.id,
     burn_after_view: row.burn_after_view,
+    max_downloads: row.max_downloads,
+    downloads_remaining: downloadsRemaining,
+    embargoed,
+    available_at: row.available_at ? row.available_at.toISOString() : null,
     delivery_mode: row.delivery_mode,
     pin_required: row.pin_required,
     pin_salt: row.pin_salt ? encodeBase64Url(new Uint8Array(row.pin_salt)) : null,

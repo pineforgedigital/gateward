@@ -4,6 +4,7 @@ import {
   computeLiveDropboxStatus,
   type DropboxSummaryItem,
   type InboundTransferSummaryItem,
+  parseStoredIntakeSchema,
 } from "@/lib/dropboxes/validation";
 import { loadUserActiveOrganizations } from "@/lib/orgs/queries";
 import type { ActiveOrgOption, OrgRole } from "@/lib/orgs/validation";
@@ -19,6 +20,7 @@ interface DropboxRow {
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
+  intake_schema_json: unknown;
   status: string;
   expires_at: Date;
   created_at: Date;
@@ -85,6 +87,7 @@ export async function loadOwnerDropboxesWorkspace(
            d.max_size_bytes,
            d.max_submissions,
            d.submission_count,
+           d.intake_schema_json,
            d.status,
            d.expires_at,
            d.created_at
@@ -163,6 +166,7 @@ export async function loadOwnerDropboxesWorkspace(
     maxSizeBytes: Number(row.max_size_bytes),
     maxSubmissions: row.max_submissions,
     submissionCount: row.submission_count,
+    intakeSchema: parseStoredIntakeSchema(row.intake_schema_json),
     status: row.status,
     liveStatus: computeLiveDropboxStatus(
       { status: row.status, expiresAt: row.expires_at },

@@ -14,6 +14,9 @@ export const dynamic = "force-dynamic";
 
 interface AvailabilityRow {
   burn_after_view: boolean;
+  max_downloads: number | null;
+  download_count: number;
+  available_at: Date | null;
   delivery_mode: "magic_link" | "split_key_email";
   pin_salt: Buffer | null;
   pin_required: boolean;
@@ -32,6 +35,9 @@ export default async function RevealPage({
 
   let initialAvailable = false;
   let initialBurnAfterView = false;
+  let initialMaxDownloads: number | null = null;
+  let initialDownloadsRemaining: number | null = null;
+  let initialAvailableAt: string | null = null;
   let initialDeliveryMode: "magic_link" | "split_key_email" = "magic_link";
   let initialPinRequired = false;
   let initialPinSalt: string | null = null;
@@ -43,6 +49,9 @@ export default async function RevealPage({
     const result = await query<AvailabilityRow>(
       `SELECT
          t.burn_after_view,
+         t.max_downloads,
+         t.download_count,
+         t.available_at,
          t.delivery_mode,
          t.pin_salt,
          (t.pin_verifier_hash IS NOT NULL AND t.pin_salt IS NOT NULL) AS pin_required,
@@ -54,6 +63,7 @@ export default async function RevealPage({
        WHERE t.id = $1
          AND t.status = 'active'
          AND t.expires_at > NOW()
+         AND (t.max_downloads IS NULL OR t.download_count < t.max_downloads)
        LIMIT 1`,
       [id],
     );
@@ -61,6 +71,14 @@ export default async function RevealPage({
     if (row) {
       initialAvailable = true;
       initialBurnAfterView = row.burn_after_view;
+      initialMaxDownloads = row.max_downloads;
+      initialDownloadsRemaining =
+        row.max_downloads !== null
+          ? Math.max(0, row.max_downloads - row.download_count)
+          : null;
+      initialAvailableAt = row.available_at
+        ? row.available_at.toISOString()
+        : null;
       initialDeliveryMode = row.delivery_mode;
       initialPinRequired = row.pin_required;
       initialPinSalt = row.pin_salt
@@ -88,6 +106,9 @@ export default async function RevealPage({
           transferId={id}
           initialAvailable={initialAvailable}
           initialBurnAfterView={initialBurnAfterView}
+          initialMaxDownloads={initialMaxDownloads}
+          initialDownloadsRemaining={initialDownloadsRemaining}
+          initialAvailableAt={initialAvailableAt}
           initialDeliveryMode={initialDeliveryMode}
           initialPinRequired={initialPinRequired}
           initialPinSalt={initialPinSalt}

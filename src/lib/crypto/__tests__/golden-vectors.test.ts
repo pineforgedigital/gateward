@@ -6,10 +6,12 @@ import {
   decodeBase64Url,
   decryptChunk,
   decryptMetadata,
+  decryptRecipientAck,
   decryptTransferLabel,
   deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
+  encryptRecipientAck,
   unwrapMtkForMember,
   unwrapMtkForRecipient,
   unwrapVaultBundleWithPrf,
@@ -228,5 +230,54 @@ describe("Gateward frozen wire-protocol golden vectors (v1/v2)", () => {
       },
     };
     expect((await verifySignedReceipt(tamperedReceipt)).valid).toBe(false);
+  });
+
+  it("verifies frozen metadata intakeResponses and recipient X25519 acknowledgement vectors", async () => {
+    const single = await deriveTransferKeys(
+      decodeBase64Url(vectors.mtkB64u),
+      vectors.transferUuid,
+    );
+
+    const decryptedIntakeMeta = await decryptMetadata(
+      decodeBase64Url(vectors.metadataV1WithIntake.encryptedB64u),
+      single.metadataKey,
+      vectors.transferUuid,
+    );
+    expect(decryptedIntakeMeta).toEqual(vectors.metadataV1WithIntake.plaintext);
+
+    const deterministicAck = await encryptRecipientAck(
+      vectors.recipientAck.plaintextMessage,
+      decodeBase64Url(vectors.asymmetricX25519.recipientPublicKeyB64u),
+      vectors.transferUuid,
+      {
+        ephemeralPublicKey: decodeBase64Url(
+          vectors.recipientAck.ephemeralPublicKeyB64u,
+        ),
+        ephemeralPrivateKeyPkcs8: decodeBase64Url(
+          vectors.recipientAck.ephemeralPrivateKeyPkcs8B64u,
+        ),
+        iv: decodeBase64Url(vectors.recipientAck.ivB64u),
+      },
+    );
+    expect(encodeBase64Url(deterministicAck.encryptedAck)).toBe(
+      vectors.recipientAck.encryptedAckB64u,
+    );
+
+    const decryptedAckMsg = await decryptRecipientAck(
+      decodeBase64Url(vectors.recipientAck.ephemeralPublicKeyB64u),
+      decodeBase64Url(vectors.recipientAck.encryptedAckB64u),
+      decodeBase64Url(vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u),
+      vectors.transferUuid,
+    );
+    expect(decryptedAckMsg).toBe(vectors.recipientAck.plaintextMessage);
+
+    await expect(
+      decryptRecipientAck(
+        decodeBase64Url(vectors.recipientAck.ephemeralPublicKeyB64u),
+        decodeBase64Url(vectors.recipientAck.encryptedAckB64u),
+        decodeBase64Url(vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u),
+        "99999999-9999-4999-8999-999999999999",
+      ),
+    ).rejects.toThrow();
   });
 });

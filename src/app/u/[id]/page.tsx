@@ -6,6 +6,7 @@ import {
 } from "@/components/dropbox/PublicDropboxUploader";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { parseStoredIntakeSchema } from "@/lib/dropboxes/validation";
 import {
   buildBrandAccentCss,
   sanitizeStoredBranding,
@@ -20,6 +21,7 @@ interface PublicDropboxRow {
   title: string;
   organization_id: string | null;
   max_size_bytes: string;
+  intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
   user_org_name: string | null;
@@ -53,6 +55,7 @@ export default async function PublicDropboxPage({
          d.title,
          d.organization_id,
          d.max_size_bytes,
+         d.intake_schema_json,
          d.expires_at,
          u.public_key AS owner_public_key,
          u.org_name AS user_org_name,
@@ -74,6 +77,7 @@ export default async function PublicDropboxPage({
 
     const row = result.rows[0];
     if (row) {
+      const intakeSchema = parseStoredIntakeSchema(row.intake_schema_json);
       if (row.organization_id) {
         const recipientsRes = await query<TeamRecipientRow>(
           `SELECT om.user_id, u.public_key
@@ -97,6 +101,7 @@ export default async function PublicDropboxPage({
             isTeam: true,
             organizationName: branding.orgName ?? row.team_org_name,
             maxSizeBytes: Number(row.max_size_bytes),
+            intakeSchema,
             expiresAt: row.expires_at.toISOString(),
             ownerPublicKey: null,
             recipients: recipientsRes.rows.map((r) => ({
@@ -112,6 +117,7 @@ export default async function PublicDropboxPage({
           isTeam: false,
           organizationName: null,
           maxSizeBytes: Number(row.max_size_bytes),
+          intakeSchema,
           expiresAt: row.expires_at.toISOString(),
           ownerPublicKey: encodeBase64Url(
             new Uint8Array(row.owner_public_key),

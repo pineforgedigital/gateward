@@ -12,6 +12,16 @@ export type TransferKind = "secret" | "file";
 
 export const MAX_BUNDLE_FILES = 50;
 export const MAX_BUNDLE_FILENAME_CHARS = 255;
+export const MAX_INTAKE_FIELDS = 10;
+export const MAX_INTAKE_KEY_CHARS = 40;
+export const MAX_INTAKE_LABEL_CHARS = 100;
+export const MAX_INTAKE_VALUE_CHARS = 1000;
+
+export interface IntakeResponseEntry {
+  key: string;
+  label: string;
+  value: string;
+}
 
 export interface TransferMetadataV1 {
   version: 1;
@@ -21,6 +31,7 @@ export interface TransferMetadataV1 {
   originalSizeBytes: number;
   chunkCount: number;
   chunkSizeBytes: number;
+  intakeResponses?: IntakeResponseEntry[];
 }
 
 export interface BundleFileEntry {
@@ -38,6 +49,7 @@ export interface TransferBundleMetadata {
   originalSizeBytes: number;
   chunkCount: number;
   chunkSizeBytes: number;
+  intakeResponses?: IntakeResponseEntry[];
 }
 
 export type TransferMetadata = TransferMetadataV1 | TransferBundleMetadata;
@@ -77,6 +89,83 @@ function assertSafeValidatedFilename(name: unknown): string {
     );
   }
   return name;
+}
+
+const INTAKE_KEY_REGEX = /^[a-z0-9_]{1,40}$/;
+
+function validateIntakeResponses(raw: unknown): IntakeResponseEntry[] {
+  if (!Array.isArray(raw)) {
+    throw new GatewardCryptoError(
+      "INVALID_METADATA",
+      "Metadata intakeResponses must be an array when present.",
+    );
+  }
+  if (raw.length > MAX_INTAKE_FIELDS) {
+    throw new GatewardCryptoError(
+      "INVALID_METADATA",
+      `Metadata intakeResponses cannot exceed ${MAX_INTAKE_FIELDS} entries.`,
+    );
+  }
+
+  const seenKeys = new Set<string>();
+  const normalized: IntakeResponseEntry[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      throw new GatewardCryptoError(
+        "INVALID_METADATA",
+        "Each intakeResponse entry must be an object.",
+      );
+    }
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.key !== "string" || !INTAKE_KEY_REGEX.test(rec.key)) {
+      throw new GatewardCryptoError(
+        "INVALID_METADATA",
+        "Each intakeResponse key must match /^[a-z0-9_]{1,40}$/.",
+      );
+    }
+    if (seenKeys.has(rec.key)) {
+      throw new GatewardCryptoError(
+        "INVALID_METADATA",
+        `Duplicate intakeResponse key: ${rec.key}`,
+      );
+    }
+    seenKeys.add(rec.key);
+
+    if (typeof rec.label !== "string") {
+      throw new GatewardCryptoError(
+        "INVALID_METADATA",
+        "Each intakeResponse label must be a string.",
+      );
+    }
+    const trimmedLabel = rec.label.trim();
+    if (
+      trimmedLabel.length === 0 ||
+      trimmedLabel.length > MAX_INTAKE_LABEL_CHARS
+    ) {
+      throw new GatewardCryptoError(
+        "INVALID_METADATA",
+        `Each intakeResponse label must be between 1 and ${MAX_INTAKE_LABEL_CHARS} characters.`,
+      );
+    }
+
+    if (
+      typeof rec.value !== "string" ||
+      rec.value.length > MAX_INTAKE_VALUE_CHARS
+    ) {
+      throw new GatewardCryptoError(
+        "INVALID_METADATA",
+        `Each intakeResponse value must be a string of at most ${MAX_INTAKE_VALUE_CHARS} characters.`,
+      );
+    }
+
+    normalized.push({
+      key: rec.key,
+      label: trimmedLabel,
+      value: rec.value,
+    });
+  }
+
+  return normalized;
 }
 
 function validateV1Metadata(record: Record<string, unknown>): TransferMetadataV1 {
@@ -143,6 +232,13 @@ function validateV1Metadata(record: Record<string, unknown>): TransferMetadataV1
 
   if (record.filename !== undefined) {
     normalized.filename = record.filename;
+  }
+
+  if (record.intakeResponses !== undefined) {
+    const validatedIntake = validateIntakeResponses(record.intakeResponses);
+    if (validatedIntake.length > 0) {
+      normalized.intakeResponses = validatedIntake;
+    }
   }
 
   return normalized;
@@ -268,7 +364,7 @@ function validateV2BundleMetadata(
     );
   }
 
-  return {
+  const normalized: TransferBundleMetadata = {
     version: 2,
     kind: "bundle",
     files: normalizedFiles,
@@ -276,6 +372,15 @@ function validateV2BundleMetadata(
     chunkCount: record.chunkCount,
     chunkSizeBytes: record.chunkSizeBytes,
   };
+
+  if (record.intakeResponses !== undefined) {
+    const validatedIntake = validateIntakeResponses(record.intakeResponses);
+    if (validatedIntake.length > 0) {
+      normalized.intakeResponses = validatedIntake;
+    }
+  }
+
+  return normalized;
 }
 
 function validateTransferMetadata(value: unknown): TransferMetadata {

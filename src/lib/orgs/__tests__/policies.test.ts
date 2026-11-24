@@ -135,4 +135,49 @@ describe("Organization Security Policy Engine", () => {
     );
     expect(dropboxViolation.ok).toBe(false);
   });
+
+  it("rejects max_downloads > 1 or unlimited when force_burn_after_view is active", () => {
+    const forceBurnPolicy = mergeEffectiveOrgPolicies([
+      {
+        organizationId: "org-burn",
+        requirePin: false,
+        requireSplitKeyEmail: false,
+        forceBurnAfterView: true,
+        maxTtlSeconds: null,
+        allowedRecipientDomains: [],
+        updatedBy: null,
+        updatedAt: null,
+      },
+    ]);
+
+    expect(
+      evaluateTransferAgainstPolicy(forceBurnPolicy, {
+        hasPin: false,
+        deliveryMode: "magic_link",
+        burnAfterView: true,
+        maxDownloads: 1,
+        ttlSeconds: 3600,
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      evaluateTransferAgainstPolicy(forceBurnPolicy, {
+        hasPin: false,
+        deliveryMode: "magic_link",
+        burnAfterView: false,
+        maxDownloads: 3,
+        ttlSeconds: 3600,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateTransferAgainstPolicy(forceBurnPolicy, {
+        hasPin: false,
+        deliveryMode: "magic_link",
+        burnAfterView: false,
+        maxDownloads: null,
+        ttlSeconds: 3600,
+      }).ok,
+    ).toBe(false);
+  });
 });

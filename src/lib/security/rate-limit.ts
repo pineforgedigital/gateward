@@ -23,6 +23,7 @@ export const RATE_LIMITS = {
   apiKeyRequest: { prefix: "api_key_req", maxRequests: 120, windowSeconds: 60 },
   developerManage: { prefix: "dev_manage", maxRequests: 30, windowSeconds: 300 },
   transferInfo: { prefix: "transfer_info", maxRequests: 60, windowSeconds: 60 },
+  transferAck: { prefix: "transfer_ack", maxRequests: 10, windowSeconds: 300 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

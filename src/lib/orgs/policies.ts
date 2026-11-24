@@ -174,6 +174,7 @@ export function evaluateTransferAgainstPolicy(
     hasPin: boolean;
     deliveryMode: "magic_link" | "split_key_email";
     burnAfterView: boolean;
+    maxDownloads?: number | null;
     ttlSeconds: number;
     recipientEmail?: string | null;
   },
@@ -207,7 +208,11 @@ export function evaluateTransferAgainstPolicy(
     };
   }
 
-  if (policy.forceBurnAfterView && !input.burnAfterView) {
+  if (
+    policy.forceBurnAfterView &&
+    (!input.burnAfterView ||
+      (input.maxDownloads !== undefined && input.maxDownloads !== 1))
+  ) {
     return {
       ok: false,
       violation: {

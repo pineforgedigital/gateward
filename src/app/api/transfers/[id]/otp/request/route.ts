@@ -9,7 +9,7 @@ import {
   enforceTransferRateLimit,
   RATE_LIMITS,
 } from "@/lib/security/rate-limit";
-import { jsonNoStore } from "@/lib/transfers/responses";
+import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   requestOtpSchema,
   transferIdSchema,
@@ -25,6 +25,13 @@ const UNIFORM_OTP_RESPONSE = {
 
 interface OtpTransferLookupRow {
   id: string;
+  status: string;
+  expires_at: Date;
+  available_at: Date | null;
+  max_downloads: number | null;
+  download_count: number;
+  delivery_mode: "magic_link" | "split_key_email";
+  server_key_share: Buffer | null;
   recipient_email_hash: string | null;
   org_name: string | null;
   brand_accent_hex: string | null;
@@ -72,16 +79,19 @@ export async function POST(
   const lookup = await query<OtpTransferLookupRow>(
     `SELECT
        t.id,
+       t.status,
+       t.expires_at,
+       t.available_at,
+       t.max_downloads,
+       t.download_count,
+       t.delivery_mode,
+       t.server_key_share,
        t.recipient_email_hash,
        u.org_name,
        u.brand_accent_hex
      FROM transfers t
      LEFT JOIN users u ON u.id = t.sender_id
      WHERE t.id = $1
-       AND t.delivery_mode = 'split_key_email'
-       AND t.status = 'active'
-       AND t.expires_at > NOW()
-       AND t.server_key_share IS NOT NULL
      LIMIT 1`,
     [id],
   );
@@ -89,6 +99,27 @@ export async function POST(
   const row = lookup.rows[0];
   if (
     !row ||
+    row.status !== "active" ||
+    row.expires_at.getTime() <= Date.now() ||
+    (row.max_downloads !== null && row.download_count >= row.max_downloads)
+  ) {
+    return unavailableResponse();
+  }
+
+  if (row.available_at && row.available_at.getTime() > Date.now()) {
+    return jsonNoStore(
+      {
+        error: "Transfer is not yet available.",
+        code: "TRANSFER_NOT_YET_AVAILABLE",
+        available_at: row.available_at.toISOString(),
+      },
+      425,
+    );
+  }
+
+  if (
+    row.delivery_mode !== "split_key_email" ||
+    !row.server_key_share ||
     !row.recipient_email_hash ||
     !verifyRecipientEmailHash(parsed.data.email, row.id, row.recipient_email_hash)
   ) {

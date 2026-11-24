@@ -69,6 +69,12 @@ export async function POST(request: Request): Promise<Response> {
           `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
           [row.id],
         );
+        if (nextStatus === "expired") {
+          await client.query(
+            `DELETE FROM transfer_acknowledgements WHERE transfer_id = $1`,
+            [row.id],
+          );
+        }
 
         if (res.rowCount === 1) {
           await insertAuditEvent(client, {
@@ -109,6 +115,15 @@ export async function POST(request: Request): Promise<Response> {
        SELECT id
        FROM transfers
        WHERE status IN ('expired', 'burned') OR expires_at <= NOW()
+     )`,
+  );
+
+  await query(
+    `DELETE FROM transfer_acknowledgements
+     WHERE transfer_id IN (
+       SELECT id
+       FROM transfers
+       WHERE status = 'expired' OR expires_at <= NOW()
      )`,
   );
 

@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   max_size_bytes BIGINT NOT NULL DEFAULT 536870912, -- Default 512 MiB
   max_submissions INT NOT NULL DEFAULT 10,
   submission_count INT NOT NULL DEFAULT 0,
+  intake_schema_json JSONB,                  -- Optional structured intake prompt definitions (max 10 fields)
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -97,8 +98,9 @@ CREATE TABLE IF NOT EXISTS transfers (
   chunk_count INT NOT NULL CHECK (chunk_count >= 1),
   total_size_bytes BIGINT NOT NULL CHECK (total_size_bytes >= 0),
   burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
-  max_downloads INT,                         -- 1 if burn_after_view = TRUE, NULL if unlimited until expires_at
+  max_downloads INT CHECK (max_downloads IS NULL OR (max_downloads >= 1 AND max_downloads <= 25)),
   download_count INT NOT NULL DEFAULT 0,
+  available_at TIMESTAMPTZ,                  -- Optional embargoed/scheduled release timestamp (< expires_at)
   pin_salt BYTEA,                            -- 16-byte salt if 2FA PIN enabled
   pin_verifier_hash TEXT,                    -- Argon2id hash of client-derived pinAuthVerifier
   failed_pin_attempts INT NOT NULL DEFAULT 0,
@@ -140,6 +142,15 @@ CREATE TABLE IF NOT EXISTS transfer_key_envelopes (
 
 CREATE INDEX IF NOT EXISTS idx_transfer_key_envelopes_user
   ON transfer_key_envelopes(user_id, transfer_id);
+
+-- Encrypted One-Shot Recipient Acknowledgements (X25519 + HKDF-SHA-256 + AES-256-GCM)
+CREATE TABLE IF NOT EXISTS transfer_acknowledgements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID NOT NULL UNIQUE REFERENCES transfers(id) ON DELETE CASCADE,
+  ephemeral_public_key BYTEA NOT NULL,
+  encrypted_ack BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- 5. Verified Contacts (Account-to-Account X25519 Pairing)
 CREATE TABLE IF NOT EXISTS contacts (

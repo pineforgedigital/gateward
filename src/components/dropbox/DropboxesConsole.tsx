@@ -11,12 +11,15 @@ import {
   decryptMetadata,
   deriveTransferKeys,
   extractFileSlices,
+  type IntakeResponseEntry,
+  MAX_INTAKE_FIELDS,
   normalizeTransferFiles,
   unwrapMtkForMember,
   unwrapMtkForRecipient,
   zeroByteBuffers,
 } from "@/lib/crypto";
 import type {
+  DropboxIntakeField,
   DropboxSummaryItem,
   InboundTransferSummaryItem,
 } from "@/lib/dropboxes/validation";
@@ -90,6 +93,9 @@ export function DropboxesConsole({
   const [ttlSeconds, setTtlSeconds] = useState<number>(
     planTier === "free" ? 86400 : 604800,
   );
+  const [intakeDrafts, setIntakeDrafts] = useState<
+    Array<{ label: string; kind: "text" | "textarea"; required: boolean }>
+  >([]);
   const [isCreating, setIsCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
@@ -108,6 +114,7 @@ export function DropboxesConsole({
     files: BundleFileEntry[];
     totalSizeBytes: number;
     chunks: Uint8Array<ArrayBuffer>[];
+    intakeResponses?: IntakeResponseEntry[];
   } | null>(null);
   const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
     null,
@@ -155,6 +162,29 @@ export function DropboxesConsole({
     setErrorMessage(null);
     setUpgradeNotice(null);
     try {
+      const seenKeys = new Set<string>();
+      const intakeSchemaPayload: DropboxIntakeField[] = intakeDrafts
+        .map((draft, idx) => {
+          const label = draft.label.trim();
+          const slug = label
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "")
+            .slice(0, 32);
+          let key = slug || `field_${idx + 1}`;
+          if (seenKeys.has(key)) {
+            key = `${key.slice(0, 34)}_${idx + 1}`;
+          }
+          seenKeys.add(key);
+          return {
+            key,
+            label,
+            kind: draft.kind,
+            required: draft.required,
+          };
+        })
+        .filter((f) => f.label.length > 0);
+
       const res = await fetch("/api/dropboxes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -164,6 +194,9 @@ export function DropboxesConsole({
           max_size_bytes: maxSizeBytes,
           max_submissions: maxSubmissions,
           ttl_seconds: ttlSeconds,
+          ...(intakeSchemaPayload.length > 0
+            ? { intake_schema: intakeSchemaPayload }
+            : {}),
         }),
       });
       const payload = (await res.json().catch(() => null)) as {
@@ -185,6 +218,7 @@ export function DropboxesConsole({
 
       setDropboxes((prev) => [payload.dropbox!, ...prev]);
       setTitle("");
+      setIntakeDrafts([]);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to create dropbox.",
@@ -426,6 +460,9 @@ export function DropboxesConsole({
         files,
         totalSizeBytes: metadata.originalSizeBytes,
         chunks: parts,
+        ...(metadata.intakeResponses && metadata.intakeResponses.length > 0
+          ? { intakeResponses: metadata.intakeResponses }
+          : {}),
       });
     } catch (error) {
       setErrorMessage(
@@ -613,7 +650,93 @@ export function DropboxesConsole({
             />
           </div>
 
-          <div className="flex items-end sm:col-span-3 sm:justify-end">
+          <div className="sm:col-span-4 space-y-2 rounded-md border border-border bg-canvas p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs text-muted uppercase">
+                Structured Intake Prompts (Optional · Zero-Knowledge · Max{" "}
+                {MAX_INTAKE_FIELDS})
+              </span>
+              <button
+                type="button"
+                disabled={intakeDrafts.length >= MAX_INTAKE_FIELDS}
+                onClick={() =>
+                  setIntakeDrafts((prev) => [
+                    ...prev,
+                    { label: "", kind: "text", required: false },
+                  ])
+                }
+                className="rounded border border-border bg-elevated px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-accent/60 hover:text-accent disabled:opacity-40"
+              >
+                + Add Field
+              </button>
+            </div>
+            {intakeDrafts.map((draft, idx) => (
+              <div
+                key={`intake-draft-${idx}`}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={draft.label}
+                  onChange={(e) =>
+                    setIntakeDrafts((prev) =>
+                      prev.map((d, i) =>
+                        i === idx ? { ...d, label: e.target.value } : d,
+                      ),
+                    )
+                  }
+                  placeholder={`Prompt label #${idx + 1} (e.g., Company Name)`}
+                  className="min-w-48 flex-1 rounded border border-border bg-surface px-2.5 py-1.5 text-xs text-zinc-100 focus:border-accent focus:outline-none"
+                />
+                <select
+                  value={draft.kind}
+                  onChange={(e) =>
+                    setIntakeDrafts((prev) =>
+                      prev.map((d, i) =>
+                        i === idx
+                          ? {
+                              ...d,
+                              kind: e.target.value as "text" | "textarea",
+                            }
+                          : d,
+                      ),
+                    )
+                  }
+                  className="rounded border border-border bg-surface px-2 py-1.5 text-xs text-zinc-200"
+                >
+                  <option value="text">Short text</option>
+                  <option value="textarea">Multiline</option>
+                </select>
+                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={draft.required}
+                    onChange={(e) =>
+                      setIntakeDrafts((prev) =>
+                        prev.map((d, i) =>
+                          i === idx ? { ...d, required: e.target.checked } : d,
+                        ),
+                      )
+                    }
+                    className="h-3.5 w-3.5 accent-accent"
+                  />
+                  Required
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setIntakeDrafts((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  className="rounded border border-danger/40 px-2 py-1 font-mono text-[11px] text-danger hover:bg-danger/10"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-end sm:col-span-4 sm:justify-end">
             <button
               type="submit"
               disabled={isCreating || !title.trim()}
@@ -830,6 +953,22 @@ export function DropboxesConsole({
                 </button>
               </div>
             </div>
+
+            {decryptedBundle.intakeResponses &&
+              decryptedBundle.intakeResponses.length > 0 && (
+                <dl className="grid gap-2 rounded border border-border bg-surface p-3 text-xs sm:grid-cols-2">
+                  {decryptedBundle.intakeResponses.map((resp) => (
+                    <div key={resp.key}>
+                      <dt className="font-mono text-[11px] text-muted uppercase">
+                        {resp.label}
+                      </dt>
+                      <dd className="mt-0.5 whitespace-pre-wrap text-zinc-100">
+                        {resp.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
 
             <ul className="divide-y divide-border rounded border border-border bg-surface">
               {decryptedBundle.files.map((entry, idx) => {

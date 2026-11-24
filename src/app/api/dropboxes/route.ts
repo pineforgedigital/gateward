@@ -4,6 +4,7 @@ import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
 import {
   computeLiveDropboxStatus,
   createDropboxSchema,
+  parseStoredIntakeSchema,
 } from "@/lib/dropboxes/validation";
 import {
   checkDropboxCreateEntitlement,
@@ -28,6 +29,7 @@ interface CreatedDropboxRow {
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
+  intake_schema_json: unknown;
   status: string;
   expires_at: Date;
   created_at: Date;
@@ -88,7 +90,13 @@ export async function POST(request: Request): Promise<Response> {
     max_size_bytes,
     max_submissions,
     ttl_seconds,
+    intake_schema,
   } = parsed.data;
+
+  const normalizedIntakeJson =
+    intake_schema && intake_schema.length > 0
+      ? JSON.stringify(intake_schema)
+      : null;
 
   const orgId = organization_id ?? null;
   let organizationName: string | null = null;
@@ -186,6 +194,7 @@ export async function POST(request: Request): Promise<Response> {
        title,
        max_size_bytes,
        max_submissions,
+       intake_schema_json,
        status,
        expires_at
      )
@@ -195,8 +204,9 @@ export async function POST(request: Request): Promise<Response> {
        $3,
        $4,
        $5,
+       $6::jsonb,
        'active',
-       NOW() + make_interval(secs => $6)
+       NOW() + make_interval(secs => $7)
      )
      RETURNING
        id,
@@ -205,6 +215,7 @@ export async function POST(request: Request): Promise<Response> {
        max_size_bytes,
        max_submissions,
        submission_count,
+       intake_schema_json,
        status,
        expires_at,
        created_at`,
@@ -214,6 +225,7 @@ export async function POST(request: Request): Promise<Response> {
       title,
       max_size_bytes,
       max_submissions,
+      normalizedIntakeJson,
       ttl_seconds,
     ],
   );
@@ -235,6 +247,7 @@ export async function POST(request: Request): Promise<Response> {
         maxSizeBytes: Number(row.max_size_bytes),
         maxSubmissions: row.max_submissions,
         submissionCount: row.submission_count,
+        intakeSchema: parseStoredIntakeSchema(row.intake_schema_json),
         status: row.status,
         liveStatus: computeLiveDropboxStatus({
           status: row.status,

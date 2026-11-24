@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 interface BurnStatusRow {
   burn_after_view: boolean;
+  max_downloads: number | null;
   status: string;
   storage_purged_at: Date | null;
 }
@@ -23,7 +24,7 @@ export async function POST(
   }
 
   const lookup = await query<BurnStatusRow>(
-    `SELECT burn_after_view, status, storage_purged_at
+    `SELECT burn_after_view, max_downloads, status, storage_purged_at
      FROM transfers
      WHERE id = $1
      LIMIT 1`,
@@ -31,7 +32,11 @@ export async function POST(
   );
 
   const row = lookup.rows[0];
-  if (!row || !row.burn_after_view || row.status !== "burned") {
+  if (
+    !row ||
+    row.status !== "burned" ||
+    (!row.burn_after_view && row.max_downloads === null)
+  ) {
     return jsonNoStore(
       { error: "Transfer is not eligible for burn purge." },
       409,

@@ -140,6 +140,10 @@ export async function POST(
       `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
       [row.id],
     );
+    await client.query(
+      `DELETE FROM transfer_acknowledgements WHERE transfer_id = $1`,
+      [row.id],
+    );
 
     if (row.storage_purged_at === null) {
       await insertAuditEvent(client, {

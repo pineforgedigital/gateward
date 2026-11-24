@@ -29,8 +29,13 @@ export {
   type BundleFileEntry,
   decryptMetadata,
   encryptMetadata,
+  type IntakeResponseEntry,
   MAX_BUNDLE_FILES,
   MAX_BUNDLE_FILENAME_CHARS,
+  MAX_INTAKE_FIELDS,
+  MAX_INTAKE_KEY_CHARS,
+  MAX_INTAKE_LABEL_CHARS,
+  MAX_INTAKE_VALUE_CHARS,
   normalizeTransferFiles,
   sanitizeBundleFilename,
   type TransferBundleMetadata,
@@ -38,6 +43,20 @@ export {
   type TransferMetadata,
   type TransferMetadataV1,
 } from "./metadata";
+
+export {
+  buildRecipientAckAad,
+  decryptRecipientAck,
+  type DeterministicAckOptions,
+  type EncryptedRecipientAck,
+  encryptRecipientAck,
+  HKDF_INFO_RECIPIENT_ACK,
+  RECIPIENT_ACK_AAD_PREFIX,
+  RECIPIENT_ACK_MAX_CHARS,
+  RECIPIENT_ACK_MAX_UTF8_BYTES,
+  RECIPIENT_ACK_MAX_WIRE_BYTES,
+  RECIPIENT_ACK_MIN_WIRE_BYTES,
+} from "./ack";
 
 export {
   buildTransferLabelAad,

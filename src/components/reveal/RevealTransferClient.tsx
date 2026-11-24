@@ -14,8 +14,10 @@ import {
   deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
+  encryptRecipientAck,
   extractFileSlices,
   normalizeTransferFiles,
+  RECIPIENT_ACK_MAX_CHARS,
   type TransferMetadata,
   zeroByteBuffers,
 } from "@/lib/crypto";
@@ -34,6 +36,7 @@ type RevealViewState =
   | { kind: "initializing" }
   | { kind: "missing_key" }
   | { kind: "unavailable" }
+  | { kind: "embargoed"; availableAt: string }
   | { kind: "ready" }
   | { kind: "decrypting"; completedChunks: number; totalChunks: number; label: string }
   | {
@@ -41,6 +44,8 @@ type RevealViewState =
     secretText: string;
     metadata: TransferMetadata;
     burnAfterView: boolean;
+    maxDownloads: number | null;
+    downloadsRemaining: number | null;
   }
   | {
     kind: "revealed_files";
@@ -52,6 +57,8 @@ type RevealViewState =
     opfsWarning: string | null;
     metadata: TransferMetadata;
     burnAfterView: boolean;
+    maxDownloads: number | null;
+    downloadsRemaining: number | null;
   }
   | { kind: "error"; message: string };
 
@@ -63,6 +70,12 @@ interface RevealApiResponse {
   chunk_count: number;
   total_size_bytes: number;
   burn_after_view: boolean;
+  max_downloads?: number | null;
+  downloads_remaining?: number | null;
+  is_final_download?: boolean;
+  sender_public_key?: string;
+  ack_token?: string;
+  ack_submitted?: boolean;
   expires_at: string;
   download_urls: string[];
 }
@@ -71,6 +84,9 @@ interface RevealTransferClientProps {
   transferId: string;
   initialAvailable: boolean;
   initialBurnAfterView: boolean;
+  initialMaxDownloads?: number | null;
+  initialDownloadsRemaining?: number | null;
+  initialAvailableAt?: string | null;
   initialDeliveryMode: "magic_link" | "split_key_email";
   initialPinRequired: boolean;
   initialPinSalt: string | null;
@@ -80,6 +96,9 @@ export function RevealTransferClient({
   transferId,
   initialAvailable,
   initialBurnAfterView,
+  initialMaxDownloads = null,
+  initialDownloadsRemaining = null,
+  initialAvailableAt = null,
   initialDeliveryMode,
   initialPinRequired,
   initialPinSalt,
@@ -110,6 +129,16 @@ export function RevealTransferClient({
     null,
   );
   const [showSecret, setShowSecret] = useState(false);
+  const [embargoNowMs, setEmbargoNowMs] = useState(() => Date.now());
+  const [ackConfig, setAckConfig] = useState<{
+    senderPublicKey: string;
+    ackToken: string;
+    alreadySubmitted: boolean;
+  } | null>(null);
+  const [ackMessage, setAckMessage] = useState("");
+  const [isSendingAck, setIsSendingAck] = useState(false);
+  const [ackStatus, setAckStatus] = useState<"idle" | "sent" | "error">("idle");
+  const [ackError, setAckError] = useState<string | null>(null);
 
   useEffect(() => {
     if (hasInitializedRef.current) {
@@ -135,9 +164,16 @@ export function RevealTransferClient({
     } else {
       try {
         mtkRef.current = decodeMasterTransferKey(encodedKey);
-        nextState = initialAvailable
-          ? { kind: "ready" }
-          : { kind: "unavailable" };
+        if (!initialAvailable) {
+          nextState = { kind: "unavailable" };
+        } else if (
+          initialAvailableAt &&
+          new Date(initialAvailableAt).getTime() > Date.now()
+        ) {
+          nextState = { kind: "embargoed", availableAt: initialAvailableAt };
+        } else {
+          nextState = { kind: "ready" };
+        }
       } catch {
         nextState = { kind: "missing_key" };
       }
@@ -155,7 +191,24 @@ export function RevealTransferClient({
     queueMicrotask(() => {
       setState(nextState);
     });
-  }, [initialAvailable]);
+  }, [initialAvailable, initialAvailableAt]);
+
+  useEffect(() => {
+    if (state.kind !== "embargoed") {
+      return;
+    }
+    const targetMs = new Date(state.availableAt).getTime();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setEmbargoNowMs(now);
+      if (now >= targetMs) {
+        setState({ kind: "ready" });
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [state]);
 
   useEffect(() => {
     const activeDownloadUrls = activeDownloadUrlsRef.current;
@@ -333,6 +386,17 @@ export function RevealTransferClient({
         return;
       }
 
+      if (revealRes.status === 425) {
+        const errPayload = (await revealRes.json().catch(() => null)) as {
+          available_at?: string;
+        } | null;
+        if (errPayload?.available_at) {
+          setEmbargoNowMs(Date.now());
+          setState({ kind: "embargoed", availableAt: errPayload.available_at });
+          return;
+        }
+      }
+
       if (revealRes.status === 410 || revealRes.status === 404) {
         setPinInput("");
         setOtpInput("");
@@ -345,6 +409,20 @@ export function RevealTransferClient({
       }
 
       const revealData = (await revealRes.json()) as RevealApiResponse;
+      if (revealData.sender_public_key && revealData.ack_token) {
+        setAckConfig({
+          senderPublicKey: revealData.sender_public_key,
+          ackToken: revealData.ack_token,
+          alreadySubmitted: Boolean(revealData.ack_submitted),
+        });
+        setAckStatus(revealData.ack_submitted ? "sent" : "idle");
+      }
+      const shouldConfirmBurn =
+        revealData.is_final_download === true ||
+        (revealData.is_final_download === undefined &&
+          revealData.burn_after_view);
+      const maxDownloads = revealData.max_downloads ?? null;
+      const downloadsRemaining = revealData.downloads_remaining ?? null;
       if (isSplitKey) {
         if (!revealData.server_key_share) {
           throw new Error("Server key share was not released.");
@@ -405,7 +483,7 @@ export function RevealTransferClient({
 
         opfsTempFilenameRef.current = opfsResult.tempFilename;
 
-        if (revealData.burn_after_view) {
+        if (shouldConfirmBurn) {
           void fetch(`/api/transfers/${revealData.transfer_uuid}/confirm-burn`, {
             method: "POST",
           }).catch(() => undefined);
@@ -426,6 +504,8 @@ export function RevealTransferClient({
           opfsWarning: null,
           metadata,
           burnAfterView: revealData.burn_after_view,
+          maxDownloads,
+          downloadsRemaining,
         });
         return;
       }
@@ -476,7 +556,7 @@ export function RevealTransferClient({
         });
       }
 
-      if (revealData.burn_after_view) {
+      if (shouldConfirmBurn) {
         void fetch(`/api/transfers/${revealData.transfer_uuid}/confirm-burn`, {
           method: "POST",
         }).catch(() => undefined);
@@ -506,6 +586,8 @@ export function RevealTransferClient({
           secretText,
           metadata,
           burnAfterView: revealData.burn_after_view,
+          maxDownloads,
+          downloadsRemaining,
         });
       } else {
         if (decryptedChunksRef.current.length > 0) {
@@ -528,6 +610,8 @@ export function RevealTransferClient({
               : null,
           metadata,
           burnAfterView: revealData.burn_after_view,
+          maxDownloads,
+          downloadsRemaining,
         });
       }
     } catch (error) {
@@ -606,6 +690,105 @@ export function RevealTransferClient({
     setState({ kind: "unavailable" });
   }
 
+  async function handleSubmitAck(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!ackConfig || isSendingAck || ackStatus === "sent") return;
+    const trimmed = ackMessage.trim();
+    if (!trimmed) return;
+
+    setIsSendingAck(true);
+    setAckError(null);
+    try {
+      const encrypted = await encryptRecipientAck(
+        trimmed,
+        decodeBase64Url(ackConfig.senderPublicKey),
+        transferId,
+      );
+      const res = await fetch(`/api/transfers/${transferId}/ack`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ack_token: ackConfig.ackToken,
+          ephemeral_public_key: encodeBase64Url(encrypted.ephemeralPublicKey),
+          encrypted_ack: encodeBase64Url(encrypted.encryptedAck),
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Unable to send confirmation note.");
+      }
+      setAckMessage("");
+      setAckStatus("sent");
+    } catch (error) {
+      setAckStatus("error");
+      setAckError(
+        error instanceof Error
+          ? error.message
+          : "Failed to encrypt or send confirmation note.",
+      );
+    } finally {
+      setIsSendingAck(false);
+    }
+  }
+
+  function renderAckCard() {
+    if (!ackConfig) return null;
+    if (ackConfig.alreadySubmitted || ackStatus === "sent") {
+      return (
+        <div className="mt-6 rounded-md border border-accent/30 bg-accent/10 p-4 text-xs text-emerald-200">
+          Encrypted confirmation note sent to the sender (X25519 + AES-256-GCM).
+        </div>
+      );
+    }
+    return (
+      <form
+        onSubmit={(e) => void handleSubmitAck(e)}
+        className="mt-6 rounded-md border border-border bg-canvas p-4"
+      >
+        <label
+          htmlFor="reveal-ack-note"
+          className="block font-mono text-xs text-muted uppercase"
+        >
+          Send Encrypted Confirmation Note (Optional · One-Shot · Max{" "}
+          {RECIPIENT_ACK_MAX_CHARS} chars)
+        </label>
+        <p className="mt-1 text-xs text-zinc-400">
+          Encrypted locally in your browser to the sender&apos;s X25519 key.
+          Gateward cannot read this note.
+        </p>
+        <textarea
+          id="reveal-ack-note"
+          rows={2}
+          maxLength={RECIPIENT_ACK_MAX_CHARS}
+          disabled={isSendingAck}
+          value={ackMessage}
+          onChange={(e) => setAckMessage(e.target.value)}
+          placeholder="Received and verified cleanly."
+          className="mt-2 w-full rounded border border-border bg-surface px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+        />
+        {ackError && (
+          <p role="alert" className="mt-2 text-xs text-danger">
+            {ackError}
+          </p>
+        )}
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] text-muted">
+            {ackMessage.trim().length}/{RECIPIENT_ACK_MAX_CHARS}
+          </span>
+          <button
+            type="submit"
+            disabled={isSendingAck || !ackMessage.trim()}
+            className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+          >
+            {isSendingAck ? "Encrypting..." : "Send Encrypted Note"}
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   if (state.kind === "initializing") {
     return (
       <div className="rounded-lg border border-border bg-surface p-8 text-center">
@@ -649,6 +832,34 @@ export function RevealTransferClient({
     );
   }
 
+  if (state.kind === "embargoed") {
+    const remainingSec = Math.max(
+      0,
+      Math.ceil((new Date(state.availableAt).getTime() - embargoNowMs) / 1000),
+    );
+    return (
+      <div className="rounded-lg border border-warning/30 bg-surface p-8">
+        <p className="font-mono text-xs tracking-widest text-warning uppercase">
+          Scheduled Release · Embargoed
+        </p>
+        <h1 className="mt-2 text-xl font-semibold text-zinc-50">
+          Transfer opens at scheduled release time
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+          The sender configured an embargo until{" "}
+          <span className="font-mono text-zinc-200">
+            {new Date(state.availableAt).toLocaleString()}
+          </span>
+          . Decryption unlocks automatically in{" "}
+          <span className="font-mono font-semibold text-accent">
+            {remainingSec}s
+          </span>
+          .
+        </p>
+      </div>
+    );
+  }
+
   if (state.kind === "ready") {
     const isSplitKey = initialDeliveryMode === "split_key_email";
     const splitReadyToDecrypt = /^\d{6}$/.test(otpInput.trim());
@@ -675,12 +886,20 @@ export function RevealTransferClient({
             : "Decryption happens strictly inside your browser using the key from your link. Nothing is fetched until you click below."}
         </p>
 
-        {initialBurnAfterView && (
+        {initialBurnAfterView ? (
           <div className="mt-5 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm text-amber-200">
             This payload will permanently self-destruct immediately after you
             reveal it.
           </div>
-        )}
+        ) : initialMaxDownloads !== null && initialDownloadsRemaining !== null ? (
+          <div className="mt-5 rounded-md border border-border bg-canvas p-4 text-xs text-zinc-300">
+            Download budget:{" "}
+            <span className="font-mono font-semibold text-accent">
+              {initialDownloadsRemaining} of {initialMaxDownloads}
+            </span>{" "}
+            {initialDownloadsRemaining === 1 ? "reveal remaining before auto-burn." : "reveals remaining."}
+          </div>
+        ) : null}
 
         {isSplitKey && (
           <div className="mt-6 space-y-4 rounded-md border border-border bg-canvas p-5">
@@ -839,11 +1058,19 @@ export function RevealTransferClient({
               Decrypted Secret
             </h1>
           </div>
-          {state.burnAfterView && (
-            <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
-              BURNED ON REVEAL
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {state.burnAfterView ? (
+              <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
+                BURNED ON REVEAL
+              </span>
+            ) : state.maxDownloads !== null && state.downloadsRemaining !== null ? (
+              <span className="rounded border border-border bg-canvas px-2.5 py-1 font-mono text-xs text-zinc-300">
+                {state.downloadsRemaining === 0
+                  ? "FINAL DOWNLOAD — BURNED"
+                  : `${state.downloadsRemaining} OF ${state.maxDownloads} LEFT`}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-6">
@@ -886,6 +1113,8 @@ export function RevealTransferClient({
               : "•".repeat(Math.min(Math.max(state.secretText.length, 16), 48))}
           </pre>
         </div>
+
+        {renderAckCard()}
       </div>
     );
   }
@@ -911,11 +1140,17 @@ export function RevealTransferClient({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {state.burnAfterView && (
+            {state.burnAfterView ? (
               <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
                 BURNED ON REVEAL
               </span>
-            )}
+            ) : state.maxDownloads !== null && state.downloadsRemaining !== null ? (
+              <span className="rounded border border-border bg-canvas px-2.5 py-1 font-mono text-xs text-zinc-300">
+                {state.downloadsRemaining === 0
+                  ? "FINAL DOWNLOAD — BURNED"
+                  : `${state.downloadsRemaining} OF ${state.maxDownloads} LEFT`}
+              </span>
+            ) : null}
             {state.storage === "opfs" && (
               <button
                 type="button"
@@ -1000,6 +1235,8 @@ export function RevealTransferClient({
           onClose={() => setPreviewEntry(null)}
           onDownload={handleDownloadEntry}
         />
+
+        {renderAckCard()}
       </div>
     );
   }

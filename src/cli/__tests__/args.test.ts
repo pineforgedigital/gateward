@@ -50,6 +50,8 @@ describe("Gateward CLI argument & magic-link parsers", () => {
       kind: "send",
       files: ["secret.txt", "key.pem"],
       burn: true,
+      maxDownloads: 1,
+      availableAt: null,
       pin: "123456",
       ttlSeconds: 7200,
       apiKey: "gw_live_test",
@@ -57,6 +59,35 @@ describe("Gateward CLI argument & magic-link parsers", () => {
       json: true,
       stdin: false,
     });
+
+    const multiBudget = parseCliArgs([
+      "send",
+      "--stdin",
+      "--max-downloads",
+      "5",
+      "--available-at",
+      "2026-12-01T12:00:00Z",
+    ]);
+    expect(multiBudget).toEqual({
+      kind: "send",
+      files: [],
+      burn: false,
+      maxDownloads: 5,
+      availableAt: "2026-12-01T12:00:00.000Z",
+      pin: null,
+      ttlSeconds: 86_400,
+      apiKey: null,
+      serverUrl: null,
+      json: false,
+      stdin: true,
+    });
+
+    expect(() =>
+      parseCliArgs(["send", "--burn", "--max-downloads", "2"]),
+    ).toThrow();
+    expect(() =>
+      parseCliArgs(["send", "--max-downloads", "26"]),
+    ).toThrow();
 
     const receiveCmd = parseCliArgs([
       "receive",

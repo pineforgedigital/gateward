@@ -9,6 +9,12 @@ export type LiveTransferStatus =
 
 export type TransferFilterStatus = "all" | LiveTransferStatus;
 
+export interface EncryptedAcknowledgementItem {
+  ephemeralPublicKey: string;
+  encryptedAck: string;
+  createdAt: string;
+}
+
 export interface DashboardTransferItem {
   id: string;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
@@ -19,12 +25,15 @@ export interface DashboardTransferItem {
   chunkCount: number;
   totalSizeBytes: number;
   burnAfterView: boolean;
+  maxDownloads: number | null;
   downloadCount: number;
+  availableAt: string | null;
   status: string;
   liveStatus: LiveTransferStatus;
   expiresAt: string;
   storagePurgedAt: string | null;
   createdAt: string;
+  acknowledgement: EncryptedAcknowledgementItem | null;
 }
 
 export const transferListQuerySchema = z.object({

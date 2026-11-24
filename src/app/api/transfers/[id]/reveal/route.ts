@@ -9,6 +9,7 @@ import {
   deleteTransferPrefixObjects,
 } from "@/lib/storage/s3";
 import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
+import { createAckToken } from "@/lib/transfers/ack-token";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   MAX_OTP_ATTEMPTS,
@@ -23,6 +24,7 @@ export const dynamic = "force-dynamic";
 interface LockedTransferRow {
   id: string;
   sender_id: string | null;
+  sender_public_key: Buffer | null;
   recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   organization_id: string | null;
@@ -30,12 +32,16 @@ interface LockedTransferRow {
   chunk_count: number;
   total_size_bytes: string;
   burn_after_view: boolean;
+  max_downloads: number | null;
+  download_count: number;
+  available_at: Date | null;
   expires_at: Date;
   status: string;
   pin_verifier_hash: string | null;
   failed_pin_attempts: number;
   delivery_mode: "magic_link" | "split_key_email";
   server_key_share: Buffer | null;
+  ack_submitted: boolean;
 }
 
 interface LockedOtpRow {
@@ -117,6 +123,7 @@ export async function POST(
       `SELECT
          t.id,
          t.sender_id,
+         sender_u.public_key AS sender_public_key,
          t.recipient_id,
          t.direction,
          d.organization_id,
@@ -124,13 +131,22 @@ export async function POST(
          t.chunk_count,
          t.total_size_bytes,
          t.burn_after_view,
+         t.max_downloads,
+         t.download_count,
+         t.available_at,
          t.expires_at,
          t.status,
          t.pin_verifier_hash,
          t.failed_pin_attempts,
          t.delivery_mode,
-         t.server_key_share
+         t.server_key_share,
+         EXISTS (
+           SELECT 1
+           FROM transfer_acknowledgements ta
+           WHERE ta.transfer_id = t.id
+         ) AS ack_submitted
        FROM transfers t
+       LEFT JOIN users sender_u ON sender_u.id = t.sender_id
        LEFT JOIN dropboxes d ON d.id = t.dropbox_id
        WHERE t.id = $1
        FOR UPDATE OF t`,
@@ -156,6 +172,17 @@ export async function POST(
       return {
         kind: "unavailable" as const,
         expiredChunkCount: row.chunk_count,
+      };
+    }
+
+    if (row.max_downloads !== null && row.download_count >= row.max_downloads) {
+      return { kind: "unavailable" as const, expiredChunkCount: null };
+    }
+
+    if (row.available_at && row.available_at.getTime() > Date.now()) {
+      return {
+        kind: "embargoed" as const,
+        availableAt: row.available_at.toISOString(),
       };
     }
 
@@ -289,21 +316,29 @@ export async function POST(
       );
     }
 
-    const burnGraceSeconds = row.burn_after_view
+    const newCount = row.download_count + 1;
+    const isFinalDownload =
+      row.burn_after_view ||
+      (row.max_downloads !== null && newCount >= row.max_downloads);
+    const downloadsRemaining =
+      row.max_downloads !== null
+        ? Math.max(0, row.max_downloads - newCount)
+        : null;
+    const burnGraceSeconds = isFinalDownload
       ? computeBurnGraceSeconds(row.chunk_count)
       : 0;
 
     await client.query(
       `UPDATE transfers
-       SET download_count = download_count + 1,
-           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END,
-           server_key_share = CASE WHEN burn_after_view THEN NULL ELSE server_key_share END,
+       SET download_count = $2::int,
+           status = CASE WHEN $3::boolean THEN 'burned' ELSE status END,
+           server_key_share = CASE WHEN $3::boolean THEN NULL ELSE server_key_share END,
            burn_grace_until = CASE
-             WHEN burn_after_view THEN NOW() + make_interval(secs => $2)
+             WHEN $3::boolean THEN NOW() + make_interval(secs => $4::int)
              ELSE burn_grace_until
            END
        WHERE id = $1`,
-      [row.id, burnGraceSeconds],
+      [row.id, newCount, isFinalDownload, burnGraceSeconds],
     );
 
     await insertAuditEvent(client, {
@@ -320,10 +355,12 @@ export async function POST(
         transfer_id: row.id,
         direction: row.direction,
         burn_after_view: row.burn_after_view,
+        max_downloads: row.max_downloads,
+        downloads_remaining: downloadsRemaining,
       },
     });
 
-    if (row.burn_after_view) {
+    if (isFinalDownload) {
       await enqueueWebhookEvent(client, {
         userId: row.sender_id ?? row.recipient_id,
         organizationId: row.organization_id,
@@ -331,13 +368,31 @@ export async function POST(
         data: {
           transfer_id: row.id,
           direction: row.direction,
-          reason: "burn_after_view",
+          reason: row.burn_after_view
+            ? "burn_after_view"
+            : "max_downloads_reached",
         },
       });
     }
 
-    return { kind: "active" as const, row };
+    return {
+      kind: "active" as const,
+      row,
+      downloadsRemaining,
+      isFinalDownload,
+    };
   });
+
+  if (outcome.kind === "embargoed") {
+    return jsonNoStore(
+      {
+        error: "Transfer is not yet available.",
+        code: "TRANSFER_NOT_YET_AVAILABLE",
+        available_at: outcome.availableAt,
+      },
+      425,
+    );
+  }
 
   if (outcome.kind === "invalid_otp") {
     return jsonNoStore(
@@ -423,7 +478,19 @@ export async function POST(
     chunk_count: outcome.row.chunk_count,
     total_size_bytes: Number(outcome.row.total_size_bytes),
     burn_after_view: outcome.row.burn_after_view,
+    max_downloads: outcome.row.max_downloads,
+    downloads_remaining: outcome.downloadsRemaining,
+    is_final_download: outcome.isFinalDownload,
     expires_at: outcome.row.expires_at.toISOString(),
+    ...(outcome.row.sender_id && outcome.row.sender_public_key
+      ? {
+        sender_public_key: encodeBase64Url(
+          new Uint8Array(outcome.row.sender_public_key),
+        ),
+        ack_token: createAckToken(outcome.row.id),
+        ack_submitted: outcome.row.ack_submitted,
+      }
+      : {}),
     download_urls: downloadUrls,
   });
 }

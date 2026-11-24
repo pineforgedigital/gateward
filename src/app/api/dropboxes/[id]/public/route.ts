@@ -1,6 +1,9 @@
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
-import { UNIFORM_DROPBOX_UNAVAILABLE_BODY } from "@/lib/dropboxes/validation";
+import {
+  parseStoredIntakeSchema,
+  UNIFORM_DROPBOX_UNAVAILABLE_BODY,
+} from "@/lib/dropboxes/validation";
 import { sanitizeStoredBranding } from "@/lib/settings/branding";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -12,6 +15,7 @@ interface PublicDropboxRow {
   title: string;
   organization_id: string | null;
   max_size_bytes: string;
+  intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
   user_org_name: string | null;
@@ -42,6 +46,7 @@ export async function GET(
        d.title,
        d.organization_id,
        d.max_size_bytes,
+       d.intake_schema_json,
        d.expires_at,
        u.public_key AS owner_public_key,
        u.org_name AS user_org_name,
@@ -93,6 +98,7 @@ export async function GET(
       is_team: true,
       organization_name: branding.orgName ?? row.team_org_name,
       max_size_bytes: Number(row.max_size_bytes),
+      intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
       expires_at: row.expires_at.toISOString(),
       owner_public_key: null,
       recipients: recipientsRes.rows.map((r) => ({
@@ -119,6 +125,7 @@ export async function GET(
     is_team: false,
     organization_name: null,
     max_size_bytes: Number(row.max_size_bytes),
+    intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
     expires_at: row.expires_at.toISOString(),
     owner_public_key: encodeBase64Url(new Uint8Array(row.owner_public_key)),
     recipients: null,

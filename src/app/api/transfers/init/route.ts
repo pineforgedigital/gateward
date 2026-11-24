@@ -16,13 +16,18 @@ import { hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
-import { initTransferSchema } from "@/lib/transfers/validation";
+import {
+  initTransferSchema,
+  normalizeDownloadBudget,
+  validateAvailableAtWindow,
+} from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
 
 interface InitRow {
   id: string;
   expires_at: Date;
+  available_at: Date | null;
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -64,6 +69,8 @@ export async function POST(request: Request): Promise<Response> {
     total_size_bytes,
     ttl_seconds,
     burn_after_view,
+    max_downloads,
+    available_at,
     pin_salt,
     pin_auth_verifier,
     delivery_mode,
@@ -71,6 +78,21 @@ export async function POST(request: Request): Promise<Response> {
     recipient_email,
     organization_id,
   } = parsed.data;
+
+  const { burnAfterView: effectiveBurnAfterView, maxDownloads: effectiveMaxDownloads } =
+    normalizeDownloadBudget(burn_after_view, max_downloads);
+
+  const availableCheck = validateAvailableAtWindow(available_at, ttl_seconds);
+  if (!availableCheck.ok) {
+    return jsonNoStore(
+      {
+        error: availableCheck.error,
+        code: "INVALID_AVAILABLE_AT",
+      },
+      400,
+    );
+  }
+  const effectiveAvailableAt = availableCheck.availableAt;
 
   const targetOrgId = organization_id ?? session.apiKeyOrganizationId ?? null;
   if (targetOrgId) {
@@ -98,7 +120,8 @@ export async function POST(request: Request): Promise<Response> {
   const policyCheck = evaluateTransferAgainstPolicy(effectivePolicy, {
     hasPin: Boolean(pin_salt && pin_auth_verifier),
     deliveryMode: delivery_mode,
-    burnAfterView: burn_after_view,
+    burnAfterView: effectiveBurnAfterView,
+    maxDownloads: effectiveMaxDownloads,
     ttlSeconds: ttl_seconds,
     recipientEmail: recipient_email ?? null,
   });
@@ -117,7 +140,7 @@ export async function POST(request: Request): Promise<Response> {
   const violation = checkTransferInitEntitlement(session.user.planTier, {
     totalSizeBytes: total_size_bytes,
     ttlSeconds: ttl_seconds,
-    burnAfterView: burn_after_view,
+    burnAfterView: effectiveBurnAfterView,
     currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
   });
   if (violation) {
@@ -152,6 +175,7 @@ export async function POST(request: Request): Promise<Response> {
          total_size_bytes,
          burn_after_view,
          max_downloads,
+         available_at,
          pin_salt,
          pin_verifier_hash,
          delivery_mode,
@@ -174,18 +198,20 @@ export async function POST(request: Request): Promise<Response> {
          $10,
          $11,
          $12,
+         $13,
          'pending',
-         NOW() + make_interval(secs => $13)
+         NOW() + make_interval(secs => $14)
        )
-       RETURNING id, expires_at`,
+       RETURNING id, expires_at, available_at`,
       [
         transferId,
         session.user.id,
         Buffer.alloc(0),
         chunk_count,
         total_size_bytes,
-        burn_after_view,
-        burn_after_view ? 1 : null,
+        effectiveBurnAfterView,
+        effectiveMaxDownloads,
+        effectiveAvailableAt,
         pinSaltBuffer,
         pinVerifierHash,
         delivery_mode,
@@ -207,6 +233,10 @@ export async function POST(request: Request): Promise<Response> {
     {
       transfer_uuid: created.id,
       expires_at: created.expires_at.toISOString(),
+      max_downloads: effectiveMaxDownloads,
+      available_at: created.available_at
+        ? created.available_at.toISOString()
+        : null,
       upload_urls: uploadUrls,
     },
     201,

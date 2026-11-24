@@ -180,6 +180,8 @@ export function SendTransferForm({
   const [secretText, setSecretText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [presetId, setPresetId] = useState<ExpirationPresetId>("24h");
+  const [maxDownloads, setMaxDownloads] = useState<number | null>(null);
+  const [availableAtLocal, setAvailableAtLocal] = useState("");
   const [pinEnabled, setPinEnabled] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [showPin, setShowPin] = useState(false);
@@ -664,6 +666,14 @@ export function SendTransferForm({
       });
 
       setUpgradeNotice(null);
+      const effectiveMaxDownloads = selectedPreset.burnAfterView
+        ? 1
+        : maxDownloads;
+      const availableAtIso =
+        availableAtLocal.trim().length > 0 &&
+        Number.isFinite(Date.parse(availableAtLocal))
+          ? new Date(availableAtLocal).toISOString()
+          : null;
       const initRes = await fetch("/api/transfers/init", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -672,6 +682,10 @@ export function SendTransferForm({
           total_size_bytes: totalSizeBytes,
           ttl_seconds: selectedPreset.ttlSeconds,
           burn_after_view: selectedPreset.burnAfterView,
+          ...(effectiveMaxDownloads !== null
+            ? { max_downloads: effectiveMaxDownloads }
+            : {}),
+          ...(availableAtIso ? { available_at: availableAtIso } : {}),
           delivery_mode: isSplitKeyEmail ? "split_key_email" : "magic_link",
           ...(isSplitKeyEmail && serverKeyShare
             ? {
@@ -1370,6 +1384,11 @@ export function SendTransferForm({
                 disabled={requiresUpgrade}
                 onClick={() => {
                   setPresetId(preset.id);
+                  if (preset.burnAfterView) {
+                    setMaxDownloads(1);
+                  } else if (maxDownloads === 1) {
+                    setMaxDownloads(null);
+                  }
                   setUpgradeNotice(null);
                 }}
                 className={`rounded-md border px-3 py-2.5 text-left transition-colors ${
@@ -1411,6 +1430,59 @@ export function SendTransferForm({
           </p>
         )}
       </fieldset>
+
+      {matchedContact === null && (
+        <div className="mt-4 grid gap-4 rounded-md border border-border bg-canvas p-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="transfer-max-downloads"
+              className="block font-mono text-xs text-muted uppercase"
+            >
+              Exact Download Budget (Optional)
+            </label>
+            <select
+              id="transfer-max-downloads"
+              disabled={isSubmitting}
+              value={maxDownloads ?? ""}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const parsed = raw ? Number(raw) : null;
+                setMaxDownloads(parsed);
+                if (parsed === 1) {
+                  setPresetId("burn");
+                } else if (presetId === "burn") {
+                  setPresetId("24h");
+                }
+              }}
+              className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
+            >
+              <option value="">Unlimited until timer expires</option>
+              <option value="1">1 download (Burn After View)</option>
+              <option value="2">2 downloads max</option>
+              <option value="3">3 downloads max</option>
+              <option value="5">5 downloads max</option>
+              <option value="10">10 downloads max</option>
+              <option value="25">25 downloads max</option>
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="transfer-available-at"
+              className="block font-mono text-xs text-muted uppercase"
+            >
+              Schedule Release / Embargo (Optional)
+            </label>
+            <input
+              id="transfer-available-at"
+              type="datetime-local"
+              disabled={isSubmitting}
+              value={availableAtLocal}
+              onChange={(e) => setAvailableAtLocal(e.target.value)}
+              className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
 
       {matchedContact === null && (
         <div className="mt-6 rounded-md border border-border bg-canvas p-4">

@@ -193,6 +193,12 @@ export async function executeSendCommand(
         total_size_bytes: totalSizeBytes,
         ttl_seconds: cmd.ttlSeconds,
         burn_after_view: cmd.burn,
+        ...(cmd.maxDownloads !== null
+          ? { max_downloads: cmd.maxDownloads }
+          : {}),
+        ...(cmd.availableAt !== null
+          ? { available_at: cmd.availableAt }
+          : {}),
         delivery_mode: "magic_link",
         ...(pinSaltB64u && pinAuthVerifierB64u
           ? {
@@ -281,6 +287,8 @@ export async function executeSendCommand(
           transfer_uuid: initJson.transfer_uuid,
           expires_at: initJson.expires_at,
           burn_after_view: cmd.burn,
+          max_downloads: cmd.maxDownloads,
+          available_at: cmd.availableAt,
           pin_protected: Boolean(cmd.pin),
           url: magicUrl,
         })}\n`,

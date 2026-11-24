@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
+  decodeBase64Url,
+  decryptRecipientAck,
   encodeBase64Url,
   encryptTransferLabel,
   TRANSFER_LABEL_MAX_CHARS,
@@ -61,8 +63,14 @@ export function TransferDetailDrawer({
   onBurnTransfer,
   onLabelUpdated,
 }: TransferDetailDrawerProps) {
-  const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
-    useVaultKey();
+  const {
+    userId,
+    isUnlocked,
+    canUnlockWithPassword,
+    getKek,
+    getPrivateKey,
+    openUnlockModal,
+  } = useVaultKey();
 
   const [auditEvents, setAuditEvents] = useState<TransferAuditEvent[]>([]);
   const [isLoadingAudit, setIsLoadingAudit] = useState(false);
@@ -75,6 +83,68 @@ export function TransferDetailDrawer({
   const [isSavingLabel, setIsSavingLabel] = useState(false);
   const [labelError, setLabelError] = useState<string | null>(null);
   const [confirmBurn, setConfirmBurn] = useState(false);
+  const [decryptedAck, setDecryptedAck] = useState<{
+    transferId: string;
+    message: string;
+  } | null>(null);
+  const [ackDecryptError, setAckDecryptError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const ack = item?.acknowledgement;
+    const transferId = item?.id;
+    const privKey = getPrivateKey();
+
+    let cancelled = false;
+    if (!ack || !transferId || !isUnlocked || !privKey) {
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          setDecryptedAck(null);
+          setAckDecryptError(null);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    async function decryptAckNote(
+      targetTransferId: string,
+      ephPubB64u: string,
+      cipherB64u: string,
+      senderPrivKey: Uint8Array<ArrayBuffer>,
+    ) {
+      try {
+        const message = await decryptRecipientAck(
+          decodeBase64Url(ephPubB64u),
+          decodeBase64Url(cipherB64u),
+          senderPrivKey,
+          targetTransferId,
+        );
+        if (!cancelled) {
+          setDecryptedAck({ transferId: targetTransferId, message });
+          setAckDecryptError(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setDecryptedAck(null);
+          setAckDecryptError(
+            "Unable to decrypt recipient confirmation note with the active key.",
+          );
+        }
+      }
+    }
+
+    void decryptAckNote(
+      transferId,
+      ack.ephemeralPublicKey,
+      ack.encryptedAck,
+      privKey,
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [item, isUnlocked, getPrivateKey]);
 
   const fetchTimeline = useCallback(async (transferId: string) => {
     setIsLoadingAudit(true);
@@ -496,7 +566,9 @@ export function TransferDetailDrawer({
             <div>
               <dt className="text-[11px] text-muted uppercase">Reveals</dt>
               <dd className="mt-0.5 text-zinc-100">
-                {item.downloadCount}
+                {item.maxDownloads !== null
+                  ? `${item.downloadCount} / ${item.maxDownloads}`
+                  : item.downloadCount}
                 {item.burnAfterView ? " (Burn After View)" : ""}
               </dd>
             </div>
@@ -510,6 +582,16 @@ export function TransferDetailDrawer({
                   : formatRemainingTime(item.expiresAt, nowMs)}
               </dd>
             </div>
+            {item.availableAt && (
+              <div>
+                <dt className="text-[11px] text-muted uppercase">
+                  Release / Embargo
+                </dt>
+                <dd className="mt-0.5 text-zinc-100">
+                  {new Date(item.availableAt).toLocaleString()}
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-[11px] text-muted uppercase">Created</dt>
               <dd className="mt-0.5 text-zinc-100">
@@ -517,6 +599,46 @@ export function TransferDetailDrawer({
               </dd>
             </div>
           </dl>
+
+          {/* Encrypted Recipient Acknowledgement */}
+          {item.acknowledgement && (
+            <section className="rounded-md border border-border bg-canvas p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-xs text-muted uppercase">
+                  Recipient Confirmation Note (X25519 Encrypted)
+                </p>
+                <span className="font-mono text-[11px] text-muted">
+                  {new Date(item.acknowledgement.createdAt).toLocaleString()}
+                </span>
+              </div>
+              {!isUnlocked ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded border border-border bg-surface p-3">
+                  <p className="text-xs text-zinc-400">
+                    Encrypted recipient confirmation note received. Unlock Vault
+                    to decrypt.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!canUnlockWithPassword}
+                    onClick={openUnlockModal}
+                    className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                  >
+                    Unlock Vault
+                  </button>
+                </div>
+              ) : ackDecryptError ? (
+                <p className="mt-2 text-xs text-danger">{ackDecryptError}</p>
+              ) : decryptedAck?.transferId === item.id ? (
+                <p className="mt-2 rounded border border-accent/30 bg-accent/10 p-3 text-xs leading-relaxed whitespace-pre-wrap text-emerald-100">
+                  {decryptedAck.message}
+                </p>
+              ) : (
+                <p className="mt-2 font-mono text-xs text-muted">
+                  Decrypting note in RAM...
+                </p>
+              )}
+            </section>
+          )}
 
           {/* Inline Chained Audit Trail & Signed Shredding Receipt */}
           <section className="space-y-3">

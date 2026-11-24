@@ -45,10 +45,18 @@ export async function executeReceiveCommand(
     const info = (await infoRes.json()) as {
       available: boolean;
       burn_after_view: boolean;
+      embargoed?: boolean;
+      available_at?: string | null;
       delivery_mode: "magic_link" | "split_key_email";
       pin_required: boolean;
       pin_salt: string | null;
     };
+
+    if (info.embargoed && info.available_at) {
+      throw new Error(
+        `Transfer is embargoed until ${info.available_at} and cannot be revealed yet.`,
+      );
+    }
 
     if (info.delivery_mode === "split_key_email") {
       throw new Error(
@@ -96,6 +104,7 @@ export async function executeReceiveCommand(
       encrypted_metadata: string;
       chunk_count: number;
       burn_after_view: boolean;
+      is_final_download?: boolean;
       download_urls: string[];
     };
 
@@ -203,7 +212,10 @@ export async function executeReceiveCommand(
       }
     }
 
-    if (revealData.burn_after_view) {
+    if (
+      revealData.is_final_download === true ||
+      (revealData.is_final_download === undefined && revealData.burn_after_view)
+    ) {
       await fetch(`${origin}/api/transfers/${transferUuid}/confirm-burn`, {
         method: "POST",
       }).catch(() => undefined);
