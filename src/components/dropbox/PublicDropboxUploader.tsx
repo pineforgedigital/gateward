@@ -360,12 +360,12 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
             <span className="font-mono text-zinc-200">{progress.label}</span>
             <span className="font-mono text-accent">{percent}%</span>
           </div>
-          <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-elevated">
-            <div
-              className="h-full bg-accent transition-all duration-200"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
+          <progress
+            value={percent}
+            max={100}
+            aria-label={progress.label}
+            className="gw-progress mt-2.5 block"
+          />
         </div>
       )}
 

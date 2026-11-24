@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
 
@@ -87,6 +88,16 @@ export default async function AuditLogPage() {
             <p className="font-mono text-sm text-zinc-300">
               No audit events recorded yet.
             </p>
+            <p className="mt-1 text-xs text-muted">
+              Creation, reveal, PIN-failure, and burn events appear here as
+              transfers are exchanged.
+            </p>
+            <Link
+              href="/app/send"
+              className="mt-4 inline-flex rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+            >
+              Send Encrypted Transfer
+            </Link>
           </div>
         ) : (
           <div className="overflow-x-auto">

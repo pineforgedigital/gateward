@@ -480,12 +480,12 @@ export function RevealTransferClient({
             <span className="font-mono text-zinc-200">{state.label}</span>
             <span className="font-mono text-accent">{percent}%</span>
           </div>
-          <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-elevated">
-            <div
-              className="h-full bg-accent transition-all duration-200"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
+          <progress
+            value={percent}
+            max={100}
+            aria-label={state.label}
+            className="gw-progress mt-2.5 block"
+          />
         </div>
       </div>
     );

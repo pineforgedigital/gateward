@@ -19,3 +19,40 @@ body {
   background-color: var(--color-canvas);
   color: #f4f4f5;
 }
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.gw-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 0.5rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  border: 0;
+  background-color: var(--color-elevated);
+}
+
+.gw-progress::-webkit-progress-bar {
+  background-color: var(--color-elevated);
+  border-radius: 9999px;
+}
+
+.gw-progress::-webkit-progress-value {
+  background-color: var(--color-accent);
+  border-radius: 9999px;
+  transition: width 200ms ease;
+}
+
+.gw-progress::-moz-progress-bar {
+  background-color: var(--color-accent);
+  border-radius: 9999px;
+}

@@ -202,9 +202,26 @@ export function TransfersDashboard({
               No transfers match this filter.
             </p>
             <p className="mt-1 text-xs text-muted">
-              Create an encrypted secret or file transfer to see its live
-              status here.
+              Create an encrypted secret or file transfer to track live status
+              and manage burn switches here.
             </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              {activeTab !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("all")}
+                  className="rounded-md border border-border bg-elevated px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-500"
+                >
+                  Show All Transfers
+                </button>
+              )}
+              <Link
+                href="/app/send"
+                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+              >
+                Send Encrypted Transfer
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-border">

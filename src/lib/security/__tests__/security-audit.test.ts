@@ -1,0 +1,88 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+function collectFiles(dir: string, predicate: (file: string) => boolean): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectFiles(fullPath, predicate));
+    } else if (predicate(fullPath)) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+const BANNED_THIRD_PARTY_CRYPTO = [
+  "crypto-js",
+  "tweetnacl",
+  "libsodium",
+  "libsodium-wrappers",
+  "node-forge",
+  "sjcl",
+  "openpgp",
+  "bcryptjs",
+];
+
+describe("Gateward static security & threat-model audit", () => {
+  const repoRoot = process.cwd();
+  const apiDir = path.join(repoRoot, "src", "app", "api");
+  const srcDir = path.join(repoRoot, "src");
+
+  it("enforces force-dynamic, no-store responses, and zero console logging in all API routes", () => {
+    const routeFiles = collectFiles(
+      apiDir,
+      (file) => path.basename(file) === "route.ts",
+    );
+    expect(routeFiles.length).toBeGreaterThanOrEqual(20);
+
+    for (const file of routeFiles) {
+      const content = fs.readFileSync(file, "utf8");
+      expect(content, `${file} missing export const dynamic = "force-dynamic"`).toContain(
+        'export const dynamic = "force-dynamic"',
+      );
+      expect(
+        content,
+        `${file} must use jsonNoStore / unavailableResponse / rateLimitExceededResponse`,
+      ).toMatch(/jsonNoStore|unavailableResponse|rateLimitExceededResponse/);
+      expect(content, `${file} must not log with console.*`).not.toMatch(
+        /\bconsole\.(log|info|warn|error|debug)\b/,
+      );
+    }
+  });
+
+  it("contains zero JSX dangerouslySetInnerHTML or inline style={{ attributes in src/", () => {
+    const tsxFiles = collectFiles(srcDir, (file) => file.endsWith(".tsx"));
+    expect(tsxFiles.length).toBeGreaterThanOrEqual(20);
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, "utf8");
+      expect(content, `${file} must not use dangerouslySetInnerHTML`).not.toMatch(
+        /dangerouslySetInnerHTML\s*=/,
+      );
+      expect(content, `${file} must not use inline JSX style={{`).not.toMatch(
+        /\bstyle=\{\{/,
+      );
+    }
+  });
+
+  it("contains no banned third-party JS cryptography packages in package.json", () => {
+    const pkgRaw = fs.readFileSync(path.join(repoRoot, "package.json"), "utf8");
+    const pkg = JSON.parse(pkgRaw) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const allDeps = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.devDependencies ?? {}),
+    ]);
+
+    for (const banned of BANNED_THIRD_PARTY_CRYPTO) {
+      expect(allDeps.has(banned), `Banned crypto dependency found: ${banned}`).toBe(
+        false,
+      );
+    }
+  });
+});
