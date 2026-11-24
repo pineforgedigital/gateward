@@ -25,10 +25,18 @@ export {
 } from "./keys";
 
 export {
+  buildBundleManifest,
+  type BundleFileEntry,
   decryptMetadata,
   encryptMetadata,
+  MAX_BUNDLE_FILES,
+  MAX_BUNDLE_FILENAME_CHARS,
+  normalizeTransferFiles,
+  sanitizeBundleFilename,
+  type TransferBundleMetadata,
   type TransferKind,
   type TransferMetadata,
+  type TransferMetadataV1,
 } from "./metadata";
 
 export {
@@ -59,8 +67,12 @@ export {
   type EncryptChunksOptions,
   type EncryptedChunk,
   encryptTextSecret,
+  extractFileSlices,
   fromBlob,
+  fromBlobs,
   fromBytes,
+  fromMultiSource,
+  zeroByteBuffers,
 } from "./chunks";
 
 export {

@@ -73,6 +73,8 @@ export function buildContentSecurityPolicy({
     "img-src 'self' blob: data:",
     "font-src 'self'",
     `connect-src ${connectSources.join(" ")}`,
+    "frame-src blob:",
+    "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'self'",

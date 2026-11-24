@@ -2,8 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
-import type { ContactsWorkspaceData, IncomingContactDropItem } from "@/lib/contacts/validation";
+import { ClipboardCountdownPill } from "@/components/shared/ClipboardCountdownPill";
+import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
+import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
+import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear";
 import {
+  type ContactsWorkspaceData,
+  type IncomingContactDropItem,
+  MAX_CONTACT_DROP_SIZE_BYTES,
+} from "@/lib/contacts/validation";
+import {
+  buildBundleManifest,
+  type BundleFileEntry,
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
   decodeBase64Url,
@@ -13,11 +23,16 @@ import {
   encodeBase64Url,
   encryptChunks,
   encryptMetadata,
+  extractFileSlices,
+  fromBlobs,
   generateMasterTransferKey,
+  normalizeTransferFiles,
   type TransferMetadata,
   unwrapMtkForRecipient,
   wrapMtkForRecipient,
+  zeroByteBuffers,
 } from "@/lib/crypto";
+import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
 import { formatRemainingTime } from "@/lib/transfers/status";
 
@@ -50,8 +65,10 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
     unlockWithPassword,
     lockKeys,
   } = useVaultKey();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sendSectionRef = useRef<HTMLElement | null>(null);
+  const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
+  const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
+  const clipboard = useClipboardAutoClear(30);
 
   const [workspace, setWorkspace] = useState<ContactsWorkspaceData>(initialWorkspace);
   const [nowMs, setNowMs] = useState<number>(initialWorkspace.nowMs);
@@ -68,8 +85,7 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
   );
   const [mode, setMode] = useState<PayloadMode>("secret");
   const [secretText, setSecretText] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [presetId, setPresetId] = useState<ExpirationPresetId>("24h");
   const [isSendingDrop, setIsSendingDrop] = useState(false);
   const [sendProgressLabel, setSendProgressLabel] = useState<string | null>(null);
@@ -87,11 +103,17 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
     burnedOnReveal: boolean;
   } | null>(null);
   const [showRevealedText, setShowRevealedText] = useState(false);
-  const [copiedSecret, setCopiedSecret] = useState(false);
-  const [verifiedFileInfo, setVerifiedFileInfo] = useState<{
+  const [decryptedBundle, setDecryptedBundle] = useState<{
     transferId: string;
-    filename: string;
+    senderEmail: string | null;
+    burnedOnReveal: boolean;
+    files: BundleFileEntry[];
+    totalSizeBytes: number;
+    chunks: Uint8Array<ArrayBuffer>[];
   } | null>(null);
+  const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
+    null,
+  );
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -101,10 +123,32 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
       setNowMs(Date.now());
     }, 30_000);
 
+    const activeDownloadUrls = activeDownloadUrlsRef.current;
+    const clearRamBuffers = () => {
+      for (const url of activeDownloadUrls) {
+        URL.revokeObjectURL(url);
+      }
+      activeDownloadUrls.clear();
+      if (decryptedChunksRef.current.length > 0) {
+        zeroByteBuffers(decryptedChunksRef.current);
+        decryptedChunksRef.current = [];
+      }
+    };
+
+    window.addEventListener("pagehide", clearRamBuffers);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("pagehide", clearRamBuffers);
+      clearRamBuffers();
     };
   }, []);
+
+  useEffect(() => {
+    if (!keysUnlocked && decryptedChunksRef.current.length > 0) {
+      zeroByteBuffers(decryptedChunksRef.current);
+      decryptedChunksRef.current = [];
+    }
+  }, [keysUnlocked]);
 
   const effectiveRecipientId = workspace.acceptedContacts.some(
     (c) => c.contactUserId === selectedRecipientId,
@@ -124,7 +168,7 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
     !isSendingDrop &&
     selectedRecipient !== null &&
     ((mode === "secret" && secretText.length > 0) ||
-      (mode === "file" && selectedFile !== null));
+      (mode === "file" && selectedFiles.length > 0));
 
   async function refreshWorkspace() {
     const res = await fetch("/api/contacts", { cache: "no-store" });
@@ -286,7 +330,7 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
     try {
       let totalSizeBytes = 0;
       let metadata: TransferMetadata;
-      let payloadInput: Uint8Array<ArrayBuffer> | File;
+      let payloadInput: Uint8Array<ArrayBuffer> | Blob | ReturnType<typeof fromBlobs>;
 
       if (mode === "secret") {
         const encodedText = new TextEncoder().encode(secretText);
@@ -301,22 +345,26 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
           chunkSizeBytes: CHUNK_SIZE_BYTES,
         };
         payloadInput = encodedText;
-      } else {
-        if (!selectedFile) {
-          throw new Error("Select a file to encrypt.");
-        }
-        totalSizeBytes = selectedFile.size;
+      } else if (selectedFiles.length === 0) {
+        throw new Error("Select at least one file to encrypt.");
+      } else if (selectedFiles.length === 1) {
+        const single = selectedFiles[0]!;
+        totalSizeBytes = single.size;
         const chunkCount = calculateChunkCount(totalSizeBytes);
         metadata = {
           version: 1,
           kind: "file",
-          filename: selectedFile.name,
-          mimeType: selectedFile.type || "application/octet-stream",
+          filename: single.name,
+          mimeType: single.type || "application/octet-stream",
           originalSizeBytes: totalSizeBytes,
           chunkCount,
           chunkSizeBytes: CHUNK_SIZE_BYTES,
         };
-        payloadInput = selectedFile;
+        payloadInput = single;
+      } else {
+        metadata = buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES);
+        totalSizeBytes = metadata.originalSizeBytes;
+        payloadInput = fromBlobs(selectedFiles);
       }
 
       const initRes = await fetch("/api/transfers/contact-drop/init", {
@@ -417,10 +465,7 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
       }
 
       setSecretText("");
-      setSelectedFile(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      setSelectedFiles([]);
       setSendSuccessMessage(
         `Direct encrypted drop delivered to ${selectedRecipient.email} (${completeData.transfer_uuid}).`,
       );
@@ -461,10 +506,53 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
     }
   }
 
+  function wipeDecryptedRam() {
+    if (decryptedChunksRef.current.length > 0) {
+      zeroByteBuffers(decryptedChunksRef.current);
+      decryptedChunksRef.current = [];
+    }
+    setPreviewEntry(null);
+    setDecryptedBundle(null);
+  }
+
   function handleLockKeys() {
+    wipeDecryptedRam();
+    clipboard.resetClipboardStatus();
     lockKeys();
     setRevealedSecret(null);
     setShowRevealedText(false);
+  }
+
+  function handleDownloadEntry(entry: BundleFileEntry) {
+    if (!decryptedBundle) return;
+    const slices = extractFileSlices(
+      decryptedBundle.chunks,
+      entry.byteOffset,
+      entry.byteLength,
+    );
+    const blob = new Blob(slices, {
+      type: entry.mimeType || "application/octet-stream",
+    });
+    const objectUrl = URL.createObjectURL(blob);
+    activeDownloadUrlsRef.current.add(objectUrl);
+
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = entry.name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+      activeDownloadUrlsRef.current.delete(objectUrl);
+    }, 10_000);
+  }
+
+  function handleDownloadAllEntries() {
+    if (!decryptedBundle) return;
+    for (const entry of decryptedBundle.files) {
+      handleDownloadEntry(entry);
+    }
   }
 
   async function handleDecryptDrop(item: IncomingContactDropItem) {
@@ -474,9 +562,10 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
       return;
     }
 
+    wipeDecryptedRam();
+    clipboard.resetClipboardStatus();
     setDecryptingDropId(item.id);
     setDecryptProgressLabel("Requesting encrypted drop payload...");
-    setVerifiedFileInfo(null);
     setRevealedSecret(null);
     setShowRevealedText(false);
     setErrorMessage(null);
@@ -569,6 +658,7 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
         const text = await new Blob(parts, {
           type: "text/plain;charset=utf-8",
         }).text();
+        zeroByteBuffers(parts);
         setRevealedSecret({
           transferId: item.id,
           senderEmail: item.senderEmail,
@@ -576,20 +666,19 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
           burnedOnReveal: data.burn_after_view,
         });
       } else {
-        const blob = new Blob(parts, {
-          type: metadata.mimeType || "application/octet-stream",
+        const files = normalizeTransferFiles(
+          metadata,
+          `contact-drop-${item.id.slice(0, 8)}`,
+        );
+        decryptedChunksRef.current = parts;
+        setDecryptedBundle({
+          transferId: item.id,
+          senderEmail: item.senderEmail,
+          burnedOnReveal: data.burn_after_view,
+          files,
+          totalSizeBytes: metadata.originalSizeBytes,
+          chunks: parts,
         });
-        const objectUrl = URL.createObjectURL(blob);
-        const filename = metadata.filename || `contact-drop-${item.id.slice(0, 8)}`;
-
-        const anchor = document.createElement("a");
-        anchor.href = objectUrl;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
-        setVerifiedFileInfo({ transferId: item.id, filename });
       }
 
       setWorkspace((prev) => ({
@@ -658,12 +747,9 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
 
   async function handleCopyRevealedSecret() {
     if (!revealedSecret) return;
-    try {
-      await navigator.clipboard.writeText(revealedSecret.text);
-      setCopiedSecret(true);
-      window.setTimeout(() => setCopiedSecret(false), 2000);
-    } catch {
-      setErrorMessage("Clipboard blocked. Copy the secret manually.");
+    const ok = await clipboard.copyWithAutoClear(revealedSecret.text);
+    if (!ok && clipboard.errorMessage) {
+      setErrorMessage(clipboard.errorMessage);
     }
   }
 
@@ -1039,50 +1125,18 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
                 />
               </div>
             ) : (
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
+              <MultiFileDropzone
+                inputId="contact-drop-file"
+                files={selectedFiles}
+                maxTotalBytes={MAX_CONTACT_DROP_SIZE_BYTES}
+                disabled={isSendingDrop}
+                onChange={(nextFiles) => {
+                  setSelectedFiles(nextFiles);
+                  setErrorMessage(null);
                 }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  const dropped = e.dataTransfer.files[0] ?? null;
-                  if (dropped) setSelectedFile(dropped);
-                }}
-                className={`rounded-md border border-dashed p-6 text-center transition-colors ${
-                  isDragging
-                    ? "border-accent bg-accent/10"
-                    : "border-border bg-canvas"
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  className="hidden"
-                  id="contact-drop-file"
-                />
-                <label
-                  htmlFor="contact-drop-file"
-                  className="cursor-pointer text-xs text-zinc-300"
-                >
-                  {selectedFile ? (
-                    <span className="font-mono text-accent">
-                      {selectedFile.name} ({formatBytes(selectedFile.size)})
-                    </span>
-                  ) : (
-                    <span>
-                      Drag a file here or{" "}
-                      <span className="text-accent underline">
-                        browse from device
-                      </span>{" "}
-                      (5 MiB encrypted chunks)
-                    </span>
-                  )}
-                </label>
-              </div>
+                onValidationError={(msg) => setErrorMessage(msg)}
+                caption="5 MiB encrypted chunk streaming (single file or up to 50 bundled files)"
+              />
             )}
 
             {sendProgressLabel && (
@@ -1164,13 +1218,96 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
           </div>
         )}
 
-        {verifiedFileInfo && (
-          <div className="mt-4 rounded border border-accent/40 bg-accent/10 px-4 py-3 font-mono text-xs text-accent">
-            AES-256-GCM integrity verified · {verifiedFileInfo.filename}
+        {keysUnlocked && decryptedBundle && (
+          <div className="mt-4 space-y-3 rounded-md border border-accent/40 bg-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-mono text-xs text-accent">
+                  AES-256-GCM integrity verified · {decryptedBundle.files.length}{" "}
+                  {decryptedBundle.files.length === 1 ? "file" : "files"} in RAM (
+                  {formatBytes(decryptedBundle.totalSizeBytes)})
+                </p>
+                <p className="font-mono text-[11px] text-muted">
+                  From {decryptedBundle.senderEmail ?? "paired contact"}
+                  {decryptedBundle.burnedOnReveal ? " · Burned after viewing" : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {decryptedBundle.files.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadAllEntries}
+                    className="rounded bg-accent px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                  >
+                    Download All
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={wipeDecryptedRam}
+                  className="rounded border border-border bg-elevated px-2.5 py-1 text-xs text-muted hover:text-zinc-200"
+                >
+                  Wipe RAM
+                </button>
+              </div>
+            </div>
+
+            <ul className="divide-y divide-border rounded border border-border bg-surface">
+              {decryptedBundle.files.map((entry, idx) => {
+                const previewInfo = classifyPreviewableFile(
+                  entry.name,
+                  entry.mimeType,
+                  entry.size,
+                );
+                const canPreview = previewInfo.kind !== "unsupported";
+
+                return (
+                  <li
+                    key={`${entry.name}-${entry.byteOffset}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-zinc-100">
+                        {entry.name}
+                      </p>
+                      <p className="font-mono text-[11px] text-muted">
+                        {formatBytes(entry.size)}
+                        {canPreview ? ` · ${previewInfo.label} previewable` : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {canPreview && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewEntry(entry)}
+                          className="rounded border border-accent/40 bg-accent/10 px-2.5 py-1 text-xs text-accent hover:bg-accent/20"
+                        >
+                          Preview in RAM
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadEntry(entry)}
+                        className="rounded bg-accent px-3 py-1 font-semibold text-zinc-950 hover:bg-emerald-400"
+                      >
+                        Download
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
 
-        {revealedSecret && (
+        <FilePreviewModal
+          file={keysUnlocked ? previewEntry : null}
+          decryptedChunks={keysUnlocked && decryptedBundle ? decryptedBundle.chunks : null}
+          onClose={() => setPreviewEntry(null)}
+          onDownload={handleDownloadEntry}
+        />
+
+        {keysUnlocked && revealedSecret && (
           <div className="mt-4 space-y-3 rounded-md border border-accent/40 bg-canvas p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs text-accent">
@@ -1180,7 +1317,12 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
                   ? " · Burned after viewing"
                   : ""}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <ClipboardCountdownPill
+                  status={clipboard.status}
+                  secondsLeft={clipboard.secondsLeft}
+                  onClearNow={() => void clipboard.clearNow()}
+                />
                 <button
                   type="button"
                   onClick={() => setShowRevealedText((prev) => !prev)}
@@ -1193,11 +1335,12 @@ export function ContactsConsole({ initialWorkspace }: ContactsConsoleProps) {
                   onClick={handleCopyRevealedSecret}
                   className="rounded border border-border bg-elevated px-2.5 py-1 text-xs text-zinc-200 hover:border-accent/60 hover:text-accent"
                 >
-                  {copiedSecret ? "Copied" : "Copy"}
+                  Copy
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    clipboard.resetClipboardStatus();
                     setRevealedSecret(null);
                     setShowRevealedText(false);
                   }}

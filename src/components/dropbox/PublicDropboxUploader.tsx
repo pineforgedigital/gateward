@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import {
+  buildBundleManifest,
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
   decodeBase64Url,
@@ -9,9 +11,10 @@ import {
   encodeBase64Url,
   encryptChunks,
   encryptMetadata,
+  fromBlobs,
   generateMasterTransferKey,
-  wrapMtkForRecipient,
   type TransferMetadata,
+  wrapMtkForRecipient,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
 
@@ -34,10 +37,7 @@ interface PublicDropboxUploaderProps {
 }
 
 export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -63,27 +63,29 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
   }
 
   const activeDropbox = dropbox;
-
-  function handleSelectFile(file: File | null) {
-    setErrorMessage(null);
-    if (file && file.size > activeDropbox.maxSizeBytes) {
-      setSelectedFile(null);
-      setErrorMessage(
-        `File exceeds the maximum allowed size of ${formatBytes(activeDropbox.maxSizeBytes)}.`,
-      );
-      return;
-    }
-    setSelectedFile(file);
-  }
+  const totalSelectedBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedFile || isUploading) return;
+    if (selectedFiles.length === 0 || isUploading) return;
 
     setIsUploading(true);
     setErrorMessage(null);
 
-    const chunkCount = calculateChunkCount(selectedFile.size);
+    const metadata: TransferMetadata =
+      selectedFiles.length === 1
+        ? {
+            version: 1,
+            kind: "file",
+            filename: selectedFiles[0]!.name,
+            mimeType: selectedFiles[0]!.type || "application/octet-stream",
+            originalSizeBytes: selectedFiles[0]!.size,
+            chunkCount: calculateChunkCount(selectedFiles[0]!.size),
+            chunkSizeBytes: CHUNK_SIZE_BYTES,
+          }
+        : buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES);
+    const chunkCount = metadata.chunkCount;
+
     setProgress({
       completedChunks: 0,
       totalChunks: chunkCount,
@@ -97,7 +99,7 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chunk_count: chunkCount,
-          total_size_bytes: selectedFile.size,
+          total_size_bytes: totalSelectedBytes,
         }),
       });
 
@@ -125,23 +127,18 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
         deriveTransferKeys(mtk, initData.transfer_uuid),
       ]);
 
-      const metadata: TransferMetadata = {
-        version: 1,
-        kind: "file",
-        filename: selectedFile.name,
-        mimeType: selectedFile.type || "application/octet-stream",
-        originalSizeBytes: selectedFile.size,
-        chunkCount,
-        chunkSizeBytes: CHUNK_SIZE_BYTES,
-      };
-
       const encryptedMetadata = await encryptMetadata(
         metadata,
         transferKeys.metadataKey,
         initData.transfer_uuid,
       );
 
-      for await (const chunk of encryptChunks(selectedFile, {
+      const payloadSource =
+        selectedFiles.length === 1
+          ? selectedFiles[0]!
+          : fromBlobs(selectedFiles);
+
+      for await (const chunk of encryptChunks(payloadSource, {
         payloadKey: transferKeys.payloadKey,
         transferUuid: initData.transfer_uuid,
       })) {
@@ -197,11 +194,8 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
       }
 
       setDeliveredTransferId(initData.transfer_uuid);
-      setSelectedFile(null);
+      setSelectedFiles([]);
       setProgress(null);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -258,9 +252,6 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
     );
   }
 
-  const plannedChunks = selectedFile
-    ? calculateChunkCount(selectedFile.size)
-    : 0;
   const percent =
     progress && progress.totalChunks > 0
       ? Math.round((progress.completedChunks / progress.totalChunks) * 100)
@@ -289,66 +280,18 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
       </div>
 
       <div className="mt-6">
-        <input
-          ref={fileInputRef}
-          type="file"
+        <MultiFileDropzone
+          inputId="dropbox-file-input"
+          files={selectedFiles}
+          maxTotalBytes={activeDropbox.maxSizeBytes}
           disabled={isUploading}
-          onChange={(e) => handleSelectFile(e.target.files?.[0] ?? null)}
-          className="sr-only"
-          id="dropbox-file-input"
+          onChange={(nextFiles) => {
+            setSelectedFiles(nextFiles);
+            setErrorMessage(null);
+          }}
+          onValidationError={(msg) => setErrorMessage(msg)}
+          caption="Encrypted in 5 MiB chunks directly in browser RAM (single file or up to 50 bundled files)"
         />
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => !isUploading && fileInputRef.current?.click()}
-          onKeyDown={(e) => {
-            if ((e.key === "Enter" || e.key === " ") && !isUploading) {
-              e.preventDefault();
-              fileInputRef.current?.click();
-            }
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!isUploading) setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDragging(false);
-            if (!isUploading) {
-              handleSelectFile(e.dataTransfer.files?.[0] ?? null);
-            }
-          }}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-6 py-10 text-center transition-colors ${
-            isDragging
-              ? "border-accent bg-accent/10"
-              : "border-border bg-canvas hover:border-zinc-500"
-          }`}
-        >
-          {selectedFile ? (
-            <div className="space-y-1">
-              <p className="font-mono text-sm font-medium text-zinc-100">
-                {selectedFile.name}
-              </p>
-              <p className="font-mono text-xs text-muted">
-                {formatBytes(selectedFile.size)} · {plannedChunks}{" "}
-                {plannedChunks === 1 ? "chunk" : "chunks"}
-              </p>
-              <p className="pt-2 text-xs text-accent">
-                Click or drop another file to replace
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium text-zinc-200">
-                Drag and drop a file here, or click to select
-              </p>
-              <p className="font-mono text-xs text-muted">
-                Encrypted in 5 MiB chunks directly in browser RAM
-              </p>
-            </div>
-          )}
-        </div>
       </div>
 
       {progress && (
@@ -384,7 +327,7 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
         </span>
         <button
           type="submit"
-          disabled={!selectedFile || isUploading}
+          disabled={selectedFiles.length === 0 || isUploading}
           className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {isUploading ? "Encrypting & Uploading..." : "Encrypt & Deliver"}

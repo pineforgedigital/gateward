@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ClipboardCountdownPill } from "@/components/shared/ClipboardCountdownPill";
+import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
+import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear";
 import {
+  type BundleFileEntry,
   collectDecryptedBytes,
   decodeBase64Url,
   decodeMasterTransferKey,
@@ -10,8 +14,12 @@ import {
   deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
+  extractFileSlices,
+  normalizeTransferFiles,
   type TransferMetadata,
+  zeroByteBuffers,
 } from "@/lib/crypto";
+import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
 
 type RevealViewState =
@@ -21,18 +29,18 @@ type RevealViewState =
   | { kind: "ready" }
   | { kind: "decrypting"; completedChunks: number; totalChunks: number; label: string }
   | {
-      kind: "revealed_secret";
-      secretText: string;
-      metadata: TransferMetadata;
-      burnAfterView: boolean;
-    }
+    kind: "revealed_secret";
+    secretText: string;
+    metadata: TransferMetadata;
+    burnAfterView: boolean;
+  }
   | {
-      kind: "revealed_file";
-      filename: string;
-      downloadUrl: string;
-      metadata: TransferMetadata;
-      burnAfterView: boolean;
-    }
+    kind: "revealed_files";
+    files: BundleFileEntry[];
+    chunks: Uint8Array<ArrayBuffer>[];
+    metadata: TransferMetadata;
+    burnAfterView: boolean;
+  }
   | { kind: "error"; message: string };
 
 interface RevealApiResponse {
@@ -66,9 +74,14 @@ export function RevealTransferClient({
 }: RevealTransferClientProps) {
   const hasInitializedRef = useRef(false);
   const mtkRef = useRef<Uint8Array | null>(null);
-  const fileUrlRef = useRef<string | null>(null);
+  const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
+  const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
 
   const [state, setState] = useState<RevealViewState>({ kind: "initializing" });
+  const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
+    null,
+  );
+  const clipboard = useClipboardAutoClear(30);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [otpRequested, setOtpRequested] = useState(false);
@@ -83,7 +96,6 @@ export function RevealTransferClient({
     null,
   );
   const [showSecret, setShowSecret] = useState(false);
-  const [copiedSecret, setCopiedSecret] = useState(false);
 
   useEffect(() => {
     if (hasInitializedRef.current) {
@@ -123,10 +135,15 @@ export function RevealTransferClient({
   }, [initialAvailable]);
 
   useEffect(() => {
+    const activeDownloadUrls = activeDownloadUrlsRef.current;
     const clearSecrets = () => {
-      if (fileUrlRef.current) {
-        URL.revokeObjectURL(fileUrlRef.current);
-        fileUrlRef.current = null;
+      for (const url of activeDownloadUrls) {
+        URL.revokeObjectURL(url);
+      }
+      activeDownloadUrls.clear();
+      if (decryptedChunksRef.current.length > 0) {
+        zeroByteBuffers(decryptedChunksRef.current);
+        decryptedChunksRef.current = [];
       }
       if (mtkRef.current) {
         mtkRef.current.fill(0);
@@ -137,6 +154,7 @@ export function RevealTransferClient({
     window.addEventListener("pagehide", clearSecrets);
     return () => {
       window.removeEventListener("pagehide", clearSecrets);
+      clearSecrets();
     };
   }, []);
 
@@ -164,7 +182,7 @@ export function RevealTransferClient({
       setOtpRequested(true);
       setOtpNotice(
         data?.message ??
-          "If this email matches the intended recipient, a 6-digit verification code has been sent.",
+        "If this email matches the intended recipient, a 6-digit verification code has been sent.",
       );
     } catch (error) {
       setOtpNotice(
@@ -238,13 +256,13 @@ export function RevealTransferClient({
       const revealRes =
         Object.keys(bodyPayload).length > 0
           ? await fetch(`/api/transfers/${transferId}/reveal`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(bodyPayload),
-            })
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyPayload),
+          })
           : await fetch(`/api/transfers/${transferId}/reveal`, {
-              method: "POST",
-            });
+            method: "POST",
+          });
 
       if (revealRes.status === 401) {
         const errPayload = (await revealRes.json().catch(() => null)) as {
@@ -383,9 +401,11 @@ export function RevealTransferClient({
             }
           })(),
         );
+        zeroByteBuffers(decryptedParts);
         const secretText = new TextDecoder("utf-8", { fatal: true }).decode(
           combined,
         );
+        combined.fill(0);
         setShowSecret(false);
         setState({
           kind: "revealed_secret",
@@ -394,28 +414,17 @@ export function RevealTransferClient({
           burnAfterView: revealData.burn_after_view,
         });
       } else {
-        const blobParts: BlobPart[] = decryptedParts.map((part) => part);
-        const blob = new Blob(blobParts, {
-          type: metadata.mimeType || "application/octet-stream",
-        });
-        if (fileUrlRef.current) {
-          URL.revokeObjectURL(fileUrlRef.current);
+        if (decryptedChunksRef.current.length > 0) {
+          zeroByteBuffers(decryptedChunksRef.current);
         }
-        const objectUrl = URL.createObjectURL(blob);
-        fileUrlRef.current = objectUrl;
-        const filename = metadata.filename || "gateward-decrypted-file";
+        decryptedChunksRef.current = decryptedParts;
+        const files = normalizeTransferFiles(metadata, "gateward-decrypted-file");
 
-        const anchor = document.createElement("a");
-        anchor.href = objectUrl;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-
+        setPreviewEntry(null);
         setState({
-          kind: "revealed_file",
-          filename,
-          downloadUrl: objectUrl,
+          kind: "revealed_files",
+          files,
+          chunks: decryptedParts,
           metadata,
           burnAfterView: revealData.burn_after_view,
         });
@@ -436,13 +445,36 @@ export function RevealTransferClient({
     }
   }
 
-  async function handleCopySecret(secretText: string) {
-    try {
-      await navigator.clipboard.writeText(secretText);
-      setCopiedSecret(true);
-      window.setTimeout(() => setCopiedSecret(false), 2000);
-    } catch {
-      // Ignore clipboard permission errors cleanly
+  function handleDownloadEntry(entry: BundleFileEntry) {
+    if (state.kind !== "revealed_files") return;
+    const slices = extractFileSlices(
+      state.chunks,
+      entry.byteOffset,
+      entry.byteLength,
+    );
+    const blob = new Blob(slices, {
+      type: entry.mimeType || "application/octet-stream",
+    });
+    const objectUrl = URL.createObjectURL(blob);
+    activeDownloadUrlsRef.current.add(objectUrl);
+
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = entry.name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+
+    window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+      activeDownloadUrlsRef.current.delete(objectUrl);
+    }, 10_000);
+  }
+
+  function handleDownloadAllEntries() {
+    if (state.kind !== "revealed_files") return;
+    for (const entry of state.files) {
+      handleDownloadEntry(entry);
     }
   }
 
@@ -582,7 +614,7 @@ export function RevealTransferClient({
               {otpError && (
                 <p role="alert" className="mt-2 text-xs font-medium text-danger">
                   {otpError.code === "OTP_REQUIRED" ||
-                  otpError.attemptsRemaining === 0
+                    otpError.attemptsRemaining === 0
                     ? "Request a 6-digit verification code above before revealing."
                     : `Invalid verification code. ${otpError.attemptsRemaining} ${otpError.attemptsRemaining === 1 ? "attempt" : "attempts"} remaining for this code.`}
                 </p>
@@ -687,11 +719,16 @@ export function RevealTransferClient({
         </div>
 
         <div className="mt-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-xs text-muted uppercase">
               Plaintext ({formatBytes(state.metadata.originalSizeBytes)})
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <ClipboardCountdownPill
+                status={clipboard.status}
+                secondsLeft={clipboard.secondsLeft}
+                onClearNow={() => void clipboard.clearNow()}
+              />
               <button
                 type="button"
                 onClick={() => setShowSecret((prev) => !prev)}
@@ -701,13 +738,19 @@ export function RevealTransferClient({
               </button>
               <button
                 type="button"
-                onClick={() => handleCopySecret(state.secretText)}
+                onClick={() => void clipboard.copyWithAutoClear(state.secretText)}
                 className="rounded bg-accent px-3 py-1 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
               >
-                {copiedSecret ? "Copied" : "Copy to Clipboard"}
+                Copy to Clipboard
               </button>
             </div>
           </div>
+
+          {clipboard.errorMessage && (
+            <p className="mt-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+              {clipboard.errorMessage}
+            </p>
+          )}
 
           <pre className="mt-3 max-h-96 overflow-auto rounded-md border border-border bg-canvas p-4 font-mono text-sm break-all whitespace-pre-wrap text-zinc-100">
             {showSecret
@@ -719,7 +762,7 @@ export function RevealTransferClient({
     );
   }
 
-  if (state.kind === "revealed_file") {
+  if (state.kind === "revealed_files") {
     return (
       <div className="rounded-lg border border-border bg-surface p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
@@ -728,43 +771,86 @@ export function RevealTransferClient({
               AES-256-GCM integrity verified
             </span>
             <h1 className="mt-3 text-xl font-semibold text-zinc-50">
-              File Decrypted
+              {state.files.length === 1
+                ? "File Decrypted in RAM"
+                : `Encrypted Bundle Decrypted (${state.files.length} files)`}
             </h1>
+            <p className="mt-1 font-mono text-xs text-muted">
+              Total size: {formatBytes(state.metadata.originalSizeBytes)} · Held
+              in browser RAM only
+            </p>
           </div>
-          {state.burnAfterView && (
-            <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
-              BURNED ON REVEAL
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {state.burnAfterView && (
+              <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-xs text-warning">
+                BURNED ON REVEAL
+              </span>
+            )}
+            {state.files.length > 1 && (
+              <button
+                type="button"
+                onClick={handleDownloadAllEntries}
+                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+              >
+                Download All ({state.files.length})
+              </button>
+            )}
+          </div>
         </div>
 
-        <dl className="mt-6 grid gap-4 rounded-md border border-border bg-canvas p-4 sm:grid-cols-2">
-          <div>
-            <dt className="font-mono text-xs text-muted uppercase">Filename</dt>
-            <dd className="mt-1 font-mono text-sm break-all text-zinc-100">
-              {state.filename}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-mono text-xs text-muted uppercase">Size</dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
-              {formatBytes(state.metadata.originalSizeBytes)}
-            </dd>
-          </div>
-        </dl>
+        <ul className="mt-6 divide-y divide-border rounded-md border border-border bg-canvas">
+          {state.files.map((entry, idx) => {
+            const previewInfo = classifyPreviewableFile(
+              entry.name,
+              entry.mimeType,
+              entry.size,
+            );
+            const canPreview = previewInfo.kind !== "unsupported";
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-xs text-zinc-400">
-            Your browser download should start automatically.
-          </p>
-          <a
-            href={state.downloadUrl}
-            download={state.filename}
-            className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-          >
-            Download Again
-          </a>
-        </div>
+            return (
+              <li
+                key={`${entry.name}-${entry.byteOffset}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm text-zinc-100">
+                    {entry.name}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-muted">
+                    {formatBytes(entry.size)}
+                    {canPreview ? ` · ${previewInfo.label} previewable` : ""}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {canPreview && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewEntry(entry)}
+                      className="rounded border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/20"
+                    >
+                      Preview in RAM
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadEntry(entry)}
+                    className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+                  >
+                    Download
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <FilePreviewModal
+          file={previewEntry}
+          decryptedChunks={state.chunks}
+          onClose={() => setPreviewEntry(null)}
+          onDownload={handleDownloadEntry}
+        />
       </div>
     );
   }

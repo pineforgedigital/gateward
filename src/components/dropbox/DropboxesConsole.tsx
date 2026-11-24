@@ -1,18 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
 import {
+  type BundleFileEntry,
   decodeBase64Url,
   decryptChunks,
   decryptMetadata,
   deriveTransferKeys,
+  extractFileSlices,
+  normalizeTransferFiles,
   unwrapMtkForRecipient,
+  zeroByteBuffers,
 } from "@/lib/crypto";
 import type {
   DropboxSummaryItem,
   InboundTransferSummaryItem,
 } from "@/lib/dropboxes/validation";
+import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
 import { formatRemainingTime } from "@/lib/transfers/status";
 
@@ -67,16 +73,23 @@ export function DropboxesConsole({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Key unlock & decryption state
+  const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
+  const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
   const [unlockPassword, setUnlockPassword] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
   const [decryptProgressLabel, setDecryptProgressLabel] = useState<
     string | null
   >(null);
-  const [verifiedFileInfo, setVerifiedFileInfo] = useState<{
+  const [decryptedBundle, setDecryptedBundle] = useState<{
     transferId: string;
-    filename: string;
+    files: BundleFileEntry[];
+    totalSizeBytes: number;
+    chunks: Uint8Array<ArrayBuffer>[];
   } | null>(null);
+  const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
+    null,
+  );
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -85,10 +98,32 @@ export function DropboxesConsole({
       setNowMs(Date.now());
     }, 30_000);
 
+    const activeDownloadUrls = activeDownloadUrlsRef.current;
+    const clearRamBuffers = () => {
+      for (const url of activeDownloadUrls) {
+        URL.revokeObjectURL(url);
+      }
+      activeDownloadUrls.clear();
+      if (decryptedChunksRef.current.length > 0) {
+        zeroByteBuffers(decryptedChunksRef.current);
+        decryptedChunksRef.current = [];
+      }
+    };
+
+    window.addEventListener("pagehide", clearRamBuffers);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("pagehide", clearRamBuffers);
+      clearRamBuffers();
     };
   }, []);
+
+  useEffect(() => {
+    if (!keysUnlocked && decryptedChunksRef.current.length > 0) {
+      zeroByteBuffers(decryptedChunksRef.current);
+      decryptedChunksRef.current = [];
+    }
+  }, [keysUnlocked]);
 
   async function handleCreateDropbox(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -187,8 +222,50 @@ export function DropboxesConsole({
     }
   }
 
+  function wipeDecryptedRam() {
+    if (decryptedChunksRef.current.length > 0) {
+      zeroByteBuffers(decryptedChunksRef.current);
+      decryptedChunksRef.current = [];
+    }
+    setPreviewEntry(null);
+    setDecryptedBundle(null);
+  }
+
   function handleLockKeys() {
+    wipeDecryptedRam();
     lockKeys();
+  }
+
+  function handleDownloadEntry(entry: BundleFileEntry) {
+    if (!decryptedBundle) return;
+    const slices = extractFileSlices(
+      decryptedBundle.chunks,
+      entry.byteOffset,
+      entry.byteLength,
+    );
+    const blob = new Blob(slices, {
+      type: entry.mimeType || "application/octet-stream",
+    });
+    const objectUrl = URL.createObjectURL(blob);
+    activeDownloadUrlsRef.current.add(objectUrl);
+
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = entry.name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+      activeDownloadUrlsRef.current.delete(objectUrl);
+    }, 10_000);
+  }
+
+  function handleDownloadAllEntries() {
+    if (!decryptedBundle) return;
+    for (const entry of decryptedBundle.files) {
+      handleDownloadEntry(entry);
+    }
   }
 
   async function handleDecryptSubmission(item: InboundTransferSummaryItem) {
@@ -198,9 +275,9 @@ export function DropboxesConsole({
       return;
     }
 
+    wipeDecryptedRam();
     setDecryptingId(item.id);
     setDecryptProgressLabel("Requesting encrypted inbound payload...");
-    setVerifiedFileInfo(null);
     setErrorMessage(null);
 
     let mtk: Uint8Array | null = null;
@@ -279,19 +356,11 @@ export function DropboxesConsole({
         parts.push(part.plaintext);
       }
 
-      const blob = new Blob(parts, {
-        type: metadata.mimeType || "application/octet-stream",
-      });
-      const objectUrl = URL.createObjectURL(blob);
-      const filename = metadata.filename || `inbound-${item.id.slice(0, 8)}`;
-
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+      const files = normalizeTransferFiles(
+        metadata,
+        `inbound-${item.id.slice(0, 8)}`,
+      );
+      decryptedChunksRef.current = parts;
 
       setInboundTransfers((prev) =>
         prev.map((t) =>
@@ -304,7 +373,12 @@ export function DropboxesConsole({
             : t,
         ),
       );
-      setVerifiedFileInfo({ transferId: item.id, filename });
+      setDecryptedBundle({
+        transferId: item.id,
+        files,
+        totalSizeBytes: metadata.originalSizeBytes,
+        chunks: parts,
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -609,13 +683,93 @@ export function DropboxesConsole({
           </div>
         )}
 
-        {verifiedFileInfo && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded border border-accent/40 bg-accent/10 px-4 py-3 text-xs">
-            <span className="font-mono text-accent">
-              AES-256-GCM integrity verified · {verifiedFileInfo.filename}
-            </span>
+        {keysUnlocked && decryptedBundle && (
+          <div className="mt-4 space-y-3 rounded-md border border-accent/40 bg-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-mono text-xs text-accent">
+                  AES-256-GCM integrity verified · {decryptedBundle.files.length}{" "}
+                  {decryptedBundle.files.length === 1 ? "file" : "files"} in RAM (
+                  {formatBytes(decryptedBundle.totalSizeBytes)})
+                </p>
+                <p className="font-mono text-[11px] text-muted">
+                  Transfer {decryptedBundle.transferId}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {decryptedBundle.files.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadAllEntries}
+                    className="rounded bg-accent px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                  >
+                    Download All
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={wipeDecryptedRam}
+                  className="rounded border border-border bg-elevated px-2.5 py-1 text-xs text-muted hover:text-zinc-200"
+                >
+                  Wipe RAM
+                </button>
+              </div>
+            </div>
+
+            <ul className="divide-y divide-border rounded border border-border bg-surface">
+              {decryptedBundle.files.map((entry, idx) => {
+                const previewInfo = classifyPreviewableFile(
+                  entry.name,
+                  entry.mimeType,
+                  entry.size,
+                );
+                const canPreview = previewInfo.kind !== "unsupported";
+
+                return (
+                  <li
+                    key={`${entry.name}-${entry.byteOffset}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-zinc-100">
+                        {entry.name}
+                      </p>
+                      <p className="font-mono text-[11px] text-muted">
+                        {formatBytes(entry.size)}
+                        {canPreview ? ` · ${previewInfo.label} previewable` : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {canPreview && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewEntry(entry)}
+                          className="rounded border border-accent/40 bg-accent/10 px-2.5 py-1 text-xs text-accent hover:bg-accent/20"
+                        >
+                          Preview in RAM
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadEntry(entry)}
+                        className="rounded bg-accent px-3 py-1 font-semibold text-zinc-950 hover:bg-emerald-400"
+                      >
+                        Download
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
+
+        <FilePreviewModal
+          file={keysUnlocked ? previewEntry : null}
+          decryptedChunks={keysUnlocked && decryptedBundle ? decryptedBundle.chunks : null}
+          onClose={() => setPreviewEntry(null)}
+          onDownload={handleDownloadEntry}
+        />
 
         {inboundTransfers.length === 0 ? (
           <div className="py-8 text-center font-mono text-xs text-muted">

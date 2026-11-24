@@ -186,6 +186,132 @@ export function fromBytes(bytes: Uint8Array): ChunkByteSource {
   };
 }
 
+/**
+ * Virtually concatenates multiple lazy `ChunkByteSource` inputs without copying
+ * all files into RAM at once, slicing lazily across file boundaries per 5 MiB chunk.
+ */
+export function fromMultiSource(
+  sources: readonly ChunkByteSource[],
+): ChunkByteSource {
+  const spans: { source: ChunkByteSource; start: number; end: number }[] = [];
+  let totalSize = 0;
+
+  for (const source of sources) {
+    const start = totalSize;
+    const end = start + source.size;
+    spans.push({ source, start, end });
+    totalSize = end;
+  }
+
+  return {
+    size: totalSize,
+    async slice(start: number, end: number): Promise<Uint8Array> {
+      if (start < 0 || end < start || end > totalSize) {
+        throw new GatewardCryptoError(
+          "INVALID_CHUNK",
+          `Slice bounds [${start}, ${end}) exceed bundle size (${totalSize}).`,
+        );
+      }
+      const targetLength = end - start;
+      if (targetLength === 0) {
+        return new Uint8Array(0);
+      }
+
+      const out = new Uint8Array(targetLength);
+      let outOffset = 0;
+
+      for (const span of spans) {
+        if (span.end <= start) continue;
+        if (span.start >= end) break;
+
+        const localStart = Math.max(0, start - span.start);
+        const localEnd = Math.min(span.source.size, end - span.start);
+        if (localEnd > localStart) {
+          const slicePart = await span.source.slice(localStart, localEnd);
+          out.set(slicePart, outOffset);
+          outOffset += slicePart.byteLength;
+        }
+      }
+
+      return out;
+    },
+  };
+}
+
+/**
+ * Wraps multiple `File` / `Blob` objects as a single lazy `ChunkByteSource`.
+ */
+export function fromBlobs(blobs: readonly Blob[]): ChunkByteSource {
+  return fromMultiSource(blobs.map(fromBlob));
+}
+
+/**
+ * Extracts zero-copy subarray slices covering `[byteOffset, byteOffset + byteLength)`
+ * across decrypted chunks for selective in-RAM preview or single-file download.
+ */
+export function extractFileSlices(
+  decryptedChunks: readonly Uint8Array<ArrayBuffer>[],
+  byteOffset: number,
+  byteLength: number,
+): Uint8Array<ArrayBuffer>[] {
+  if (
+    !Number.isSafeInteger(byteOffset) ||
+    byteOffset < 0 ||
+    !Number.isSafeInteger(byteLength) ||
+    byteLength < 0
+  ) {
+    throw new GatewardCryptoError(
+      "INVALID_CHUNK",
+      "File extraction byteOffset and byteLength must be non-negative safe integers.",
+    );
+  }
+
+  if (byteLength === 0) {
+    return [];
+  }
+
+  const targetEnd = byteOffset + byteLength;
+  const totalAvailable = decryptedChunks.reduce(
+    (sum, chunk) => sum + chunk.byteLength,
+    0,
+  );
+  if (targetEnd > totalAvailable) {
+    throw new GatewardCryptoError(
+      "TRUNCATED_STREAM",
+      `Bundle byte range [${byteOffset}, ${targetEnd}) exceeds decrypted size (${totalAvailable}).`,
+    );
+  }
+
+  const slices: Uint8Array<ArrayBuffer>[] = [];
+  let cursor = 0;
+
+  for (const chunk of decryptedChunks) {
+    const chunkStart = cursor;
+    const chunkEnd = cursor + chunk.byteLength;
+    cursor = chunkEnd;
+
+    if (chunkEnd <= byteOffset) continue;
+    if (chunkStart >= targetEnd) break;
+
+    const localStart = Math.max(0, byteOffset - chunkStart);
+    const localEnd = Math.min(chunk.byteLength, targetEnd - chunkStart);
+    if (localEnd > localStart) {
+      slices.push(chunk.subarray(localStart, localEnd));
+    }
+  }
+
+  return slices;
+}
+
+/**
+ * Explicitly zeros an array of decrypted byte buffers in RAM.
+ */
+export function zeroByteBuffers(buffers: readonly Uint8Array[]): void {
+  for (const buf of buffers) {
+    buf.fill(0);
+  }
+}
+
 function isBlob(value: unknown): value is Blob {
   return typeof Blob !== "undefined" && value instanceof Blob;
 }

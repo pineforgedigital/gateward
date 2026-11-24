@@ -439,19 +439,25 @@ async function assertS3Present(s3, transferUuid) {
   );
 }
 
-async function assertS3Gone(s3, transferUuid) {
-  let missing = false;
-  try {
-    await s3.send(
-      new HeadObjectCommand({
-        Bucket: S3_BUCKET,
-        Key: `transfers/${transferUuid}/chunk-0`,
-      }),
+async function assertS3Gone(s3, transferUuid, chunkCount = 1) {
+  for (let c = 0; c < chunkCount; c++) {
+    let missing = false;
+    try {
+      await s3.send(
+        new HeadObjectCommand({
+          Bucket: S3_BUCKET,
+          Key: `transfers/${transferUuid}/chunk-${c}`,
+        }),
+      );
+    } catch {
+      missing = true;
+    }
+    assert.equal(
+      missing,
+      true,
+      `Expected MinIO chunk-${c} for ${transferUuid} to be purged`,
     );
-  } catch {
-    missing = true;
   }
-  assert.equal(missing, true, `Expected MinIO chunk for ${transferUuid} to be purged`);
 }
 
 async function verifyAuditChainEntries(entries, ownerUserId) {
@@ -589,7 +595,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/10] Server ready at ${BASE_URL}`);
+    console.log(`[1/11] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -689,7 +695,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/10] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/11] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -792,7 +798,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/10] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/11] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -899,7 +905,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/10] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/11] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     const badBrand = await alice.req("/api/settings/branding", {
@@ -1072,7 +1078,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/10] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/11] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1216,7 +1222,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/10] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/11] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1272,7 +1278,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/10] Sliding-window 429 rate limiting passed");
+    console.log("[7/11] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1301,7 +1307,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/10] Public CSP headers & reaper cleanup passed");
+    console.log("[8/11] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1692,7 +1698,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/10] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/11] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1785,12 +1791,18 @@ async function main() {
 
     const bobAuditFull = await bob.req("/api/audit?verify=1");
     assert.equal(bobAuditFull.status, 200);
-    assert.ok(bobAuditFull.json.events.length >= 1);
-    const verifiedBobCount = await verifyAuditChainEntries(
-      bobAuditFull.json.events,
-      bobBundle.id,
+    assert.equal(bobAuditFull.json.events.length, 0);
+
+    // Bob sees incoming contact_drop audit events labeled as Peer Chain with valid SHA-256 digests
+    const bobAuditVisible = await bob.req("/api/audit");
+    assert.equal(bobAuditVisible.status, 200);
+    assert.ok(bobAuditVisible.json.events.length >= 2);
+    assert.ok(
+      bobAuditVisible.json.events.every(
+        (ev) => ev.is_own_chain === false && ev.chain_user_id === aliceBundle.id,
+      ),
     );
-    assert.equal(verifiedBobCount, bobAuditFull.json.events.length);
+    await verifyAuditChainEntries(bobAuditVisible.json.events, bobBundle.id);
 
     const filteredSplitAudit = await alice.req(
       `/api/audit?transfer_id=${splitEmailId}`,
@@ -1802,7 +1814,207 @@ async function main() {
     }
 
     console.log(
-      "[10/10] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/11] KEK private labels & SHA-256 hash-chained audit verification passed",
+    );
+
+    // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
+    const CHUNK_5MIB = 5 * 1024 * 1024;
+    const bundleFileA = textEncoder.encode("DB_HOST=postgres\nMODE=zero_knowledge\n");
+    const bundleFileB = new Uint8Array(CHUNK_5MIB);
+    bundleFileB.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    for (let i = 8; i < bundleFileB.byteLength; i += 4096) {
+      bundleFileB[i] = i & 0xff;
+    }
+    const bundleFileC = textEncoder.encode("%PDF-1.4\n%gateward-bundle-test\n");
+
+    const bundleTotalSize =
+      bundleFileA.byteLength + bundleFileB.byteLength + bundleFileC.byteLength;
+    const bundleConcat = new Uint8Array(bundleTotalSize);
+    bundleConcat.set(bundleFileA, 0);
+    bundleConcat.set(bundleFileB, bundleFileA.byteLength);
+    bundleConcat.set(
+      bundleFileC,
+      bundleFileA.byteLength + bundleFileB.byteLength,
+    );
+
+    const bundleManifest = {
+      version: 2,
+      kind: "bundle",
+      files: [
+        {
+          name: ".env.production",
+          mimeType: "text/plain",
+          size: bundleFileA.byteLength,
+          byteOffset: 0,
+          byteLength: bundleFileA.byteLength,
+        },
+        {
+          name: "diagram.png",
+          mimeType: "image/png",
+          size: bundleFileB.byteLength,
+          byteOffset: bundleFileA.byteLength,
+          byteLength: bundleFileB.byteLength,
+        },
+        {
+          name: "statement.pdf",
+          mimeType: "application/pdf",
+          size: bundleFileC.byteLength,
+          byteOffset: bundleFileA.byteLength + bundleFileB.byteLength,
+          byteLength: bundleFileC.byteLength,
+        },
+      ],
+      originalSizeBytes: bundleTotalSize,
+      chunkCount: 2,
+      chunkSizeBytes: CHUNK_5MIB,
+    };
+
+    const bundleInit = await alice.req("/api/transfers/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chunk_count: 2,
+        total_size_bytes: bundleTotalSize,
+        ttl_seconds: 86400,
+        burn_after_view: true,
+      }),
+    });
+    assert.equal(bundleInit.status, 201);
+    assert.equal(bundleInit.json.upload_urls.length, 2);
+    const bundleId = bundleInit.json.transfer_uuid;
+    createdTransferIds.push(bundleId);
+
+    const bundleMtk = webcrypto.getRandomValues(new Uint8Array(32));
+    const bundleKeys = await deriveTransferKeys(bundleMtk, bundleId);
+    const bundleEncMeta = await encryptAesGcm(
+      bundleKeys.metadataKey,
+      textEncoder.encode(JSON.stringify(bundleManifest)),
+      textEncoder.encode(bundleId),
+    );
+    const bundleChunk0 = await encryptAesGcm(
+      bundleKeys.payloadKey,
+      bundleConcat.subarray(0, CHUNK_5MIB),
+      buildChunkAad(bundleId, 0, false),
+    );
+    const bundleChunk1 = await encryptAesGcm(
+      bundleKeys.payloadKey,
+      bundleConcat.subarray(CHUNK_5MIB),
+      buildChunkAad(bundleId, 1, true),
+    );
+
+    assert.equal(
+      (
+        await fetch(bundleInit.json.upload_urls[0], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: bundleChunk0,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await fetch(bundleInit.json.upload_urls[1], {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: bundleChunk1,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await alice.req(`/api/transfers/${bundleId}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ encrypted_metadata: b64uEncode(bundleEncMeta) }),
+        })
+      ).status,
+      200,
+    );
+
+    // Check strict CSP headers on /d/[id] (includes frame-src blob: & object-src 'none')
+    const bundlePageRes = await fetch(`${BASE_URL}/d/${bundleId}`);
+    assert.equal(bundlePageRes.status, 200);
+    const bundleCsp = bundlePageRes.headers.get("content-security-policy") ?? "";
+    assert.ok(bundleCsp.includes("default-src 'none'"));
+    assert.ok(bundleCsp.includes("frame-src blob:"));
+    assert.ok(bundleCsp.includes("object-src 'none'"));
+
+    const bundleRevJar = new ClientJar("198.51.100.95");
+    const bundleRev = await bundleRevJar.req(
+      `/api/transfers/${bundleId}/reveal`,
+      { method: "POST" },
+    );
+    assert.equal(bundleRev.status, 200);
+    assert.equal(bundleRev.json.download_urls.length, 2);
+
+    const decMetaBytes = await decryptAesGcm(
+      bundleKeys.metadataKey,
+      b64uDecode(bundleRev.json.encrypted_metadata),
+      textEncoder.encode(bundleId),
+    );
+    const decManifest = JSON.parse(textDecoder.decode(decMetaBytes));
+    assert.equal(decManifest.version, 2);
+    assert.equal(decManifest.files.length, 3);
+
+    const decChunk0 = await decryptAesGcm(
+      bundleKeys.payloadKey,
+      new Uint8Array(
+        await (await fetch(bundleRev.json.download_urls[0])).arrayBuffer(),
+      ),
+      buildChunkAad(bundleId, 0, false),
+    );
+    const decChunk1 = await decryptAesGcm(
+      bundleKeys.payloadKey,
+      new Uint8Array(
+        await (await fetch(bundleRev.json.download_urls[1])).arrayBuffer(),
+      ),
+      buildChunkAad(bundleId, 1, true),
+    );
+
+    assert.equal(
+      (
+        await bundleRevJar.req(`/api/transfers/${bundleId}/confirm-burn`, {
+          method: "POST",
+        })
+      ).status,
+      200,
+    );
+    await assertS3Gone(s3, bundleId, 2);
+
+    const extractRange = (chunks, byteOffset, byteLength) => {
+      const out = new Uint8Array(byteLength);
+      let outPos = 0;
+      let cursor = 0;
+      const targetEnd = byteOffset + byteLength;
+      for (const ch of chunks) {
+        const cStart = cursor;
+        const cEnd = cursor + ch.byteLength;
+        cursor = cEnd;
+        if (cEnd <= byteOffset || cStart >= targetEnd) continue;
+        const lStart = Math.max(0, byteOffset - cStart);
+        const lEnd = Math.min(ch.byteLength, targetEnd - cStart);
+        out.set(ch.subarray(lStart, lEnd), outPos);
+        outPos += lEnd - lStart;
+      }
+      return out;
+    };
+
+    const chunks = [decChunk0, decChunk1];
+    assert.deepEqual(
+      extractRange(chunks, decManifest.files[0].byteOffset, decManifest.files[0].byteLength),
+      bundleFileA,
+    );
+    assert.deepEqual(
+      extractRange(chunks, decManifest.files[1].byteOffset, decManifest.files[1].byteLength),
+      bundleFileB,
+    );
+    assert.deepEqual(
+      extractRange(chunks, decManifest.files[2].byteOffset, decManifest.files[2].byteLength),
+      bundleFileC,
+    );
+    console.log(
+      "[11/11] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
@@ -1815,14 +2027,16 @@ async function main() {
     try {
       await clearMailpitMessages().catch(() => undefined);
       for (const tid of createdTransferIds) {
-        await s3
-          .send(
-            new DeleteObjectCommand({
-              Bucket: S3_BUCKET,
-              Key: `transfers/${tid}/chunk-0`,
-            }),
-          )
-          .catch(() => undefined);
+        for (let c = 0; c < 4; c++) {
+          await s3
+            .send(
+              new DeleteObjectCommand({
+                Bucket: S3_BUCKET,
+                Key: `transfers/${tid}/chunk-${c}`,
+              }),
+            )
+            .catch(() => undefined);
+        }
       }
       await pool.query(`DELETE FROM rate_limits`).catch(() => undefined);
       if (createdTransferIds.length > 0) {

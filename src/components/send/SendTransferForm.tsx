@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import {
+  buildBundleManifest,
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
   decodeBase64Url,
@@ -13,6 +15,7 @@ import {
   encryptChunks,
   encryptMetadata,
   encryptTransferLabel,
+  fromBlobs,
   generateMasterTransferKey,
   generatePinSalt,
   generateServerKeyShare,
@@ -144,7 +147,6 @@ export function SendTransferForm({
 }: SendTransferFormProps) {
   const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
     useVaultKey();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dispatchInFlightRef = useRef(false);
 
   const [mode, setMode] = useState<PayloadMode>("secret");
@@ -152,8 +154,7 @@ export function SendTransferForm({
     useState<DeliveryChannel>("magic_link");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [secretText, setSecretText] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [presetId, setPresetId] = useState<ExpirationPresetId>("24h");
   const [pinEnabled, setPinEnabled] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -197,14 +198,23 @@ export function SendTransferForm({
 
   const secretBytesLength =
     mode === "secret" ? new TextEncoder().encode(secretText).byteLength : 0;
+  const selectedBundleBytes = selectedFiles.reduce(
+    (sum, file) => sum + file.size,
+    0,
+  );
   const activePayloadBytes =
-    mode === "secret" ? secretBytesLength : (selectedFile?.size ?? 0);
+    mode === "secret" ? secretBytesLength : selectedBundleBytes;
   const plannedChunks =
-    mode === "file" && selectedFile
-      ? calculateChunkCount(selectedFile.size)
+    mode === "file" && selectedFiles.length > 0
+      ? calculateChunkCount(selectedBundleBytes)
       : mode === "secret" && secretBytesLength > 0
         ? calculateChunkCount(secretBytesLength)
         : 0;
+
+  const maxUploadBytes =
+    matchedContact !== null
+      ? 5 * 1024 * 1024 * 1024
+      : 10 * 1024 * 1024 * 1024;
 
   const canSubmit =
     !isSubmitting &&
@@ -212,7 +222,7 @@ export function SendTransferForm({
     (deliveryChannel !== "email" ||
       (normalizedEmail.length > 0 && isValidEmailInput)) &&
     ((mode === "secret" && secretText.length > 0) ||
-      (mode === "file" && selectedFile !== null));
+      (mode === "file" && selectedFiles.length > 0));
 
   const dispatchPendingEmail = useCallback(async (pending: PendingUndoSend) => {
     if (dispatchInFlightRef.current) return;
@@ -325,14 +335,9 @@ export function SendTransferForm({
     dispatchPendingEmail,
   ]);
 
-  function handleSelectFile(file: File | null) {
-    setSelectedFile(file);
-    setErrorMessage(null);
-  }
-
   function handleReset() {
     setSecretText("");
-    setSelectedFile(null);
+    setSelectedFiles([]);
     setRecipientEmail("");
     setPinEnabled(false);
     setPinInput("");
@@ -348,9 +353,6 @@ export function SendTransferForm({
     setEmailError(null);
     setCompleted(null);
     setCopied(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   }
 
   async function handleCopyLink() {
@@ -449,30 +451,41 @@ export function SendTransferForm({
     try {
       const secretBytes =
         mode === "secret" ? new TextEncoder().encode(secretText) : null;
-      const payloadInput = mode === "secret" ? secretBytes! : selectedFile!;
       const totalSizeBytes =
-        mode === "secret" ? secretBytes!.byteLength : selectedFile!.size;
-      const chunkCount = calculateChunkCount(totalSizeBytes);
+        mode === "secret" ? secretBytes!.byteLength : selectedBundleBytes;
 
-      const metadata: TransferMetadata =
-        mode === "secret"
-          ? {
-              version: 1,
-              kind: "secret",
-              mimeType: "text/plain; charset=utf-8",
-              originalSizeBytes: totalSizeBytes,
-              chunkCount,
-              chunkSizeBytes: CHUNK_SIZE_BYTES,
-            }
-          : {
-              version: 1,
-              kind: "file",
-              filename: selectedFile!.name,
-              mimeType: selectedFile!.type || "application/octet-stream",
-              originalSizeBytes: totalSizeBytes,
-              chunkCount,
-              chunkSizeBytes: CHUNK_SIZE_BYTES,
-            };
+      let metadata: TransferMetadata;
+      let payloadInput: Uint8Array | Blob | ReturnType<typeof fromBlobs>;
+      if (mode === "secret") {
+        const chunkCount = calculateChunkCount(totalSizeBytes);
+        metadata = {
+          version: 1,
+          kind: "secret",
+          mimeType: "text/plain; charset=utf-8",
+          originalSizeBytes: totalSizeBytes,
+          chunkCount,
+          chunkSizeBytes: CHUNK_SIZE_BYTES,
+        };
+        payloadInput = secretBytes!;
+      } else if (selectedFiles.length === 1) {
+        const single = selectedFiles[0]!;
+        const chunkCount = calculateChunkCount(single.size);
+        metadata = {
+          version: 1,
+          kind: "file",
+          filename: single.name,
+          mimeType: single.type || "application/octet-stream",
+          originalSizeBytes: single.size,
+          chunkCount,
+          chunkSizeBytes: CHUNK_SIZE_BYTES,
+        };
+        payloadInput = single;
+      } else {
+        metadata = buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES);
+        payloadInput = fromBlobs(selectedFiles);
+      }
+
+      const chunkCount = metadata.chunkCount;
 
       if (deliveryChannel === "email" && matchedContact !== null) {
         setProgress({
@@ -573,7 +586,7 @@ export function SendTransferForm({
         });
         setUndoSecondsLeft(UNDO_SEND_SECONDS);
         setSecretText("");
-        setSelectedFile(null);
+        setSelectedFiles([]);
         setPrivateLabel("");
         setPrivateNote("");
         setPrivateTagsInput("");
@@ -752,7 +765,7 @@ export function SendTransferForm({
       }
 
       setSecretText("");
-      setSelectedFile(null);
+      setSelectedFiles([]);
       setPinInput("");
       setPinEnabled(false);
       setShowPin(false);
@@ -1160,71 +1173,21 @@ export function SendTransferForm({
             />
           </div>
         ) : (
-          <div>
+          <div className="space-y-2">
             <span className="block font-mono text-xs text-muted uppercase">
-              Encrypted File (5 MiB chunk streaming)
+              Encrypted Files or Multi-File Bundle (5 MiB chunk streaming)
             </span>
-            <input
-              ref={fileInputRef}
-              type="file"
+            <MultiFileDropzone
+              inputId="transfer-file-input"
+              files={selectedFiles}
+              maxTotalBytes={maxUploadBytes}
               disabled={isSubmitting}
-              onChange={(e) =>
-                handleSelectFile(e.target.files?.[0] ?? null)
-              }
-              className="sr-only"
-              id="transfer-file-input"
+              onChange={(nextFiles) => {
+                setSelectedFiles(nextFiles);
+                setErrorMessage(null);
+              }}
+              onValidationError={(msg) => setErrorMessage(msg)}
             />
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => !isSubmitting && fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && !isSubmitting) {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (!isSubmitting) setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                if (isSubmitting) return;
-                handleSelectFile(e.dataTransfer.files?.[0] ?? null);
-              }}
-              className={`mt-2 flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-6 py-10 text-center transition-colors ${
-                isDragging
-                  ? "border-accent bg-accent/10"
-                  : "border-border bg-canvas hover:border-zinc-500"
-              }`}
-            >
-              {selectedFile ? (
-                <div className="space-y-1">
-                  <p className="font-mono text-sm font-medium text-zinc-100">
-                    {selectedFile.name}
-                  </p>
-                  <p className="font-mono text-xs text-muted">
-                    {formatBytes(selectedFile.size)} · {plannedChunks}{" "}
-                    {plannedChunks === 1 ? "chunk" : "chunks"}
-                  </p>
-                  <p className="pt-2 text-xs text-accent">
-                    Click or drop another file to replace
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-medium text-zinc-200">
-                    Drag and drop a file here, or click to browse
-                  </p>
-                  <p className="font-mono text-xs text-muted">
-                    Encrypted chunk-by-chunk locally before upload
-                  </p>
-                </div>
-              )}
-            </div>
           </div>
         )}
       </div>
