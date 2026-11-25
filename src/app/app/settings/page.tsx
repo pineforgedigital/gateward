@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
-import { AccountSecurityPanel } from "@/components/settings/AccountSecurityPanel";
-import { BrandingEditor } from "@/components/settings/BrandingEditor";
+import { type PasskeySummary } from "@/components/settings/PasskeyManager";
+import { SettingsConsole } from "@/components/settings/SettingsConsole";
 import {
-  PasskeyManager,
-  type PasskeySummary,
-} from "@/components/settings/PasskeyManager";
+  Card,
+  CardContent,
+  CopyButton,
+  SectionHeader,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 import { computePublicKeyFingerprint, decodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
@@ -85,51 +87,59 @@ export default async function SettingsPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {previewAccentCss && <style nonce={nonce}>{previewAccentCss}</style>}
 
-      <section className="rounded-lg border border-border bg-surface p-6 sm:p-8">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Account &amp; Identity Keys
-        </p>
-        <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
-          Zero-Knowledge Account Settings
-        </h1>
-
-        <dl className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-          <div>
-            <dt className="font-mono text-xs text-muted uppercase">Email</dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
-              {session.user.email}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-mono text-xs text-muted uppercase">
-              Account Created
-            </dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
-              {new Date(session.user.createdAt).toLocaleDateString()}
-            </dd>
-          </div>
-          <div className="sm:col-span-2">
-            <dt className="font-mono text-xs text-muted uppercase">
-              X25519 Public Key Fingerprint (SHA-256)
-            </dt>
-            <dd className="mt-1 rounded border border-border bg-canvas px-3 py-2 font-mono text-xs break-all text-accent">
-              {fingerprint}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <BrandingEditor
-        initialBranding={initialBranding}
-        planTier={session.user.planTier}
+      <SectionHeader
+        as="h1"
+        eyebrow="Account & Identity Keys"
+        title="Zero-Knowledge Account Settings"
+        description="Manage hardware passkeys, WebAuthn PRF vault unlock, key rotation, active sessions, and custom client portal branding."
       />
 
-      <PasskeyManager initialPasskeys={initialPasskeys} />
+      <Card>
+        <CardContent>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="font-mono text-xs text-muted uppercase">Email</dt>
+              <dd className="mt-1 font-mono text-sm text-fg">
+                {session.user.email}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-xs text-muted uppercase">
+                Account Created
+              </dt>
+              <dd className="mt-1 font-mono text-sm text-fg">
+                {new Date(session.user.createdAt).toLocaleDateString()}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="font-mono text-xs text-muted uppercase">
+                  X25519 Public Key Fingerprint (SHA-256)
+                </dt>
+                <CopyButton
+                  value={fingerprint}
+                  label="Copy Fingerprint"
+                  copiedLabel="Copied"
+                  size="sm"
+                />
+              </div>
+              <dd className="mt-1.5 rounded-md border border-border bg-canvas px-3 py-2 font-mono text-xs break-all text-accent">
+                {fingerprint}
+              </dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
 
-      <AccountSecurityPanel canChangePassword={canChangePassword} />
+      <SettingsConsole
+        initialPasskeys={initialPasskeys}
+        initialBranding={initialBranding}
+        canChangePassword={canChangePassword}
+        planTier={session.user.planTier}
+      />
     </div>
   );
 }

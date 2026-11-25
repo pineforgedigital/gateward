@@ -4,10 +4,17 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { CloseIcon } from "@/components/ui/icons";
 import { acquireBodyScrollLock } from "@/components/ui/scroll-lock";
 
+const DRAWER_SIZE_CLASSES = {
+  sm: "max-w-xs",
+  md: "max-w-md",
+  lg: "max-w-xl",
+} as const;
+
 export interface DrawerProps {
   isOpen: boolean;
   onClose: () => void;
   side?: "left" | "right";
+  size?: keyof typeof DRAWER_SIZE_CLASSES;
   eyebrow?: string;
   title: string;
   description?: string;
@@ -21,6 +28,7 @@ export function Drawer({
   isOpen,
   onClose,
   side = "right",
+  size = "sm",
   eyebrow,
   title,
   description,
@@ -90,7 +98,7 @@ export function Drawer({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`flex h-full w-full max-w-xs flex-col bg-surface text-fg shadow-2xl focus:outline-none ${
+        className={`flex h-full w-full ${DRAWER_SIZE_CLASSES[size]} flex-col bg-surface text-fg shadow-2xl focus:outline-none ${
           side === "left"
             ? "border-r border-border"
             : "border-l border-border"

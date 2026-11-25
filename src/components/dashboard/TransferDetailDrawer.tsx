@@ -3,6 +3,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  CopyButton,
+  DownloadIcon,
+  Drawer,
+  Input,
+  StatusBadge,
+  Textarea,
+  buttonStyles,
+} from "@/components/ui";
+import {
   decodeBase64Url,
   decryptRecipientAck,
   encodeBase64Url,
@@ -67,6 +79,7 @@ export function TransferDetailDrawer({
     userId,
     isUnlocked,
     canUnlockWithPassword,
+    canUnlockWithPasskeyPrf,
     getKek,
     getPrivateKey,
     openUnlockModal,
@@ -210,27 +223,13 @@ export function TransferDetailDrawer({
     };
   }, [item]);
 
-  useEffect(() => {
-    if (!item) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [item, onClose]);
-
-  if (!item) {
-    return null;
-  }
-
   const canRevoke =
-    item.liveStatus === "active" ||
-    item.liveStatus === "viewed" ||
-    item.liveStatus === "pending";
+    item !== null &&
+    (item.liveStatus === "active" ||
+      item.liveStatus === "viewed" ||
+      item.liveStatus === "pending");
+
+  const canUnlockVault = canUnlockWithPassword || canUnlockWithPasskeyPrf;
 
   function openLabelEditor() {
     setLabelInput(decryptedLabel?.label ?? "");
@@ -345,194 +344,207 @@ export function TransferDetailDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="drawer-transfer-title"
-      onClick={onClose}
-    >
-      <div
-        className="flex h-full w-full max-w-xl flex-col justify-between overflow-y-auto border-l border-border bg-surface p-6 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="space-y-6">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="min-w-0">
-              <p className="font-mono text-xs tracking-widest text-accent uppercase">
-                Transfer Inspector
-              </p>
-              <h2
-                id="drawer-transfer-title"
-                className="mt-1 truncate text-lg font-semibold text-zinc-50"
-              >
-                {decryptedLabel ? decryptedLabel.label : item.id}
-              </h2>
-              {decryptedLabel && (
-                <p className="mt-0.5 font-mono text-xs break-all text-muted">
-                  {item.id}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="shrink-0 rounded border border-border bg-elevated px-2.5 py-1 font-mono text-xs text-muted hover:text-zinc-100"
+    <Drawer
+      isOpen={Boolean(item)}
+      onClose={onClose}
+      side="right"
+      size="lg"
+      eyebrow="Transfer Inspector"
+      title={item ? (decryptedLabel ? decryptedLabel.label : item.id) : ""}
+      description={item ? `ID: ${item.id}` : undefined}
+      footer={
+        item && canRevoke ? (
+          confirmBurn ? (
+            <AlertBanner
+              variant="danger"
+              title="Permanently purge MinIO/R2 chunks and shred server key share?"
+              action={
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isBurning}
+                    onClick={() => setConfirmBurn(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    loading={isBurning}
+                    loadingLabel="Purging..."
+                    onClick={() => void handleDrawerBurn()}
+                  >
+                    Confirm Burn Now
+                  </Button>
+                </div>
+              }
             >
-              Close
-            </button>
+              This action is irreversible and destroys all active chunks.
+            </AlertBanner>
+          ) : (
+            <Button
+              type="button"
+              variant="danger"
+              fullWidth
+              onClick={() => setConfirmBurn(true)}
+            >
+              Burn &amp; Purge Transfer Immediately
+            </Button>
+          )
+        ) : undefined
+      }
+    >
+      {item && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={item.liveStatus} />
+              <Badge variant="neutral" size="sm">
+                {getChannelDisplay(item)}
+              </Badge>
+            </div>
+            <CopyButton
+              value={item.id}
+              label="Copy ID"
+              copiedLabel="Copied ID"
+              variant="outline"
+              size="sm"
+            />
           </div>
 
           {/* Private KEK-Encrypted Label Card */}
-          <section className="rounded-md border border-border bg-canvas p-4">
+          <section className="rounded-md border border-border bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-xs text-muted uppercase">
+              <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
                 Zero-Knowledge Label &amp; Notes
               </p>
               {item.canEditLabel && isUnlocked && !isEditingLabel && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={openLabelEditor}
-                  className="rounded border border-border bg-elevated px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-accent/60 hover:text-accent"
                 >
                   {item.encryptedSenderLabel ? "Edit Label" : "+ Add Label"}
-                </button>
+                </Button>
               )}
             </div>
 
             {!item.canEditLabel ? (
               <p className="mt-2 text-xs text-muted">
-                Received from a verified contact—sender private labels are
+                Received from a verified contact — sender private labels are
                 encrypted exclusively under the sender&apos;s KEK.
               </p>
             ) : !isUnlocked ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded border border-border bg-surface p-3">
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-fg-secondary">
                   {item.encryptedSenderLabel
                     ? "Encrypted private label stored. Unlock Vault to decrypt or edit."
                     : "Unlock Vault to attach an encrypted private label to this transfer."}
                 </p>
-                <button
+                <Button
                   type="button"
-                  disabled={!canUnlockWithPassword}
+                  variant="primary"
+                  size="sm"
+                  disabled={!canUnlockVault}
                   onClick={openUnlockModal}
-                  className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
                 >
                   Unlock Vault
-                </button>
+                </Button>
               </div>
             ) : isEditingLabel ? (
-              <form onSubmit={handleSaveLabel} className="mt-3 space-y-3">
-                <div>
-                  <label
-                    htmlFor="drawer-label-input"
-                    className="block font-mono text-[11px] text-muted uppercase"
-                  >
-                    Label
-                  </label>
-                  <input
-                    id="drawer-label-input"
-                    type="text"
-                    required
-                    maxLength={TRANSFER_LABEL_MAX_CHARS}
-                    value={labelInput}
-                    onChange={(e) => setLabelInput(e.target.value)}
-                    placeholder="e.g., Prod API Token — Acme"
-                    className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="drawer-tags-input"
-                    className="block font-mono text-[11px] text-muted uppercase"
-                  >
-                    Tags (comma-separated, max {TRANSFER_MAX_TAGS})
-                  </label>
-                  <input
-                    id="drawer-tags-input"
-                    type="text"
-                    value={tagsInput}
-                    onChange={(e) => setTagsInput(e.target.value)}
-                    placeholder="client, urgent, prod"
-                    className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="drawer-note-input"
-                    className="block font-mono text-[11px] text-muted uppercase"
-                  >
-                    Note (optional)
-                  </label>
-                  <textarea
-                    id="drawer-note-input"
-                    rows={2}
-                    maxLength={TRANSFER_NOTE_MAX_CHARS}
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="Private context only readable with your KEK"
-                    className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                  />
-                </div>
+              <form
+                onSubmit={(e) => void handleSaveLabel(e)}
+                className="mt-3 space-y-3"
+              >
+                <Input
+                  id="drawer-label-input"
+                  type="text"
+                  label="Label"
+                  required
+                  maxLength={TRANSFER_LABEL_MAX_CHARS}
+                  value={labelInput}
+                  onChange={(e) => setLabelInput(e.target.value)}
+                  placeholder="e.g., Prod API Token — Acme"
+                />
+                <Input
+                  id="drawer-tags-input"
+                  type="text"
+                  label={`Tags (comma-separated, max ${TRANSFER_MAX_TAGS})`}
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
+                  placeholder="client, urgent, prod"
+                />
+                <Textarea
+                  id="drawer-note-input"
+                  label="Note (optional)"
+                  rows={2}
+                  maxLength={TRANSFER_NOTE_MAX_CHARS}
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Private context only readable with your KEK"
+                />
 
                 {labelError && (
-                  <p className="rounded border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs text-danger">
-                    {labelError}
-                  </p>
+                  <AlertBanner variant="danger">{labelError}</AlertBanner>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   {item.encryptedSenderLabel ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="danger"
+                      size="sm"
                       disabled={isSavingLabel}
-                      onClick={handleClearLabel}
-                      className="rounded border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs text-danger hover:bg-danger/20 disabled:opacity-40"
+                      onClick={() => void handleClearLabel()}
                     >
                       Clear Label
-                    </button>
+                    </Button>
                   ) : (
                     <span />
                   )}
                   <div className="flex items-center gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       disabled={isSavingLabel}
                       onClick={() => setIsEditingLabel(false)}
-                      className="rounded border border-border bg-elevated px-3 py-1.5 text-xs text-zinc-300 hover:border-zinc-500"
                     >
                       Cancel
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="submit"
+                      variant="primary"
+                      size="sm"
+                      loading={isSavingLabel}
+                      loadingLabel="Encrypting..."
                       disabled={isSavingLabel || !labelInput.trim()}
-                      className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
                     >
-                      {isSavingLabel ? "Encrypting..." : "Encrypt & Save"}
-                    </button>
+                      Encrypt &amp; Save
+                    </Button>
                   </div>
                 </div>
               </form>
             ) : decryptedLabel ? (
               <div className="mt-2 space-y-2">
-                <p className="text-sm font-medium text-zinc-100">
+                <p className="text-sm font-medium text-fg">
                   {decryptedLabel.label}
                 </p>
                 {decryptedLabel.note && (
-                  <p className="text-xs leading-relaxed text-zinc-400">
+                  <p className="text-xs leading-relaxed text-fg-secondary">
                     {decryptedLabel.note}
                   </p>
                 )}
                 {decryptedLabel.tags && decryptedLabel.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {decryptedLabel.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded border border-border bg-elevated px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-                      >
+                      <Badge key={tag} variant="neutral" size="sm">
                         #{tag}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 )}
@@ -545,27 +557,25 @@ export function TransferDetailDrawer({
           </section>
 
           {/* Telemetry & Security Properties */}
-          <dl className="grid grid-cols-2 gap-3 rounded-md border border-border bg-canvas p-4 font-mono text-xs">
+          <dl className="grid grid-cols-2 gap-3 rounded-md border border-border bg-surface-subtle p-4 font-mono text-xs">
             <div>
               <dt className="text-[11px] text-muted uppercase">Channel</dt>
-              <dd className="mt-0.5 text-zinc-100">{getChannelDisplay(item)}</dd>
+              <dd className="mt-0.5 text-fg">{getChannelDisplay(item)}</dd>
             </div>
             <div>
               <dt className="text-[11px] text-muted uppercase">Live Status</dt>
-              <dd className="mt-0.5 text-zinc-100 uppercase">
-                {item.liveStatus}
-              </dd>
+              <dd className="mt-0.5 text-fg uppercase">{item.liveStatus}</dd>
             </div>
             <div>
               <dt className="text-[11px] text-muted uppercase">Payload Size</dt>
-              <dd className="mt-0.5 text-zinc-100">
+              <dd className="mt-0.5 text-fg">
                 {formatBytes(item.totalSizeBytes)} · {item.chunkCount}{" "}
                 {item.chunkCount === 1 ? "chunk" : "chunks"}
               </dd>
             </div>
             <div>
               <dt className="text-[11px] text-muted uppercase">Reveals</dt>
-              <dd className="mt-0.5 text-zinc-100">
+              <dd className="mt-0.5 text-fg">
                 {item.maxDownloads !== null
                   ? `${item.downloadCount} / ${item.maxDownloads}`
                   : item.downloadCount}
@@ -574,7 +584,7 @@ export function TransferDetailDrawer({
             </div>
             <div>
               <dt className="text-[11px] text-muted uppercase">Lifecycle</dt>
-              <dd className="mt-0.5 text-zinc-100">
+              <dd className="mt-0.5 text-fg">
                 {item.liveStatus === "burned" || item.liveStatus === "expired"
                   ? item.storagePurgedAt
                     ? "Storage purged"
@@ -587,14 +597,14 @@ export function TransferDetailDrawer({
                 <dt className="text-[11px] text-muted uppercase">
                   Release / Embargo
                 </dt>
-                <dd className="mt-0.5 text-zinc-100">
+                <dd className="mt-0.5 text-fg">
                   {new Date(item.availableAt).toLocaleString()}
                 </dd>
               </div>
             )}
             <div>
               <dt className="text-[11px] text-muted uppercase">Created</dt>
-              <dd className="mt-0.5 text-zinc-100">
+              <dd className="mt-0.5 text-fg">
                 {new Date(item.createdAt).toLocaleString()}
               </dd>
             </div>
@@ -602,9 +612,9 @@ export function TransferDetailDrawer({
 
           {/* Encrypted Recipient Acknowledgement */}
           {item.acknowledgement && (
-            <section className="rounded-md border border-border bg-canvas p-4">
+            <section className="rounded-md border border-border bg-surface-subtle p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-mono text-xs text-muted uppercase">
+                <p className="font-mono text-[11px] font-medium text-muted uppercase">
                   Recipient Confirmation Note (X25519 Encrypted)
                 </p>
                 <span className="font-mono text-[11px] text-muted">
@@ -613,25 +623,30 @@ export function TransferDetailDrawer({
               </div>
               {!isUnlocked ? (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded border border-border bg-surface p-3">
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-fg-secondary">
                     Encrypted recipient confirmation note received. Unlock Vault
                     to decrypt.
                   </p>
-                  <button
+                  <Button
                     type="button"
-                    disabled={!canUnlockWithPassword}
+                    variant="primary"
+                    size="sm"
+                    disabled={!canUnlockVault}
                     onClick={openUnlockModal}
-                    className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
                   >
                     Unlock Vault
-                  </button>
+                  </Button>
                 </div>
               ) : ackDecryptError ? (
-                <p className="mt-2 text-xs text-danger">{ackDecryptError}</p>
+                <AlertBanner variant="danger" className="mt-2">
+                  {ackDecryptError}
+                </AlertBanner>
               ) : decryptedAck?.transferId === item.id ? (
-                <p className="mt-2 rounded border border-accent/30 bg-accent/10 p-3 text-xs leading-relaxed whitespace-pre-wrap text-emerald-100">
-                  {decryptedAck.message}
-                </p>
+                <AlertBanner variant="success" className="mt-2">
+                  <span className="whitespace-pre-wrap text-fg">
+                    {decryptedAck.message}
+                  </span>
+                </AlertBanner>
               ) : (
                 <p className="mt-2 font-mono text-xs text-muted">
                   Decrypting note in RAM...
@@ -646,34 +661,34 @@ export function TransferDetailDrawer({
               <p className="font-mono text-xs tracking-wider text-muted uppercase">
                 Hash-Chained Audit Trail
               </p>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 <a
                   href={`/api/transfers/${item.id}/receipt`}
                   download={`gateward-receipt-${item.id}.json`}
-                  className="font-mono text-[11px] text-zinc-300 hover:text-accent hover:underline"
+                  className={buttonStyles({ variant: "outline", size: "sm" })}
                 >
-                  Download Ed25519 Receipt
+                  <DownloadIcon className="h-3.5 w-3.5" />
+                  <span>Ed25519 Receipt</span>
                 </a>
-                <button
+                <Button
                   type="button"
-                  onClick={() => fetchTimeline(item.id)}
-                  className="font-mono text-[11px] text-accent hover:underline"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void fetchTimeline(item.id)}
                 >
                   Refresh
-                </button>
+                </Button>
               </div>
             </div>
 
             {isLoadingAudit ? (
-              <p className="rounded border border-border bg-canvas p-4 font-mono text-xs text-muted">
+              <p className="rounded border border-border bg-surface-subtle p-4 font-mono text-xs text-muted">
                 Loading transfer lifecycle events...
               </p>
             ) : auditError ? (
-              <p className="rounded border border-danger/40 bg-danger/10 p-3 text-xs text-danger">
-                {auditError}
-              </p>
+              <AlertBanner variant="danger">{auditError}</AlertBanner>
             ) : auditEvents.length === 0 ? (
-              <p className="rounded border border-border bg-canvas p-4 font-mono text-xs text-muted">
+              <p className="rounded border border-border bg-surface-subtle p-4 font-mono text-xs text-muted">
                 No audit events recorded for this transfer yet.
               </p>
             ) : (
@@ -681,24 +696,24 @@ export function TransferDetailDrawer({
                 {auditEvents.map((ev) => (
                   <li
                     key={ev.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-canvas px-3 py-2.5 font-mono text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface-subtle px-3 py-2.5 font-mono text-xs"
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="text-muted">#{ev.seq}</span>
-                        <span className="font-semibold text-zinc-100 uppercase">
+                        <span className="font-semibold text-fg uppercase">
                           {ev.event_type}
                         </span>
-                        <span className="rounded border border-border bg-elevated px-1.5 py-0.5 text-[10px] text-muted">
+                        <Badge variant="neutral" size="sm">
                           {ev.is_own_chain ? "My Chain" : "Peer Chain"}
-                        </span>
+                        </Badge>
                       </div>
                       <p className="text-[11px] text-muted">
                         IP {ev.ip_hash_prefix}… · SHA-256{" "}
                         {ev.event_hash.slice(0, 12)}…
                       </p>
                     </div>
-                    <span className="text-[11px] text-zinc-400">
+                    <span className="text-[11px] text-muted">
                       {new Date(ev.created_at).toLocaleString()}
                     </span>
                   </li>
@@ -707,46 +722,7 @@ export function TransferDetailDrawer({
             )}
           </section>
         </div>
-
-        {/* Kill Switch Footer */}
-        {canRevoke && (
-          <div className="mt-6 border-t border-border pt-4">
-            {confirmBurn ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-danger/40 bg-danger/10 p-3">
-                <p className="text-xs text-rose-200">
-                  Permanently purge MinIO/R2 chunks and shred server key share?
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isBurning}
-                    onClick={() => setConfirmBurn(false)}
-                    className="rounded border border-border bg-elevated px-3 py-1.5 text-xs text-zinc-200"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isBurning}
-                    onClick={handleDrawerBurn}
-                    className="rounded bg-danger px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-rose-400 disabled:opacity-50"
-                  >
-                    {isBurning ? "Purging..." : "Confirm Burn Now"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmBurn(true)}
-                className="w-full rounded-md border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition-colors hover:bg-danger/20"
-              >
-                Burn &amp; Purge Transfer Immediately
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </Drawer>
   );
 }

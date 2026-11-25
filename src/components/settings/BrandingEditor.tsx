@@ -3,6 +3,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  buttonStyles,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+} from "@/components/ui";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import {
   type BrandingConfig,
@@ -182,175 +194,173 @@ export function BrandingEditor({
   }
 
   return (
-    <section className="rounded-lg border border-border bg-surface p-6 sm:p-8">
-      <p className="font-mono text-xs tracking-widest text-accent uppercase">
-        B2B Client Portals
-      </p>
-      <h2 className="mt-1 text-lg font-semibold text-zinc-50 sm:text-xl">
-        Organization Branding
-      </h2>
-      <p className="mt-1 text-xs text-zinc-400">
-        Customize the header and accent color shown on your active outbound
-        reveal (<span className="font-mono">/d/[id]</span>) and inbound dropbox (
-        <span className="font-mono">/u/[id]</span>) pages. Unavailable or burned
-        links remain neutral.
-      </p>
+    <Card>
+      <CardHeader>
+        <p className="font-mono text-xs tracking-widest text-accent uppercase">
+          B2B Client Portals
+        </p>
+        <CardTitle>Organization Branding</CardTitle>
+        <CardDescription>
+          Customize the header and accent color shown on your active outbound
+          reveal (<span className="font-mono">/d/[id]</span>) and inbound
+          dropbox (<span className="font-mono">/u/[id]</span>) pages.
+          Unavailable or burned links remain neutral.
+        </CardDescription>
+      </CardHeader>
 
-      <form
-        onSubmit={handleSave}
-        className="mt-6 space-y-5 border-t border-border pt-5"
-      >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="brand-org-name"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Organization Name
-            </label>
-            <input
+      <CardContent>
+        <form
+          onSubmit={(e) => void handleSave(e)}
+          className="space-y-5 border-t border-border pt-5"
+        >
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Input
               id="brand-org-name"
+              label="Organization Name"
               type="text"
               maxLength={MAX_ORG_NAME_LENGTH}
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
               placeholder="e.g., Acme Security Advisory"
-              className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
             />
-          </div>
 
-          <div>
-            <label
-              htmlFor="brand-accent-hex"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Accent Color (#RRGGBB)
-            </label>
-            <div className="mt-1.5 flex items-center gap-2">
-              <input
-                type="color"
-                aria-label="Pick brand accent color"
-                value={validatedAccent ?? DEFAULT_GATEWARD_EMERALD}
-                onChange={(e) => setAccentHexInput(e.target.value.toUpperCase())}
-                className="h-9 w-11 cursor-pointer rounded border border-border bg-canvas p-0.5"
-              />
-              <input
-                id="brand-accent-hex"
-                type="text"
-                maxLength={7}
-                value={accentHexInput}
-                onChange={(e) => setAccentHexInput(e.target.value)}
-                placeholder="#10B981 (Default)"
-                className="flex-1 rounded-md border border-border bg-canvas px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-              />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="brand-accent-hex"
+                className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+              >
+                Accent Color (#RRGGBB)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Pick brand accent color"
+                  value={validatedAccent ?? DEFAULT_GATEWARD_EMERALD}
+                  onChange={(e) =>
+                    setAccentHexInput(e.target.value.toUpperCase())
+                  }
+                  className="h-10 w-11 cursor-pointer rounded-md border border-border bg-canvas p-0.5"
+                />
+                <Input
+                  id="brand-accent-hex"
+                  type="text"
+                  maxLength={7}
+                  monospace
+                  value={accentHexInput}
+                  onChange={(e) => setAccentHexInput(e.target.value)}
+                  placeholder="#10B981 (Default)"
+                  wrapperClassName="flex-1"
+                />
+              </div>
             </div>
           </div>
-        </div>
 
-        <div>
-          <label
-            htmlFor="brand-logo-file"
-            className="block font-mono text-xs text-muted uppercase"
-          >
-            Organization Logo (PNG, JPEG, or WebP · Max 128 KiB)
-          </label>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3">
-            <input
-              ref={fileInputRef}
-              id="brand-logo-file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleLogoSelect}
-              className="text-xs text-zinc-300 file:mr-3 file:rounded file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-zinc-200 hover:file:border-accent/60"
-            />
-            {brandLogoUrl && (
-              <button
-                type="button"
-                onClick={() => {
-                  setBrandLogoUrl(null);
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                className="rounded border border-danger/40 bg-danger/10 px-2.5 py-1 text-xs text-danger hover:bg-danger/20"
+          <div className="space-y-1.5">
+            <label
+              htmlFor="brand-logo-file"
+              className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+            >
+              Organization Logo (PNG, JPEG, or WebP · Max 128 KiB)
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                ref={fileInputRef}
+                id="brand-logo-file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => void handleLogoSelect(e)}
+                className="text-xs text-fg-secondary file:mr-3 file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg hover:file:border-accent/60"
+              />
+              {brandLogoUrl && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setBrandLogoUrl(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                >
+                  Remove Logo
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-mono text-xs text-muted uppercase">
+              Live Branded Header Preview
+            </p>
+            <div
+              ref={previewScopeRef}
+              className="brand-preview-scope rounded-md border border-border bg-canvas p-5"
+            >
+              <BrandedPortalHeader
+                branding={previewBranding}
+                badgeLabel="ACCOUNTLESS REVEAL"
+              />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <span className="font-mono text-xs text-accent">
+                  Zero-knowledge AES-256-GCM active
+                </span>
+                <span className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg">
+                  Sample Branded Action
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <AlertBanner
+              variant="danger"
+              onDismiss={() => setErrorMessage(null)}
+            >
+              {errorMessage}
+            </AlertBanner>
+          )}
+
+          {statusMessage && (
+            <AlertBanner
+              variant="success"
+              onDismiss={() => setStatusMessage(null)}
+            >
+              {statusMessage}
+            </AlertBanner>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isSaving}
+              onClick={() => void handleResetDefault()}
+            >
+              Reset to Gateward Default
+            </Button>
+            {canCustomizeBranding ? (
+              <Button
+                type="submit"
+                variant="primary"
+                loading={isSaving}
+                disabled={isSaving}
               >
-                Remove Logo
-              </button>
+                {isSaving ? "Saving..." : "Save Branding"}
+              </Button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge variant="warning">Pro Feature</Badge>
+                <Link
+                  href="/app/billing"
+                  className={buttonStyles({ variant: "primary", size: "sm" })}
+                >
+                  Upgrade to Save Branding
+                </Link>
+              </div>
             )}
           </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="font-mono text-xs text-muted uppercase">
-            Live Branded Header Preview
-          </p>
-          <div
-            ref={previewScopeRef}
-            className="brand-preview-scope rounded-md border border-border bg-canvas p-5"
-          >
-            <BrandedPortalHeader
-              branding={previewBranding}
-              badgeLabel="ACCOUNTLESS REVEAL"
-            />
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <span className="font-mono text-xs text-accent">
-                Zero-knowledge AES-256-GCM active
-              </span>
-              <span className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950">
-                Sample Branded Action
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="rounded-md border border-danger/40 bg-danger/10 p-3 text-xs text-rose-200"
-          >
-            {errorMessage}
-          </div>
-        )}
-
-        {statusMessage && (
-          <div
-            role="status"
-            className="rounded-md border border-accent/40 bg-accent/10 p-3 text-xs text-emerald-200"
-          >
-            {statusMessage}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={handleResetDefault}
-            className="rounded border border-border bg-elevated px-4 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-500 disabled:opacity-40"
-          >
-            Reset to Gateward Default
-          </button>
-          {canCustomizeBranding ? (
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="rounded-md bg-accent px-5 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-40"
-            >
-              {isSaving ? "Saving..." : "Save Branding"}
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded border border-warning/40 bg-warning/10 px-2.5 py-1 font-mono text-[11px] text-warning uppercase">
-                Pro Feature
-              </span>
-              <Link
-                href="/app/billing"
-                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-              >
-                Upgrade to Save Branding
-              </Link>
-            </div>
-          )}
-        </div>
-      </form>
-    </section>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

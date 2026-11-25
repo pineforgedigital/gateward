@@ -1,6 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  CodeIcon,
+  CopyButton,
+  EmptyState,
+  Input,
+  KeyIcon,
+  Select,
+  StatusBadge,
+  Tabs,
+  type TabItem,
+} from "@/components/ui";
 import { API_KEY_SCOPES, type ApiKeyScope } from "@/lib/auth/api-keys";
 import { WEBHOOK_EVENTS, type WebhookEventType } from "@/lib/webhooks/validation";
 
@@ -44,6 +64,25 @@ interface DeliveryItem {
   deliveredAt: string | null;
 }
 
+const CLI_SNIPPETS = [
+  {
+    title: "Authenticate CLI with scoped API key",
+    command: "npx @gateward/cli login --server https://gateward.dev --token gw_live_...",
+  },
+  {
+    title: "Encrypt locally and send a file transfer",
+    command: "npx @gateward/cli send ./quarterly-audit.pdf --ttl 24h --burn-after-view",
+  },
+  {
+    title: "Upload an encrypted file directly to an inbound dropbox",
+    command: "npx @gateward/cli dropbox upload <dropbox-id> ./tax-return.pdf",
+  },
+  {
+    title: "Verify an Ed25519 receipt or SHA-256 audit chain offline",
+    command: "npx @gateward/cli verify-receipt ./gateward-receipt.json",
+  },
+] as const;
+
 export function DeveloperConsole({
   organizations,
 }: {
@@ -64,7 +103,6 @@ export function DeveloperConsole({
   const [keyExpiryDays, setKeyExpiryDays] = useState<string>("90");
   const [creatingKey, setCreatingKey] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
-  const [tokenCopied, setTokenCopied] = useState(false);
 
   // Webhook creation state
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -76,13 +114,12 @@ export function DeveloperConsole({
   const [webhookOrgId, setWebhookOrgId] = useState<string>("");
   const [creatingWebhook, setCreatingWebhook] = useState(false);
   const [newSigningSecret, setNewSigningSecret] = useState<string | null>(null);
-  const [secretCopied, setSecretCopied] = useState(false);
 
-  const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null);
+  const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(
+    null,
+  );
   const [deliveries, setDeliveries] = useState<DeliveryItem[]>([]);
   const [loadingDeliveries, setLoadingDeliveries] = useState(false);
-
-  const clipboardClearTimerRef = useRef<number | null>(null);
 
   const loadDeveloperData = useCallback(async () => {
     try {
@@ -119,7 +156,9 @@ export function DeveloperConsole({
           throw new Error("Failed to load developer platform settings.");
         }
         const keysData = (await keysRes.json()) as { keys: ApiKeyItem[] };
-        const hooksData = (await hooksRes.json()) as { webhooks: WebhookItem[] };
+        const hooksData = (await hooksRes.json()) as {
+          webhooks: WebhookItem[];
+        };
         if (!active) return;
         setKeys(keysData.keys);
         setWebhooks(hooksData.webhooks);
@@ -138,24 +177,8 @@ export function DeveloperConsole({
 
     return () => {
       active = false;
-      if (clipboardClearTimerRef.current !== null) {
-        window.clearTimeout(clipboardClearTimerRef.current);
-      }
     };
   }, []);
-
-  function copyWithAutoClear(value: string, onMarkCopied: (v: boolean) => void) {
-    if (!navigator.clipboard) return;
-    void navigator.clipboard.writeText(value);
-    onMarkCopied(true);
-    if (clipboardClearTimerRef.current !== null) {
-      window.clearTimeout(clipboardClearTimerRef.current);
-    }
-    clipboardClearTimerRef.current = window.setTimeout(() => {
-      void navigator.clipboard?.writeText("").catch(() => undefined);
-      onMarkCopied(false);
-    }, 30_000);
-  }
 
   function toggleScope(scope: ApiKeyScope) {
     setSelectedScopes((prev) =>
@@ -278,7 +301,9 @@ export function DeveloperConsole({
     setExpandedWebhookId(webhookId);
     setLoadingDeliveries(true);
     try {
-      const res = await fetch(`/api/developer/webhooks/${webhookId}/deliveries`);
+      const res = await fetch(
+        `/api/developer/webhooks/${webhookId}/deliveries`,
+      );
       if (res.ok) {
         const json = (await res.json()) as { deliveries: DeliveryItem[] };
         setDeliveries(json.deliveries);
@@ -288,324 +313,411 @@ export function DeveloperConsole({
     }
   }
 
-  return (
-    <div className="space-y-8">
-      {error && (
-        <div className="rounded-md border border-red-500/40 bg-red-950/30 px-4 py-3 text-sm text-red-200">
-          {error}
-        </div>
-      )}
+  const tabItems: TabItem[] = [
+    {
+      id: "keys",
+      label: "API Keys",
+      badge: (
+        <Badge variant="neutral" size="sm">
+          {keys.length}
+        </Badge>
+      ),
+      content: (
+        <Card>
+          <CardHeader>
+            <CardTitle>Scoped API Keys</CardTitle>
+            <CardDescription>
+              Only SHA-256 key digests are stored on the server. Full{" "}
+              <code className="font-mono text-fg">gw_live_...</code> bearer
+              tokens appear once at creation.
+            </CardDescription>
+          </CardHeader>
 
-      {/* Scoped API Keys */}
-      <section className="space-y-4 rounded-lg border border-border bg-surface p-6">
-        <div>
-          <h2 className="text-lg font-semibold text-zinc-100">
-            Scoped API Keys
-          </h2>
-          <p className="text-xs text-zinc-400">
-            Only SHA-256 key digests are stored on the server. Full{" "}
-            <code>gw_live_...</code> bearer tokens appear once at creation.
-          </p>
-        </div>
-
-        {newToken && (
-          <div className="space-y-2 rounded-md border border-accent/40 bg-accent/10 p-4">
-            <p className="font-mono text-xs text-accent">
-              Copy this API key now — it will never be shown again:
-            </p>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <code className="break-all font-mono text-xs text-zinc-100">
-                {newToken}
-              </code>
-              <button
-                type="button"
-                onClick={() => copyWithAutoClear(newToken, setTokenCopied)}
-                className="rounded border border-accent/50 bg-elevated px-3 py-1.5 font-mono text-xs text-accent hover:bg-accent/20"
+          <CardContent className="space-y-6">
+            {newToken && (
+              <AlertBanner
+                variant="success"
+                title="Copy this API key now — it will never be shown again"
+                action={
+                  <CopyButton
+                    value={newToken}
+                    label="Copy Token"
+                    copiedLabel="Copied"
+                    sensitive
+                    autoClearSeconds={30}
+                    size="sm"
+                    onError={setError}
+                  />
+                }
               >
-                {tokenCopied ? "Copied (auto-clears in 30s)" : "Copy Token"}
-              </button>
-            </div>
-          </div>
-        )}
+                <code className="break-all font-mono text-xs text-fg">
+                  {newToken}
+                </code>
+              </AlertBanner>
+            )}
 
-        <form onSubmit={handleCreateApiKey} className="space-y-4 border-t border-border pt-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="space-y-1 text-xs text-zinc-300">
-              <span>Key Label</span>
-              <input
-                type="text"
-                required
-                value={keyName}
-                onChange={(e) => setKeyName(e.target.value)}
-                placeholder="CI Release Bot"
-                className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-300">
-              <span>Expires (Days, optional)</span>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={keyExpiryDays}
-                onChange={(e) => setKeyExpiryDays(e.target.value)}
-                className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-300">
-              <span>Organization Scope</span>
-              <select
-                value={keyOrgId}
-                onChange={(e) => setKeyOrgId(e.target.value)}
-                className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-              >
-                <option value="">Personal Account</option>
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            {API_KEY_SCOPES.map((scope) => (
-              <label
-                key={scope}
-                className="inline-flex items-center gap-2 rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-200"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedScopes.includes(scope)}
-                  onChange={() => toggleScope(scope)}
+            <form
+              onSubmit={(e) => void handleCreateApiKey(e)}
+              className="space-y-4 border-t border-border pt-4"
+            >
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Input
+                  label="Key Label"
+                  type="text"
+                  required
+                  value={keyName}
+                  onChange={(e) => setKeyName(e.target.value)}
+                  placeholder="CI Release Bot"
                 />
-                <span>{scope}</span>
-              </label>
-            ))}
-          </div>
+                <Input
+                  label="Expires (Days, optional)"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={keyExpiryDays}
+                  onChange={(e) => setKeyExpiryDays(e.target.value)}
+                />
+                <Select
+                  label="Organization Scope"
+                  value={keyOrgId}
+                  onChange={(e) => setKeyOrgId(e.target.value)}
+                >
+                  <option value="">Personal Account</option>
+                  {organizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
 
-          <button
-            type="submit"
-            disabled={creatingKey || selectedScopes.length === 0 || !keyName.trim()}
-            className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-          >
-            {creatingKey ? "Generating Key..." : "Generate API Key"}
-          </button>
-        </form>
+              <div className="flex flex-wrap gap-3">
+                {API_KEY_SCOPES.map((scope) => (
+                  <div
+                    key={scope}
+                    className="rounded-md border border-border bg-canvas px-3 py-2"
+                  >
+                    <Checkbox
+                      label={
+                        <span className="font-mono text-xs text-fg">
+                          {scope}
+                        </span>
+                      }
+                      checked={selectedScopes.includes(scope)}
+                      onChange={() => toggleScope(scope)}
+                    />
+                  </div>
+                ))}
+              </div>
 
-        <div className="space-y-2 border-t border-border pt-4">
-          {loading ? (
-            <p className="text-xs text-muted">Loading API keys...</p>
-          ) : keys.length === 0 ? (
-            <p className="text-xs text-muted">No API keys created yet.</p>
-          ) : (
-            keys.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-elevated px-4 py-3"
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={creatingKey}
+                disabled={selectedScopes.length === 0 || !keyName.trim()}
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-zinc-100">
-                      {item.name}
-                    </span>
-                    <code className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
-                      {item.keyPrefix}...
-                    </code>
-                    {item.revokedAt && (
-                      <span className="rounded border border-red-500/40 bg-red-950/30 px-1.5 py-0.5 font-mono text-[10px] text-red-300">
-                        REVOKED
-                      </span>
+                {creatingKey ? "Generating Key..." : "Generate API Key"}
+              </Button>
+            </form>
+
+            <div className="space-y-2 border-t border-border pt-4">
+              {loading ? (
+                <p className="text-xs text-muted">Loading API keys...</p>
+              ) : keys.length === 0 ? (
+                <EmptyState
+                  icon={<KeyIcon className="h-5 w-5" />}
+                  title="No API keys created yet"
+                  description="Generate a scoped bearer token above to automate zero-knowledge CLI transfers."
+                />
+              ) : (
+                keys.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas px-4 py-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-fg">
+                          {item.name}
+                        </span>
+                        <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-fg-secondary">
+                          {item.keyPrefix}...
+                        </code>
+                        {item.revokedAt ? (
+                          <StatusBadge
+                            status="burned"
+                            label="REVOKED"
+                            size="sm"
+                          />
+                        ) : (
+                          <StatusBadge
+                            status="active"
+                            label="ACTIVE"
+                            size="sm"
+                          />
+                        )}
+                      </div>
+                      <p className="font-mono text-[11px] text-muted">
+                        Scopes: {item.scopes.join(", ")}
+                      </p>
+                    </div>
+                    {!item.revokedAt && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        onClick={() => void handleRevokeKey(item.id)}
+                      >
+                        Revoke
+                      </Button>
                     )}
                   </div>
-                  <p className="font-mono text-[11px] text-muted">
-                    Scopes: {item.scopes.join(", ")}
-                  </p>
-                </div>
-                {!item.revokedAt && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRevokeKey(item.id)}
-                    className="rounded border border-red-500/40 px-3 py-1 font-mono text-xs text-red-300 hover:bg-red-950/40"
-                  >
-                    Revoke
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-
-      {/* Signed Webhooks */}
-      <section className="space-y-4 rounded-lg border border-border bg-surface p-6">
-        <div>
-          <h2 className="text-lg font-semibold text-zinc-100">
-            HMAC-Signed Webhooks
-          </h2>
-          <p className="text-xs text-zinc-400">
-            Deliveries contain metadata UUIDs and lifecycle states only (never
-            filenames, labels, keys, or IPs) signed via{" "}
-            <code>X-Gateward-Signature</code>.
-          </p>
-        </div>
-
-        {newSigningSecret && (
-          <div className="space-y-2 rounded-md border border-accent/40 bg-accent/10 p-4">
-            <p className="font-mono text-xs text-accent">
-              Copy this webhook signing secret now — it will never be displayed again:
-            </p>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <code className="break-all font-mono text-xs text-zinc-100">
-                {newSigningSecret}
-              </code>
-              <button
-                type="button"
-                onClick={() =>
-                  copyWithAutoClear(newSigningSecret, setSecretCopied)
-                }
-                className="rounded border border-accent/50 bg-elevated px-3 py-1.5 font-mono text-xs text-accent hover:bg-accent/20"
-              >
-                {secretCopied ? "Copied (auto-clears in 30s)" : "Copy Secret"}
-              </button>
+                ))
+              )}
             </div>
-          </div>
-        )}
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      id: "webhooks",
+      label: "Webhooks & Deliveries",
+      badge: (
+        <Badge variant="neutral" size="sm">
+          {webhooks.length}
+        </Badge>
+      ),
+      content: (
+        <Card>
+          <CardHeader>
+            <CardTitle>HMAC-Signed Webhooks</CardTitle>
+            <CardDescription>
+              Deliveries contain metadata UUIDs and lifecycle states only (never
+              filenames, labels, keys, or IPs) signed via{" "}
+              <code className="font-mono text-fg">X-Gateward-Signature</code>.
+            </CardDescription>
+          </CardHeader>
 
-        <form onSubmit={handleCreateWebhook} className="space-y-4 border-t border-border pt-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1 text-xs text-zinc-300">
-              <span>HTTPS Endpoint URL</span>
-              <input
-                type="url"
-                required
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://hooks.example.com/gateward"
-                className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-300">
-              <span>Organization Scope</span>
-              <select
-                value={webhookOrgId}
-                onChange={(e) => setWebhookOrgId(e.target.value)}
-                className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
+          <CardContent className="space-y-6">
+            {newSigningSecret && (
+              <AlertBanner
+                variant="success"
+                title="Copy this webhook signing secret now — it will never be displayed again"
+                action={
+                  <CopyButton
+                    value={newSigningSecret}
+                    label="Copy Secret"
+                    copiedLabel="Copied"
+                    sensitive
+                    autoClearSeconds={30}
+                    size="sm"
+                    onError={setError}
+                  />
+                }
               >
-                <option value="">Personal Account</option>
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+                <code className="break-all font-mono text-xs text-fg">
+                  {newSigningSecret}
+                </code>
+              </AlertBanner>
+            )}
 
-          <div className="flex flex-wrap gap-2">
-            {WEBHOOK_EVENTS.map((ev) => (
-              <label
-                key={ev}
-                className="inline-flex items-center gap-2 rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-200"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedEvents.includes(ev)}
-                  onChange={() => toggleEvent(ev)}
+            <form
+              onSubmit={(e) => void handleCreateWebhook(e)}
+              className="space-y-4 border-t border-border pt-4"
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="HTTPS Endpoint URL"
+                  type="url"
+                  required
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                  placeholder="https://hooks.example.com/gateward"
                 />
-                <span>{ev}</span>
-              </label>
-            ))}
-          </div>
+                <Select
+                  label="Organization Scope"
+                  value={webhookOrgId}
+                  onChange={(e) => setWebhookOrgId(e.target.value)}
+                >
+                  <option value="">Personal Account</option>
+                  {organizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
 
-          <button
-            type="submit"
-            disabled={
-              creatingWebhook ||
-              selectedEvents.length === 0 ||
-              !webhookUrl.trim()
-            }
-            className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-          >
-            {creatingWebhook ? "Registering Webhook..." : "Register Webhook"}
-          </button>
-        </form>
+              <div className="flex flex-wrap gap-2">
+                {WEBHOOK_EVENTS.map((ev) => (
+                  <div
+                    key={ev}
+                    className="rounded-md border border-border bg-canvas px-3 py-2"
+                  >
+                    <Checkbox
+                      label={
+                        <span className="font-mono text-xs text-fg">{ev}</span>
+                      }
+                      checked={selectedEvents.includes(ev)}
+                      onChange={() => toggleEvent(ev)}
+                    />
+                  </div>
+                ))}
+              </div>
 
-        <div className="space-y-3 border-t border-border pt-4">
-          {loading ? (
-            <p className="text-xs text-muted">Loading webhooks...</p>
-          ) : webhooks.length === 0 ? (
-            <p className="text-xs text-muted">No webhooks registered yet.</p>
-          ) : (
-            webhooks.map((hook) => (
-              <div
-                key={hook.id}
-                className="space-y-3 rounded-md border border-border bg-elevated p-4"
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={creatingWebhook}
+                disabled={selectedEvents.length === 0 || !webhookUrl.trim()}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <p className="font-mono text-xs text-zinc-100">{hook.url}</p>
-                    <p className="font-mono text-[11px] text-muted">
-                      Events: {hook.events.join(", ")}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleDeliveries(hook.id)}
-                      className="rounded border border-border px-3 py-1 font-mono text-xs text-zinc-200 hover:border-accent/60 hover:text-accent"
-                    >
-                      {expandedWebhookId === hook.id
-                        ? "Hide Deliveries"
-                        : "Deliveries"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteWebhook(hook.id)}
-                      className="rounded border border-red-500/40 px-3 py-1 font-mono text-xs text-red-300 hover:bg-red-950/40"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
+                {creatingWebhook
+                  ? "Registering Webhook..."
+                  : "Register Webhook"}
+              </Button>
+            </form>
 
-                {expandedWebhookId === hook.id && (
-                  <div className="border-t border-border pt-3">
-                    {loadingDeliveries ? (
-                      <p className="text-xs text-muted">Loading deliveries...</p>
-                    ) : deliveries.length === 0 ? (
-                      <p className="text-xs text-muted">
-                        No webhook deliveries recorded yet.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {deliveries.map((del) => (
-                          <div
-                            key={del.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded bg-canvas px-3 py-1.5 font-mono text-[11px]"
-                          >
-                            <span className="text-zinc-200">
-                              {del.eventType}
-                            </span>
-                            <span className="text-muted">
-                              {del.status} (attempts: {del.attemptCount}
-                              {del.lastStatusCode
-                                ? `, HTTP ${del.lastStatusCode}`
-                                : ""}
-                              )
-                            </span>
+            <div className="space-y-3 border-t border-border pt-4">
+              {loading ? (
+                <p className="text-xs text-muted">Loading webhooks...</p>
+              ) : webhooks.length === 0 ? (
+                <EmptyState
+                  icon={<CodeIcon className="h-5 w-5" />}
+                  title="No webhooks registered yet"
+                  description="Add an HTTPS webhook endpoint above to receive signed transfer lifecycle notifications."
+                />
+              ) : (
+                webhooks.map((hook) => (
+                  <div
+                    key={hook.id}
+                    className="space-y-3 rounded-md border border-border bg-canvas p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className="font-mono text-xs font-medium text-fg">
+                          {hook.url}
+                        </p>
+                        <p className="font-mono text-[11px] text-muted">
+                          Events: {hook.events.join(", ")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleToggleDeliveries(hook.id)}
+                        >
+                          {expandedWebhookId === hook.id
+                            ? "Hide Deliveries"
+                            : "Deliveries"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => void handleDeleteWebhook(hook.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+
+                    {expandedWebhookId === hook.id && (
+                      <div className="border-t border-border pt-3">
+                        {loadingDeliveries ? (
+                          <p className="text-xs text-muted">
+                            Loading deliveries...
+                          </p>
+                        ) : deliveries.length === 0 ? (
+                          <p className="text-xs text-muted">
+                            No webhook deliveries recorded yet.
+                          </p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {deliveries.map((del) => (
+                              <div
+                                key={del.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface px-3 py-1.5 font-mono text-[11px]"
+                              >
+                                <span className="text-fg">{del.eventType}</span>
+                                <span className="text-muted">
+                                  {del.status} (attempts: {del.attemptCount}
+                                  {del.lastStatusCode
+                                    ? `, HTTP ${del.lastStatusCode}`
+                                    : ""}
+                                  )
+                                </span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        )}
                       </div>
                     )}
                   </div>
-                )}
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      id: "cli",
+      label: "CLI Quickstart",
+      content: (
+        <Card>
+          <CardHeader>
+            <CardTitle>Gateward CLI Automation Quickstart</CardTitle>
+            <CardDescription>
+              Run client-side AES-256-GCM encryption, chunked S3/R2 uploads, and
+              offline receipt verification from CI runners or scripts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {CLI_SNIPPETS.map((snippet) => (
+              <div
+                key={snippet.title}
+                className="space-y-2 rounded-md border border-border bg-canvas p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-fg">
+                    {snippet.title}
+                  </p>
+                  <CopyButton
+                    value={snippet.command}
+                    label="Copy Command"
+                    copiedLabel="Copied"
+                    size="sm"
+                    onError={setError}
+                  />
+                </div>
+                <pre className="overflow-x-auto font-mono text-xs text-accent">
+                  {snippet.command}
+                </pre>
               </div>
-            ))
-          )}
-        </div>
-      </section>
+            ))}
+          </CardContent>
+        </Card>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {error && (
+        <AlertBanner variant="danger" onDismiss={() => setError(null)}>
+          {error}
+        </AlertBanner>
+      )}
+
+      <Tabs
+        items={tabItems}
+        defaultValue="keys"
+        ariaLabel="Developer Platform Sections"
+      />
     </div>
   );
 }

@@ -117,52 +117,6 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-/*
- * Temporary M12a light-mode legibility bridge for unmigrated M12b/M12c pages
- * using fixed zinc light-on-dark utilities. Remove once M12c finishes semantic migration.
- */
-:root[data-theme="light"] .text-zinc-50,
-:root[data-theme="light"] .text-zinc-100 {
-  color: var(--gw-fg);
-}
-
-:root[data-theme="light"] .text-zinc-200,
-:root[data-theme="light"] .text-zinc-300 {
-  color: var(--gw-fg-secondary);
-}
-
-:root[data-theme="light"] .text-zinc-400 {
-  color: var(--gw-muted);
-}
-
-:root[data-theme="light"] .hover\:text-zinc-50:hover,
-:root[data-theme="light"] .hover\:text-zinc-100:hover,
-:root[data-theme="light"] .hover\:text-zinc-200:hover {
-  color: var(--gw-fg);
-}
-
-@media (prefers-color-scheme: light) {
-  :root[data-theme="system"] .text-zinc-50,
-  :root[data-theme="system"] .text-zinc-100 {
-    color: var(--gw-fg);
-  }
-
-  :root[data-theme="system"] .text-zinc-200,
-  :root[data-theme="system"] .text-zinc-300 {
-    color: var(--gw-fg-secondary);
-  }
-
-  :root[data-theme="system"] .text-zinc-400 {
-    color: var(--gw-muted);
-  }
-
-  :root[data-theme="system"] .hover\:text-zinc-50:hover,
-  :root[data-theme="system"] .hover\:text-zinc-100:hover,
-  :root[data-theme="system"] .hover\:text-zinc-200:hover {
-    color: var(--gw-fg);
-  }
-}
-
 /* Baseline native <progress> styling without inline style={{}} */
 .gw-progress {
   appearance: none;

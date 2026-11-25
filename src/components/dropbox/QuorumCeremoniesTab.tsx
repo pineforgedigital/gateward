@@ -1,0 +1,217 @@
+"use client";
+
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  KeyIcon,
+  StatusBadge,
+} from "@/components/ui";
+import type { InboundTransferSummaryItem } from "@/lib/dropboxes/validation";
+import { formatBytes } from "@/lib/transfers/format";
+import { formatRemainingTime } from "@/lib/transfers/status";
+import type { TransferCeremonyState } from "@/components/dropbox/types";
+
+interface QuorumCeremoniesTabProps {
+  quorumItems: InboundTransferSummaryItem[];
+  userId: string | null;
+  keysUnlocked: boolean;
+  nowMs: number;
+  activeCeremonyTransferId: string | null;
+  ceremoniesByTransfer: Record<string, TransferCeremonyState>;
+  ceremonyBusyKey: string | null;
+  hasLocalCeremonyKey: (ceremonyId: string) => boolean;
+  onLoadCeremonies: (transferId: string) => void;
+  onStartCeremony: (transferId: string) => void;
+  onApproveCeremony: (
+    transferId: string,
+    ceremonyId: string,
+    ceremonyPublicKeyB64: string,
+  ) => void;
+  onFinalizeCeremony: (
+    item: InboundTransferSummaryItem,
+    ceremonyId: string,
+  ) => void;
+}
+
+export function QuorumCeremoniesTab({
+  quorumItems,
+  userId,
+  keysUnlocked,
+  nowMs,
+  activeCeremonyTransferId,
+  ceremoniesByTransfer,
+  ceremonyBusyKey,
+  hasLocalCeremonyKey,
+  onLoadCeremonies,
+  onStartCeremony,
+  onApproveCeremony,
+  onFinalizeCeremony,
+}: QuorumCeremoniesTabProps) {
+  if (quorumItems.length === 0) {
+    return (
+      <EmptyState
+        icon={<KeyIcon className="h-5 w-5" />}
+        title="No quorum-protected submissions"
+        description="Team dropboxes configured with a Shamir M-of-N threshold will list their multi-party unlock ceremonies here."
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {quorumItems.map((item) => {
+        const state = ceremoniesByTransfer[item.id];
+        const isExpanded = activeCeremonyTransferId === item.id || Boolean(state);
+
+        return (
+          <Card key={item.id}>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge
+                    status={
+                      item.liveStatus === "viewed" ? "viewed" : "active"
+                    }
+                    label={item.liveStatus}
+                  />
+                  <CardTitle className="text-base">
+                    {item.dropboxTitle ?? "Quorum submission"}
+                  </CardTitle>
+                  {item.organizationName && (
+                    <Badge variant="info">Team · {item.organizationName}</Badge>
+                  )}
+                  <Badge variant="warning">
+                    {item.quorumThreshold}-of-N Quorum
+                  </Badge>
+                </div>
+                <p className="font-mono text-xs text-muted">
+                  {item.id} · {formatBytes(item.totalSizeBytes)} ·{" "}
+                  {formatRemainingTime(item.expiresAt, nowMs)}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!keysUnlocked}
+                  onClick={() => onLoadCeremonies(item.id)}
+                >
+                  {state?.loading ? "Loading..." : "Refresh Ceremonies"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={ceremonyBusyKey !== null || !keysUnlocked}
+                  onClick={() => onStartCeremony(item.id)}
+                >
+                  {ceremonyBusyKey === `start-${item.id}`
+                    ? "Starting..."
+                    : "Start Ceremony"}
+                </Button>
+              </div>
+            </CardHeader>
+
+            {isExpanded && (
+              <CardContent className="space-y-3 border-t border-border pt-4 text-xs">
+                {state?.loading && (
+                  <p className="font-mono text-muted">
+                    Loading active quorum ceremonies...
+                  </p>
+                )}
+                {state?.error && (
+                  <AlertBanner variant="danger">{state.error}</AlertBanner>
+                )}
+                {!state?.loading && (state?.ceremonies.length ?? 0) === 0 && (
+                  <p className="text-muted">
+                    No active ceremonies. Start one to invite peer approvals.
+                  </p>
+                )}
+                {state?.ceremonies.map((c) => {
+                  const isInitiator = c.initiator_user_id === userId;
+                  const hasApproved = c.approvals.some(
+                    (a) => a.approver_user_id === userId,
+                  );
+                  const localKeyPresent = hasLocalCeremonyKey(c.id);
+                  const thresholdMet = c.valid_total_shares >= c.required_shares;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas px-3.5 py-3"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-mono text-fg">
+                          Initiated by {c.initiator_email} · Approvals:{" "}
+                          {c.valid_total_shares}/{c.required_shares}
+                        </p>
+                        <p className="font-mono text-[11px] text-muted">
+                          Ceremony {c.id.slice(0, 8)} ·{" "}
+                          {c.approvals.length > 0
+                            ? `Approved by ${c.approvals.map((a) => a.approver_email).join(", ")}`
+                            : "Awaiting peer share approval"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {!isInitiator && !hasApproved && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={ceremonyBusyKey !== null || !keysUnlocked}
+                            onClick={() =>
+                              onApproveCeremony(
+                                item.id,
+                                c.id,
+                                c.ceremony_public_key,
+                              )
+                            }
+                          >
+                            {ceremonyBusyKey === `approve-${c.id}`
+                              ? "Approving..."
+                              : "Approve Share"}
+                          </Button>
+                        )}
+                        {!isInitiator && hasApproved && (
+                          <Badge variant="accent">Approved</Badge>
+                        )}
+                        {isInitiator && (
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={
+                              ceremonyBusyKey !== null ||
+                              !localKeyPresent ||
+                              !thresholdMet ||
+                              !keysUnlocked
+                            }
+                            onClick={() => onFinalizeCeremony(item, c.id)}
+                          >
+                            {ceremonyBusyKey === `finalize-${c.id}`
+                              ? "Finalizing..."
+                              : localKeyPresent
+                                ? "Finalize & Decrypt"
+                                : "Key in Creator Tab Only"}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}

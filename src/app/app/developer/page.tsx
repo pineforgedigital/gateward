@@ -1,22 +1,15 @@
-import { redirect } from "next/navigation";
 import { DeveloperConsole } from "@/components/developer/DeveloperConsole";
+import { SectionHeader } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-interface ActiveOrgOptionRow {
-  id: string;
-  name: string;
-}
-
 export default async function DeveloperPage() {
   const session = await getCurrentSession();
-  if (!session) {
-    redirect("/login");
-  }
+  if (!session) return null;
 
-  const orgsRes = await query<ActiveOrgOptionRow>(
+  const orgsRes = await query<{ id: string; name: string }>(
     `SELECT o.id, o.name
      FROM organizations o
      JOIN organization_members om ON om.organization_id = o.id
@@ -29,18 +22,12 @@ export default async function DeveloperPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Developer Platform
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold text-zinc-50">
-          API Keys &amp; Signed Webhooks
-        </h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Generate scoped tokens for automated CLI transfers and register
-          HMAC-SHA-256 webhook endpoints with strict SSRF protection.
-        </p>
-      </div>
+      <SectionHeader
+        as="h1"
+        eyebrow="Developer Platform"
+        title="API Keys & Signed Webhooks"
+        description="Generate scoped tokens for automated CLI transfers and register HMAC-SHA-256 webhook endpoints with strict SSRF protection."
+      />
 
       <DeveloperConsole organizations={orgsRes.rows} />
     </div>

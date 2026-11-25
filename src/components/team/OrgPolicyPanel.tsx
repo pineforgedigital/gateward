@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AlertBanner, Button, Checkbox, Input } from "@/components/ui";
 import type { OrgSecurityPolicy } from "@/lib/orgs/policies";
 
 export function OrgPolicyPanel({
@@ -88,7 +89,9 @@ export function OrgPolicyPanel({
         throw new Error(json?.error ?? "Failed to update security policy.");
       }
       setPolicy(json.policy);
-      setSavedNotice("Organization security policy saved and governance-logged.");
+      setSavedNotice(
+        "Organization security policy saved and governance-logged.",
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update security policy.",
@@ -101,10 +104,10 @@ export function OrgPolicyPanel({
   return (
     <form
       onSubmit={handleSavePolicy}
-      className="space-y-3 rounded-md border border-border bg-canvas p-4"
+      className="space-y-4 rounded-md border border-border bg-canvas p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-xs tracking-wider text-zinc-200 uppercase">
+        <p className="font-mono text-xs tracking-wider text-fg uppercase">
           Org Security Policies
         </p>
         {policy?.updatedAt && (
@@ -115,82 +118,66 @@ export function OrgPolicyPanel({
       </div>
 
       {error && (
-        <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <AlertBanner variant="danger" onDismiss={() => setError(null)}>
           {error}
-        </p>
+        </AlertBanner>
       )}
       {savedNotice && (
-        <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+        <AlertBanner variant="success" onDismiss={() => setSavedNotice(null)}>
           {savedNotice}
-        </p>
+        </AlertBanner>
       )}
 
-      <div className="flex flex-wrap gap-3 text-xs text-zinc-200">
-        <label className="inline-flex items-center gap-2">
-          <input
-            type="checkbox"
-            disabled={!canEdit}
-            checked={requirePin}
-            onChange={(e) => setRequirePin(e.target.checked)}
-          />
-          <span>Require 2FA PIN</span>
-        </label>
-        <label className="inline-flex items-center gap-2">
-          <input
-            type="checkbox"
-            disabled={!canEdit}
-            checked={requireSplitKeyEmail}
-            onChange={(e) => setRequireSplitKeyEmail(e.target.checked)}
-          />
-          <span>Require Split-Key Email</span>
-        </label>
-        <label className="inline-flex items-center gap-2">
-          <input
-            type="checkbox"
-            disabled={!canEdit}
-            checked={forceBurnAfterView}
-            onChange={(e) => setForceBurnAfterView(e.target.checked)}
-          />
-          <span>Force Burn After View</span>
-        </label>
+      <div className="flex flex-wrap gap-5">
+        <Checkbox
+          label="Require 2FA PIN"
+          disabled={!canEdit}
+          checked={requirePin}
+          onChange={(e) => setRequirePin(e.target.checked)}
+        />
+        <Checkbox
+          label="Require Split-Key Email"
+          disabled={!canEdit}
+          checked={requireSplitKeyEmail}
+          onChange={(e) => setRequireSplitKeyEmail(e.target.checked)}
+        />
+        <Checkbox
+          label="Force Burn After View"
+          disabled={!canEdit}
+          checked={forceBurnAfterView}
+          onChange={(e) => setForceBurnAfterView(e.target.checked)}
+        />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-xs text-zinc-300">
-          <span>Max Transfer TTL (Hours, blank = no org cap)</span>
-          <input
-            type="number"
-            min={1}
-            max={168}
-            disabled={!canEdit}
-            value={maxTtlHours}
-            onChange={(e) => setMaxTtlHours(e.target.value)}
-            placeholder="e.g. 24"
-            className="w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100"
-          />
-        </label>
-        <label className="space-y-1 text-xs text-zinc-300">
-          <span>Allowed Recipient Domains (comma-separated)</span>
-          <input
-            type="text"
-            disabled={!canEdit}
-            value={domainsInput}
-            onChange={(e) => setDomainsInput(e.target.value)}
-            placeholder="acme.com, partner.org"
-            className="w-full rounded border border-border bg-surface px-3 py-1.5 font-mono text-xs text-zinc-100"
-          />
-        </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          label="Max Transfer TTL (Hours, blank = no org cap)"
+          type="number"
+          min={1}
+          max={168}
+          disabled={!canEdit}
+          value={maxTtlHours}
+          onChange={(e) => setMaxTtlHours(e.target.value)}
+          placeholder="e.g. 24"
+          className="py-1.5 text-xs"
+        />
+        <Input
+          label="Allowed Recipient Domains (comma-separated)"
+          type="text"
+          monospace
+          disabled={!canEdit}
+          value={domainsInput}
+          onChange={(e) => setDomainsInput(e.target.value)}
+          placeholder="acme.com, partner.org"
+          className="py-1.5 text-xs"
+        />
       </div>
 
       {canEdit && (
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded border border-accent/50 bg-accent/15 px-3.5 py-1.5 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-40"
-          >
+          <Button type="submit" variant="primary" size="sm" loading={saving}>
             {saving ? "Saving Policy..." : "Save Security Policy"}
-          </button>
+          </Button>
         </div>
       )}
     </form>

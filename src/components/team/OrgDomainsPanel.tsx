@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  AlertBanner,
+  Button,
+  CopyButton,
+  Input,
+  StatusBadge,
+} from "@/components/ui";
 
 interface OrgCustomDomainItem {
   id: string;
@@ -100,7 +107,9 @@ export function OrgDomainsPanel({
       setDomains((prev) =>
         prev.map((d) => (d.id === domain.id ? data.domain! : d)),
       );
-      setNotice(`Verified ${data.domain.hostname} for isolated tenant routing.`);
+      setNotice(
+        `Verified ${data.domain.hostname} for isolated tenant routing.`,
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to verify domain.",
@@ -142,45 +151,50 @@ export function OrgDomainsPanel({
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-canvas/60 p-4">
-      <div>
-        <p className="font-mono text-[11px] text-accent uppercase">
+    <div className="space-y-4 rounded-md border border-border bg-canvas p-4">
+      <div className="space-y-1">
+        <p className="font-mono text-xs tracking-wider text-accent uppercase">
           Multi-Tenant Custom Domains (Dropbox Isolation)
         </p>
         <p className="text-xs text-muted">
-          Bind a verified custom hostname (e.g. vault.yourcompany.com) to isolate
-          public dropbox portals strictly to this organization.
+          Bind a verified custom hostname (e.g. vault.yourcompany.com) to
+          isolate public dropbox portals strictly to this organization.
         </p>
       </div>
 
       {error && (
-        <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <AlertBanner variant="danger" onDismiss={() => setError(null)}>
           {error}
-        </p>
+        </AlertBanner>
       )}
       {notice && (
-        <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+        <AlertBanner variant="success" onDismiss={() => setNotice(null)}>
           {notice}
-        </p>
+        </AlertBanner>
       )}
 
       {canEdit && (
         <form onSubmit={handleAddDomain} className="flex flex-wrap gap-2">
-          <input
+          <Input
             type="text"
             required
+            monospace
             value={hostnameInput}
             onChange={(e) => setHostnameInput(e.target.value)}
             placeholder="vault.acmecpa.com"
-            className="min-w-56 flex-1 rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+            aria-label="Custom domain hostname"
+            wrapperClassName="min-w-56 flex-1"
+            className="py-1.5 text-xs"
           />
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            size="sm"
+            loading={busyKey === "add"}
             disabled={busyKey !== null}
-            className="rounded border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-40"
           >
             {busyKey === "add" ? "Adding..." : "Add Domain"}
-          </button>
+          </Button>
         </form>
       )}
 
@@ -189,52 +203,61 @@ export function OrgDomainsPanel({
           {domains.map((domain) => (
             <li
               key={domain.id}
-              className="space-y-1.5 rounded border border-border bg-surface p-3"
+              className="space-y-2 rounded-md border border-border bg-surface p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-medium text-zinc-100">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-semibold text-fg">
                     {domain.hostname}
                   </span>
-                  <span
-                    className={`rounded border px-2 py-0.5 font-mono text-[10px] uppercase ${
-                      domain.status === "verified"
-                        ? "border-accent/40 bg-accent/10 text-accent"
-                        : "border-warning/40 bg-warning/10 text-warning"
-                    }`}
-                  >
-                    {domain.status}
-                  </span>
+                  <StatusBadge
+                    status={
+                      domain.status === "verified" ? "verified" : "pending"
+                    }
+                    label={domain.status}
+                  />
                 </div>
                 {canEdit && (
                   <div className="flex items-center gap-2">
                     {domain.status === "pending" && (
-                      <button
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         disabled={busyKey !== null}
                         onClick={() => void handleVerify(domain)}
-                        className="rounded border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-[11px] text-accent hover:bg-accent/20 disabled:opacity-40"
                       >
                         {busyKey === `verify-${domain.id}`
                           ? "Checking DNS..."
                           : "Verify DNS"}
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button
                       type="button"
+                      variant="danger"
+                      size="sm"
                       disabled={busyKey !== null}
                       onClick={() => void handleDelete(domain)}
-                      className="rounded border border-danger/40 px-2.5 py-1 font-mono text-[11px] text-danger hover:bg-danger/15 disabled:opacity-40"
                     >
                       Remove
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
               {domain.status === "pending" && (
-                <p className="font-mono text-[11px] text-muted break-all">
-                  TXT Record: {domain.txtRecordName} = {domain.verificationToken}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-canvas px-3 py-2">
+                  <p className="font-mono text-[11px] text-muted break-all">
+                    TXT Record: {domain.txtRecordName} ={" "}
+                    {domain.verificationToken}
+                  </p>
+                  <CopyButton
+                    value={domain.verificationToken}
+                    label="Copy TXT Token"
+                    copiedLabel="Copied"
+                    size="sm"
+                    onError={setError}
+                  />
+                </div>
               )}
             </li>
           ))}

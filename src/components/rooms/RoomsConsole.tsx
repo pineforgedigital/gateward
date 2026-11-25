@@ -1,12 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   InitialRoomSummary,
   RoomMemberRecipient,
   RoomOrgOption,
 } from "@/app/app/rooms/page";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import {
+  RoomWorkspacePanel,
+  type DecryptedRoomItemView,
+  type OpenedRoomState,
+} from "@/components/rooms/RoomWorkspacePanel";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CopyButton,
+  DownloadIcon,
+  EmptyState,
+  Input,
+  MessageSquareLockIcon,
+  SectionHeader,
+  Select,
+  StatusBadge,
+} from "@/components/ui";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
@@ -54,27 +77,6 @@ interface RawServerRoomItem {
   readonly created_at: string;
 }
 
-interface DecryptedRoomItemView {
-  readonly id: string;
-  readonly seq: number;
-  readonly authorRole: "host" | "guest";
-  readonly kind: "note" | "file";
-  readonly createdAt: string;
-  readonly noteText?: string;
-  readonly filename?: string;
-  readonly originalSizeBytes: number;
-  readonly chunkCount: number;
-}
-
-interface OpenedRoomState {
-  readonly roomId: string;
-  readonly title: string;
-  readonly description?: string;
-  readonly roomKey: Uint8Array<ArrayBuffer>;
-  readonly pinKey?: Uint8Array<ArrayBuffer>;
-  readonly items: readonly DecryptedRoomItemView[];
-}
-
 export function RoomsConsole({
   userId,
   selfRecipient,
@@ -95,9 +97,39 @@ export function RoomsConsole({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [openedRoom, setOpenedRoom] = useState<OpenedRoomState | null>(null);
+  const openedRoomRef = useRef<OpenedRoomState | null>(null);
   const [noteInput, setNoteInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isRoomBusy, setIsRoomBusy] = useState(false);
+
+  useEffect(() => {
+    openedRoomRef.current = openedRoom;
+  }, [openedRoom]);
+
+  useEffect(() => {
+    const wipeRoomKeys = () => {
+      const current = openedRoomRef.current;
+      if (current) {
+        current.roomKey.fill(0);
+        current.pinKey?.fill(0);
+      }
+    };
+    window.addEventListener("pagehide", wipeRoomKeys);
+    return () => {
+      window.removeEventListener("pagehide", wipeRoomKeys);
+      wipeRoomKeys();
+    };
+  }, []);
+
+  function closeWorkspace() {
+    if (openedRoom) {
+      openedRoom.roomKey.fill(0);
+      openedRoom.pinKey?.fill(0);
+      setOpenedRoom(null);
+      setNoteInput("");
+      setSelectedFile(null);
+    }
+  }
 
   async function refreshRooms() {
     const res = await fetch("/api/rooms", { cache: "no-store" });
@@ -193,7 +225,9 @@ export function RoomsConsole({
         message?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(payload?.message ?? payload?.error ?? "Failed to create room.");
+        throw new Error(
+          payload?.message ?? payload?.error ?? "Failed to create room.",
+        );
       }
 
       const shareUrl = `${window.location.origin}/r/${roomId}#${encodeRoomKey(roomKey)}`;
@@ -203,7 +237,9 @@ export function RoomsConsole({
       setPinInput("");
       await refreshRooms();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to create room.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to create room.",
+      );
     } finally {
       roomKey.fill(0);
       pinKeyBytes?.fill(0);
@@ -218,7 +254,9 @@ export function RoomsConsole({
       return;
     }
     if (!room.key_envelope) {
-      setErrorMsg("No encrypted key envelope found for your account in this room.");
+      setErrorMsg(
+        "No encrypted key envelope found for your account in this room.",
+      );
       return;
     }
     const privKey = getPrivateKey(room.key_envelope.recipient_key_version);
@@ -301,6 +339,11 @@ export function RoomsConsole({
         });
       }
 
+      if (openedRoom) {
+        openedRoom.roomKey.fill(0);
+        openedRoom.pinKey?.fill(0);
+      }
+
       setOpenedRoom({
         roomId: room.id,
         title: meta.title,
@@ -310,7 +353,9 @@ export function RoomsConsole({
         items: decryptedItems,
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to decrypt room.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to decrypt room.",
+      );
     } finally {
       setIsRoomBusy(false);
     }
@@ -397,21 +442,29 @@ export function RoomsConsole({
     setErrorMsg(null);
     try {
       const itemId = crypto.randomUUID();
-      const chunkCount = calculateChunkCount(selectedFile.size, CHUNK_SIZE_BYTES);
-      const initRes = await fetch(`/api/rooms/${openedRoom.roomId}/items/init`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          item_id: itemId,
-          chunk_count: chunkCount,
-          total_size_bytes: selectedFile.size,
-        }),
-      });
+      const chunkCount = calculateChunkCount(
+        selectedFile.size,
+        CHUNK_SIZE_BYTES,
+      );
+      const initRes = await fetch(
+        `/api/rooms/${openedRoom.roomId}/items/init`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            item_id: itemId,
+            chunk_count: chunkCount,
+            total_size_bytes: selectedFile.size,
+          }),
+        },
+      );
       if (!initRes.ok) {
         const err = (await initRes.json().catch(() => null)) as {
           error?: string;
         } | null;
-        throw new Error(err?.error ?? "Failed to initialize file item upload.");
+        throw new Error(
+          err?.error ?? "Failed to initialize file item upload.",
+        );
       }
       const initData = (await initRes.json()) as { upload_urls: string[] };
       const subkeys = await deriveRoomItemKeys(
@@ -459,7 +512,9 @@ export function RoomsConsole({
         } | null;
         throw new Error(err?.error ?? "Failed to finalize room file upload.");
       }
-      const compData = (await completeRes.json()) as { item: RawServerRoomItem };
+      const compData = (await completeRes.json()) as {
+        item: RawServerRoomItem;
+      };
       setOpenedRoom((prev) =>
         prev
           ? {
@@ -483,7 +538,9 @@ export function RoomsConsole({
       setSelectedFile(null);
       await refreshRooms();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to upload file.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to upload file.",
+      );
     } finally {
       setIsRoomBusy(false);
     }
@@ -551,7 +608,9 @@ export function RoomsConsole({
       anchor.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to decrypt file.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to decrypt file.",
+      );
     } finally {
       setIsRoomBusy(false);
     }
@@ -598,301 +657,217 @@ export function RoomsConsole({
 
   return (
     <div className="space-y-8">
-      <div className="border-b border-border pb-5">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Ephemeral Client Exchange Rooms · Plan: {planTier}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold text-zinc-50">
-          Zero-Knowledge Client Exchange Rooms
-        </h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Create auto-expiring bi-directional workspace rooms (`/r/[id]#key`) for
-          clients to exchange encrypted notes and files without creating accounts.
-        </p>
-      </div>
+      <SectionHeader
+        as="h1"
+        eyebrow={`Ephemeral Client Exchange Rooms · Plan: ${planTier}`}
+        title="Zero-Knowledge Client Exchange Rooms"
+        description="Create auto-expiring bi-directional workspace rooms (/r/[id]#key) for clients to exchange encrypted notes and files without creating accounts."
+      />
 
       {errorMsg && (
-        <p
-          role="alert"
-          className="rounded-md border border-danger/50 bg-danger/10 p-3 text-xs text-rose-200"
-        >
+        <AlertBanner variant="danger" onDismiss={() => setErrorMsg(null)}>
           {errorMsg}
-        </p>
+        </AlertBanner>
       )}
 
-      <form
-        onSubmit={handleCreateRoom}
-        className="space-y-4 rounded-lg border border-border bg-surface p-5"
-      >
-        <h2 className="text-sm font-semibold text-zinc-100">
-          Create Ephemeral Exchange Room
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="room-title"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Encrypted Room Title
-            </label>
-            <input
-              id="room-title"
-              type="text"
-              required
-              maxLength={120}
-              value={titleInput}
-              onChange={(e) => setTitleInput(e.target.value)}
-              placeholder="2026 Tax Audit Docs"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-            />
-          </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Create Ephemeral Exchange Room</CardTitle>
+          <CardDescription>
+            Generates a 256-bit room key locally and wraps it to your X25519
+            identity envelope.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form onSubmit={(e) => void handleCreateRoom(e)} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                id="room-title"
+                label="Encrypted Room Title"
+                required
+                maxLength={120}
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                placeholder="2026 Tax Audit Docs"
+              />
 
-          <div>
-            <label
-              htmlFor="room-org"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Scope (Personal or Team)
-            </label>
-            <select
-              id="room-org"
-              value={selectedOrgId}
-              onChange={(e) => setSelectedOrgId(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-            >
-              <option value="">Personal Exchange Room</option>
-              {organizations.map((org) => (
-                <option key={org.id} value={org.id}>
-                  Team: {org.name} ({org.recipients.length} members)
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-1">
-            <label
-              htmlFor="room-ttl"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Expiration Window
-            </label>
-            <select
-              id="room-ttl"
-              value={ttlSeconds}
-              onChange={(e) => setTtlSeconds(Number(e.target.value))}
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-            >
-              <option value={3600}>1 hour</option>
-              <option value={86_400}>24 hours</option>
-              <option value={259_200}>3 days (Pro/Team)</option>
-              <option value={604_800}>7 days (Pro/Team)</option>
-            </select>
-          </div>
-
-          <div className="sm:col-span-1">
-            <label
-              htmlFor="room-pin"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Optional 2FA PIN (6+ chars)
-            </label>
-            <input
-              id="room-pin"
-              type="password"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Optional"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-            />
-          </div>
-
-          <div className="sm:col-span-1">
-            <label
-              htmlFor="room-desc"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Description (Optional)
-            </label>
-            <input
-              id="room-desc"
-              type="text"
-              maxLength={500}
-              value={descInput}
-              onChange={(e) => setDescInput(e.target.value)}
-              placeholder="Encrypted client instructions"
-              className="mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={isCreating}
-          className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-        >
-          {isCreating ? "Encrypting & Creating Room..." : "Create Zero-Knowledge Room"}
-        </button>
-
-        {createdShareUrl && (
-          <div className="rounded-md border border-accent/40 bg-accent/10 p-3 text-xs text-emerald-200">
-            <p className="font-semibold">
-              Room Created — Copy guest portal link (`#key` never sent to server):
-            </p>
-            <p className="mt-1 break-all font-mono">{createdShareUrl}</p>
-          </div>
-        )}
-      </form>
-
-      {openedRoom && (
-        <section className="space-y-4 rounded-lg border border-accent/40 bg-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-            <div>
-              <p className="font-mono text-xs text-accent uppercase">
-                Unlocked Room · {openedRoom.roomId}
-              </p>
-              <h2 className="text-lg font-semibold text-zinc-50">
-                {openedRoom.title}
-              </h2>
-              {openedRoom.description && (
-                <p className="text-xs text-zinc-400">{openedRoom.description}</p>
-              )}
+              <Select
+                id="room-org"
+                label="Scope (Personal or Team)"
+                value={selectedOrgId}
+                onChange={(e) => setSelectedOrgId(e.target.value)}
+              >
+                <option value="">Personal Exchange Room</option>
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    Team: {org.name} ({org.recipients.length} members)
+                  </option>
+                ))}
+              </Select>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                void handleBurnRoom(openedRoom.roomId)
-              }
-              className="rounded-md border border-danger/50 bg-danger/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-danger/20"
-            >
-              Burn & Shred Room
-            </button>
-          </div>
 
-          <div className="space-y-2">
-            {openedRoom.items.length === 0 ? (
-              <p className="text-xs text-muted">No encrypted items posted yet.</p>
-            ) : (
-              openedRoom.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas p-3 text-xs"
-                >
-                  <div className="space-y-1">
-                    <span className="font-mono text-[11px] text-accent uppercase">
-                      {item.authorRole} · {item.kind} ·{" "}
-                      {formatBytes(item.originalSizeBytes)}
-                    </span>
-                    {item.kind === "note" ? (
-                      <p className="whitespace-pre-wrap text-zinc-100">
-                        {item.noteText}
-                      </p>
-                    ) : (
-                      <p className="font-mono text-zinc-100">{item.filename}</p>
-                    )}
-                  </div>
-                  {item.kind === "file" && (
-                    <button
-                      type="button"
-                      disabled={isRoomBusy}
-                      onClick={() => void handleDownloadRoomFile(item)}
-                      className="rounded border border-border bg-elevated px-3 py-1 font-mono text-xs text-zinc-100 hover:border-accent"
-                    >
-                      Decrypt & Download
-                    </button>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Select
+                id="room-ttl"
+                label="Expiration Window"
+                value={ttlSeconds}
+                onChange={(e) => setTtlSeconds(Number(e.target.value))}
+              >
+                <option value={3600}>1 hour</option>
+                <option value={86_400}>24 hours</option>
+                <option value={259_200}>3 days (Pro/Team)</option>
+                <option value={604_800}>7 days (Pro/Team)</option>
+              </Select>
 
-          <form onSubmit={handlePostHostNote} className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Write encrypted host reply..."
-              className="min-w-60 flex-1 rounded-md border border-border bg-canvas px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={isRoomBusy || !noteInput.trim()}
-              className="rounded-md bg-accent px-3 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-40"
-            >
-              Send Note
-            </button>
+              <Input
+                id="room-pin"
+                label="Optional 2FA PIN (6+ chars)"
+                type="password"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Optional"
+              />
+
+              <Input
+                id="room-desc"
+                label="Description (Optional)"
+                type="text"
+                maxLength={500}
+                value={descInput}
+                onChange={(e) => setDescInput(e.target.value)}
+                placeholder="Encrypted client instructions"
+              />
+            </div>
+
+            <Button type="submit" variant="primary" loading={isCreating}>
+              {isCreating
+                ? "Encrypting & Creating Room..."
+                : "Create Zero-Knowledge Room"}
+            </Button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
-            <input
-              type="file"
-              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-              className="text-xs text-zinc-300"
-            />
-            <button
-              type="button"
-              disabled={isRoomBusy || !selectedFile}
-              onClick={() => void handleUploadHostFile()}
-              className="rounded-md border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-zinc-100 hover:border-accent disabled:opacity-40"
+          {createdShareUrl && (
+            <AlertBanner
+              variant="success"
+              title="Room Created — Share guest portal link (#key never sent to server)"
+              action={
+                <CopyButton
+                  value={createdShareUrl}
+                  label="Copy Room Link"
+                  copiedLabel="Link Copied"
+                  sensitive
+                  autoClearSeconds={30}
+                  onError={setErrorMsg}
+                />
+              }
             >
-              Encrypt & Upload File
-            </button>
-          </div>
-        </section>
+              <span className="break-all font-mono">{createdShareUrl}</span>
+            </AlertBanner>
+          )}
+        </CardContent>
+      </Card>
+
+      {openedRoom && (
+        <RoomWorkspacePanel
+          openedRoom={openedRoom}
+          noteInput={noteInput}
+          onNoteInputChange={setNoteInput}
+          selectedFile={selectedFile}
+          onSelectedFileChange={setSelectedFile}
+          isRoomBusy={isRoomBusy}
+          onPostNote={(e) => void handlePostHostNote(e)}
+          onUploadFile={() => void handleUploadHostFile()}
+          onDownloadFile={(item) => void handleDownloadRoomFile(item)}
+          onCloseWorkspace={closeWorkspace}
+          onBurnRoom={(id) => void handleBurnRoom(id)}
+        />
       )}
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-zinc-200">
-          Your Exchange Rooms ({rooms.length})
-        </h2>
-        {rooms.map((room) => (
-          <div
-            key={room.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 text-xs"
-          >
-            <div className="space-y-1">
-              <p className="font-mono text-zinc-100">
-                {room.id} ·{" "}
-                <span className="text-accent uppercase">{room.live_status}</span>
-                {room.pin_required ? " · PIN" : ""}
-                {room.organization_name ? ` · ${room.organization_name}` : ""}
-              </p>
-              <p className="text-muted">
-                Items: {room.item_count}/{room.max_items} · Storage:{" "}
-                {formatBytes(room.used_bytes)}/{formatBytes(room.max_total_bytes)}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {room.live_status === "active" && (
-                <>
-                  <button
-                    type="button"
-                    disabled={isRoomBusy}
-                    onClick={() => void handleOpenRoom(room)}
-                    className="rounded border border-accent/50 bg-accent/10 px-3 py-1.5 font-mono text-xs text-accent hover:bg-accent/20"
-                  >
-                    Open Vault Room
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleBurnRoom(room.id)}
-                    className="rounded border border-danger/50 bg-danger/10 px-3 py-1.5 font-mono text-xs text-rose-200 hover:bg-danger/20"
-                  >
-                    Burn
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleDownloadReceipt(room.id)}
-                className="rounded border border-border bg-elevated px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-zinc-500"
-              >
-                Ed25519 Receipt
-              </button>
-            </div>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-fg-secondary">
+            Your Exchange Rooms ({rooms.length})
+          </h2>
+        </div>
+
+        {rooms.length === 0 ? (
+          <EmptyState
+            icon={<MessageSquareLockIcon className="h-5 w-5" />}
+            title="No exchange rooms yet"
+            description="Create a room above to collaborate securely with clients via encrypted notes and files."
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {rooms.map((room) => (
+              <Card key={room.id}>
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        status={
+                          room.live_status === "burned"
+                            ? "burned"
+                            : room.live_status === "expired"
+                              ? "expired"
+                              : "active"
+                        }
+                        label={room.live_status}
+                      />
+                      <span className="font-mono text-fg">{room.id}</span>
+                      {room.pin_required && (
+                        <Badge variant="warning" size="sm">
+                          PIN
+                        </Badge>
+                      )}
+                      {room.organization_name && (
+                        <Badge variant="info" size="sm">
+                          {room.organization_name}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="font-mono text-muted">
+                      Items: {room.item_count}/{room.max_items} · Storage:{" "}
+                      {formatBytes(room.used_bytes)}/
+                      {formatBytes(room.max_total_bytes)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {room.live_status === "active" && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={isRoomBusy}
+                          onClick={() => void handleOpenRoom(room)}
+                        >
+                          Open Vault Room
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => void handleBurnRoom(room.id)}
+                        >
+                          Burn
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleDownloadReceipt(room.id)}
+                      leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                    >
+                      Ed25519 Receipt
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
-        ))}
+        )}
       </section>
     </div>
   );

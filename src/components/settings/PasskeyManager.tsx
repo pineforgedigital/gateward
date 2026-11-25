@@ -7,6 +7,19 @@ import {
 import { useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  FingerprintIcon,
+  Input,
+} from "@/components/ui";
+import {
   decodeBase64Url,
   deriveSplitPasswordRawKek,
   encodeBase64Url,
@@ -106,7 +119,9 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
       await refreshPasskeys();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Passkey registration cancelled.",
+        error instanceof Error
+          ? error.message
+          : "Passkey registration cancelled.",
       );
     } finally {
       setIsRegistering(false);
@@ -125,7 +140,9 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
       !window.PublicKeyCredential ||
       !navigator.credentials
     ) {
-      setErrorMessage("WebAuthn PRF requires a modern WebAuthn-capable browser.");
+      setErrorMessage(
+        "WebAuthn PRF requires a modern WebAuthn-capable browser.",
+      );
       return;
     }
 
@@ -138,7 +155,6 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
     let prfOutput: Uint8Array<ArrayBuffer> | null = null;
 
     try {
-      // 1. Verify account password locally by unwrapping KEK + X25519 private key.
       const kdfSalt = decodeBase64Url(accountKeys.kdfSalt);
       const splitKeys = await deriveSplitPasswordRawKek(
         confirmPassword,
@@ -156,7 +172,6 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
         );
       }
 
-      // 2. Prompt authenticator with per-credential random 32-byte PRF salt.
       const prfSalt = generatePrfSalt();
       const challenge = globalThis.crypto.getRandomValues(new Uint8Array(32));
 
@@ -273,167 +288,175 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-6 sm:p-8">
-      <div className="border-b border-border pb-4">
+    <Card>
+      <CardHeader>
         <p className="font-mono text-xs tracking-widest text-accent uppercase">
           WebAuthn Passkeys
         </p>
-        <h2 className="mt-1 text-lg font-semibold text-zinc-50">
-          Hardware &amp; Device Passkeys
-        </h2>
-        <p className="mt-1 text-xs text-zinc-400">
+        <CardTitle>Hardware &amp; Device Passkeys</CardTitle>
+        <CardDescription>
           Register a device passkey for passwordless sign-in, and optionally
           enroll WebAuthn PRF Biometric Vault Unlock to unwrap your X25519
           identity key and label KEK in one tap.
-        </p>
-      </div>
+        </CardDescription>
+      </CardHeader>
 
-      <form
-        onSubmit={handleRegisterPasskey}
-        className="mt-5 flex flex-col gap-3 sm:flex-row"
-      >
-        <input
-          type="text"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          maxLength={80}
-          disabled={isRegistering}
-          placeholder="Device label (e.g., Workstation, YubiKey)"
-          className="w-full rounded-md border border-border bg-canvas px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={isRegistering}
-          className="shrink-0 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+      <CardContent className="space-y-5">
+        <form
+          onSubmit={(e) => void handleRegisterPasskey(e)}
+          className="flex flex-col gap-3 sm:flex-row"
         >
-          {isRegistering ? "Waiting for Passkey..." : "Register Passkey"}
-        </button>
-      </form>
+          <Input
+            type="text"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={80}
+            disabled={isRegistering}
+            placeholder="Device label (e.g., Workstation, YubiKey)"
+            aria-label="Passkey device label"
+            wrapperClassName="flex-1"
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            loading={isRegistering}
+            disabled={isRegistering}
+          >
+            {isRegistering ? "Waiting for Passkey..." : "Register Passkey"}
+          </Button>
+        </form>
 
-      {statusMessage && (
-        <p className="mt-3 text-xs text-accent" role="status">
-          {statusMessage}
-        </p>
-      )}
-      {errorMessage && (
-        <p className="mt-3 text-xs text-danger" role="alert">
-          {errorMessage}
-        </p>
-      )}
+        {statusMessage && (
+          <AlertBanner
+            variant="success"
+            onDismiss={() => setStatusMessage(null)}
+          >
+            {statusMessage}
+          </AlertBanner>
+        )}
+        {errorMessage && (
+          <AlertBanner
+            variant="danger"
+            onDismiss={() => setErrorMessage(null)}
+          >
+            {errorMessage}
+          </AlertBanner>
+        )}
 
-      <div className="mt-6 space-y-3">
-        {passkeys.length === 0 ? (
-          <p className="rounded border border-border bg-canvas p-4 font-mono text-xs text-muted">
-            No passkeys registered yet.
-          </p>
-        ) : (
-          passkeys.map((pk) => {
-            const isExpanded = enrollingCredId === pk.id;
-            const isBusy = busyPrfCredId === pk.id;
+        <div className="space-y-3">
+          {passkeys.length === 0 ? (
+            <EmptyState
+              icon={<FingerprintIcon className="h-5 w-5" />}
+              title="No passkeys registered yet"
+              description="Add a hardware security key or platform passkey above for phishing-resistant authentication."
+            />
+          ) : (
+            passkeys.map((pk) => {
+              const isExpanded = enrollingCredId === pk.id;
+              const isBusy = busyPrfCredId === pk.id;
 
-            return (
-              <div
-                key={pk.id}
-                className="space-y-3 rounded border border-border bg-canvas px-4 py-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-zinc-100">
-                        {pk.label || "Passkey"}
-                      </p>
-                      <span
-                        className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
-                          pk.prfEnrolled
-                            ? "border-accent/40 bg-accent/10 text-accent"
-                            : pk.prfSupported
-                              ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
-                              : "border-border bg-elevated text-zinc-400"
-                        }`}
-                      >
-                        {pk.prfEnrolled
-                          ? "PRF VAULT ACTIVE"
-                          : pk.prfSupported
-                            ? "PRF READY"
-                            : "STANDARD"}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-muted">
-                      Added {new Date(pk.createdAt).toLocaleDateString()}
-                      {pk.lastUsedAt
-                        ? ` · Last used ${new Date(pk.lastUsedAt).toLocaleDateString()}`
-                        : ""}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {pk.prfEnrolled ? (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleDisablePrf(pk.id)}
-                        className="rounded border border-danger/40 bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger/20 disabled:opacity-40"
-                      >
-                        {isBusy ? "Disabling..." : "Disable Vault Unlock"}
-                      </button>
-                    ) : (
-                      accountKeys?.kdfSalt && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => {
-                            setEnrollingCredId(isExpanded ? null : pk.id);
-                            setConfirmPassword("");
-                            setErrorMessage(null);
-                          }}
-                          className="rounded border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-accent/60 hover:text-accent disabled:opacity-40"
+              return (
+                <div
+                  key={pk.id}
+                  className="space-y-3 rounded-md border border-border bg-canvas px-4 py-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-fg">
+                          {pk.label || "Passkey"}
+                        </p>
+                        <Badge
+                          variant={
+                            pk.prfEnrolled
+                              ? "accent"
+                              : pk.prfSupported
+                                ? "info"
+                                : "neutral"
+                          }
+                          size="sm"
                         >
-                          {isExpanded
-                            ? "Cancel"
-                            : "Enable Biometric Vault Unlock"}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
+                          {pk.prfEnrolled
+                            ? "PRF VAULT ACTIVE"
+                            : pk.prfSupported
+                              ? "PRF READY"
+                              : "STANDARD"}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 font-mono text-[11px] text-muted">
+                        Added {new Date(pk.createdAt).toLocaleDateString()}
+                        {pk.lastUsedAt
+                          ? ` · Last used ${new Date(pk.lastUsedAt).toLocaleDateString()}`
+                          : ""}
+                      </p>
+                    </div>
 
-                {isExpanded && (
-                  <form
-                    onSubmit={(e) => handleEnrollPrf(pk.id, e)}
-                    className="flex flex-col gap-2.5 border-t border-border pt-3 sm:flex-row sm:items-end"
-                  >
-                    <div className="flex-1">
-                      <label
-                        htmlFor={`prf-pw-${pk.id}`}
-                        className="block font-mono text-[11px] text-muted uppercase"
-                      >
-                        One-Time Account Password Confirmation
-                      </label>
-                      <input
+                    <div className="flex items-center gap-2">
+                      {pk.prfEnrolled ? (
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => void handleDisablePrf(pk.id)}
+                        >
+                          {isBusy ? "Disabling..." : "Disable Vault Unlock"}
+                        </Button>
+                      ) : (
+                        accountKeys?.kdfSalt && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setEnrollingCredId(isExpanded ? null : pk.id);
+                              setConfirmPassword("");
+                              setErrorMessage(null);
+                            }}
+                          >
+                            {isExpanded
+                              ? "Cancel"
+                              : "Enable Biometric Vault Unlock"}
+                          </Button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <form
+                      onSubmit={(e) => void handleEnrollPrf(pk.id, e)}
+                      className="flex flex-col gap-2.5 border-t border-border pt-3 sm:flex-row sm:items-end"
+                    >
+                      <Input
                         id={`prf-pw-${pk.id}`}
+                        label="One-Time Account Password Confirmation"
                         type="password"
                         required
                         autoComplete="current-password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Confirm password to wrap vault keys locally"
-                        className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+                        wrapperClassName="flex-1"
+                        className="py-1.5 text-xs"
                       />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isBusy || confirmPassword.length === 0}
-                      className="rounded bg-accent px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-                    >
-                      {isBusy ? "Tap Passkey..." : "Wrap Vault Key & Enroll"}
-                    </button>
-                  </form>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        disabled={isBusy || confirmPassword.length === 0}
+                      >
+                        {isBusy ? "Tap Passkey..." : "Wrap Vault Key & Enroll"}
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

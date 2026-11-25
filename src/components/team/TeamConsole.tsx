@@ -5,6 +5,26 @@ import { useState } from "react";
 import { OrgDomainsPanel } from "@/components/team/OrgDomainsPanel";
 import { OrgPolicyPanel } from "@/components/team/OrgPolicyPanel";
 import { OrgStoragePanel } from "@/components/team/OrgStoragePanel";
+import {
+  AlertBanner,
+  Badge,
+  BuildingIcon,
+  Button,
+  buttonStyles,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Input,
+  ProgressBar,
+  SectionHeader,
+  Select,
+  StatusBadge,
+  Tabs,
+  type TabItem,
+} from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
 import type {
   OrganizationSummary,
@@ -333,51 +353,46 @@ export function TeamConsole({
 
   return (
     <div className="space-y-8">
-      <section className="rounded-lg border border-border bg-surface p-6">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Organizations &amp; RBAC
-        </p>
-        <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
-          Zero-Knowledge Teams &amp; Key Rosters
-        </h1>
-        <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-          Create teams with role-based access control and branded Team Dropboxes.
-          External uploaders wrap each submission independently to every active
-          member&apos;s X25519 public key right inside the browser.
-        </p>
-      </section>
+      <SectionHeader
+        as="h1"
+        eyebrow="Organizations & RBAC"
+        title="Zero-Knowledge Teams & Key Rosters"
+        description="Create teams with role-based access control and branded Team Dropboxes. External uploaders wrap each submission independently to every active member's X25519 public key right inside the browser."
+      />
 
       {errorMessage && (
-        <div
-          role="alert"
-          className="rounded-md border border-danger/40 bg-danger/10 p-3.5 text-xs text-rose-200"
+        <AlertBanner
+          variant="danger"
+          onDismiss={() => setErrorMessage(null)}
         >
           {errorMessage}
-        </div>
+        </AlertBanner>
       )}
 
       {statusMessage && (
-        <div
-          role="status"
-          className="rounded-md border border-accent/40 bg-accent/10 p-3.5 text-xs text-emerald-200"
+        <AlertBanner
+          variant="success"
+          onDismiss={() => setStatusMessage(null)}
         >
           {statusMessage}
-        </div>
+        </AlertBanner>
       )}
 
       {pendingInvites.length > 0 && (
-        <section className="rounded-lg border border-accent/40 bg-surface p-6">
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            Pending Invitations ({pendingInvites.length})
-          </p>
-          <div className="mt-4 divide-y divide-border rounded-md border border-border bg-canvas">
+        <Card className="border-accent/40">
+          <CardHeader>
+            <p className="font-mono text-xs tracking-widest text-accent uppercase">
+              Pending Invitations ({pendingInvites.length})
+            </p>
+          </CardHeader>
+          <CardContent className="divide-y divide-border rounded-md border border-border bg-canvas p-0">
             {pendingInvites.map((invite) => (
               <div
                 key={invite.memberId}
                 className="flex flex-wrap items-center justify-between gap-4 px-4 py-3"
               >
                 <div>
-                  <p className="text-sm font-medium text-zinc-100">
+                  <p className="text-sm font-semibold text-fg">
                     {invite.organizationName}{" "}
                     <span className="font-mono text-xs text-muted">
                       ({invite.organizationSlug})
@@ -391,117 +406,106 @@ export function TeamConsole({
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
                     disabled={busyActionId === invite.memberId}
-                    onClick={() => handleRespondInvite(invite, "accept")}
-                    className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                    onClick={() => void handleRespondInvite(invite, "accept")}
                   >
                     Accept Invite
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="danger"
+                    size="sm"
                     disabled={busyActionId === invite.memberId}
-                    onClick={() => handleRespondInvite(invite, "decline")}
-                    className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/20 disabled:opacity-40"
+                    onClick={() => void handleRespondInvite(invite, "decline")}
                   >
                     Decline
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
-          </div>
-        </section>
+          </CardContent>
+        </Card>
       )}
 
-      <section className="rounded-lg border border-border bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-zinc-100">
-              Create Organization
-            </h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <CardTitle>Create Organization</CardTitle>
+            <CardDescription>
               Team tier supports up to 10 active/pending seats per organization.
-            </p>
+            </CardDescription>
           </div>
           {planTier !== "team" && (
             <Link
               href="/app/billing"
-              className="rounded-md bg-accent px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              className={buttonStyles({ variant: "primary", size: "sm" })}
             >
               Upgrade to Team
             </Link>
           )}
-        </div>
+        </CardHeader>
 
-        {planTier === "team" ? (
-          <form
-            onSubmit={handleCreateOrg}
-            className="mt-4 grid gap-4 sm:grid-cols-3"
-          >
-            <div>
-              <label
-                htmlFor="org-name-input"
-                className="block font-mono text-xs text-muted uppercase"
-              >
-                Organization Name
-              </label>
-              <input
+        <CardContent>
+          {planTier === "team" ? (
+            <form
+              onSubmit={(e) => void handleCreateOrg(e)}
+              className="grid gap-4 sm:grid-cols-3"
+            >
+              <Input
                 id="org-name-input"
-                type="text"
+                label="Organization Name"
                 required
                 minLength={2}
                 maxLength={MAX_ORG_NAME_LENGTH}
                 value={orgNameInput}
                 onChange={(e) => setOrgNameInput(e.target.value)}
                 placeholder="e.g., Pineforge Legal LLP"
-                className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
               />
-            </div>
 
-            <div>
-              <label
-                htmlFor="org-slug-input"
-                className="block font-mono text-xs text-muted uppercase"
-              >
-                URL Slug (Optional)
-              </label>
-              <input
+              <Input
                 id="org-slug-input"
-                type="text"
+                label="URL Slug (Optional)"
                 maxLength={48}
+                monospace
                 value={orgSlugInput}
                 onChange={(e) => setOrgSlugInput(e.target.value)}
                 placeholder="pineforge-legal"
-                className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
               />
-            </div>
 
-            <div className="flex items-end">
-              <button
-                type="submit"
-                disabled={isCreatingOrg || orgNameInput.trim().length < 2}
-                className="w-full rounded-md bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-              >
-                {isCreatingOrg ? "Creating..." : "Create Team Org"}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-4 text-xs text-amber-200">
-            Creating new organizations and Team Dropboxes requires the{" "}
-            <strong className="font-semibold">Team</strong> plan (10 seats,
-            10 GiB transfers). You can still accept invitations to join an
-            existing Team organization above.
-          </div>
-        )}
-      </section>
+              <div className="flex items-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  loading={isCreatingOrg}
+                  disabled={orgNameInput.trim().length < 2}
+                >
+                  {isCreatingOrg ? "Creating..." : "Create Team Org"}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <AlertBanner variant="warning">
+              Creating new organizations and Team Dropboxes requires the{" "}
+              <strong className="font-semibold text-fg">Team</strong> plan (10
+              seats, 10 GiB transfers). You can still accept invitations to
+              join an existing Team organization above.
+            </AlertBanner>
+          )}
+        </CardContent>
+      </Card>
 
       <section className="space-y-6">
         {organizations.length === 0 ? (
-          <div className="rounded-lg border border-border bg-surface p-8 text-center font-mono text-xs text-muted">
-            You do not belong to any active organizations yet.
-          </div>
+          <EmptyState
+            icon={<BuildingIcon className="h-5 w-5" />}
+            title="You do not belong to any active organizations yet"
+            description="Create a Team organization above or accept a pending team invitation."
+          />
         ) : (
           organizations.map((org) => {
             const canManage =
@@ -511,25 +515,311 @@ export function TeamConsole({
             ).length;
             const draft = getBrandingDraft(org);
 
-            return (
-              <article
-                key={org.id}
-                className="space-y-6 rounded-lg border border-border bg-surface p-6"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-semibold text-zinc-50">
-                        {org.name}
-                      </h2>
-                      <span className="rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent uppercase">
-                        {org.myRole}
-                      </span>
-                      <span className="rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] text-muted">
-                        /{org.slug}
-                      </span>
+            const orgTabs: TabItem[] = [
+              {
+                id: "members",
+                label: "Members & RBAC",
+                badge: (
+                  <Badge variant="neutral" size="sm">
+                    {org.members.length}
+                  </Badge>
+                ),
+                content: (
+                  <div className="space-y-6">
+                    {canManage && (
+                      <form
+                        onSubmit={(e) => void handleInviteMember(org, e)}
+                        className="grid gap-3 rounded-md border border-border bg-canvas p-4 sm:grid-cols-4"
+                      >
+                        <Input
+                          id={`invite-email-${org.id}`}
+                          label="Invite Gateward User by Email"
+                          type="email"
+                          required
+                          value={inviteEmailByOrg[org.id] ?? ""}
+                          onChange={(e) =>
+                            setInviteEmailByOrg((prev) => ({
+                              ...prev,
+                              [org.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="teammate@company.com"
+                          wrapperClassName="sm:col-span-2"
+                          className="py-1.5 text-xs"
+                        />
+                        <Select
+                          id={`invite-role-${org.id}`}
+                          label="Role"
+                          value={inviteRoleByOrg[org.id] ?? "member"}
+                          onChange={(e) =>
+                            setInviteRoleByOrg((prev) => ({
+                              ...prev,
+                              [org.id]:
+                                e.target.value === "admin" ? "admin" : "member",
+                            }))
+                          }
+                          className="py-1.5 text-xs"
+                        >
+                          <option value="member">Member (Decrypt drops)</option>
+                          <option value="admin">
+                            Admin (Manage team &amp; brand)
+                          </option>
+                        </Select>
+                        <div className="flex items-end">
+                          <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            fullWidth
+                            loading={busyActionId === `invite-${org.id}`}
+                            disabled={org.usedSeats >= org.seatAllowance}
+                          >
+                            {busyActionId === `invite-${org.id}`
+                              ? "Inviting..."
+                              : "Send Invite"}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+
+                    <div>
+                      <h3 className="font-mono text-xs tracking-wider text-muted uppercase">
+                        Member Roster ({org.members.length})
+                      </h3>
+                      <div className="mt-2 divide-y divide-border rounded-md border border-border bg-canvas">
+                        {org.members.map((member) => {
+                          const isSoleOwner =
+                            member.role === "owner" &&
+                            member.status === "active" &&
+                            activeOwnerCount <= 1;
+                          const adminBlockedOwner =
+                            org.myRole === "admin" && member.role === "owner";
+                          const canEditMember =
+                            canManage &&
+                            member.status !== "revoked" &&
+                            !isSoleOwner &&
+                            !adminBlockedOwner;
+
+                          return (
+                            <div
+                              key={member.id}
+                              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                            >
+                              <div className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-fg">
+                                    {member.email}
+                                  </span>
+                                  {member.userId === currentUserId && (
+                                    <Badge variant="neutral" size="sm">
+                                      YOU
+                                    </Badge>
+                                  )}
+                                  <StatusBadge
+                                    status={
+                                      member.status === "active"
+                                        ? "active"
+                                        : member.status === "pending"
+                                          ? "pending"
+                                          : "burned"
+                                    }
+                                    label={member.status}
+                                    size="sm"
+                                  />
+                                </div>
+                                <p className="font-mono text-[11px] text-muted">
+                                  Role: {member.role}
+                                </p>
+                              </div>
+
+                              {canEditMember && (
+                                <div className="flex items-center gap-2">
+                                  <Select
+                                    aria-label={`Role for ${member.email}`}
+                                    disabled={busyActionId === member.id}
+                                    value={member.role}
+                                    onChange={(e) =>
+                                      void handleUpdateMember(org, member, {
+                                        role: e.target.value as OrgRole,
+                                      })
+                                    }
+                                    className="w-auto py-1 font-mono text-xs"
+                                  >
+                                    <option value="member">member</option>
+                                    <option value="admin">admin</option>
+                                    {org.myRole === "owner" && (
+                                      <option value="owner">owner</option>
+                                    )}
+                                  </Select>
+                                  <Button
+                                    type="button"
+                                    variant="danger"
+                                    size="sm"
+                                    disabled={busyActionId === member.id}
+                                    onClick={() =>
+                                      void handleUpdateMember(org, member, {
+                                        status: "revoked",
+                                      })
+                                    }
+                                  >
+                                    Revoke
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <p className="mt-1 font-mono text-xs text-muted">
+
+                    {canManage && (
+                      <form
+                        onSubmit={(e) => void handleSaveOrgBranding(org, e)}
+                        className="space-y-4 rounded-md border border-border bg-canvas p-4"
+                      >
+                        <h3 className="font-mono text-xs tracking-wider text-muted uppercase">
+                          Team Portal Branding (Used on Team /u/[id] Pages)
+                        </h3>
+
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <Input
+                            id={`brand-name-${org.id}`}
+                            label="Portal Display Name"
+                            type="text"
+                            minLength={2}
+                            maxLength={MAX_ORG_NAME_LENGTH}
+                            value={draft.name}
+                            onChange={(e) =>
+                              setBrandingDraftByOrg((prev) => ({
+                                ...prev,
+                                [org.id]: { ...draft, name: e.target.value },
+                              }))
+                            }
+                            className="py-1.5 text-xs"
+                          />
+
+                          <Input
+                            id={`brand-hex-${org.id}`}
+                            label="Accent Hex (#RRGGBB)"
+                            type="text"
+                            maxLength={7}
+                            monospace
+                            placeholder="#0F766E"
+                            value={draft.accentHex}
+                            onChange={(e) =>
+                              setBrandingDraftByOrg((prev) => ({
+                                ...prev,
+                                [org.id]: {
+                                  ...draft,
+                                  accentHex: e.target.value,
+                                },
+                              }))
+                            }
+                            className="py-1.5 text-xs"
+                          />
+
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor={`brand-logo-${org.id}`}
+                              className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+                            >
+                              Logo (PNG/JPEG/WebP &le; 128 KiB)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                id={`brand-logo-${org.id}`}
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                onChange={(e) => void handleLogoUpload(org, e)}
+                                className="w-full text-[11px] text-fg-secondary file:mr-2 file:rounded file:border file:border-border file:bg-elevated file:px-2 file:py-1 file:text-[11px] file:text-fg"
+                              />
+                              {draft.logoUrl && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() =>
+                                    setBrandingDraftByOrg((prev) => ({
+                                      ...prev,
+                                      [org.id]: { ...draft, logoUrl: null },
+                                    }))
+                                  }
+                                >
+                                  Clear
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] text-muted">
+                            {draft.logoUrl
+                              ? "Custom raster logo attached"
+                              : "Default Gateward mark"}
+                          </span>
+                          <Button
+                            type="submit"
+                            variant="secondary"
+                            size="sm"
+                            loading={busyActionId === `brand-${org.id}`}
+                          >
+                            {busyActionId === `brand-${org.id}`
+                              ? "Saving..."
+                              : "Save Org Branding"}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                id: "policies",
+                label: "Security Policies",
+                content: (
+                  <OrgPolicyPanel
+                    organizationId={org.id}
+                    canEdit={canManage}
+                  />
+                ),
+              },
+              {
+                id: "storage",
+                label: "BYOS Storage",
+                content: (
+                  <OrgStoragePanel
+                    organizationId={org.id}
+                    canEdit={canManage}
+                  />
+                ),
+              },
+              {
+                id: "domains",
+                label: "Custom Domains",
+                content: (
+                  <OrgDomainsPanel
+                    organizationId={org.id}
+                    canEdit={canManage}
+                  />
+                ),
+              },
+            ];
+
+            return (
+              <Card key={org.id}>
+                <CardHeader className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-lg">{org.name}</CardTitle>
+                      <Badge variant="accent" size="sm">
+                        {org.myRole}
+                      </Badge>
+                      <Badge variant="neutral" size="sm">
+                        /{org.slug}
+                      </Badge>
+                    </div>
+                    <p className="font-mono text-xs text-muted">
                       {org.activeMemberCount} active X25519 keys enrolled ·{" "}
                       <Link
                         href="/app/dropboxes"
@@ -541,303 +831,23 @@ export function TeamConsole({
                   </div>
 
                   <div className="w-56">
-                    <div className="flex items-center justify-between font-mono text-xs text-muted">
-                      <span>Seats</span>
-                      <span>
-                        {org.usedSeats} / {org.seatAllowance}
-                      </span>
-                    </div>
-                    <progress
+                    <ProgressBar
+                      label="Seats"
+                      detail={`${org.usedSeats} / ${org.seatAllowance}`}
                       value={org.usedSeats}
                       max={Math.max(1, org.seatAllowance)}
-                      aria-label={`${org.name} seat usage`}
-                      className="gw-progress mt-1.5 block"
                     />
                   </div>
-                </div>
+                </CardHeader>
 
-                {canManage && (
-                  <form
-                    onSubmit={(e) => handleInviteMember(org, e)}
-                    className="grid gap-3 rounded-md border border-border bg-canvas p-4 sm:grid-cols-4"
-                  >
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor={`invite-email-${org.id}`}
-                        className="block font-mono text-[11px] text-muted uppercase"
-                      >
-                        Invite Gateward User by Email
-                      </label>
-                      <input
-                        id={`invite-email-${org.id}`}
-                        type="email"
-                        required
-                        value={inviteEmailByOrg[org.id] ?? ""}
-                        onChange={(e) =>
-                          setInviteEmailByOrg((prev) => ({
-                            ...prev,
-                            [org.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="teammate@company.com"
-                        className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor={`invite-role-${org.id}`}
-                        className="block font-mono text-[11px] text-muted uppercase"
-                      >
-                        Role
-                      </label>
-                      <select
-                        id={`invite-role-${org.id}`}
-                        value={inviteRoleByOrg[org.id] ?? "member"}
-                        onChange={(e) =>
-                          setInviteRoleByOrg((prev) => ({
-                            ...prev,
-                            [org.id]:
-                              e.target.value === "admin" ? "admin" : "member",
-                          }))
-                        }
-                        className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                      >
-                        <option value="member">Member (Decrypt drops)</option>
-                        <option value="admin">Admin (Manage team &amp; brand)</option>
-                      </select>
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        type="submit"
-                        disabled={
-                          busyActionId === `invite-${org.id}` ||
-                          org.usedSeats >= org.seatAllowance
-                        }
-                        className="w-full rounded bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-                      >
-                        {busyActionId === `invite-${org.id}`
-                          ? "Inviting..."
-                          : "Send Invite"}
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                <div>
-                  <h3 className="font-mono text-xs tracking-wider text-muted uppercase">
-                    Member Roster ({org.members.length})
-                  </h3>
-                  <div className="mt-2 divide-y divide-border rounded-md border border-border bg-canvas">
-                    {org.members.map((member) => {
-                      const isSoleOwner =
-                        member.role === "owner" &&
-                        member.status === "active" &&
-                        activeOwnerCount <= 1;
-                      const adminBlockedOwner =
-                        org.myRole === "admin" && member.role === "owner";
-                      const canEditMember =
-                        canManage &&
-                        member.status !== "revoked" &&
-                        !isSoleOwner &&
-                        !adminBlockedOwner;
-
-                      return (
-                        <div
-                          key={member.id}
-                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
-                        >
-                          <div className="space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-zinc-100">
-                                {member.email}
-                              </span>
-                              {member.userId === currentUserId && (
-                                <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                                  YOU
-                                </span>
-                              )}
-                              <span
-                                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
-                                  member.status === "active"
-                                    ? "border-accent/40 bg-accent/10 text-accent"
-                                    : member.status === "pending"
-                                      ? "border-warning/40 bg-warning/10 text-warning"
-                                      : "border-danger/40 bg-danger/10 text-danger"
-                                }`}
-                              >
-                                {member.status}
-                              </span>
-                            </div>
-                            <p className="font-mono text-[11px] text-muted">
-                              Role: {member.role}
-                            </p>
-                          </div>
-
-                          {canEditMember && (
-                            <div className="flex items-center gap-2">
-                              <select
-                                aria-label={`Role for ${member.email}`}
-                                disabled={busyActionId === member.id}
-                                value={member.role}
-                                onChange={(e) =>
-                                  handleUpdateMember(org, member, {
-                                    role: e.target.value as OrgRole,
-                                  })
-                                }
-                                className="rounded border border-border bg-surface px-2.5 py-1 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                              >
-                                <option value="member">member</option>
-                                <option value="admin">admin</option>
-                                {org.myRole === "owner" && (
-                                  <option value="owner">owner</option>
-                                )}
-                              </select>
-                              <button
-                                type="button"
-                                disabled={busyActionId === member.id}
-                                onClick={() =>
-                                  handleUpdateMember(org, member, {
-                                    status: "revoked",
-                                  })
-                                }
-                                className="rounded border border-danger/40 bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger/20 disabled:opacity-40"
-                              >
-                                Revoke
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {canManage && (
-                  <form
-                    onSubmit={(e) => handleSaveOrgBranding(org, e)}
-                    className="space-y-4 rounded-md border border-border bg-canvas p-4"
-                  >
-                    <div>
-                      <h3 className="font-mono text-xs tracking-wider text-muted uppercase">
-                        Team Portal Branding (Used on Team /u/[id] Pages)
-                      </h3>
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-3">
-                      <div>
-                        <label
-                          htmlFor={`brand-name-${org.id}`}
-                          className="block font-mono text-[11px] text-muted uppercase"
-                        >
-                          Portal Display Name
-                        </label>
-                        <input
-                          id={`brand-name-${org.id}`}
-                          type="text"
-                          minLength={2}
-                          maxLength={MAX_ORG_NAME_LENGTH}
-                          value={draft.name}
-                          onChange={(e) =>
-                            setBrandingDraftByOrg((prev) => ({
-                              ...prev,
-                              [org.id]: { ...draft, name: e.target.value },
-                            }))
-                          }
-                          className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={`brand-hex-${org.id}`}
-                          className="block font-mono text-[11px] text-muted uppercase"
-                        >
-                          Accent Hex (#RRGGBB)
-                        </label>
-                        <input
-                          id={`brand-hex-${org.id}`}
-                          type="text"
-                          maxLength={7}
-                          placeholder="#0F766E"
-                          value={draft.accentHex}
-                          onChange={(e) =>
-                            setBrandingDraftByOrg((prev) => ({
-                              ...prev,
-                              [org.id]: {
-                                ...draft,
-                                accentHex: e.target.value,
-                              },
-                            }))
-                          }
-                          className="mt-1 w-full rounded border border-border bg-surface px-3 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={`brand-logo-${org.id}`}
-                          className="block font-mono text-[11px] text-muted uppercase"
-                        >
-                          Logo (PNG/JPEG/WebP &le; 128 KiB)
-                        </label>
-                        <div className="mt-1 flex items-center gap-2">
-                          <input
-                            id={`brand-logo-${org.id}`}
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            onChange={(e) => handleLogoUpload(org, e)}
-                            className="w-full text-[11px] text-zinc-300 file:mr-2 file:rounded file:border file:border-border file:bg-elevated file:px-2 file:py-1 file:text-[11px] file:text-zinc-200"
-                          />
-                          {draft.logoUrl && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setBrandingDraftByOrg((prev) => ({
-                                  ...prev,
-                                  [org.id]: { ...draft, logoUrl: null },
-                                }))
-                              }
-                              className="shrink-0 rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-zinc-100"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[11px] text-muted">
-                        {draft.logoUrl ? "Custom raster logo attached" : "Default Gateward mark"}
-                      </span>
-                      <button
-                        type="submit"
-                        disabled={busyActionId === `brand-${org.id}`}
-                        className="rounded border border-accent/50 bg-accent/15 px-3.5 py-1.5 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-40"
-                      >
-                        {busyActionId === `brand-${org.id}`
-                          ? "Saving..."
-                          : "Save Org Branding"}
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                <OrgPolicyPanel
-                  organizationId={org.id}
-                  canEdit={org.myRole === "owner" || org.myRole === "admin"}
-                />
-
-                <OrgStoragePanel
-                  organizationId={org.id}
-                  canEdit={org.myRole === "owner" || org.myRole === "admin"}
-                />
-
-                <OrgDomainsPanel
-                  organizationId={org.id}
-                  canEdit={org.myRole === "owner" || org.myRole === "admin"}
-                />
-              </article>
+                <CardContent className="pt-5">
+                  <Tabs
+                    items={orgTabs}
+                    defaultValue="members"
+                    ariaLabel={`${org.name} controls`}
+                  />
+                </CardContent>
+              </Card>
             );
           })
         )}

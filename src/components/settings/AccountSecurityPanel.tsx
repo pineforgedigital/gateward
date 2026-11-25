@@ -4,6 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+} from "@/components/ui";
+import {
   encodeBase64Url,
   generateIdentityKeyPair,
   type LabeledTransferInput,
@@ -24,8 +35,10 @@ interface ActiveSessionItem {
 
 export function AccountSecurityPanel({
   canChangePassword,
+  section = "all",
 }: {
   canChangePassword: boolean;
+  section?: "all" | "rotation" | "sessions";
 }) {
   const router = useRouter();
   const {
@@ -40,10 +53,14 @@ export function AccountSecurityPanel({
   } = useVaultKey();
 
   const [sessions, setSessions] = useState<ActiveSessionItem[]>([]);
-  const [loadingSessions, setLoadingSessions] = useState(true);
+  const [loadingSessions, setLoadingSessions] = useState(
+    section !== "rotation",
+  );
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [sessionStatus, setSessionStatus] = useState<string | null>(null);
-  const [busySessionAction, setBusySessionAction] = useState<string | null>(null);
+  const [busySessionAction, setBusySessionAction] = useState<string | null>(
+    null,
+  );
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -56,6 +73,9 @@ export function AccountSecurityPanel({
   const [keyRotateError, setKeyRotateError] = useState<string | null>(null);
   const [keyRotateSuccess, setKeyRotateSuccess] = useState<string | null>(null);
 
+  const showSessions = section === "all" || section === "sessions";
+  const showRotation = section === "all" || section === "rotation";
+
   async function refreshSessions() {
     const res = await fetch("/api/auth/sessions", { cache: "no-store" });
     if (!res.ok) {
@@ -66,6 +86,7 @@ export function AccountSecurityPanel({
   }
 
   useEffect(() => {
+    if (!showSessions) return;
     let active = true;
     void (async () => {
       try {
@@ -89,7 +110,7 @@ export function AccountSecurityPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [showSessions]);
 
   async function handleRevokeSession(sessionId: string) {
     setBusySessionAction(sessionId);
@@ -100,7 +121,9 @@ export function AccountSecurityPanel({
         method: "DELETE",
       });
       if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
         throw new Error(err?.error ?? "Failed to revoke session.");
       }
       await refreshSessions();
@@ -208,11 +231,16 @@ export function AccountSecurityPanel({
         for (const buf of rotated.privateKeysByVersion.values()) {
           buf.fill(0);
         }
-        throw new Error(changeJson?.error ?? "Failed to update account password.");
+        throw new Error(
+          changeJson?.error ?? "Failed to update account password.",
+        );
       }
 
       const rewrappedByVersion = new Map(
-        rotated.rewrappedUserKeys.map((k) => [k.version, k.encrypted_private_key]),
+        rotated.rewrappedUserKeys.map((k) => [
+          k.version,
+          k.encrypted_private_key,
+        ]),
       );
       const nextKeyVersions = keyVersions.map((item) => ({
         ...item,
@@ -220,7 +248,6 @@ export function AccountSecurityPanel({
           rewrappedByVersion.get(item.version) ?? item.encryptedPrivateKey,
       }));
 
-      // Immediately sync in-RAM KEK & versioned X25519 keys so subsequent edits/decrypts use the new KEK.
       rotateVaultKeys({
         kek: rotated.newKek,
         privateKeyPkcs8: rotated.privateKeyPkcs8,
@@ -238,7 +265,9 @@ export function AccountSecurityPanel({
       setPasswordSuccess(
         `Password rotated cleanly (${changeJson?.rewrapped_label_count ?? 0} label(s) re-wrapped, ${changeJson?.revoked_other_sessions ?? 0} other session(s) signed out). Re-enroll Passkey Vault Unlock if used.`,
       );
-      await refreshSessions();
+      if (showSessions) {
+        await refreshSessions();
+      }
       router.refresh();
     } catch (err) {
       setPasswordError(
@@ -284,7 +313,9 @@ export function AccountSecurityPanel({
       } | null;
 
       if (!res.ok || typeof data?.version !== "number") {
-        throw new Error(data?.error ?? "Failed to rotate X25519 identity key.");
+        throw new Error(
+          data?.error ?? "Failed to rotate X25519 identity key.",
+        );
       }
 
       addRotatedIdentityKey({
@@ -313,231 +344,253 @@ export function AccountSecurityPanel({
 
   return (
     <div className="space-y-6">
-      {/* Active Sessions */}
-      <section className="space-y-4 rounded-lg border border-border bg-surface p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Session Lifecycle
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-zinc-50">
-              Active Sessions
-            </h2>
-          </div>
-          {sessions.length > 1 && (
-            <button
-              type="button"
-              disabled={busySessionAction !== null}
-              onClick={() => void handleRevokeOtherSessions()}
-              className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 font-mono text-xs text-danger hover:bg-danger/20 disabled:opacity-40"
-            >
-              {busySessionAction === "revoke-others"
-                ? "Revoking..."
-                : "Sign Out All Other Sessions"}
-            </button>
-          )}
-        </div>
-
-        {sessionError && (
-          <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-            {sessionError}
-          </p>
-        )}
-        {sessionStatus && (
-          <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
-            {sessionStatus}
-          </p>
-        )}
-
-        {loadingSessions ? (
-          <p className="text-xs text-muted">Loading active sessions...</p>
-        ) : (
-          <ul className="space-y-2">
-            {sessions.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-elevated px-4 py-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-zinc-100">
-                      {item.userAgentFamily}
-                    </span>
-                    {item.isCurrent && (
-                      <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] text-accent uppercase">
-                        Current
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-mono text-[11px] text-muted">
-                    IP {item.ipHashPrefix ?? "unknown"} · Last seen{" "}
-                    {new Date(item.lastSeenAt).toLocaleString()}
-                  </p>
-                </div>
-                {!item.isCurrent && (
-                  <button
-                    type="button"
-                    disabled={busySessionAction !== null}
-                    onClick={() => void handleRevokeSession(item.id)}
-                    className="rounded border border-danger/40 px-3 py-1 font-mono text-xs text-danger hover:bg-danger/15 disabled:opacity-40"
-                  >
-                    Revoke
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* Zero-Knowledge Change Password */}
-      <section className="space-y-4 rounded-lg border border-border bg-surface p-6 sm:p-8">
-        <div>
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            Key Rotation
-          </p>
-          <h2 className="mt-1 text-lg font-semibold text-zinc-50">
-            Change Account Password
-          </h2>
-          <p className="mt-1 text-xs text-zinc-400">
-            Re-wraps your X25519 identity key and all encrypted dashboard labels
-            locally in browser RAM before committing atomically to Postgres.
-          </p>
-        </div>
-
-        {!canChangePassword ? (
-          <p className="rounded border border-border bg-canvas px-4 py-3 text-xs text-muted">
-            Password rotation is unavailable because this account uses Passkey-only
-            enrollment without a password verifier.
-          </p>
-        ) : (
-          <form onSubmit={handleChangePassword} className="space-y-4">
-            {passwordError && (
-              <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-                {passwordError}
+      {showSessions && (
+        <Card>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-mono text-xs tracking-widest text-accent uppercase">
+                Session Lifecycle
               </p>
-            )}
-            {passwordSuccess && (
-              <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
-                {passwordSuccess}
-              </p>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <label className="space-y-1 text-xs text-zinc-300">
-                <span>Current Password</span>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1 text-xs text-zinc-300">
-                <span>New Password (12+ chars)</span>
-                <input
-                  type="password"
-                  required
-                  minLength={12}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-                />
-              </label>
-              <label className="space-y-1 text-xs text-zinc-300">
-                <span>Confirm New Password</span>
-                <input
-                  type="password"
-                  required
-                  minLength={12}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-md border border-border bg-elevated px-3 py-2 text-sm text-zinc-100"
-                />
-              </label>
+              <CardTitle>Active Sessions</CardTitle>
             </div>
-
-            <button
-              type="submit"
-              disabled={changingPassword}
-              className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-            >
-              {changingPassword
-                ? "Re-wrapping Keys & Rotating..."
-                : "Rotate Password & Re-wrap Vault"}
-            </button>
-          </form>
-        )}
-      </section>
-
-      {/* Versioned X25519 Identity Key Rotation */}
-      <section className="space-y-4 rounded-lg border border-border bg-surface p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Forward Secrecy
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-zinc-50">
-              X25519 Identity Key Version (v{activeKeyVersion})
-            </h2>
-            <p className="mt-1 text-xs text-zinc-400">
-              Rotate your asymmetric dropbox &amp; contact public key while keeping
-              historical versions decrypt-only so older inbound deliveries stay readable.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={rotatingKey}
-            onClick={() => void handleRotateIdentityKey()}
-            className="rounded border border-accent/40 bg-accent/15 px-3.5 py-2 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-50"
-          >
-            {rotatingKey
-              ? "Rotating X25519 Key..."
-              : isUnlocked
-                ? "Rotate X25519 Identity Key"
-                : "Unlock Vault to Rotate Key"}
-          </button>
-        </div>
-
-        {keyRotateError && (
-          <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-            {keyRotateError}
-          </p>
-        )}
-        {keyRotateSuccess && (
-          <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
-            {keyRotateSuccess}
-          </p>
-        )}
-
-        {keyVersions.length > 0 && (
-          <ul className="space-y-1.5 text-xs">
-            {keyVersions.map((kv) => (
-              <li
-                key={kv.version}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-elevated px-3 py-2 font-mono"
+            {sessions.length > 1 && (
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={busySessionAction !== null}
+                onClick={() => void handleRevokeOtherSessions()}
               >
-                <span className="text-zinc-200">
-                  v{kv.version} · {kv.publicKey.slice(0, 14)}...
-                </span>
-                <span
-                  className={`rounded border px-2 py-0.5 text-[10px] uppercase ${
-                    kv.status === "active"
-                      ? "border-accent/40 bg-accent/10 text-accent"
-                      : "border-border bg-canvas text-muted"
-                  }`}
+                {busySessionAction === "revoke-others"
+                  ? "Revoking..."
+                  : "Sign Out All Other Sessions"}
+              </Button>
+            )}
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {sessionError && (
+              <AlertBanner
+                variant="danger"
+                onDismiss={() => setSessionError(null)}
+              >
+                {sessionError}
+              </AlertBanner>
+            )}
+            {sessionStatus && (
+              <AlertBanner
+                variant="success"
+                onDismiss={() => setSessionStatus(null)}
+              >
+                {sessionStatus}
+              </AlertBanner>
+            )}
+
+            {loadingSessions ? (
+              <p className="text-xs text-muted">Loading active sessions...</p>
+            ) : (
+              <ul className="space-y-2">
+                {sessions.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas px-4 py-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-fg">
+                          {item.userAgentFamily}
+                        </span>
+                        {item.isCurrent && (
+                          <Badge variant="accent" size="sm">
+                            Current
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="font-mono text-[11px] text-muted">
+                        IP {item.ipHashPrefix ?? "unknown"} · Last seen{" "}
+                        {new Date(item.lastSeenAt).toLocaleString()}
+                      </p>
+                    </div>
+                    {!item.isCurrent && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        disabled={busySessionAction !== null}
+                        onClick={() => void handleRevokeSession(item.id)}
+                      >
+                        Revoke
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {showRotation && (
+        <>
+          <Card>
+            <CardHeader>
+              <p className="font-mono text-xs tracking-widest text-accent uppercase">
+                Key Rotation
+              </p>
+              <CardTitle>Change Account Password</CardTitle>
+              <CardDescription>
+                Re-wraps your X25519 identity key and all encrypted dashboard
+                labels locally in browser RAM before committing atomically to
+                Postgres.
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent>
+              {!canChangePassword ? (
+                <AlertBanner variant="info">
+                  Password rotation is unavailable because this account uses
+                  Passkey-only enrollment without a password verifier.
+                </AlertBanner>
+              ) : (
+                <form
+                  onSubmit={(e) => void handleChangePassword(e)}
+                  className="space-y-4"
                 >
-                  {kv.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                  {passwordError && (
+                    <AlertBanner
+                      variant="danger"
+                      onDismiss={() => setPasswordError(null)}
+                    >
+                      {passwordError}
+                    </AlertBanner>
+                  )}
+                  {passwordSuccess && (
+                    <AlertBanner
+                      variant="success"
+                      onDismiss={() => setPasswordSuccess(null)}
+                    >
+                      {passwordSuccess}
+                    </AlertBanner>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <Input
+                      label="Current Password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                    />
+                    <Input
+                      label="New Password (12+ chars)"
+                      type="password"
+                      required
+                      minLength={12}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
+                    <Input
+                      label="Confirm New Password"
+                      type="password"
+                      required
+                      minLength={12}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    loading={changingPassword}
+                    disabled={changingPassword}
+                  >
+                    {changingPassword
+                      ? "Re-wrapping Keys & Rotating..."
+                      : "Rotate Password & Re-wrap Vault"}
+                  </Button>
+                </form>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-mono text-xs tracking-widest text-accent uppercase">
+                  Forward Secrecy
+                </p>
+                <CardTitle>
+                  X25519 Identity Key Version (v{activeKeyVersion})
+                </CardTitle>
+                <CardDescription>
+                  Rotate your asymmetric dropbox &amp; contact public key while
+                  keeping historical versions decrypt-only so older inbound
+                  deliveries stay readable.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={rotatingKey}
+                disabled={rotatingKey}
+                onClick={() => void handleRotateIdentityKey()}
+              >
+                {rotatingKey
+                  ? "Rotating X25519 Key..."
+                  : isUnlocked
+                    ? "Rotate X25519 Identity Key"
+                    : "Unlock Vault to Rotate Key"}
+              </Button>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              {keyRotateError && (
+                <AlertBanner
+                  variant="danger"
+                  onDismiss={() => setKeyRotateError(null)}
+                >
+                  {keyRotateError}
+                </AlertBanner>
+              )}
+              {keyRotateSuccess && (
+                <AlertBanner
+                  variant="success"
+                  onDismiss={() => setKeyRotateSuccess(null)}
+                >
+                  {keyRotateSuccess}
+                </AlertBanner>
+              )}
+
+              {keyVersions.length > 0 && (
+                <ul className="space-y-1.5 text-xs">
+                  {keyVersions.map((kv) => (
+                    <li
+                      key={kv.version}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-canvas px-3 py-2 font-mono"
+                    >
+                      <span className="text-fg-secondary">
+                        v{kv.version} · {kv.publicKey.slice(0, 14)}...
+                      </span>
+                      <Badge
+                        variant={kv.status === "active" ? "accent" : "neutral"}
+                        size="sm"
+                      >
+                        {kv.status}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

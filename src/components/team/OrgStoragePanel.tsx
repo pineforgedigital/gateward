@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Checkbox,
+  Input,
+} from "@/components/ui";
 
 interface StoredOrgStorageSummary {
   organizationId: string;
@@ -133,7 +140,9 @@ export function OrgStoragePanel({
             }
           : prev,
       );
-      setNotice("BYOS bucket connection verified (HeadBucket + ListObjects).");
+      setNotice(
+        "BYOS bucket connection verified (HeadBucket + ListObjects).",
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "BYOS connection test failed.",
@@ -177,138 +186,136 @@ export function OrgStoragePanel({
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-canvas/60 p-4">
+    <div className="space-y-4 rounded-md border border-border bg-canvas p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="font-mono text-[11px] text-accent uppercase">
-            BYOS Object Storage (S3 / Cloudflare R2)
-          </p>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-mono text-xs tracking-wider text-accent uppercase">
+              BYOS Object Storage (S3 / Cloudflare R2)
+            </p>
+            {config && (
+              <Badge variant={config.verifiedAt ? "accent" : "warning"} size="sm">
+                {config.verifiedAt ? "Verified" : "Unverified"}
+              </Badge>
+            )}
+          </div>
           <p className="text-xs text-muted">
             {config
               ? `Configured: ${config.bucket} @ ${config.endpoint} (${config.accessKeyIdPreview}) · ${
                   config.enabled ? "Enabled" : "Disabled"
-                }${config.verifiedAt ? " · Verified" : " · Unverified"}`
+                }`
               : "Using Gateward default object storage."}
           </p>
         </div>
         {canEdit && config && (
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={busy !== null}
               onClick={() => void handleTest()}
-              className="rounded border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-[11px] text-accent hover:bg-accent/20 disabled:opacity-40"
             >
               {busy === "test" ? "Testing..." : "Test Connection"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="danger"
+              size="sm"
               disabled={busy !== null}
               onClick={() => void handleDelete()}
-              className="rounded border border-danger/40 px-2.5 py-1 font-mono text-[11px] text-danger hover:bg-danger/15 disabled:opacity-40"
             >
               {busy === "delete" ? "Removing..." : "Remove"}
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
       {error && (
-        <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <AlertBanner variant="danger" onDismiss={() => setError(null)}>
           {error}
-        </p>
+        </AlertBanner>
       )}
       {notice && (
-        <p className="rounded border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+        <AlertBanner variant="success" onDismiss={() => setNotice(null)}>
           {notice}
-        </p>
+        </AlertBanner>
       )}
 
       {canEdit && (
         <form onSubmit={handleSave} className="grid gap-3 sm:grid-cols-3">
-          <label className="space-y-1 text-[11px] text-zinc-300">
-            <span className="font-mono uppercase text-muted">Endpoint URL</span>
-            <input
-              type="url"
-              required
-              value={endpoint}
-              onChange={(e) => setEndpoint(e.target.value)}
-              placeholder="https://<account>.r2.cloudflarestorage.com"
-              className="w-full rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-100"
-            />
-          </label>
-          <label className="space-y-1 text-[11px] text-zinc-300">
-            <span className="font-mono uppercase text-muted">Region</span>
-            <input
-              type="text"
-              required
-              value={region}
-              onChange={(e) => setRegion(e.target.value)}
-              placeholder="auto or us-east-1"
-              className="w-full rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-100"
-            />
-          </label>
-          <label className="space-y-1 text-[11px] text-zinc-300">
-            <span className="font-mono uppercase text-muted">Bucket</span>
-            <input
-              type="text"
-              required
-              value={bucket}
-              onChange={(e) => setBucket(e.target.value)}
-              placeholder="org-ephemeral-drops"
-              className="w-full rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-100"
-            />
-          </label>
-          <label className="space-y-1 text-[11px] text-zinc-300">
-            <span className="font-mono uppercase text-muted">Access Key ID</span>
-            <input
-              type="text"
-              required
-              value={accessKeyId}
-              onChange={(e) => setAccessKeyId(e.target.value)}
-              placeholder="AKIA..."
-              className="w-full rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-100"
-            />
-          </label>
-          <label className="space-y-1 text-[11px] text-zinc-300">
-            <span className="font-mono uppercase text-muted">
-              Secret Access Key
-            </span>
-            <input
-              type="password"
-              required
-              value={secretAccessKey}
-              onChange={(e) => setSecretAccessKey(e.target.value)}
-              placeholder="Encrypted at rest (AES-256-GCM)"
-              className="w-full rounded border border-border bg-elevated px-2.5 py-1.5 font-mono text-xs text-zinc-100"
-            />
-          </label>
-          <div className="flex flex-col justify-end gap-2">
-            <div className="flex items-center gap-3 text-[11px] text-zinc-300">
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={forcePathStyle}
-                  onChange={(e) => setForcePathStyle(e.target.checked)}
-                />
-                Path-style
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => setEnabled(e.target.checked)}
-                />
-                Enabled
-              </label>
+          <Input
+            label="Endpoint URL"
+            type="url"
+            required
+            monospace
+            value={endpoint}
+            onChange={(e) => setEndpoint(e.target.value)}
+            placeholder="https://<account>.r2.cloudflarestorage.com"
+            className="py-1.5 text-xs"
+          />
+          <Input
+            label="Region"
+            type="text"
+            required
+            monospace
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+            placeholder="auto or us-east-1"
+            className="py-1.5 text-xs"
+          />
+          <Input
+            label="Bucket"
+            type="text"
+            required
+            monospace
+            value={bucket}
+            onChange={(e) => setBucket(e.target.value)}
+            placeholder="org-ephemeral-drops"
+            className="py-1.5 text-xs"
+          />
+          <Input
+            label="Access Key ID"
+            type="text"
+            required
+            monospace
+            value={accessKeyId}
+            onChange={(e) => setAccessKeyId(e.target.value)}
+            placeholder="AKIA..."
+            className="py-1.5 text-xs"
+          />
+          <Input
+            label="Secret Access Key"
+            type="password"
+            required
+            monospace
+            value={secretAccessKey}
+            onChange={(e) => setSecretAccessKey(e.target.value)}
+            placeholder="Encrypted at rest (AES-256-GCM)"
+            className="py-1.5 text-xs"
+          />
+          <div className="flex flex-col justify-end gap-2.5">
+            <div className="flex items-center gap-4">
+              <Checkbox
+                label="Path-style"
+                checked={forcePathStyle}
+                onChange={(e) => setForcePathStyle(e.target.checked)}
+              />
+              <Checkbox
+                label="Enabled"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+              />
             </div>
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              size="sm"
+              loading={busy === "save"}
               disabled={busy !== null}
-              className="rounded border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/25 disabled:opacity-40"
             >
               {busy === "save" ? "Encrypting & Saving..." : "Save BYOS Storage"}
-            </button>
+            </Button>
           </div>
         </form>
       )}

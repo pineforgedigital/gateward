@@ -5,6 +5,20 @@ import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { TransferDetailDrawer } from "@/components/dashboard/TransferDetailDrawer";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  buttonStyles,
+  Card,
+  EmptyState,
+  Input,
+  LockIcon,
+  PlusIcon,
+  SectionHeader,
+  SendIcon,
+  StatusBadge,
+} from "@/components/ui";
+import {
   decodeBase64Url,
   decryptTransferLabel,
   type TransferLabelPayload,
@@ -13,7 +27,6 @@ import { formatBytes } from "@/lib/transfers/format";
 import {
   type DashboardTransferItem,
   formatRemainingTime,
-  type LiveTransferStatus,
   matchesStatusFilter,
 } from "@/lib/transfers/status";
 
@@ -40,7 +53,9 @@ const CHANNEL_FILTERS: readonly { id: ChannelFilter; label: string }[] = [
   { id: "contact_drop", label: "Contact Drop" },
 ];
 
-function getChannelKind(item: DashboardTransferItem): Exclude<ChannelFilter, "all"> {
+function getChannelKind(
+  item: DashboardTransferItem,
+): Exclude<ChannelFilter, "all"> {
   if (item.direction === "outbound_link") {
     return item.deliveryMode === "split_key_email"
       ? "split_key_email"
@@ -65,41 +80,6 @@ function getChannelLabel(item: DashboardTransferItem): string {
   }
 }
 
-function StatusBadge({ liveStatus }: { liveStatus: LiveTransferStatus }) {
-  switch (liveStatus) {
-    case "active":
-      return (
-        <span className="inline-flex rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[11px] font-medium text-accent uppercase">
-          Active
-        </span>
-      );
-    case "viewed":
-      return (
-        <span className="inline-flex rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[11px] font-medium text-accent uppercase">
-          Viewed
-        </span>
-      );
-    case "pending":
-      return (
-        <span className="inline-flex rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] font-medium text-warning uppercase">
-          Pending
-        </span>
-      );
-    case "burned":
-      return (
-        <span className="inline-flex rounded border border-danger/40 bg-danger/10 px-2 py-0.5 font-mono text-[11px] font-medium text-danger uppercase">
-          Burned
-        </span>
-      );
-    case "expired":
-      return (
-        <span className="inline-flex rounded border border-border bg-elevated px-2 py-0.5 font-mono text-[11px] font-medium text-muted uppercase">
-          Expired
-        </span>
-      );
-  }
-}
-
 interface TransfersDashboardProps {
   initialTransfers: DashboardTransferItem[];
   initialNowMs: number;
@@ -109,8 +89,14 @@ export function TransfersDashboard({
   initialTransfers,
   initialNowMs,
 }: TransfersDashboardProps) {
-  const { userId, isUnlocked, canUnlockWithPassword, getKek, openUnlockModal } =
-    useVaultKey();
+  const {
+    userId,
+    isUnlocked,
+    canUnlockWithPassword,
+    canUnlockWithPasskeyPrf,
+    getKek,
+    openUnlockModal,
+  } = useVaultKey();
 
   const [transfers, setTransfers] =
     useState<DashboardTransferItem[]>(initialTransfers);
@@ -174,8 +160,8 @@ export function TransfersDashboard({
   }, [isUnlocked, getKek, userId, transfers]);
 
   const visibleLabels = isUnlocked ? decryptedLabels : {};
+  const canUnlockVault = canUnlockWithPassword || canUnlockWithPasskeyPrf;
 
-  // Compute KPI metrics
   const activeCount = transfers.filter(
     (t) => t.liveStatus === "active" || t.liveStatus === "viewed",
   ).length;
@@ -283,84 +269,81 @@ export function TransfersDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface p-6">
-        <div>
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            Sender Control Plane
-          </p>
-          <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
-            Active &amp; Recent Transfers
-          </h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Search private KEK-encrypted labels, inspect audit timelines, and
-            trigger instant kill-switch purges.
-          </p>
-        </div>
-
-        <Link
-          href="/app/send"
-          className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-        >
-          New Encrypted Transfer
-        </Link>
-      </div>
+      <SectionHeader
+        eyebrow="Sender Control Plane"
+        title="Active & Recent Transfers"
+        description="Search private KEK-encrypted labels, inspect audit timelines, download Ed25519 receipts, and trigger instant kill-switch purges."
+        actions={
+          <Link
+            href="/app/send"
+            className={buttonStyles({ variant: "primary", size: "md" })}
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+            <span>New Encrypted Transfer</span>
+          </Link>
+        }
+      />
 
       {/* KPI Strip */}
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-border bg-surface p-4">
+        <Card padding="sm">
           <dt className="font-mono text-[11px] text-muted uppercase">
             Active Transfers
           </dt>
           <dd className="mt-1 font-mono text-2xl font-semibold text-accent">
             {activeCount}
           </dd>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-4">
+        </Card>
+        <Card padding="sm">
           <dt className="font-mono text-[11px] text-muted uppercase">
             Total Recorded
           </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-zinc-100">
+          <dd className="mt-1 font-mono text-2xl font-semibold text-fg">
             {totalCount}
           </dd>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-4">
+        </Card>
+        <Card padding="sm">
           <dt className="font-mono text-[11px] text-muted uppercase">
             Burned / Expired
           </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-zinc-300">
+          <dd className="mt-1 font-mono text-2xl font-semibold text-fg-secondary">
             {retiredCount}
           </dd>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-4">
+        </Card>
+        <Card padding="sm">
           <dt className="font-mono text-[11px] text-muted uppercase">
             Active Encrypted Storage
           </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-zinc-100">
+          <dd className="mt-1 font-mono text-2xl font-semibold text-fg">
             {formatBytes(activeStorageBytes)}
           </dd>
-        </div>
+        </Card>
       </dl>
 
       {!isUnlocked && hasEncryptedLabels && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/30 bg-accent/10 px-5 py-3">
-          <p className="text-xs text-emerald-100">
-            Private transfer labels are encrypted in Postgres under your KEK.
-            Unlock Vault in RAM to decrypt titles, notes, and client-side search.
-          </p>
-          <button
-            type="button"
-            disabled={!canUnlockWithPassword}
-            onClick={openUnlockModal}
-            className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-          >
-            Unlock Vault
-          </button>
-        </div>
+        <AlertBanner
+          variant="info"
+          title="Private transfer labels are KEK-encrypted"
+          action={
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={!canUnlockVault}
+              onClick={openUnlockModal}
+            >
+              Unlock Vault
+            </Button>
+          }
+        >
+          Unlock Vault in RAM to decrypt transfer titles, notes, and enable
+          client-side search.
+        </AlertBanner>
       )}
 
-      <div className="rounded-lg border border-border bg-surface">
+      <Card padding="none">
         {/* Filter & Search Toolbar */}
-        <div className="space-y-3 border-b border-border px-6 py-4">
+        <div className="space-y-3 border-b border-border px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               role="tablist"
@@ -379,10 +362,10 @@ export function TransfersDashboard({
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                       selected
                         ? "border-accent/50 bg-accent/10 text-accent"
-                        : "border-border bg-canvas text-zinc-300 hover:border-zinc-600"
+                        : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
                     }`}
                   >
                     {tab.label}{" "}
@@ -395,18 +378,20 @@ export function TransfersDashboard({
             </div>
 
             <div className="flex items-center gap-3">
-              <input
-                type="search"
-                aria-label="Search transfers by private label, tag, or UUID"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  isUnlocked
-                    ? "Search label, tag, note, or UUID..."
-                    : "Search by UUID (unlock for labels)..."
-                }
-                className="w-64 rounded-md border border-border bg-canvas px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-              />
+              <div className="w-64">
+                <Input
+                  type="search"
+                  aria-label="Search transfers by private label, tag, or UUID"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    isUnlocked
+                      ? "Search label, tag, note, or UUID..."
+                      : "Search by UUID (unlock for labels)..."
+                  }
+                  className="py-1.5 text-xs"
+                />
+              </div>
               <span className="font-mono text-xs text-muted">
                 {filteredTransfers.length} shown
               </span>
@@ -421,10 +406,10 @@ export function TransfersDashboard({
                   key={ch.id}
                   type="button"
                   onClick={() => setChannelFilter(ch.id)}
-                  className={`rounded border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  className={`cursor-pointer rounded border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     selected
                       ? "border-accent/40 bg-accent/10 text-accent"
-                      : "border-border bg-canvas text-muted hover:text-zinc-200"
+                      : "border-border bg-surface-subtle text-muted hover:text-fg"
                   }`}
                 >
                   {ch.label}
@@ -435,46 +420,44 @@ export function TransfersDashboard({
         </div>
 
         {errorMessage && (
-          <div
-            role="alert"
-            className="mx-6 mt-4 rounded-md border border-danger/40 bg-danger/10 p-3 text-xs text-rose-200"
-          >
-            {errorMessage}
+          <div className="px-6 pt-4">
+            <AlertBanner variant="danger">{errorMessage}</AlertBanner>
           </div>
         )}
 
         {filteredTransfers.length === 0 ? (
-          <div className="p-10 text-center">
-            <p className="font-mono text-sm text-zinc-300">
-              No transfers match this filter.
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              Create an encrypted secret or file transfer to track live status
-              and manage burn switches here.
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-3">
-              {(activeTab !== "all" ||
-                channelFilter !== "all" ||
-                searchQuery.trim() !== "") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("all");
-                    setChannelFilter("all");
-                    setSearchQuery("");
-                  }}
-                  className="rounded-md border border-border bg-elevated px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-500"
-                >
-                  Reset Filters
-                </button>
-              )}
-              <Link
-                href="/app/send"
-                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-              >
-                Send Encrypted Transfer
-              </Link>
-            </div>
+          <div className="p-6">
+            <EmptyState
+              icon={<SendIcon className="h-5 w-5" />}
+              title="No transfers match this filter"
+              description="Create an encrypted secret or file transfer to track live status and manage burn switches here."
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {(activeTab !== "all" ||
+                    channelFilter !== "all" ||
+                    searchQuery.trim() !== "") && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setActiveTab("all");
+                        setChannelFilter("all");
+                        setSearchQuery("");
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  )}
+                  <Link
+                    href="/app/send"
+                    className={buttonStyles({ variant: "primary", size: "sm" })}
+                  >
+                    Send Encrypted Transfer
+                  </Link>
+                </div>
+              }
+            />
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -499,41 +482,42 @@ export function TransfersDashboard({
                       setSelectedTransferId(item.id);
                     }
                   }}
-                  className="flex cursor-pointer flex-col gap-4 px-6 py-4 transition-colors hover:bg-elevated/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent lg:flex-row lg:items-center lg:justify-between"
+                  className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-elevated/40 sm:px-6 lg:flex-row lg:items-center lg:justify-between"
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge liveStatus={item.liveStatus} />
-                      <span className="inline-flex rounded border border-border bg-elevated px-2 py-0.5 font-mono text-[11px] text-zinc-300 uppercase">
+                      <StatusBadge status={item.liveStatus} />
+                      <Badge variant="neutral" size="sm">
                         {getChannelLabel(item)}
-                      </span>
+                      </Badge>
                       {item.emailSentAt ? (
-                        <span className="inline-flex rounded border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent uppercase">
+                        <Badge variant="accent" size="sm">
                           Email Sent
-                        </span>
+                        </Badge>
                       ) : item.deliveryMode === "split_key_email" ? (
-                        <span className="inline-flex rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning uppercase">
+                        <Badge variant="warning" size="sm">
                           Email Pending
-                        </span>
+                        </Badge>
                       ) : null}
                       {item.burnAfterView && (
-                        <span className="inline-flex rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[11px] text-warning uppercase">
+                        <Badge variant="warning" size="sm">
                           Burn After View
-                        </span>
+                        </Badge>
                       )}
                       {dec ? (
-                        <span className="text-sm font-medium text-zinc-100">
+                        <span className="text-sm font-medium text-fg">
                           {dec.label}
                         </span>
                       ) : (
-                        <span className="font-mono text-xs break-all text-zinc-200">
+                        <span className="font-mono text-xs break-all text-fg">
                           {item.id}
                         </span>
                       )}
                       {!isUnlocked && item.encryptedSenderLabel && (
-                        <span className="inline-flex rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-muted uppercase">
-                          Locked Label
-                        </span>
+                        <Badge variant="neutral" size="sm">
+                          <LockIcon className="h-3 w-3" />
+                          <span>Locked Label</span>
+                        </Badge>
                       )}
                     </div>
 
@@ -543,12 +527,9 @@ export function TransfersDashboard({
                           {item.id}
                         </span>
                         {dec.tags?.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
-                          >
+                          <Badge key={tag} variant="neutral" size="sm">
                             #{tag}
-                          </span>
+                          </Badge>
                         ))}
                       </div>
                     )}
@@ -574,44 +555,49 @@ export function TransfersDashboard({
                     className="flex shrink-0 items-center gap-2"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => setSelectedTransferId(item.id)}
-                      className="rounded border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-accent/60 hover:text-accent"
                     >
                       Inspect
-                    </button>
+                    </Button>
                     {canRevoke &&
                       (isConfirming ? (
                         <div className="flex items-center gap-2">
-                          <button
+                          <Button
                             type="button"
-                            disabled={isBurning}
-                            onClick={() => handleConfirmBurn(item.id)}
-                            className="rounded border border-danger/50 bg-danger px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-rose-400 disabled:opacity-50"
+                            variant="danger"
+                            size="sm"
+                            loading={isBurning}
+                            loadingLabel="Purging..."
+                            onClick={() => void handleConfirmBurn(item.id)}
                           >
-                            {isBurning ? "Purging..." : "Confirm Burn"}
-                          </button>
-                          <button
+                            Confirm Burn
+                          </Button>
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             disabled={isBurning}
                             onClick={() => setConfirmingBurnId(null)}
-                            className="rounded border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-500"
                           >
                             Cancel
-                          </button>
+                          </Button>
                         </div>
                       ) : (
-                        <button
+                        <Button
                           type="button"
+                          variant="danger"
+                          size="sm"
                           onClick={() => {
                             setConfirmingBurnId(item.id);
                             setErrorMessage(null);
                           }}
-                          className="rounded border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger transition-colors hover:bg-danger/20"
                         >
                           Revoke / Burn Now
-                        </button>
+                        </Button>
                       ))}
                   </div>
                 </div>
@@ -619,7 +605,7 @@ export function TransfersDashboard({
             })}
           </div>
         )}
-      </div>
+      </Card>
 
       <TransferDetailDrawer
         item={selectedTransfer}
