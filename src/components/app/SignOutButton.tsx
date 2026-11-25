@@ -3,8 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { Button, LogOutIcon } from "@/components/ui";
 
-export function SignOutButton() {
+interface SignOutButtonProps {
+  compact?: boolean;
+  className?: string;
+}
+
+export function SignOutButton({
+  compact = false,
+  className = "",
+}: SignOutButtonProps) {
   const router = useRouter();
   const { lockKeys } = useVaultKey();
   const [isPending, setIsPending] = useState(false);
@@ -22,13 +31,19 @@ export function SignOutButton() {
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size={compact ? "icon" : "sm"}
       onClick={handleSignOut}
-      disabled={isPending}
-      className="rounded border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-500 hover:text-zinc-50 disabled:opacity-50"
+      loading={isPending}
+      loadingLabel={compact ? undefined : "Signing out..."}
+      leftIcon={!isPending ? <LogOutIcon className="h-3.5 w-3.5" /> : undefined}
+      aria-label={compact ? "Sign Out" : undefined}
+      title={compact ? "Sign Out" : undefined}
+      className={className}
     >
-      {isPending ? "Signing out..." : "Sign Out"}
-    </button>
+      {compact ? null : "Sign Out"}
+    </Button>
   );
 }

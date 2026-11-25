@@ -1,23 +1,110 @@
 @import "tailwindcss";
 
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --gw-canvas: #09090b;
+  --gw-surface: #111114;
+  --gw-surface-subtle: #0d0d10;
+  --gw-elevated: #18181b;
+  --gw-elevated-hover: #222226;
+  --gw-border: #27272a;
+  --gw-border-strong: #3f3f46;
+  --gw-fg: #f4f4f5;
+  --gw-fg-secondary: #a1a1aa;
+  --gw-muted: #8e8e98;
+  --gw-accent: #10b981;
+  --gw-accent-hover: #34d399;
+  --gw-accent-fg: #09090b;
+  --gw-warning: #f59e0b;
+  --gw-warning-fg: #fbbf24;
+  --gw-danger: #f43f5e;
+  --gw-danger-fg: #fb7185;
+  --gw-info: #38bdf8;
+  --gw-info-fg: #7dd3fc;
+}
+
+:root[data-theme="system"] {
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --gw-canvas: #f8fafc;
+  --gw-surface: #ffffff;
+  --gw-surface-subtle: #f1f5f9;
+  --gw-elevated: #f1f5f9;
+  --gw-elevated-hover: #e2e8f0;
+  --gw-border: #e2e8f0;
+  --gw-border-strong: #cbd5e1;
+  --gw-fg: #09090b;
+  --gw-fg-secondary: #3f3f46;
+  --gw-muted: #52525b;
+  --gw-accent: #0f766e;
+  --gw-accent-hover: #115e59;
+  --gw-accent-fg: #ffffff;
+  --gw-warning: #d97706;
+  --gw-warning-fg: #b45309;
+  --gw-danger: #e11d48;
+  --gw-danger-fg: #be123c;
+  --gw-info: #0284c7;
+  --gw-info-fg: #0369a1;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --gw-canvas: #f8fafc;
+    --gw-surface: #ffffff;
+    --gw-surface-subtle: #f1f5f9;
+    --gw-elevated: #f1f5f9;
+    --gw-elevated-hover: #e2e8f0;
+    --gw-border: #e2e8f0;
+    --gw-border-strong: #cbd5e1;
+    --gw-fg: #09090b;
+    --gw-fg-secondary: #3f3f46;
+    --gw-muted: #52525b;
+    --gw-accent: #0f766e;
+    --gw-accent-hover: #115e59;
+    --gw-accent-fg: #ffffff;
+    --gw-warning: #d97706;
+    --gw-warning-fg: #b45309;
+    --gw-danger: #e11d48;
+    --gw-danger-fg: #be123c;
+    --gw-info: #0284c7;
+    --gw-info-fg: #0369a1;
+  }
+}
+
 @theme inline {
-  --color-canvas: #09090b;
-  --color-surface: #111114;
-  --color-elevated: #18181b;
-  --color-border: #27272a;
-  --color-accent: #10b981;
+  --color-canvas: var(--gw-canvas);
+  --color-surface: var(--gw-surface);
+  --color-surface-subtle: var(--gw-surface-subtle);
+  --color-elevated: var(--gw-elevated);
+  --color-elevated-hover: var(--gw-elevated-hover);
+  --color-border: var(--gw-border);
+  --color-border-strong: var(--gw-border-strong);
+  --color-fg: var(--gw-fg);
+  --color-fg-secondary: var(--gw-fg-secondary);
+  --color-muted: var(--gw-muted);
+  --color-accent: var(--gw-accent);
+  --color-accent-hover: var(--gw-accent-hover);
+  --color-accent-fg: var(--gw-accent-fg);
   --color-accent-light: #0f766e;
-  --color-warning: #f59e0b;
-  --color-danger: #f43f5e;
-  --color-muted: #71717a;
+  --color-warning: var(--gw-warning);
+  --color-warning-fg: var(--gw-warning-fg);
+  --color-danger: var(--gw-danger);
+  --color-danger-fg: var(--gw-danger-fg);
+  --color-info: var(--gw-info);
+  --color-info-fg: var(--gw-info-fg);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 html,
 body {
-  background-color: var(--color-canvas);
-  color: #f4f4f5;
+  background-color: var(--gw-canvas);
+  color: var(--gw-fg);
 }
 
 a:focus-visible,
@@ -26,10 +113,57 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:not([tabindex="-1"]):focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--gw-accent);
   outline-offset: 2px;
 }
 
+/*
+ * Temporary M12a light-mode legibility bridge for unmigrated M12b/M12c pages
+ * using fixed zinc light-on-dark utilities. Remove once M12c finishes semantic migration.
+ */
+:root[data-theme="light"] .text-zinc-50,
+:root[data-theme="light"] .text-zinc-100 {
+  color: var(--gw-fg);
+}
+
+:root[data-theme="light"] .text-zinc-200,
+:root[data-theme="light"] .text-zinc-300 {
+  color: var(--gw-fg-secondary);
+}
+
+:root[data-theme="light"] .text-zinc-400 {
+  color: var(--gw-muted);
+}
+
+:root[data-theme="light"] .hover\:text-zinc-50:hover,
+:root[data-theme="light"] .hover\:text-zinc-100:hover,
+:root[data-theme="light"] .hover\:text-zinc-200:hover {
+  color: var(--gw-fg);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .text-zinc-50,
+  :root[data-theme="system"] .text-zinc-100 {
+    color: var(--gw-fg);
+  }
+
+  :root[data-theme="system"] .text-zinc-200,
+  :root[data-theme="system"] .text-zinc-300 {
+    color: var(--gw-fg-secondary);
+  }
+
+  :root[data-theme="system"] .text-zinc-400 {
+    color: var(--gw-muted);
+  }
+
+  :root[data-theme="system"] .hover\:text-zinc-50:hover,
+  :root[data-theme="system"] .hover\:text-zinc-100:hover,
+  :root[data-theme="system"] .hover\:text-zinc-200:hover {
+    color: var(--gw-fg);
+  }
+}
+
+/* Baseline native <progress> styling without inline style={{}} */
 .gw-progress {
   appearance: none;
   -webkit-appearance: none;
@@ -37,22 +171,66 @@ textarea:focus-visible,
   width: 100%;
   overflow: hidden;
   border-radius: 9999px;
-  border: 0;
-  background-color: var(--color-elevated);
+  border: 1px solid var(--gw-border);
+  background-color: var(--gw-elevated);
 }
 
 .gw-progress::-webkit-progress-bar {
-  background-color: var(--color-elevated);
+  background-color: var(--gw-elevated);
   border-radius: 9999px;
 }
 
 .gw-progress::-webkit-progress-value {
-  background-color: var(--color-accent);
+  background-color: var(--gw-accent);
   border-radius: 9999px;
   transition: width 200ms ease;
 }
 
 .gw-progress::-moz-progress-bar {
-  background-color: var(--color-accent);
+  background-color: var(--gw-accent);
   border-radius: 9999px;
+}
+
+.gw-progress-warning::-webkit-progress-value {
+  background-color: var(--gw-warning);
+}
+
+.gw-progress-warning::-moz-progress-bar {
+  background-color: var(--gw-warning);
+}
+
+.gw-progress-danger::-webkit-progress-value {
+  background-color: var(--gw-danger);
+}
+
+.gw-progress-danger::-moz-progress-bar {
+  background-color: var(--gw-danger);
+}
+
+@keyframes gw-indeterminate {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.gw-progress-indeterminate:indeterminate {
+  background-image: linear-gradient(
+    90deg,
+    var(--gw-elevated) 0%,
+    var(--gw-accent) 45%,
+    var(--gw-elevated) 90%
+  );
+  background-size: 200% 100%;
+  animation: gw-indeterminate 1.4s ease-in-out infinite;
+}
+
+.gw-progress-indeterminate:indeterminate::-webkit-progress-bar {
+  background-color: transparent;
+}
+
+.gw-progress-indeterminate:indeterminate::-moz-progress-bar {
+  background-color: transparent;
 }

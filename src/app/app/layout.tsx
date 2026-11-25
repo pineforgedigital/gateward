@@ -1,6 +1,6 @@
-import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { AppNav, VaultStatusPill } from "@/components/app/AppNav";
+import { AppShell } from "@/components/app/AppNav";
 import {
   type UserVaultKeyVersion,
   VaultKeyProvider,
@@ -9,6 +9,7 @@ import {
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,8 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const [keyRes, prfRes, keyVersionsRes] = await Promise.all([
+  const [cookieStore, keyRes, prfRes, keyVersionsRes] = await Promise.all([
+    cookies(),
     query<UserVaultKeyRow>(
       `SELECT kdf_salt, encrypted_private_key
        FROM users
@@ -70,6 +72,10 @@ export default async function AuthenticatedAppLayout({
       [session.user.id],
     ),
   ]);
+
+  const initialSidebar = parseSidebarPreference(
+    cookieStore.get(SIDEBAR_COOKIE_NAME)?.value,
+  );
 
   const keyRow = keyRes.rows[0];
   const accountKeys = keyRow
@@ -113,54 +119,13 @@ export default async function AuthenticatedAppLayout({
       initialPrfPasskeys={prfPasskeys}
       initialKeyVersions={initialKeyVersions}
     >
-      <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
-        <AppNav userEmail={session.user.email} planTier={session.user.planTier} />
-
-        <div className="flex min-w-0 flex-1 flex-col justify-between">
-          <div>
-            <header className="hidden border-b border-border bg-surface/60 px-8 py-3 md:flex md:items-center md:justify-between">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs text-muted uppercase">
-                  Zero-Knowledge Workspace
-                </span>
-                <Link
-                  href="/app/billing"
-                  className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors ${
-                    session.user.planTier === "free"
-                      ? "border-border bg-elevated text-zinc-300 hover:border-accent/60 hover:text-accent"
-                      : "border-accent/40 bg-accent/10 text-accent"
-                  }`}
-                >
-                  {session.user.planTier} Plan
-                </Link>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <VaultStatusPill />
-                <Link
-                  href="/app/send"
-                  className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-                >
-                  + New Transfer
-                </Link>
-              </div>
-            </header>
-
-            <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
-              {children}
-            </main>
-          </div>
-
-          <footer className="border-t border-border px-4 py-5 text-xs text-muted sm:px-8">
-            <div className="mx-auto flex w-full max-w-6xl items-center justify-between">
-              <span>Gateward — A Pineforge Digital product</span>
-              <span className="hidden font-mono text-[11px] sm:inline">
-                Native Web Crypto · Zero-Knowledge Boundary
-              </span>
-            </div>
-          </footer>
-        </div>
-      </div>
+      <AppShell
+        userEmail={session.user.email}
+        planTier={session.user.planTier}
+        initialSidebar={initialSidebar}
+      >
+        {children}
+      </AppShell>
     </VaultKeyProvider>
   );
 }

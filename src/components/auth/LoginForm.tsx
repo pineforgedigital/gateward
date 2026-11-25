@@ -8,6 +8,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  FingerprintIcon,
+  Input,
+  KeyIcon,
+  ProgressBar,
+  ShieldIcon,
+} from "@/components/ui";
+import {
   decodeBase64Url,
   deriveSplitPasswordKeys,
   encodeBase64Url,
@@ -19,12 +35,14 @@ export function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isWorking, setIsWorking] = useState(false);
+  const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const isWorking = statusLabel !== null;
+
   async function handlePasskeyLogin() {
-    setIsWorking(true);
     setErrorMessage(null);
+    setStatusLabel("Requesting WebAuthn Passkey challenge...");
 
     try {
       const optionsRes = await fetch("/api/auth/passkeys/login/options", {
@@ -47,8 +65,10 @@ export function LoginForm() {
         options: PublicKeyCredentialRequestOptionsJSON;
       };
 
+      setStatusLabel("Waiting for Passkey verification...");
       const assertion = await startAuthentication({ optionsJSON: options });
 
+      setStatusLabel("Verifying Passkey signature...");
       const verifyRes = await fetch("/api/auth/passkeys/login/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -72,14 +92,14 @@ export function LoginForm() {
         error instanceof Error ? error.message : "Passkey sign-in failed.",
       );
     } finally {
-      setIsWorking(false);
+      setStatusLabel(null);
     }
   }
 
   async function handlePasswordLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setIsWorking(true);
     setErrorMessage(null);
+    setStatusLabel("Fetching account key-derivation salt...");
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
@@ -97,11 +117,13 @@ export function LoginForm() {
       }
 
       const { kdf_salt } = (await saltRes.json()) as { kdf_salt: string };
+      setStatusLabel("Deriving split PBKDF2 verifier locally...");
       const { authVerifier, kek } = await deriveSplitPasswordKeys(
         password,
         decodeBase64Url(kdf_salt),
       );
 
+      setStatusLabel("Authenticating session...");
       const loginRes = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -122,6 +144,7 @@ export function LoginForm() {
         encrypted_private_key: string;
       };
 
+      setStatusLabel("Verifying local identity key unwrap...");
       // Verify local key unwrap succeeds with KEK, then immediately wipe PKCS#8 bytes from RAM.
       const unwrapped = await unwrapPrivateKeyWithKek(
         decodeBase64Url(loginData.encrypted_private_key),
@@ -137,105 +160,124 @@ export function LoginForm() {
         error instanceof Error ? error.message : "Sign-in failed.",
       );
     } finally {
-      setIsWorking(false);
+      setStatusLabel(null);
     }
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-6 sm:p-8">
-      <p className="font-mono text-xs tracking-widest text-accent uppercase">
-        Sender Authentication
-      </p>
-      <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
-        Sign in to Gateward
-      </h1>
+    <Card padding="lg">
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-mono text-xs tracking-widest text-accent uppercase">
+            Sender Authentication
+          </p>
+          <Badge variant="neutral" size="sm">
+            Split-Key PBKDF2
+          </Badge>
+        </div>
+        <CardTitle>Sign in to Gateward</CardTitle>
+        <CardDescription>
+          Your password never leaves your browser. Only a derived authentication
+          verifier or WebAuthn Passkey assertion reaches the server.
+        </CardDescription>
+      </CardHeader>
 
-      <div className="mt-6">
-        <button
-          type="button"
-          onClick={handlePasskeyLogin}
-          disabled={isWorking}
-          className="flex w-full items-center justify-center rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
-        >
-          Sign in with Passkey
-        </button>
-      </div>
-
-      <div className="my-6 flex items-center gap-3">
-        <div className="h-px flex-1 bg-border" />
-        <span className="font-mono text-[11px] text-muted uppercase">
-          or password
-        </span>
-        <div className="h-px flex-1 bg-border" />
-      </div>
-
-      <form onSubmit={handlePasswordLogin} className="space-y-4">
-        <div>
-          <label
-            htmlFor="login-email"
-            className="block font-mono text-xs text-muted uppercase"
+      <CardContent className="mt-6 space-y-6">
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            disabled={isWorking}
+            onClick={handlePasskeyLogin}
+            leftIcon={<FingerprintIcon className="h-4 w-4" />}
           >
-            Email
-          </label>
-          <input
+            Sign in with Passkey
+          </Button>
+          <p className="text-center font-mono text-[11px] text-muted">
+            Supports Touch ID, Face ID, Windows Hello &amp; FIDO2 hardware keys
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="h-px flex-1 bg-border" />
+          <span className="font-mono text-[11px] tracking-wider text-muted uppercase">
+            or password
+          </span>
+          <div className="h-px flex-1 bg-border" />
+        </div>
+
+        <form onSubmit={handlePasswordLogin} className="space-y-4">
+          <Input
             id="login-email"
             type="email"
+            label="Email"
             required
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
-            className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
           />
-        </div>
 
-        <div>
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="login-password"
-              className="block font-mono text-xs text-muted uppercase"
-            >
-              Password
-            </label>
-            <Link
-              href="/recovery"
-              className="text-xs text-muted hover:text-accent"
-            >
-              Recover with Recovery Key
-            </Link>
-          </div>
-          <input
+          <Input
             id="login-password"
             type="password"
+            label="Password"
+            labelAction={
+              <Link
+                href="/recovery"
+                className="font-mono text-[11px] text-muted transition-colors hover:text-accent"
+              >
+                Recover with Recovery Key
+              </Link>
+            }
             required
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3.5 py-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none"
           />
-        </div>
 
-        {errorMessage && (
-          <p className="text-sm text-danger" role="alert">
-            {errorMessage}
-          </p>
-        )}
+          {statusLabel && (
+            <div className="rounded-md border border-border bg-surface-subtle p-3">
+              <ProgressBar
+                label={statusLabel}
+                detail="Local Web Crypto"
+                indeterminate
+              />
+            </div>
+          )}
 
-        <button
-          type="submit"
-          disabled={isWorking}
-          className="w-full rounded-md border border-border bg-elevated px-4 py-2.5 text-sm font-medium text-zinc-100 transition-colors hover:border-zinc-500 disabled:opacity-50"
+          {errorMessage && (
+            <AlertBanner variant="danger">{errorMessage}</AlertBanner>
+          )}
+
+          <Button
+            type="submit"
+            variant="secondary"
+            size="lg"
+            fullWidth
+            loading={isWorking}
+            loadingLabel="Authenticating..."
+            leftIcon={<KeyIcon className="h-4 w-4" />}
+          >
+            Sign In with Password
+          </Button>
+        </form>
+      </CardContent>
+
+      <CardFooter className="mt-6">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
+          <ShieldIcon className="h-3.5 w-3.5 text-accent" />
+          <span>Zero-knowledge session boundary</span>
+        </span>
+        <Link
+          href="/signup"
+          className="text-xs font-medium text-accent hover:underline"
         >
-          {isWorking ? "Deriving Verifier..." : "Sign In with Password"}
-        </button>
-      </form>
-
-      <div className="mt-6 border-t border-border pt-5 text-center text-xs text-muted">
-        New to Gateward?{" "}
-        <Link href="/signup" className="text-accent hover:underline">
-          Create a zero-knowledge account
+          Create an account
         </Link>
-      </div>
-    </div>
+      </CardFooter>
+    </Card>
   );
 }

@@ -1,6 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  FingerprintIcon,
+  Input,
+  KeyIcon,
+  Modal,
+  ShieldIcon,
+} from "@/components/ui";
 
 interface VaultUnlockModalProps {
   isOpen: boolean;
@@ -24,36 +34,17 @@ export function VaultUnlockModal({
   const [isPrfUnlocking, setIsPrfUnlocking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setPassword("");
-        setErrorMessage(null);
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) {
-    return null;
-  }
+  const busy = isSubmitting || isPrfUnlocking;
 
   function handleDismiss() {
-    if (isSubmitting || isPrfUnlocking) return;
+    if (busy) return;
     setPassword("");
     setErrorMessage(null);
     onClose();
   }
 
   async function handlePasskeyPrfUnlock() {
-    if (!onUnlockWithPasskeyPrf || isPrfUnlocking || isSubmitting) return;
+    if (!onUnlockWithPasskeyPrf || busy) return;
     setIsPrfUnlocking(true);
     setErrorMessage(null);
     try {
@@ -73,7 +64,7 @@ export function VaultUnlockModal({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!password || isSubmitting || isPrfUnlocking || !canUnlock) return;
+    if (!password || busy || !canUnlock) return;
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -93,60 +84,45 @@ export function VaultUnlockModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vault-unlock-title"
-      onClick={handleDismiss}
+    <Modal
+      isOpen={isOpen}
+      onClose={handleDismiss}
+      eyebrow="Client-Side Key Vault"
+      title="Unlock Identity & Label Keys"
+      description="Unwrap your KEK and X25519 identity key locally in browser RAM. Keys are never transmitted or persisted in browser storage and wipe on lock or page exit."
+      preventClose={busy}
+      size="md"
     >
-      <div
-        className="w-full max-w-md rounded-lg border border-border bg-surface p-6 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Client-Side Key Vault
-            </p>
-            <h2
-              id="vault-unlock-title"
-              className="mt-1 text-lg font-semibold text-zinc-50"
-            >
-              Unlock Identity &amp; Label Keys
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            className="rounded border border-border bg-elevated px-2.5 py-1 font-mono text-xs text-muted hover:text-zinc-100"
-          >
-            Esc
-          </button>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="accent" size="sm" dot>
+            Zero-Knowledge RAM Only
+          </Badge>
+          {canUnlockWithPasskeyPrf && (
+            <Badge variant="info" size="sm">
+              WebAuthn PRF Ready
+            </Badge>
+          )}
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-          Unwrap your KEK and X25519 identity key locally in browser RAM. Keys
-          are never transmitted or persisted in browser storage and wipe
-          automatically on lock or page exit.
-        </p>
-
         {canUnlockWithPasskeyPrf && onUnlockWithPasskeyPrf && (
-          <div className="mt-4 space-y-3">
-            <button
+          <div className="space-y-3 pt-1">
+            <Button
               type="button"
-              disabled={isPrfUnlocking || isSubmitting}
+              variant="primary"
+              fullWidth
+              loading={isPrfUnlocking}
+              loadingLabel="Waiting for Biometric / Security Key..."
+              disabled={busy}
               onClick={handlePasskeyPrfUnlock}
-              className="w-full rounded-md bg-accent px-4 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+              leftIcon={<FingerprintIcon className="h-4 w-4" />}
             >
-              {isPrfUnlocking
-                ? "Waiting for Biometric / Security Key..."
-                : "Unlock with Passkey (Touch ID / Windows Hello)"}
-            </button>
+              Unlock with Passkey (Touch ID / Windows Hello)
+            </Button>
 
             <div className="flex items-center gap-3">
               <div className="h-px flex-1 bg-border" />
-              <span className="font-mono text-[10px] text-muted uppercase">
+              <span className="font-mono text-[10px] tracking-wider text-muted uppercase">
                 or unlock with account password
               </span>
               <div className="h-px flex-1 bg-border" />
@@ -155,68 +131,63 @@ export function VaultUnlockModal({
         )}
 
         {!canUnlock ? (
-          <div className="mt-4 rounded border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+          <AlertBanner variant="warning" title="Password key slot unavailable">
             This account does not currently have a password-wrapped key slot
             configured for local unlock.
-          </div>
+          </AlertBanner>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-            <div>
-              <label
-                htmlFor="vault-unlock-password"
-                className="block font-mono text-xs text-muted uppercase"
-              >
-                Account Password
-              </label>
-              <input
-                id="vault-unlock-password"
-                type="password"
-                required
-                autoFocus={!canUnlockWithPasskeyPrf}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password to unwrap keys in RAM"
-                className="mt-1.5 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
-              />
-            </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              id="vault-unlock-password"
+              type="password"
+              label="Account Password"
+              required
+              autoFocus={!canUnlockWithPasskeyPrf}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password to unwrap keys in RAM"
+            />
 
             {errorMessage && (
-              <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-                {errorMessage}
-              </p>
+              <AlertBanner variant="danger">{errorMessage}</AlertBanner>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleDismiss}
-                disabled={isSubmitting || isPrfUnlocking}
-                className="rounded-md border border-border bg-elevated px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 disabled:opacity-40"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || isPrfUnlocking || password.length === 0}
-                className={`rounded-md px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  canUnlockWithPasskeyPrf
-                    ? "border border-border bg-elevated text-zinc-100 hover:border-accent/60 hover:text-accent"
-                    : "bg-accent text-zinc-950 hover:bg-emerald-400"
-                }`}
-              >
-                {isSubmitting ? "Deriving KEK..." : "Unlock Vault in RAM"}
-              </button>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                <ShieldIcon className="h-3.5 w-3.5 text-accent" />
+                <span>Web Crypto PBKDF2 + AES-GCM</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDismiss}
+                  disabled={busy}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant={canUnlockWithPasskeyPrf ? "secondary" : "primary"}
+                  size="sm"
+                  loading={isSubmitting}
+                  loadingLabel="Deriving KEK..."
+                  disabled={busy || password.length === 0}
+                  leftIcon={<KeyIcon className="h-3.5 w-3.5" />}
+                >
+                  Unlock Vault in RAM
+                </Button>
+              </div>
             </div>
           </form>
         )}
 
         {!canUnlock && errorMessage && (
-          <p className="mt-3 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-            {errorMessage}
-          </p>
+          <AlertBanner variant="danger">{errorMessage}</AlertBanner>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }
