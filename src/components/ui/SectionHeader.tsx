@@ -21,15 +21,13 @@ export function SectionHeader({
 
   return (
     <div
-      className={`flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between ${className}`}
+      className={`flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-end sm:justify-between ${className}`}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-1.5">
         {eyebrow && (
-          <p className="font-mono text-[11px] font-medium tracking-widest text-accent uppercase">
-            {eyebrow}
-          </p>
+          <p className="text-xs font-medium text-accent">{eyebrow}</p>
         )}
-        <HeadingTag className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+        <HeadingTag className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-[26px]">
           {title}
         </HeadingTag>
         {description && (
@@ -39,7 +37,7 @@ export function SectionHeader({
         )}
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           {actions}
         </div>
       ) : null}

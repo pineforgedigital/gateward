@@ -3,30 +3,27 @@ import { ShieldIcon } from "@/components/ui";
 
 export function PublicFooter() {
   return (
-    <footer className="border-t border-border bg-surface/50 text-xs text-muted">
-      <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
+    <footer className="border-t border-border bg-surface text-xs text-muted">
+      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-2.5 sm:col-span-2 lg:col-span-1">
+          <div className="space-y-3 sm:col-span-2 lg:col-span-1">
             <div className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="inline-block h-2 w-2 rounded-full bg-accent"
-              />
-              <span className="font-mono text-xs font-semibold tracking-wider text-fg uppercase">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg shadow-2xs">
+                <ShieldIcon className="h-3 w-3" />
+              </span>
+              <span className="font-display text-sm font-semibold tracking-tight text-fg">
                 Gateward
               </span>
             </div>
             <p className="leading-relaxed text-muted">
-              Ephemeral zero-knowledge file, bundle &amp; secret transfers. Built
-              as an armored truck — never a permanent vault or HIPAA store.
+              Ephemeral zero-knowledge file, bundle, and secret transfers.
+              Built for client handoffs — never a permanent vault or HIPAA store.
             </p>
           </div>
 
-          <div className="space-y-2">
-            <p className="font-mono text-[10px] font-semibold tracking-widest text-fg-secondary uppercase">
-              Product
-            </p>
-            <ul className="space-y-1.5">
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold text-fg">Product</p>
+            <ul className="space-y-2">
               <li>
                 <Link href="/solutions" className="hover:text-fg">
                   B2B Solutions
@@ -44,17 +41,17 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link href="/login" className="hover:text-fg">
-                  Sign In
+                  Sign in
                 </Link>
               </li>
             </ul>
           </div>
 
-          <div className="space-y-2">
-            <p className="font-mono text-[10px] font-semibold tracking-widest text-fg-secondary uppercase">
-              Trust &amp; Verification
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold text-fg">
+              Trust &amp; verification
             </p>
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               <li>
                 <Link href="/security" className="hover:text-fg">
                   Security &amp; Threat Model
@@ -68,11 +65,9 @@ export function PublicFooter() {
             </ul>
           </div>
 
-          <div className="space-y-2">
-            <p className="font-mono text-[10px] font-semibold tracking-widest text-fg-secondary uppercase">
-              Legal
-            </p>
-            <ul className="space-y-1.5">
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold text-fg">Legal</p>
+            <ul className="space-y-2">
               <li>
                 <Link href="/legal/terms" className="hover:text-fg">
                   Terms of Service
@@ -87,9 +82,9 @@ export function PublicFooter() {
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
           <p>Gateward — A Pineforge Digital LLC product</p>
-          <p className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+          <p className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
             <ShieldIcon className="h-3.5 w-3.5 text-accent" />
             <span>Native Web Crypto · Zero Server Plaintext</span>
           </p>

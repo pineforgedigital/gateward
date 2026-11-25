@@ -1,79 +1,33 @@
 @import "tailwindcss";
 
-:root,
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --gw-canvas: #09090b;
-  --gw-surface: #111114;
-  --gw-surface-subtle: #0d0d10;
-  --gw-elevated: #18181b;
-  --gw-elevated-hover: #222226;
-  --gw-border: #27272a;
-  --gw-border-strong: #3f3f46;
-  --gw-fg: #f4f4f5;
-  --gw-fg-secondary: #a1a1aa;
-  --gw-muted: #8e8e98;
-  --gw-accent: #10b981;
-  --gw-accent-hover: #34d399;
-  --gw-accent-fg: #09090b;
-  --gw-warning: #f59e0b;
-  --gw-warning-fg: #fbbf24;
-  --gw-danger: #f43f5e;
-  --gw-danger-fg: #fb7185;
-  --gw-info: #38bdf8;
-  --gw-info-fg: #7dd3fc;
-}
-
-:root[data-theme="system"] {
-  color-scheme: light dark;
-}
-
-:root[data-theme="light"] {
+:root {
   color-scheme: light;
-  --gw-canvas: #f8fafc;
+  --gw-canvas: #f7f9fc;
   --gw-surface: #ffffff;
-  --gw-surface-subtle: #f1f5f9;
-  --gw-elevated: #f1f5f9;
-  --gw-elevated-hover: #e2e8f0;
-  --gw-border: #e2e8f0;
+  --gw-surface-subtle: #f3f6fa;
+  --gw-elevated: #eef2f7;
+  --gw-elevated-hover: #e4ebf3;
+  --gw-border: #e3e8ee;
   --gw-border-strong: #cbd5e1;
-  --gw-fg: #09090b;
-  --gw-fg-secondary: #3f3f46;
-  --gw-muted: #52525b;
-  --gw-accent: #0f766e;
-  --gw-accent-hover: #115e59;
+  --gw-fg: #0a2540;
+  --gw-fg-secondary: #425466;
+  --gw-muted: #697386;
+  --gw-accent: #4f46e5;
+  --gw-accent-hover: #4338ca;
+  --gw-accent-soft: #eef2ff;
   --gw-accent-fg: #ffffff;
+  --gw-success: #059669;
+  --gw-success-fg: #047857;
+  --gw-success-soft: #ecfdf5;
   --gw-warning: #d97706;
   --gw-warning-fg: #b45309;
+  --gw-warning-soft: #fffbeb;
   --gw-danger: #e11d48;
   --gw-danger-fg: #be123c;
-  --gw-info: #0284c7;
-  --gw-info-fg: #0369a1;
-}
-
-@media (prefers-color-scheme: light) {
-  :root[data-theme="system"] {
-    color-scheme: light;
-    --gw-canvas: #f8fafc;
-    --gw-surface: #ffffff;
-    --gw-surface-subtle: #f1f5f9;
-    --gw-elevated: #f1f5f9;
-    --gw-elevated-hover: #e2e8f0;
-    --gw-border: #e2e8f0;
-    --gw-border-strong: #cbd5e1;
-    --gw-fg: #09090b;
-    --gw-fg-secondary: #3f3f46;
-    --gw-muted: #52525b;
-    --gw-accent: #0f766e;
-    --gw-accent-hover: #115e59;
-    --gw-accent-fg: #ffffff;
-    --gw-warning: #d97706;
-    --gw-warning-fg: #b45309;
-    --gw-danger: #e11d48;
-    --gw-danger-fg: #be123c;
-    --gw-info: #0284c7;
-    --gw-info-fg: #0369a1;
-  }
+  --gw-danger-soft: #fff1f2;
+  --gw-info: #2563eb;
+  --gw-info-fg: #1d4ed8;
+  --gw-info-soft: #eff6ff;
 }
 
 @theme inline {
@@ -89,14 +43,22 @@
   --color-muted: var(--gw-muted);
   --color-accent: var(--brand-accent, var(--gw-accent));
   --color-accent-hover: var(--brand-accent, var(--gw-accent-hover));
+  --color-accent-soft: var(--gw-accent-soft);
   --color-accent-fg: var(--gw-accent-fg);
-  --color-accent-light: #0f766e;
+  --color-accent-light: #4f46e5;
+  --color-success: var(--gw-success);
+  --color-success-fg: var(--gw-success-fg);
+  --color-success-soft: var(--gw-success-soft);
   --color-warning: var(--gw-warning);
   --color-warning-fg: var(--gw-warning-fg);
+  --color-warning-soft: var(--gw-warning-soft);
   --color-danger: var(--gw-danger);
   --color-danger-fg: var(--gw-danger-fg);
+  --color-danger-soft: var(--gw-danger-soft);
   --color-info: var(--gw-info);
   --color-info-fg: var(--gw-info-fg);
+  --color-info-soft: var(--gw-info-soft);
+  --font-display: var(--font-plus-jakarta-sans), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
@@ -115,6 +77,25 @@ textarea:focus-visible,
 [tabindex]:not([tabindex="-1"]):focus-visible {
   outline: 2px solid var(--brand-accent, var(--gw-accent));
   outline-offset: 2px;
+}
+
+/* Stripe/1Password layered elevation shadows */
+.gw-shadow-card {
+  box-shadow:
+    0 1px 2px 0 rgba(10, 37, 64, 0.04),
+    0 4px 12px -2px rgba(10, 37, 64, 0.05);
+}
+
+.gw-shadow-elevated {
+  box-shadow:
+    0 4px 12px -2px rgba(10, 37, 64, 0.08),
+    0 16px 36px -6px rgba(10, 37, 64, 0.14);
+}
+
+.gw-shadow-button {
+  box-shadow:
+    0 1px 2px 0 rgba(10, 37, 64, 0.08),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
 }
 
 /* Baseline native <progress> styling without inline style={{}} */

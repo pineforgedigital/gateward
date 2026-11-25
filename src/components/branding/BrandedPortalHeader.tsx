@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, ThemeToggle } from "@/components/ui";
+import { Badge, ShieldIcon } from "@/components/ui";
 import type { BrandingConfig } from "@/lib/settings/branding";
 
 interface BrandedPortalHeaderProps {
@@ -18,7 +18,7 @@ export function BrandedPortalHeader({
   );
 
   return (
-    <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+    <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
       {hasCustomIdentity && branding ? (
         <div className="flex min-w-0 items-center gap-3">
           {branding.brandLogoUrl ? (
@@ -31,47 +31,44 @@ export function BrandedPortalHeader({
                     ? `${branding.orgName} logo`
                     : "Organization logo"
                 }
-                className="h-9 w-auto max-w-[140px] shrink-0 rounded-md border border-border bg-surface object-contain p-1"
+                className="h-9 w-auto max-w-[140px] shrink-0 rounded-lg border border-border bg-surface object-contain p-1 shadow-2xs"
               />
             </>
           ) : (
-            <span
-              aria-hidden="true"
-              className="inline-block h-3 w-3 shrink-0 rounded-full bg-accent"
-            />
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
+              <ShieldIcon className="h-3.5 w-3.5" />
+            </span>
           )}
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold tracking-tight text-fg">
+            <p className="truncate font-display text-sm font-semibold tracking-tight text-fg">
               {branding.orgName ?? "Encrypted Transfer"}
             </p>
-            <p className="font-mono text-[10px] tracking-wider text-muted uppercase">
-              Secured by <span className="text-accent">Gateward</span>
+            <p className="text-[11px] text-muted">
+              Secured by <span className="font-medium text-accent">Gateward</span>
             </p>
           </div>
         </div>
       ) : (
         <Link href="/" className="flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
-          />
-          <span className="font-mono text-sm font-semibold tracking-wider text-fg uppercase">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
+            <ShieldIcon className="h-3.5 w-3.5" />
+          </span>
+          <span className="font-display text-base font-semibold tracking-tight text-fg">
             Gateward
           </span>
         </Link>
       )}
 
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
         {customHostname && (
           <Badge variant="info" size="sm" dot>
-            Verified Custom Domain · {customHostname}
+            Verified domain · {customHostname}
           </Badge>
         )}
         <Badge variant="neutral" size="sm">
           {badgeLabel}
         </Badge>
-        <ThemeToggle compact />
       </div>
     </header>
   );

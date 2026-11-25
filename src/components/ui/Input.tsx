@@ -39,7 +39,7 @@ export function FieldWrapper({
           {label ? (
             <label
               htmlFor={id}
-              className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+              className="block text-xs font-medium text-fg-secondary"
             >
               {label}
               {required ? (
@@ -71,7 +71,7 @@ export function FieldWrapper({
 }
 
 const BASE_CONTROL_CLASSES =
-  "w-full rounded-md border bg-canvas text-fg placeholder:text-muted/70 transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  "w-full rounded-lg border bg-surface text-fg shadow-2xs placeholder:text-muted/75 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: ReactNode;
@@ -126,9 +126,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         required={required}
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={describedBy}
-        className={`${BASE_CONTROL_CLASSES} px-3.5 py-2.5 text-sm ${
+        className={`${BASE_CONTROL_CLASSES} px-3.5 py-2 text-sm ${
           error
-            ? "border-danger focus:border-danger"
+            ? "border-danger focus:border-danger focus:ring-danger/15"
             : "border-border focus:border-accent"
         } ${monospace ? "font-mono text-xs sm:text-sm" : ""} ${
           isPasswordField ? "pr-10" : ""
@@ -214,7 +214,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         aria-describedby={describedBy}
         className={`${BASE_CONTROL_CLASSES} px-3.5 py-2.5 text-sm ${
           error
-            ? "border-danger focus:border-danger"
+            ? "border-danger focus:border-danger focus:ring-danger/15"
             : "border-border focus:border-accent"
         } ${monospace ? "font-mono text-xs sm:text-sm" : ""} ${className}`}
         {...rest}
@@ -279,9 +279,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       required={required}
       aria-invalid={Boolean(error) || undefined}
       aria-describedby={describedBy}
-      className={`${BASE_CONTROL_CLASSES} px-3.5 py-2.5 text-sm ${
+      className={`${BASE_CONTROL_CLASSES} px-3.5 py-2 text-sm ${
         error
-          ? "border-danger focus:border-danger"
+          ? "border-danger focus:border-danger focus:ring-danger/15"
           : "border-border focus:border-accent"
       } ${className}`}
       {...rest}
@@ -390,7 +390,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
     return (
       <label
         htmlFor={inputId}
-        className={`flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-fg-secondary ${wrapperClassName}`}
+        className={`flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-fg-secondary ${wrapperClassName}`}
       >
         <span className="relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
           <input
@@ -398,7 +398,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             id={inputId}
             type="checkbox"
             checked={checked}
-            className={`peer h-4 w-4 cursor-pointer appearance-none rounded border border-border-strong bg-canvas checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+            className={`peer h-4 w-4 cursor-pointer appearance-none rounded border border-border-strong bg-surface checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
             {...rest}
           />
           <CheckIcon className="pointer-events-none absolute h-3 w-3 text-accent-fg opacity-0 peer-checked:opacity-100" />

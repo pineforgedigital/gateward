@@ -92,7 +92,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-fg/30 p-4 backdrop-blur-xs"
       onClick={handleBackdropClick}
     >
       <div
@@ -103,22 +103,23 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${SIZE_CLASSES[size]} max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-surface p-6 text-fg shadow-2xl focus:outline-none`}
+        className={`w-full ${SIZE_CLASSES[size]} max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-fg gw-shadow-elevated focus:outline-none`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             {eyebrow && (
-              <p className="font-mono text-[11px] font-medium tracking-widest text-accent uppercase">
-                {eyebrow}
-              </p>
+              <p className="text-xs font-medium text-accent">{eyebrow}</p>
             )}
-            <h2 id={titleId} className="text-lg font-semibold text-fg">
+            <h2
+              id={titleId}
+              className="font-display text-lg font-semibold tracking-tight text-fg"
+            >
               {title}
             </h2>
             {description && (
               <p
                 id={descriptionId}
-                className="text-xs leading-relaxed text-fg-secondary"
+                className="text-sm leading-relaxed text-fg-secondary"
               >
                 {description}
               </p>
@@ -129,16 +130,16 @@ export function Modal({
             disabled={preventClose}
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-elevated text-muted transition-colors hover:border-border-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-4">{children}</div>
+        <div className="mt-5">{children}</div>
 
         {footer ? (
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-4">
             {footer}
           </div>
         ) : null}

@@ -19,22 +19,22 @@ export interface ButtonStyleOptions {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "border border-transparent bg-accent text-accent-fg font-semibold hover:bg-accent-hover",
+    "border border-transparent bg-accent text-accent-fg font-semibold gw-shadow-button hover:bg-accent-hover",
   secondary:
-    "border border-border bg-elevated text-fg font-medium hover:bg-elevated-hover hover:border-border-strong",
+    "border border-border bg-surface text-fg font-medium shadow-2xs hover:bg-surface-subtle hover:border-border-strong",
   outline:
-    "border border-border bg-transparent text-fg-secondary font-medium hover:bg-elevated hover:text-fg hover:border-border-strong",
+    "border border-border bg-transparent text-fg-secondary font-medium hover:bg-surface hover:text-fg hover:border-border-strong",
   ghost:
     "border border-transparent bg-transparent text-fg-secondary font-medium hover:bg-elevated hover:text-fg",
   danger:
-    "border border-danger/40 bg-danger/10 text-danger-fg font-semibold hover:bg-danger/20 hover:border-danger/60",
+    "border border-danger/30 bg-danger-soft text-danger-fg font-semibold hover:bg-danger/15 hover:border-danger/50",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-8 rounded-md px-3 text-xs gap-1.5",
-  md: "h-9 rounded-md px-4 text-xs sm:text-sm gap-2",
-  lg: "h-10 rounded-md px-5 text-sm gap-2",
-  icon: "h-8 w-8 rounded-md p-0",
+  sm: "h-8 rounded-lg px-3 text-xs gap-1.5",
+  md: "h-9 rounded-lg px-4 text-sm gap-2",
+  lg: "h-10.5 rounded-lg px-5 text-sm gap-2",
+  icon: "h-8 w-8 rounded-lg p-0",
 };
 
 export function buttonStyles({
@@ -44,7 +44,7 @@ export function buttonStyles({
   className = "",
 }: ButtonStyleOptions = {}): string {
   return [
-    "inline-flex items-center justify-center whitespace-nowrap transition-colors",
+    "inline-flex items-center justify-center whitespace-nowrap transition-all duration-150",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
     "disabled:pointer-events-none disabled:opacity-45 cursor-pointer",
     VARIANT_CLASSES[variant],

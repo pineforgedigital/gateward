@@ -1,27 +1,35 @@
 import type { ReactNode } from "react";
 
-export type BadgeVariant = "neutral" | "accent" | "warning" | "danger" | "info";
+export type BadgeVariant =
+  | "neutral"
+  | "accent"
+  | "success"
+  | "warning"
+  | "danger"
+  | "info";
 export type BadgeSize = "sm" | "md";
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: "border-border bg-elevated text-fg-secondary",
-  accent: "border-accent/40 bg-accent/10 text-accent",
-  warning: "border-warning/40 bg-warning/10 text-warning-fg",
-  danger: "border-danger/40 bg-danger/10 text-danger-fg",
-  info: "border-info/40 bg-info/10 text-info-fg",
+  neutral: "bg-elevated text-fg-secondary",
+  accent: "bg-accent-soft text-accent",
+  success: "bg-success-soft text-success-fg",
+  warning: "bg-warning-soft text-warning-fg",
+  danger: "bg-danger-soft text-danger-fg",
+  info: "bg-info-soft text-info-fg",
 };
 
 const DOT_CLASSES: Record<BadgeVariant, string> = {
   neutral: "bg-muted",
   accent: "bg-accent",
+  success: "bg-success",
   warning: "bg-warning",
   danger: "bg-danger",
   info: "bg-info",
 };
 
 const SIZE_CLASSES: Record<BadgeSize, string> = {
-  sm: "px-1.5 py-0.5 text-[10px]",
-  md: "px-2 py-0.5 text-[11px]",
+  sm: "px-2 py-0.5 text-[11px]",
+  md: "px-2.5 py-0.5 text-xs",
 };
 
 export interface BadgeProps {
@@ -41,7 +49,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded border font-mono font-semibold tracking-wide uppercase ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full font-sans font-medium ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
     >
       {dot && (
         <span
@@ -69,19 +77,19 @@ const STATUS_META: Record<
   TransferStatusKind,
   { variant: BadgeVariant; defaultLabel: string; dot: boolean }
 > = {
-  active: { variant: "accent", defaultLabel: "Active", dot: true },
+  active: { variant: "success", defaultLabel: "Active", dot: true },
   viewed: { variant: "info", defaultLabel: "Viewed", dot: true },
   burn_after_view: {
     variant: "warning",
-    defaultLabel: "Burn After View",
+    defaultLabel: "Burn after view",
     dot: true,
   },
   expired: { variant: "neutral", defaultLabel: "Expired", dot: false },
   burned: { variant: "danger", defaultLabel: "Burned", dot: true },
   locked: { variant: "neutral", defaultLabel: "Locked", dot: true },
-  unlocked: { variant: "accent", defaultLabel: "Unlocked", dot: true },
+  unlocked: { variant: "success", defaultLabel: "Unlocked", dot: true },
   pending: { variant: "warning", defaultLabel: "Pending", dot: true },
-  verified: { variant: "accent", defaultLabel: "Verified", dot: true },
+  verified: { variant: "success", defaultLabel: "Verified", dot: true },
 };
 
 export interface StatusBadgeProps {

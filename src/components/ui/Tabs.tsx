@@ -76,11 +76,11 @@ export function Tabs({
   }
 
   return (
-    <div className={`space-y-4 ${className}`}>
+    <div className={`space-y-5 ${className}`}>
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface-subtle p-1"
+        className="flex flex-wrap gap-6 border-b border-border"
       >
         {items.map((item, idx) => {
           const isSelected = activeItem?.id === item.id;
@@ -100,10 +100,10 @@ export function Tabs({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => selectTab(item.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-2.5 text-sm font-medium transition-colors ${
                 isSelected
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
-                  : "text-muted hover:text-fg"
+                  ? "border-accent text-accent"
+                  : "border-transparent text-muted hover:border-border-strong hover:text-fg"
               }`}
             >
               <span>{item.label}</span>

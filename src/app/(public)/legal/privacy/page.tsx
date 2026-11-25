@@ -119,10 +119,9 @@ export default function PrivacyPolicyPage() {
             <span className="font-mono text-fg">HttpOnly</span>,{" "}
             <span className="font-mono text-fg">SameSite=Lax</span> session
             cookie (<span className="font-mono text-fg">gw_session</span>) for
-            authenticated sender accounts, plus two strictly functional UI
-            preference cookies (<span className="font-mono text-fg">gw_theme</span>{" "}
-            and <span className="font-mono text-fg">gw_sidebar</span>) containing
-            zero user identifiers. Accountless recipients viewing{" "}
+            authenticated sender accounts, plus one strictly functional UI
+            preference cookie (<span className="font-mono text-fg">gw_sidebar</span>)
+            containing zero user identifiers. Accountless recipients viewing{" "}
             <span className="font-mono text-fg">/d/[id]</span>, uploading to{" "}
             <span className="font-mono text-fg">/u/[id]</span>, or exchanging in{" "}
             <span className="font-mono text-fg">/r/[id]</span> require no

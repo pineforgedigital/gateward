@@ -1,7 +1,10 @@
-import { sanitizeBrandAccentHex } from "@/lib/settings/branding";
+import {
+  DEFAULT_BRAND_ACCENT_HEX,
+  sanitizeBrandAccentHex,
+} from "@/lib/settings/branding";
 import type { EmailMessage } from "./mailer";
 
-const DEFAULT_BRAND_ACCENT = "#10B981";
+const DEFAULT_BRAND_ACCENT = DEFAULT_BRAND_ACCENT_HEX;
 
 /**
  * Escapes HTML special characters for safe interpolation inside email templates.

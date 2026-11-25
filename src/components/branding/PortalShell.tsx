@@ -31,16 +31,16 @@ export function PortalShell({
           customHostname={customHostname}
         />
 
-        <div className="mx-auto mt-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-subtle px-3.5 py-2 font-mono text-[11px] text-muted">
+        <div className="mx-auto mt-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs text-fg-secondary shadow-2xs">
           <span className="inline-flex items-center gap-2">
             <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span>
-              Encrypted in your browser · Server sees ciphertext only
+              Encrypted strictly in your browser · Server never sees plaintext
             </span>
           </span>
-          <span className="inline-flex items-center gap-1.5 text-fg-secondary">
+          <span className="inline-flex items-center gap-1.5 font-medium text-fg">
             <LockIcon className="h-3 w-3 text-accent" />
-            <span>Zero-Signup Portal</span>
+            <span>Zero-signup portal</span>
           </span>
         </div>
 
@@ -49,11 +49,9 @@ export function PortalShell({
         </main>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 border-t border-border pt-6 text-xs text-muted">
+      <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-6 text-xs text-muted">
         <span>Gateward — A Pineforge Digital product</span>
-        <span className="font-mono text-[11px]">
-          Native Web Crypto · AES-256-GCM
-        </span>
+        <span>Native Web Crypto · AES-256-GCM</span>
       </footer>
     </div>
   );

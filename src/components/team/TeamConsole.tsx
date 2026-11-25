@@ -704,7 +704,7 @@ export function TeamConsole({
                             type="text"
                             maxLength={7}
                             monospace
-                            placeholder="#0F766E"
+                            placeholder="#4F46E5"
                             value={draft.accentHex}
                             onChange={(e) =>
                               setBrandingDraftByOrg((prev) => ({

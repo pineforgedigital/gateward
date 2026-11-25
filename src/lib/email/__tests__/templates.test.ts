@@ -28,7 +28,7 @@ describe("email templates & XSS escaping", () => {
     expect(msg.html).not.toContain("<script>");
     expect(msg.html).not.toContain("<img src=x>");
     expect(msg.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; Advisory");
-    expect(msg.html).toContain("#10B981");
+    expect(msg.html).toContain("#4F46E5");
     expect(msg.html).toContain(
       "https://gateward.dev/d/11111111-2222-4333-8444-555555555555#KeyABase64UrlValue",
     );

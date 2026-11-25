@@ -15,6 +15,7 @@ import {
   LockIcon,
   PlusIcon,
   SectionHeader,
+  Select,
   SendIcon,
   StatusBadge,
 } from "@/components/ui";
@@ -46,11 +47,11 @@ const FILTER_TABS: readonly { id: DashboardTab; label: string }[] = [
 ];
 
 const CHANNEL_FILTERS: readonly { id: ChannelFilter; label: string }[] = [
-  { id: "all", label: "All Channels" },
-  { id: "magic_link", label: "Magic Link" },
-  { id: "split_key_email", label: "Split-Key Email" },
+  { id: "all", label: "All channels" },
+  { id: "magic_link", label: "Magic link" },
+  { id: "split_key_email", label: "Split-Key email" },
   { id: "inbound_dropbox", label: "Dropbox" },
-  { id: "contact_drop", label: "Contact Drop" },
+  { id: "contact_drop", label: "Contact drop" },
 ];
 
 function getChannelKind(
@@ -270,9 +271,9 @@ export function TransfersDashboard({
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Sender Control Plane"
-        title="Active & Recent Transfers"
-        description="Search private KEK-encrypted labels, inspect audit timelines, download Ed25519 receipts, and trigger instant kill-switch purges."
+        eyebrow="Workspace overview"
+        title="Active & recent transfers"
+        description="Track client handoffs, decrypt private transfer labels in memory, download Ed25519 receipts, or purge payloads immediately."
         actions={
           <Link
             href="/app/send"
@@ -285,36 +286,30 @@ export function TransfersDashboard({
       />
 
       {/* KPI Strip */}
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card padding="sm">
-          <dt className="font-mono text-[11px] text-muted uppercase">
-            Active Transfers
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-accent">
+          <dt className="text-xs font-medium text-muted">Active transfers</dt>
+          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
             {activeCount}
           </dd>
         </Card>
         <Card padding="sm">
-          <dt className="font-mono text-[11px] text-muted uppercase">
-            Total Recorded
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-fg">
+          <dt className="text-xs font-medium text-muted">Total recorded</dt>
+          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
             {totalCount}
           </dd>
         </Card>
         <Card padding="sm">
-          <dt className="font-mono text-[11px] text-muted uppercase">
-            Burned / Expired
-          </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-fg-secondary">
+          <dt className="text-xs font-medium text-muted">Burned or expired</dt>
+          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg-secondary">
             {retiredCount}
           </dd>
         </Card>
         <Card padding="sm">
-          <dt className="font-mono text-[11px] text-muted uppercase">
-            Active Encrypted Storage
+          <dt className="text-xs font-medium text-muted">
+            Active encrypted storage
           </dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold text-fg">
+          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-accent">
             {formatBytes(activeStorageBytes)}
           </dd>
         </Card>
@@ -323,7 +318,7 @@ export function TransfersDashboard({
       {!isUnlocked && hasEncryptedLabels && (
         <AlertBanner
           variant="info"
-          title="Private transfer labels are KEK-encrypted"
+          title="Private transfer labels are encrypted"
           action={
             <Button
               type="button"
@@ -336,86 +331,78 @@ export function TransfersDashboard({
             </Button>
           }
         >
-          Unlock Vault in RAM to decrypt transfer titles, notes, and enable
-          client-side search.
+          Unlock your vault key in browser RAM to reveal private transfer
+          titles, notes, and client-side search.
         </AlertBanner>
       )}
 
       <Card padding="none">
         {/* Filter & Search Toolbar */}
-        <div className="space-y-3 border-b border-border px-5 py-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              role="tablist"
-              aria-label="Transfer status filter"
-              className="inline-flex flex-wrap gap-1.5"
-            >
-              {FILTER_TABS.map((tab) => {
-                const count = transfers.filter((item) =>
-                  matchesStatusFilter(item.liveStatus, tab.id),
-                ).length;
-                const selected = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      selected
-                        ? "border-accent/50 bg-accent/10 text-accent"
-                        : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
-                    }`}
-                  >
-                    {tab.label}{" "}
-                    <span className="ml-1 font-mono text-[11px] opacity-80">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="w-64">
-                <Input
-                  type="search"
-                  aria-label="Search transfers by private label, tag, or UUID"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    isUnlocked
-                      ? "Search label, tag, note, or UUID..."
-                      : "Search by UUID (unlock for labels)..."
-                  }
-                  className="py-1.5 text-xs"
-                />
-              </div>
-              <span className="font-mono text-xs text-muted">
-                {filteredTransfers.length} shown
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CHANNEL_FILTERS.map((ch) => {
-              const selected = channelFilter === ch.id;
+        <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div
+            role="tablist"
+            aria-label="Transfer status filter"
+            className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-surface-subtle p-1"
+          >
+            {FILTER_TABS.map((tab) => {
+              const count = transfers.filter((item) =>
+                matchesStatusFilter(item.liveStatus, tab.id),
+              ).length;
+              const selected = activeTab === tab.id;
               return (
                 <button
-                  key={ch.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setChannelFilter(ch.id)}
-                  className={`cursor-pointer rounded border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                     selected
-                      ? "border-accent/40 bg-accent/10 text-accent"
-                      : "border-border bg-surface-subtle text-muted hover:text-fg"
+                      ? "bg-surface text-fg shadow-2xs"
+                      : "text-muted hover:text-fg"
                   }`}
                 >
-                  {ch.label}
+                  <span>{tab.label}</span>
+                  <span className="tabular-nums text-muted">{count}</span>
                 </button>
               );
             })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Select
+              aria-label="Filter by delivery channel"
+              value={channelFilter}
+              onChange={(e) =>
+                setChannelFilter(e.target.value as ChannelFilter)
+              }
+              className="w-auto py-1.5 text-xs"
+            >
+              {CHANNEL_FILTERS.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  {ch.label}
+                </option>
+              ))}
+            </Select>
+
+            <div className="w-60 sm:w-64">
+              <Input
+                type="search"
+                aria-label="Search transfers by private label, tag, or UUID"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  isUnlocked
+                    ? "Search label, tag, or ID..."
+                    : "Search by transfer ID..."
+                }
+                className="py-1.5 text-xs"
+              />
+            </div>
+
+            <span className="text-xs tabular-nums text-muted">
+              {filteredTransfers.length} shown
+            </span>
           </div>
         </div>
 
@@ -430,7 +417,7 @@ export function TransfersDashboard({
             <EmptyState
               icon={<SendIcon className="h-5 w-5" />}
               title="No transfers match this filter"
-              description="Create an encrypted secret or file transfer to track live status and manage burn switches here."
+              description="Create an encrypted secret or file transfer to track delivery status and manage instant purges here."
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {(activeTab !== "all" ||
@@ -482,64 +469,54 @@ export function TransfersDashboard({
                       setSelectedTransferId(item.id);
                     }
                   }}
-                  className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-elevated/40 sm:px-6 lg:flex-row lg:items-center lg:justify-between"
+                  className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-surface-subtle sm:px-6 lg:flex-row lg:items-center lg:justify-between"
                 >
                   <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge status={item.liveStatus} />
-                      <Badge variant="neutral" size="sm">
-                        {getChannelLabel(item)}
-                      </Badge>
-                      {item.emailSentAt ? (
-                        <Badge variant="accent" size="sm">
-                          Email Sent
-                        </Badge>
-                      ) : item.deliveryMode === "split_key_email" ? (
-                        <Badge variant="warning" size="sm">
-                          Email Pending
-                        </Badge>
-                      ) : null}
-                      {item.burnAfterView && (
-                        <Badge variant="warning" size="sm">
-                          Burn After View
-                        </Badge>
-                      )}
+                    <div className="flex flex-wrap items-center gap-2.5">
                       {dec ? (
-                        <span className="text-sm font-medium text-fg">
+                        <span className="font-display text-sm font-semibold text-fg">
                           {dec.label}
                         </span>
                       ) : (
-                        <span className="font-mono text-xs break-all text-fg">
+                        <span className="font-mono text-xs font-medium break-all text-fg">
                           {item.id}
                         </span>
                       )}
+                      <StatusBadge status={item.liveStatus} />
+                      {item.burnAfterView && (
+                        <Badge variant="warning" size="sm">
+                          Burn on reveal
+                        </Badge>
+                      )}
+                      {item.deliveryMode === "split_key_email" &&
+                        !item.emailSentAt && (
+                          <Badge variant="info" size="sm">
+                            Email queued
+                          </Badge>
+                        )}
                       {!isUnlocked && item.encryptedSenderLabel && (
                         <Badge variant="neutral" size="sm">
                           <LockIcon className="h-3 w-3" />
-                          <span>Locked Label</span>
+                          <span>Locked label</span>
                         </Badge>
                       )}
                     </div>
 
-                    {dec && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[11px] text-muted">
-                          {item.id}
-                        </span>
-                        {dec.tags?.map((tag) => (
-                          <Badge key={tag} variant="neutral" size="sm">
-                            #{tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted">
-                      <span>
-                        {formatBytes(item.totalSizeBytes)} · {item.chunkCount}{" "}
-                        {item.chunkCount === 1 ? "chunk" : "chunks"}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                      <span className="font-medium text-fg-secondary">
+                        {getChannelLabel(item)}
                       </span>
-                      <span>Reveals: {item.downloadCount}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        {formatBytes(item.totalSizeBytes)} ({item.chunkCount}{" "}
+                        {item.chunkCount === 1 ? "chunk" : "chunks"})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        {item.downloadCount}{" "}
+                        {item.downloadCount === 1 ? "reveal" : "reveals"}
+                      </span>
+                      <span aria-hidden="true">·</span>
                       <span>
                         {item.liveStatus === "burned" ||
                         item.liveStatus === "expired"
@@ -548,6 +525,14 @@ export function TransfersDashboard({
                             : "Purge queued"
                           : formatRemainingTime(item.expiresAt, nowMs)}
                       </span>
+                      {dec && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-[11px]">
+                            {item.id.slice(0, 8)}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -557,7 +542,7 @@ export function TransfersDashboard({
                   >
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       onClick={() => setSelectedTransferId(item.id)}
                     >
@@ -578,7 +563,7 @@ export function TransfersDashboard({
                           </Button>
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             disabled={isBurning}
                             onClick={() => setConfirmingBurnId(null)}
@@ -596,7 +581,7 @@ export function TransfersDashboard({
                             setErrorMessage(null);
                           }}
                         >
-                          Revoke / Burn Now
+                          Revoke
                         </Button>
                       ))}
                   </div>

@@ -2,38 +2,35 @@ import { Badge, FileCheckIcon, KeyIcon, ShieldIcon } from "@/components/ui";
 
 const ARCHITECTURE_STAGES = [
   {
-    step: "01",
-    title: "Browser RAM Encryption",
-    badge: "Web Crypto Only",
-    accentBorder: "border-accent/40",
+    step: "Step 1",
+    title: "Browser RAM encryption",
+    badge: "Web Crypto only",
     summary:
       "Plaintext splits into 5 MiB AES-256-GCM chunks inside browser memory with unique 96-bit IVs and HKDF-isolated subkeys.",
     specs: [
-      "256-bit MTK / roomKey / GF(256) Shamir quorum",
+      "256-bit MTK, roomKey & GF(256) Shamir quorum",
       "Filenames, MIME & intake prompts encrypted locally",
       "X25519 member wraps & 600k PBKDF2 2FA PINs",
     ],
     icon: "key" as const,
   },
   {
-    step: "02",
-    title: "Blind Ciphertext Transit",
-    badge: "Zero Plaintext Server",
-    accentBorder: "border-border-strong",
+    step: "Step 2",
+    title: "Blind ciphertext transit",
+    badge: "Zero plaintext server",
     summary:
-      "Only ciphertext chunks, opaque UUIDs, and public envelopes pass through Gateward or your BYOS S3/R2 bucket.",
+      "Only ciphertext chunks, opaque IDs, and public envelopes pass through Gateward or your BYOS S3/R2 bucket.",
     specs: [
-      "#fragment keys stay client-side (no-referrer)",
-      "Split-Key Email releases KeyB only after 6-digit OTP",
+      "URL #fragment keys never leave the client",
+      "Split-Key Email releases KeyB after 6-digit OTP",
       "Zero-CAPTCHA Web Crypto PoW + 5-strike PIN lockout",
     ],
     icon: "shield" as const,
   },
   {
-    step: "03",
-    title: "Cryptographic Shredding & Proof",
-    badge: "7d Hard Ceiling",
-    accentBorder: "border-accent/40",
+    step: "Step 3",
+    title: "Cryptographic shredding & proof",
+    badge: "7-day hard ceiling",
     summary:
       "Burn After Viewing, Kill Switch, or reaper sweeps permanently delete storage chunks and issue signed proof.",
     specs: [
@@ -45,18 +42,22 @@ const ARCHITECTURE_STAGES = [
   },
 ] as const;
 
-function StageConnector({ orientation }: { orientation: "horizontal" | "vertical" }) {
+function StageConnector({
+  orientation,
+}: {
+  orientation: "horizontal" | "vertical";
+}) {
   if (orientation === "vertical") {
     return (
       <div
         aria-hidden="true"
-        className="flex justify-center py-1 text-accent md:hidden"
+        className="flex justify-center py-1 text-border-strong md:hidden"
       >
         <svg
           viewBox="0 0 24 28"
           fill="none"
           stroke="currentColor"
-          strokeWidth={1.5}
+          strokeWidth={1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
           className="h-6 w-6"
@@ -71,13 +72,13 @@ function StageConnector({ orientation }: { orientation: "horizontal" | "vertical
   return (
     <div
       aria-hidden="true"
-      className="hidden items-center justify-center text-accent md:flex"
+      className="hidden items-center justify-center text-border-strong md:flex"
     >
       <svg
         viewBox="0 0 36 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.5}
+        strokeWidth={1.75}
         strokeLinecap="round"
         strokeLinejoin="round"
         className="h-6 w-8"
@@ -97,28 +98,26 @@ function renderStageIcon(kind: "key" | "shield" | "file") {
 
 export function ArchitectureDiagram() {
   return (
-    <div className="rounded-lg border border-border bg-surface p-6 sm:p-8">
+    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8">
       <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-2">
         {ARCHITECTURE_STAGES.map((stage, idx) => (
           <div
             key={stage.step}
             className="flex flex-1 flex-col md:flex-row md:items-stretch md:gap-2"
           >
-            <div
-              className={`flex flex-1 flex-col justify-between rounded-md border ${stage.accentBorder} bg-surface-subtle p-5`}
-            >
+            <div className="flex flex-1 flex-col justify-between rounded-xl border border-border bg-surface-subtle p-5">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-accent">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
                     {renderStageIcon(stage.icon)}
-                    <span>STEP {stage.step}</span>
+                    <span>{stage.step}</span>
                   </span>
                   <Badge variant="neutral" size="sm">
                     {stage.badge}
                   </Badge>
                 </div>
 
-                <h3 className="mt-3 text-base font-semibold text-fg">
+                <h3 className="mt-3.5 font-display text-base font-semibold tracking-tight text-fg">
                   {stage.title}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
@@ -126,12 +125,13 @@ export function ArchitectureDiagram() {
                 </p>
               </div>
 
-              <ul className="mt-4 space-y-1.5 border-t border-border pt-3 font-mono text-[11px] text-muted">
+              <ul className="mt-4 space-y-1.5 border-t border-border pt-3.5 text-xs text-muted">
                 {stage.specs.map((spec) => (
                   <li key={spec} className="flex items-start gap-2">
-                    <span aria-hidden="true" className="text-accent">
-                      +
-                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent"
+                    />
                     <span>{spec}</span>
                   </li>
                 ))}

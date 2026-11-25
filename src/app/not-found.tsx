@@ -1,33 +1,27 @@
 import Link from "next/link";
-import { Badge, buttonStyles, Card, ThemeToggle } from "@/components/ui";
+import { Badge, buttonStyles, Card, ShieldIcon } from "@/components/ui";
 
 export default function NotFoundPage() {
   return (
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10 text-fg">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border pb-6">
-        <Link href="/" className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
-          />
-          <span className="font-mono text-sm font-semibold tracking-wider text-fg uppercase">
+      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border/80 pb-6">
+        <Link href="/" className="flex items-center gap-2.5">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
+            <ShieldIcon className="h-3.5 w-3.5" />
+          </span>
+          <span className="font-display text-base font-semibold tracking-tight text-fg">
             Gateward
           </span>
         </Link>
-        <div className="flex items-center gap-3">
-          <ThemeToggle compact />
-          <Badge variant="neutral" size="sm">
-            404
-          </Badge>
-        </div>
+        <Badge variant="neutral" size="sm">
+          404
+        </Badge>
       </header>
 
       <main className="mx-auto my-12 w-full max-w-3xl">
         <Card variant="default" padding="lg">
-          <p className="font-mono text-xs tracking-widest text-muted uppercase">
-            404 · Not Found
-          </p>
-          <h1 className="mt-2 text-xl font-semibold text-fg sm:text-2xl">
+          <p className="text-xs font-medium text-muted">404 · Not found</p>
+          <h1 className="mt-2 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
             Page not found
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
@@ -52,7 +46,7 @@ export default function NotFoundPage() {
         </Card>
       </main>
 
-      <footer className="mx-auto w-full max-w-3xl border-t border-border pt-6 text-xs text-muted">
+      <footer className="mx-auto w-full max-w-3xl border-t border-border/80 pt-6 text-xs text-muted">
         Gateward — A Pineforge Digital product
       </footer>
     </div>

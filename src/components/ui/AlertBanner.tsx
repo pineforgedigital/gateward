@@ -10,10 +10,10 @@ import {
 export type AlertBannerVariant = "info" | "success" | "warning" | "danger";
 
 const VARIANT_CLASSES: Record<AlertBannerVariant, string> = {
-  info: "border-info/40 bg-info/10 text-info-fg",
-  success: "border-accent/40 bg-accent/10 text-accent",
-  warning: "border-warning/40 bg-warning/10 text-warning-fg",
-  danger: "border-danger/40 bg-danger/10 text-danger-fg",
+  info: "border-info/25 bg-info-soft text-info-fg",
+  success: "border-success/25 bg-success-soft text-success-fg",
+  warning: "border-warning/25 bg-warning-soft text-warning-fg",
+  danger: "border-danger/25 bg-danger-soft text-danger-fg",
 };
 
 function renderAlertIcon(variant: AlertBannerVariant) {
@@ -47,7 +47,7 @@ export function AlertBanner({
   return (
     <div
       role={role}
-      className={`flex items-start justify-between gap-3 rounded-md border px-3.5 py-3 text-xs leading-relaxed ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs leading-relaxed ${VARIANT_CLASSES[variant]} ${className}`}
     >
       <div className="flex min-w-0 items-start gap-2.5">
         {renderAlertIcon(variant)}
@@ -65,7 +65,7 @@ export function AlertBanner({
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss notification"
-              className="rounded p-1 text-muted hover:bg-elevated hover:text-fg"
+              className="rounded-md p-1 text-muted hover:bg-surface hover:text-fg"
             >
               <CloseIcon className="h-3.5 w-3.5" />
             </button>

@@ -44,15 +44,17 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const TOAST_BORDER: Record<ToastVariant, string> = {
-  info: "border-info/40",
-  success: "border-accent/40",
-  warning: "border-warning/40",
-  error: "border-danger/40",
+  info: "border-info/30",
+  success: "border-success/30",
+  warning: "border-warning/30",
+  error: "border-danger/30",
 };
 
 function renderToastIcon(variant: ToastVariant) {
   if (variant === "success") {
-    return <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />;
+    return (
+      <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-success-fg" />
+    );
   }
   if (variant === "warning") {
     return (
@@ -141,7 +143,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             role={item.variant === "error" ? "alert" : "status"}
-            className={`pointer-events-auto flex items-start justify-between gap-3 rounded-lg border bg-surface p-3.5 text-xs shadow-xl ${TOAST_BORDER[item.variant]}`}
+            className={`pointer-events-auto flex items-start justify-between gap-3 rounded-xl border bg-surface p-4 text-xs gw-shadow-elevated ${TOAST_BORDER[item.variant]}`}
           >
             <div className="flex min-w-0 items-start gap-2.5">
               {renderToastIcon(item.variant)}

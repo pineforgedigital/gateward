@@ -24,7 +24,7 @@ import {
   PlusIcon,
   SendIcon,
   SettingsIcon,
-  ThemeToggle,
+  ShieldIcon,
   UnlockIcon,
   UsersIcon,
 } from "@/components/ui";
@@ -42,7 +42,7 @@ interface NavItem {
   icon: (className: string) => ReactNode;
 }
 
-const CORE_NAV_ITEMS: readonly NavItem[] = [
+const WORKSPACE_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app",
     label: "Overview",
@@ -51,7 +51,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/app/send",
-    label: "New Transfer",
+    label: "Send",
     exact: false,
     icon: (cls) => <SendIcon className={cls} />,
   },
@@ -67,15 +67,15 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
   },
+];
+
+const ORGANIZATION_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/contacts",
     label: "Contacts",
     exact: false,
     icon: (cls) => <UsersIcon className={cls} />,
   },
-];
-
-const GOVERNANCE_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/team",
     label: "Team",
@@ -88,15 +88,15 @@ const GOVERNANCE_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <FileCheckIcon className={cls} />,
   },
+];
+
+const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/developer",
     label: "Developer",
     exact: false,
     icon: (cls) => <CodeIcon className={cls} />,
   },
-];
-
-const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/settings",
     label: "Settings",
@@ -112,8 +112,8 @@ const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
 ];
 
 const ALL_NAV_ITEMS: readonly NavItem[] = [
-  ...CORE_NAV_ITEMS,
-  ...GOVERNANCE_NAV_ITEMS,
+  ...WORKSPACE_NAV_ITEMS,
+  ...ORGANIZATION_NAV_ITEMS,
   ...ACCOUNT_NAV_ITEMS,
 ];
 
@@ -129,6 +129,10 @@ function getSectionLabel(pathname: string): string {
     isActiveRoute(pathname, item.href, item.exact),
   );
   return matched?.label ?? "Workspace";
+}
+
+function formatPlanLabel(tier: PlanTier): string {
+  return `${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
 }
 
 interface VaultStatusPillProps {
@@ -150,10 +154,10 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
         type="button"
         onClick={lockKeys}
         title="Click to wipe decrypted keys from browser RAM"
-        className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 font-mono text-[11px] font-medium text-accent transition-colors hover:border-warning/60 hover:bg-warning/10 hover:text-warning-fg"
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-success/25 bg-success-soft px-3 text-xs font-medium text-success-fg transition-colors hover:border-warning/40 hover:bg-warning-soft hover:text-warning-fg"
       >
         <UnlockIcon className="h-3.5 w-3.5 shrink-0" />
-        <span>{compact ? "Lock Keys" : "Vault Unlocked · Lock"}</span>
+        <span>{compact ? "Lock Keys" : "Vault unlocked · Lock"}</span>
       </button>
     );
   }
@@ -170,7 +174,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
           ? "Unlock workspace keys with Passkey PRF or password"
           : "Unlock workspace keys in browser RAM"
       }
-      className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-elevated px-2.5 py-1.5 font-mono text-[11px] font-medium text-fg-secondary transition-colors hover:border-accent/60 hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
     >
       {canUnlockWithPasskeyPrf ? (
         <FingerprintIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
@@ -180,11 +184,11 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
       <span>
         {compact
           ? canUnlockWithPasskeyPrf
-            ? "Passkey PRF"
+            ? "Passkey"
             : "Unlock"
           : canUnlockWithPasskeyPrf
-            ? "Vault Locked · Passkey PRF"
-            : "Vault Locked · Unlock"}
+            ? "Unlock vault (Passkey)"
+            : "Unlock vault"}
       </span>
     </button>
   );
@@ -235,7 +239,7 @@ export function AppShell({
     return (
       <div className="space-y-1">
         {!isCompactRail && (
-          <p className="px-2.5 font-mono text-[10px] font-medium tracking-widest text-muted uppercase">
+          <p className="px-3 pb-1 text-[11px] font-semibold text-muted">
             {heading}
           </p>
         )}
@@ -248,27 +252,21 @@ export function AppShell({
               aria-current={active ? "page" : undefined}
               title={isCompactRail ? item.label : undefined}
               onClick={onNavigate}
-              className={`flex items-center rounded-md border text-xs font-medium transition-colors ${
+              className={`flex items-center rounded-lg text-[13px] transition-colors ${
                 isCompactRail
                   ? "justify-center px-2 py-2"
-                  : "justify-between gap-2.5 px-2.5 py-2"
+                  : "gap-2.5 px-3 py-2"
               } ${
                 active
-                  ? "border-accent/40 bg-accent/10 text-accent"
-                  : "border-transparent text-fg-secondary hover:border-border hover:bg-elevated hover:text-fg"
+                  ? "bg-accent-soft font-medium text-accent"
+                  : "font-normal text-fg-secondary hover:bg-surface-subtle hover:text-fg"
               }`}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                {item.icon("h-4 w-4 shrink-0")}
-                {!isCompactRail && (
-                  <span className="truncate">{item.label}</span>
-                )}
-              </span>
-              {!isCompactRail && active && (
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                />
+              {item.icon(
+                `h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`,
+              )}
+              {!isCompactRail && (
+                <span className="truncate">{item.label}</span>
               )}
             </Link>
           );
@@ -285,23 +283,22 @@ export function AppShell({
           collapsed ? "md:w-16" : "md:w-64"
         }`}
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
           <div
             className={`flex items-center ${
-              collapsed ? "justify-center" : "justify-between px-1"
-            } pt-1`}
+              collapsed ? "justify-center" : "justify-between px-2"
+            }`}
           >
             <Link
               href="/"
-              className="flex items-center gap-2.5 rounded-md px-1 py-1"
+              className="flex items-center gap-2.5 rounded-lg py-0.5"
               title="Gateward Home"
             >
-              <span
-                aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-accent"
-              />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
+                <ShieldIcon className="h-3.5 w-3.5" />
+              </span>
               {!collapsed && (
-                <span className="font-mono text-sm font-semibold tracking-wider text-fg uppercase">
+                <span className="font-display text-base font-semibold tracking-tight text-fg">
                   Gateward
                 </span>
               )}
@@ -314,7 +311,7 @@ export function AppShell({
                 aria-expanded={!collapsed}
                 aria-label="Collapse navigation sidebar"
                 title="Collapse sidebar"
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-elevated hover:text-fg"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-subtle hover:text-fg"
               >
                 <PanelLeftCloseIcon className="h-4 w-4" />
               </button>
@@ -329,37 +326,37 @@ export function AppShell({
                 aria-expanded={!collapsed}
                 aria-label="Expand navigation sidebar"
                 title="Expand sidebar"
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-elevated text-muted transition-colors hover:border-border-strong hover:text-fg"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-muted shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
               >
                 <PanelLeftOpenIcon className="h-4 w-4" />
               </button>
             </div>
           )}
 
-          <nav aria-label="Workspace navigation" className="space-y-5">
-            {renderNavGroup("Core", CORE_NAV_ITEMS, collapsed)}
-            {renderNavGroup("Governance", GOVERNANCE_NAV_ITEMS, collapsed)}
+          <nav aria-label="Workspace navigation" className="space-y-6">
+            {renderNavGroup("Workspace", WORKSPACE_NAV_ITEMS, collapsed)}
+            {renderNavGroup("Organization", ORGANIZATION_NAV_ITEMS, collapsed)}
             {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, collapsed)}
           </nav>
         </div>
 
-        <div className="space-y-3 border-t border-border p-3">
+        <div className="space-y-3 border-t border-border p-3.5">
           {!collapsed && (
-            <div className="min-w-0 px-1">
+            <div className="min-w-0 rounded-lg bg-surface-subtle px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-[10px] tracking-widest text-muted uppercase">
-                  Signed In
-                </p>
+                <span className="text-[11px] font-medium text-muted">
+                  Signed in
+                </span>
                 <Link href="/app/billing">
                   <Badge
                     variant={planTier === "free" ? "neutral" : "accent"}
                     size="sm"
                   >
-                    {planTier}
+                    {formatPlanLabel(planTier)}
                   </Badge>
                 </Link>
               </div>
-              <p className="mt-1 truncate font-mono text-xs text-fg">
+              <p className="mt-1 truncate text-xs font-medium text-fg">
                 {userEmail}
               </p>
             </div>
@@ -374,7 +371,7 @@ export function AppShell({
             {!collapsed && (
               <Link
                 href="/security"
-                className="font-mono text-[11px] text-muted transition-colors hover:text-fg"
+                className="text-xs text-muted transition-colors hover:text-fg"
               >
                 Security
               </Link>
@@ -388,19 +385,19 @@ export function AppShell({
         isOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
         side="left"
-        eyebrow="Zero-Knowledge Workspace"
+        eyebrow="Zero-knowledge workspace"
         title="Gateward"
         footer={
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate font-mono text-xs text-fg">
+              <span className="truncate text-xs font-medium text-fg">
                 {userEmail}
               </span>
               <Badge
                 variant={planTier === "free" ? "neutral" : "accent"}
                 size="sm"
               >
-                {planTier}
+                {formatPlanLabel(planTier)}
               </Badge>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -408,7 +405,7 @@ export function AppShell({
               <Link
                 href="/security"
                 onClick={() => setMobileOpen(false)}
-                className="font-mono text-[11px] text-muted hover:text-fg"
+                className="text-xs text-muted hover:text-fg"
               >
                 Security
               </Link>
@@ -431,30 +428,23 @@ export function AppShell({
           </Link>
 
           <nav aria-label="Mobile app navigation" className="space-y-5">
-            {renderNavGroup("Core", CORE_NAV_ITEMS, false, () =>
+            {renderNavGroup("Workspace", WORKSPACE_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
-            {renderNavGroup("Governance", GOVERNANCE_NAV_ITEMS, false, () =>
+            {renderNavGroup("Organization", ORGANIZATION_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
             {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
           </nav>
-
-          <div className="flex items-center justify-between border-t border-border pt-4">
-            <span className="font-mono text-[11px] text-muted uppercase">
-              Theme
-            </span>
-            <ThemeToggle compact />
-          </div>
         </div>
       </Drawer>
 
       {/* Main Content Area + Top Utility Bar */}
       <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div>
-          <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-sm">
+          <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">
               <div className="flex items-center gap-2.5">
@@ -463,16 +453,15 @@ export function AppShell({
                   aria-expanded={mobileOpen}
                   aria-label="Open navigation menu"
                   onClick={() => setMobileOpen(true)}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-elevated text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
                 >
                   <MenuIcon className="h-4 w-4" />
                 </button>
                 <Link href="/app" className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-2 w-2 rounded-full bg-accent"
-                  />
-                  <span className="font-mono text-xs font-semibold tracking-wider text-fg uppercase">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg">
+                    <ShieldIcon className="h-3 w-3" />
+                  </span>
+                  <span className="font-display text-sm font-semibold tracking-tight text-fg">
                     Gateward
                   </span>
                 </Link>
@@ -492,8 +481,8 @@ export function AppShell({
 
             {/* Desktop Top Utility Bar */}
             <div className="hidden px-8 py-3 md:flex md:items-center md:justify-between md:gap-4">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs font-medium tracking-wider text-muted uppercase">
+              <div className="flex items-center gap-2.5">
+                <span className="font-display text-sm font-semibold text-fg">
                   {currentSection}
                 </span>
                 <Link href="/app/billing">
@@ -501,13 +490,12 @@ export function AppShell({
                     variant={planTier === "free" ? "neutral" : "accent"}
                     size="sm"
                   >
-                    {planTier} Plan
+                    {formatPlanLabel(planTier)} plan
                   </Badge>
                 </Link>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <ThemeToggle compact />
                 <VaultStatusPill />
                 <Link
                   href="/app/send"
@@ -525,11 +513,11 @@ export function AppShell({
           </main>
         </div>
 
-        <footer className="border-t border-border px-4 py-5 text-xs text-muted sm:px-8">
+        <footer className="border-t border-border/80 px-4 py-5 text-xs text-muted sm:px-8">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
             <span>Gateward — A Pineforge Digital product</span>
-            <span className="hidden font-mono text-[11px] sm:inline">
-              Native Web Crypto · Zero-Knowledge Boundary
+            <span className="hidden sm:inline">
+              Client-side AES-256-GCM · Zero-knowledge boundary
             </span>
           </div>
         </footer>

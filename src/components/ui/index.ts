@@ -53,8 +53,6 @@ export {
 } from "@/components/ui/ProgressBar";
 export { SectionHeader, type SectionHeaderProps } from "@/components/ui/SectionHeader";
 export { Tabs, type TabItem, type TabsProps } from "@/components/ui/Tabs";
-export { ThemeProvider, useTheme } from "@/components/ui/ThemeProvider";
-export { ThemeToggle, type ThemeToggleProps } from "@/components/ui/ThemeToggle";
 export {
   ToastProvider,
   useToast,

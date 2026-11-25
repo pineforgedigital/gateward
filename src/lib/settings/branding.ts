@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const MAX_ORG_NAME_LENGTH = 80;
 export const MAX_BRAND_LOGO_BYTES = 128 * 1024; // 128 KiB decoded raster cap
+export const DEFAULT_BRAND_ACCENT_HEX = "#4F46E5";
 export const ALLOWED_LOGO_MIMES = [
   "image/png",
   "image/jpeg",

@@ -11,17 +11,17 @@ export type CardVariant =
 export type CardPadding = "none" | "sm" | "md" | "lg";
 
 const VARIANT_CLASSES: Record<CardVariant, string> = {
-  default: "border-border bg-surface",
+  default: "border-border bg-surface gw-shadow-card",
   subtle: "border-border bg-surface-subtle",
-  elevated: "border-border bg-elevated",
-  accent: "border-accent/40 bg-surface",
-  warning: "border-warning/40 bg-surface",
-  danger: "border-danger/40 bg-surface",
+  elevated: "border-border bg-surface gw-shadow-elevated",
+  accent: "border-accent/25 bg-surface gw-shadow-card",
+  warning: "border-warning/30 bg-surface gw-shadow-card",
+  danger: "border-danger/30 bg-surface gw-shadow-card",
 };
 
 const PADDING_CLASSES: Record<CardPadding, string> = {
   none: "p-0",
-  sm: "p-4",
+  sm: "p-4 sm:p-5",
   md: "p-5 sm:p-6",
   lg: "p-6 sm:p-8",
 };
@@ -41,7 +41,7 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`rounded-lg border ${VARIANT_CLASSES[variant]} ${PADDING_CLASSES[padding]} ${className}`}
+      className={`rounded-xl border ${VARIANT_CLASSES[variant]} ${PADDING_CLASSES[padding]} ${className}`}
     >
       {children}
     </div>
@@ -59,7 +59,9 @@ export function CardHeader({ className = "", children }: CardSlotProps) {
 
 export function CardTitle({ className = "", children }: CardSlotProps) {
   return (
-    <h2 className={`text-lg font-semibold text-fg sm:text-xl ${className}`}>
+    <h2
+      className={`font-display text-lg font-semibold tracking-tight text-fg sm:text-xl ${className}`}
+    >
       {children}
     </h2>
   );

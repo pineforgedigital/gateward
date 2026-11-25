@@ -8,7 +8,7 @@ import {
   buttonStyles,
   Drawer,
   MenuIcon,
-  ThemeToggle,
+  ShieldIcon,
 } from "@/components/ui";
 
 const PUBLIC_NAV_LINKS = [
@@ -28,14 +28,13 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-2.5 w-2.5 rounded-full bg-accent"
-            />
-            <span className="font-mono text-sm font-semibold tracking-wider text-fg uppercase">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
+              <ShieldIcon className="h-3.5 w-3.5" />
+            </span>
+            <span className="font-display text-base font-semibold tracking-tight text-fg">
               Gateward
             </span>
           </Link>
@@ -52,10 +51,10 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                     active
-                      ? "bg-accent/10 text-accent"
-                      : "text-fg-secondary hover:bg-elevated hover:text-fg"
+                      ? "bg-accent-soft text-accent"
+                      : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                   }`}
                 >
                   {item.label}
@@ -65,7 +64,6 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
           </nav>
 
           <div className="hidden items-center gap-2.5 md:flex">
-            <ThemeToggle compact />
             {isAuthenticated ? (
               <Link
                 href="/app"
@@ -80,26 +78,25 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                   href="/login"
                   className={buttonStyles({ variant: "ghost", size: "sm" })}
                 >
-                  Sign In
+                  Sign in
                 </Link>
                 <Link
                   href="/signup"
                   className={buttonStyles({ variant: "primary", size: "sm" })}
                 >
-                  Start Free
+                  Start free
                 </Link>
               </>
             )}
           </div>
 
           <div className="flex items-center gap-2 md:hidden">
-            <ThemeToggle compact />
             <button
               type="button"
               aria-expanded={mobileOpen}
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-elevated text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
             >
               <MenuIcon className="h-4 w-4" />
             </button>
@@ -149,14 +146,14 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                     fullWidth: true,
                   })}
                 >
-                  Sign In
+                  Sign in
                 </Link>
               </>
             )}
           </div>
         }
       >
-        <nav aria-label="Mobile navigation" className="space-y-1.5">
+        <nav aria-label="Mobile navigation" className="space-y-1">
           {PUBLIC_NAV_LINKS.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -166,19 +163,13 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
-                className={`flex items-center justify-between rounded-md border px-3 py-2.5 text-xs font-medium transition-colors ${
+                className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   active
-                    ? "border-accent/40 bg-accent/10 text-accent"
-                    : "border-transparent text-fg-secondary hover:border-border hover:bg-elevated hover:text-fg"
+                    ? "bg-accent-soft text-accent"
+                    : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                 }`}
               >
                 <span>{item.label}</span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-accent"
-                  />
-                )}
               </Link>
             );
           })}

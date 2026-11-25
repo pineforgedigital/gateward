@@ -18,6 +18,7 @@ import {
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import {
   type BrandingConfig,
+  DEFAULT_BRAND_ACCENT_HEX,
   MAX_BRAND_LOGO_BYTES,
   MAX_ORG_NAME_LENGTH,
   sanitizeBrandAccentHex,
@@ -28,8 +29,6 @@ interface BrandingEditorProps {
   initialBranding: BrandingConfig;
   planTier: PlanTier;
 }
-
-const DEFAULT_GATEWARD_EMERALD = "#10B981";
 
 export function BrandingEditor({
   initialBranding,
@@ -235,7 +234,7 @@ export function BrandingEditor({
                 <input
                   type="color"
                   aria-label="Pick brand accent color"
-                  value={validatedAccent ?? DEFAULT_GATEWARD_EMERALD}
+                  value={validatedAccent ?? DEFAULT_BRAND_ACCENT_HEX}
                   onChange={(e) =>
                     setAccentHexInput(e.target.value.toUpperCase())
                   }
@@ -248,7 +247,7 @@ export function BrandingEditor({
                   monospace
                   value={accentHexInput}
                   onChange={(e) => setAccentHexInput(e.target.value)}
-                  placeholder="#10B981 (Default)"
+                  placeholder={`${DEFAULT_BRAND_ACCENT_HEX} (Default)`}
                   wrapperClassName="flex-1"
                 />
               </div>
