@@ -827,7 +827,9 @@ export function VerifyLabClient() {
                 </p>
                 <p className="mt-1 font-mono text-[11px]">
                   {receiptResult.valid
-                    ? `Verified transfer_id: ${receiptResult.transferId ?? "n/a"}`
+                    ? receiptResult.roomId
+                      ? `Verified room_id: ${receiptResult.roomId}`
+                      : `Verified transfer_id: ${receiptResult.transferId ?? "n/a"}`
                     : receiptResult.reason}
                 </p>
               </div>

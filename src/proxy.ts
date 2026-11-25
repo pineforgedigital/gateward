@@ -34,6 +34,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const allowByosHttpsConnect =
     pathname.startsWith("/u/") ||
     pathname.startsWith("/d/") ||
+    pathname.startsWith("/r/") ||
     pathname.startsWith("/app");
 
   const securityHeaders = buildSecurityHeaders({

@@ -328,18 +328,32 @@ export async function DELETE(
 
   const ipHash = hashClientIp(request);
   const outcome = await withTransaction(async (client) => {
-    const activeRes = await client.query<{ count: number }>(
-      `SELECT COUNT(*)::int AS count
-       FROM transfers
-       WHERE storage_org_id = $1
-         AND storage_purged_at IS NULL`,
+    const activeRes = await client.query<{
+      transfer_count: number;
+      room_count: number;
+    }>(
+      `SELECT
+         (
+           SELECT COUNT(*)::int
+           FROM transfers
+           WHERE storage_org_id = $1
+             AND storage_purged_at IS NULL
+         ) AS transfer_count,
+         (
+           SELECT COUNT(*)::int
+           FROM exchange_rooms
+           WHERE storage_org_id = $1
+             AND storage_purged_at IS NULL
+         ) AS room_count`,
       [orgId],
     );
-    const activeCount = activeRes.rows[0]?.count ?? 0;
-    if (activeCount > 0) {
+    const activeTransferCount = activeRes.rows[0]?.transfer_count ?? 0;
+    const activeRoomCount = activeRes.rows[0]?.room_count ?? 0;
+    if (activeTransferCount > 0 || activeRoomCount > 0) {
       return {
         kind: "active_transfers" as const,
-        activeCount,
+        activeCount: activeTransferCount,
+        activeRoomCount,
       };
     }
 
@@ -372,9 +386,10 @@ export async function DELETE(
     return jsonNoStore(
       {
         error:
-          "Burn or wait for active BYOS transfers to purge before removing storage configuration.",
+          "Burn or wait for active BYOS transfers and exchange rooms to purge before removing storage configuration.",
         code: "BYOS_ACTIVE_TRANSFERS_EXIST",
         active_transfer_count: outcome.activeCount,
+        active_room_count: outcome.activeRoomCount,
       },
       409,
     );

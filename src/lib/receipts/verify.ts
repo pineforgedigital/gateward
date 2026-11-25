@@ -2,6 +2,7 @@ import { canonicalJsonStringify } from "@/lib/audit/governance";
 import { decodeBase64Url } from "@/lib/crypto";
 
 export const RECEIPT_VERSION = "gateward-receipt-v1";
+export const ROOM_RECEIPT_VERSION = "gateward-room-receipt-v1";
 
 export interface TransferShreddingReceipt {
   readonly version: typeof RECEIPT_VERSION;
@@ -19,8 +20,33 @@ export interface TransferShreddingReceipt {
   readonly key_id: string;
 }
 
+export interface RoomShreddingReceipt {
+  readonly version: typeof ROOM_RECEIPT_VERSION;
+  readonly room_id: string;
+  readonly status: "active" | "expired" | "burned";
+  readonly created_at: string;
+  readonly burned_at: string | null;
+  readonly storage_purged_at: string | null;
+  readonly item_count: number;
+  readonly chunks_purged: boolean;
+  readonly envelopes_purged: boolean;
+  readonly audit_event_hashes: readonly string[];
+  readonly issued_at: string;
+  readonly key_id: string;
+}
+
+export type AnyShreddingReceipt = TransferShreddingReceipt | RoomShreddingReceipt;
+
 export interface SignedTransferReceiptEnvelope {
   readonly receipt: TransferShreddingReceipt;
+  readonly algorithm: "Ed25519";
+  readonly key_id: string;
+  readonly public_key: string;
+  readonly signature: string;
+}
+
+export interface SignedRoomReceiptEnvelope {
+  readonly receipt: RoomShreddingReceipt;
   readonly algorithm: "Ed25519";
   readonly key_id: string;
   readonly public_key: string;
@@ -32,6 +58,8 @@ export interface ReceiptVerificationResult {
   readonly reason?: string;
   readonly keyId?: string;
   readonly transferId?: string;
+  readonly roomId?: string;
+  readonly receiptType?: "transfer" | "room";
 }
 
 const utf8Encoder = new TextEncoder();
@@ -61,15 +89,22 @@ export async function computeReceiptKeyId(
  * Deterministic canonical message bytes signed by Gateward's Ed25519 key.
  */
 export function buildReceiptSigningInput(
-  receipt: TransferShreddingReceipt,
+  receipt: AnyShreddingReceipt,
 ): Uint8Array<ArrayBuffer> {
   return utf8Encoder.encode(
-    `${RECEIPT_VERSION}\n${canonicalJsonStringify(receipt)}`,
+    `${receipt.version}\n${canonicalJsonStringify(receipt)}`,
   );
 }
 
+export function buildRoomReceiptSigningInput(
+  receipt: RoomShreddingReceipt,
+): Uint8Array<ArrayBuffer> {
+  return buildReceiptSigningInput(receipt);
+}
+
 /**
- * Verifies a signed Gateward shredding receipt strictly offline using native Web Crypto Ed25519.
+ * Verifies a signed Gateward Transfer or Exchange Room shredding receipt strictly
+ * offline using native Web Crypto Ed25519.
  */
 export async function verifySignedReceipt(
   envelope: unknown,
@@ -79,16 +114,32 @@ export async function verifySignedReceipt(
     return { valid: false, reason: "Receipt envelope must be a JSON object." };
   }
 
-  const obj = envelope as Partial<SignedTransferReceiptEnvelope>;
+  const obj = envelope as Partial<{
+    receipt: AnyShreddingReceipt;
+    algorithm: string;
+    key_id: string;
+    public_key: string;
+    signature: string;
+  }>;
   if (obj.algorithm !== "Ed25519") {
     return { valid: false, reason: "Unsupported signature algorithm (expected Ed25519)." };
   }
   if (!obj.receipt || typeof obj.receipt !== "object") {
     return { valid: false, reason: "Missing receipt payload object." };
   }
-  if (obj.receipt.version !== RECEIPT_VERSION) {
-    return { valid: false, reason: `Unsupported receipt version (expected ${RECEIPT_VERSION}).` };
+  const version = obj.receipt.version;
+  if (version !== RECEIPT_VERSION && version !== ROOM_RECEIPT_VERSION) {
+    return {
+      valid: false,
+      reason: `Unsupported receipt version (expected ${RECEIPT_VERSION} or ${ROOM_RECEIPT_VERSION}).`,
+    };
   }
+  const isRoom = version === ROOM_RECEIPT_VERSION;
+  const targetTransferId =
+    !isRoom && "transfer_id" in obj.receipt ? obj.receipt.transfer_id : undefined;
+  const targetRoomId =
+    isRoom && "room_id" in obj.receipt ? obj.receipt.room_id : undefined;
+
   if (typeof obj.key_id !== "string" || obj.key_id !== obj.receipt.key_id) {
     return { valid: false, reason: "Envelope key_id does not match receipt.key_id." };
   }
@@ -146,7 +197,9 @@ export async function verifySignedReceipt(
       return {
         valid: false,
         keyId: obj.key_id,
-        transferId: obj.receipt.transfer_id,
+        ...(targetTransferId ? { transferId: targetTransferId } : {}),
+        ...(targetRoomId ? { roomId: targetRoomId } : {}),
+        receiptType: isRoom ? "room" : "transfer",
         reason: "Ed25519 signature verification failed (receipt contents or key tampered).",
       };
     }
@@ -154,7 +207,9 @@ export async function verifySignedReceipt(
     return {
       valid: true,
       keyId: obj.key_id,
-      transferId: obj.receipt.transfer_id,
+      ...(targetTransferId ? { transferId: targetTransferId } : {}),
+      ...(targetRoomId ? { roomId: targetRoomId } : {}),
+      receiptType: isRoom ? "room" : "transfer",
     };
   } catch {
     return { valid: false, reason: "Ed25519 verification error." };

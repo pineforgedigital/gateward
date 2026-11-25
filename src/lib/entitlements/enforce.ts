@@ -7,6 +7,7 @@ export type EntitlementDenialCode =
   | "MAX_ACTIVE_TRANSFERS"
   | "MAX_TTL_EXCEEDED"
   | "MAX_ACTIVE_DROPBOXES"
+  | "MAX_ACTIVE_ROOMS"
   | "MAX_VERIFIED_CONTACTS"
   | "CUSTOM_BRANDING_REQUIRED"
   | "AUDIT_EXPORT_REQUIRED"
@@ -140,6 +141,68 @@ export function checkDropboxCreateEntitlement(
       currentTier: tier,
       limit: limits.maxTtlSeconds,
       currentUsage: params.ttlSeconds,
+    };
+  }
+
+  return null;
+}
+
+export function checkRoomCreateEntitlement(
+  tier: PlanTier,
+  params: {
+    maxTotalBytes: number;
+    ttlSeconds: number;
+    maxItems: number;
+    currentActiveRooms: number;
+  },
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+
+  if (
+    limits.maxActiveRooms !== null &&
+    params.currentActiveRooms >= limits.maxActiveRooms
+  ) {
+    return {
+      code: "MAX_ACTIVE_ROOMS",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveRooms} active client exchange room. Upgrade to Pro for unlimited rooms.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxActiveRooms,
+      currentUsage: params.currentActiveRooms,
+    };
+  }
+
+  if (params.maxTotalBytes > limits.maxTransferSizeBytes) {
+    const req = requiredTierForSize(params.maxTotalBytes);
+    return {
+      code: "MAX_TRANSFER_SIZE",
+      message: `Your ${limits.displayName} plan limits exchange room storage caps to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger rooms.`,
+      requiredTier: req,
+      currentTier: tier,
+      limit: limits.maxTransferSizeBytes,
+      currentUsage: params.maxTotalBytes,
+    };
+  }
+
+  if (params.ttlSeconds > limits.maxTtlSeconds) {
+    return {
+      code: "MAX_TTL_EXCEEDED",
+      message: `Your ${limits.displayName} plan limits room lifetime to 24 hours. Upgrade to Pro for 7-day exchange rooms.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxTtlSeconds,
+      currentUsage: params.ttlSeconds,
+    };
+  }
+
+  if (params.maxItems > limits.maxRoomItems) {
+    return {
+      code: "MAX_ACTIVE_ROOMS",
+      message: `Your ${limits.displayName} plan limits exchange rooms to ${limits.maxRoomItems} items. Upgrade to Pro for up to 100 items per room.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxRoomItems,
+      currentUsage: params.maxItems,
     };
   }
 

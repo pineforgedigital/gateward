@@ -268,6 +268,17 @@ export function getChunkObjectKey(
 }
 
 /**
+ * Returns the deterministic S3 object key for an exchange room file item chunk.
+ */
+export function getRoomItemChunkKey(
+  roomId: string,
+  itemId: string,
+  chunkIndex: number,
+): string {
+  return `rooms/${roomId}/items/${itemId}/chunk-${chunkIndex}`;
+}
+
+/**
  * Scales presigned GET URL lifetime (300s..3600s) proportionally to chunk count
  * so multi-gigabyte OPFS downloads never expire mid-transfer.
  */
@@ -437,8 +448,14 @@ export async function deleteTransferPrefixObjects(
   transferId: string,
   storageOrgId?: string | null,
 ): Promise<number> {
+  return deletePrefixObjects(`transfers/${transferId}/`, storageOrgId);
+}
+
+async function deletePrefixObjects(
+  prefix: string,
+  storageOrgId?: string | null,
+): Promise<number> {
   const { config, internalClient } = await resolveStorageBackend(storageOrgId);
-  const prefix = `transfers/${transferId}/`;
 
   let deletedCount = 0;
   let continuationToken: string | undefined;
@@ -474,6 +491,112 @@ export async function deleteTransferPrefixObjects(
   } while (continuationToken);
 
   return deletedCount;
+}
+
+export async function createRoomItemPresignedPutUrls(
+  roomId: string,
+  itemId: string,
+  chunkCount: number,
+  storageOrgId?: string | null,
+): Promise<string[]> {
+  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
+  const tasks: Promise<string>[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const command = new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: getRoomItemChunkKey(roomId, itemId, i),
+      ContentType: "application/octet-stream",
+    });
+    tasks.push(
+      getSignedUrl(presignClient, command, {
+        expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
+      }),
+    );
+  }
+  return Promise.all(tasks);
+}
+
+export async function createRoomItemPresignedGetUrls(
+  roomId: string,
+  itemId: string,
+  chunkCount: number,
+  storageOrgId?: string | null,
+): Promise<string[]> {
+  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
+  const expiresIn = computePresignedGetTtlSeconds(chunkCount);
+  const tasks: Promise<string>[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const command = new GetObjectCommand({
+      Bucket: config.bucket,
+      Key: getRoomItemChunkKey(roomId, itemId, i),
+    });
+    tasks.push(
+      getSignedUrl(presignClient, command, {
+        expiresIn,
+      }),
+    );
+  }
+  return Promise.all(tasks);
+}
+
+export async function listRoomItemChunks(
+  roomId: string,
+  itemId: string,
+  storageOrgId?: string | null,
+): Promise<StoredChunkInfo[]> {
+  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
+  const prefix = `rooms/${roomId}/items/${itemId}/chunk-`;
+
+  const chunks: StoredChunkInfo[] = [];
+  let continuationToken: string | undefined;
+
+  do {
+    const res = await internalClient.send(
+      new ListObjectsV2Command({
+        Bucket: config.bucket,
+        Prefix: prefix,
+        ContinuationToken: continuationToken,
+      }),
+    );
+
+    for (const item of res.Contents ?? []) {
+      const key = item.Key;
+      if (!key || !key.startsWith(prefix)) continue;
+      const suffix = key.slice(prefix.length);
+      if (!/^(0|[1-9]\d*)$/.test(suffix)) continue;
+      const chunkIndex = Number.parseInt(suffix, 10);
+      const etag = item.ETag ? item.ETag.replace(/^"+|"+$/g, "") : null;
+      chunks.push({
+        chunkIndex,
+        key,
+        sizeBytes: item.Size ?? 0,
+        etag,
+      });
+    }
+
+    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
+  return chunks;
+}
+
+export async function deleteRoomItemPrefixObjects(
+  roomId: string,
+  itemId: string,
+  storageOrgId?: string | null,
+): Promise<number> {
+  return deletePrefixObjects(
+    `rooms/${roomId}/items/${itemId}/`,
+    storageOrgId,
+  );
+}
+
+export async function deleteRoomPrefixObjects(
+  roomId: string,
+  storageOrgId?: string | null,
+): Promise<number> {
+  return deletePrefixObjects(`rooms/${roomId}/`, storageOrgId);
 }
 
 /**

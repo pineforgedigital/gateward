@@ -7,6 +7,9 @@ export const WEBHOOK_EVENTS = [
   "transfer.pin_locked",
   "dropbox.submission_received",
   "org.member_revoked",
+  "room.created",
+  "room.item_added",
+  "room.burned",
 ] as const;
 
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];

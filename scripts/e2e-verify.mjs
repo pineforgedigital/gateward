@@ -725,6 +725,7 @@ async function main() {
   const createdOrgIds = [];
   const createdJobIds = [];
   const createdStripeEventIds = [];
+  const createdRoomIds = [];
 
   try {
     await waitForServerReady();
@@ -6367,6 +6368,770 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 22. M11.8 Ephemeral Bi-Directional Client Exchange Rooms (/r/[id]#<roomKey>)
+    // =========================================================================
+    {
+      const m118Suffix = Date.now();
+      const createM118User = async (tag, ip) => {
+        const email = `m118-${tag}-${m118Suffix}@example.com`;
+        const password = `M118Room$${tag}2026!`;
+        const bundle = await createAccountBundle(email, password);
+        const jar = new ClientJar(ip);
+        const sRes = await jar.req("/api/auth/signup", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
+          },
+          body: JSON.stringify({
+            email: bundle.email,
+            kdf_salt: b64uEncode(bundle.kdfSalt),
+            auth_verifier: b64uEncode(bundle.authVerifier),
+            public_key: b64uEncode(bundle.publicKey),
+            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
+            recovery_encrypted_private_key: b64uEncode(
+              bundle.recoveryEncryptedPrivateKey,
+            ),
+            tos_accepted: true,
+          }),
+        });
+        assert.equal(sRes.status, 201);
+        bundle.id = sRes.json.user.id;
+        createdUserIds.push(bundle.id);
+        const privKey = await unwrapPrivateKeyWithKek(
+          password,
+          b64uEncode(bundle.kdfSalt),
+          b64uEncode(bundle.encryptedPrivateKey),
+        );
+        return { jar, bundle, privKey };
+      };
+
+      const m118Host = await createM118User("host", "198.51.100.240");
+      const m118Peer = await createM118User("peer", "198.51.100.241");
+
+      assert.equal(
+        (
+          await m118Host.jar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      const m118OrgRes = await m118Host.jar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "M11.8 Client Exchange Org" }),
+      });
+      assert.equal(m118OrgRes.status, 201);
+      const m118OrgId = m118OrgRes.json.organization.id;
+      createdOrgIds.push(m118OrgId);
+
+      const memInv = await m118Host.jar.req(`/api/orgs/${m118OrgId}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: m118Peer.bundle.email, role: "member" }),
+      });
+      assert.equal(memInv.status, 201);
+      assert.equal(
+        (
+          await m118Peer.jar.req(
+            `/api/orgs/${m118OrgId}/members/${memInv.json.member.id}/accept`,
+            { method: "POST" },
+          )
+        ).status,
+        200,
+      );
+
+      // Org security policy requiring PIN & <= 24h TTL on exchange rooms
+      const polRes = await m118Host.jar.req(`/api/orgs/${m118OrgId}/policies`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          require_pin: true,
+          require_split_key_email: false,
+          force_burn_after_view: false,
+          max_ttl_seconds: 86400,
+          allowed_recipient_domains: [],
+        }),
+      });
+      assert.equal(polRes.status, 200);
+
+      const hkdfDeriveBits = async (ikm, salt, info, bitLen) => {
+        const key = await subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+        const bits = await subtle.deriveBits(
+          { name: "HKDF", hash: "SHA-256", salt, info: textEncoder.encode(info) },
+          key,
+          bitLen,
+        );
+        return new Uint8Array(bits);
+      };
+      const hkdfDeriveAes = async (ikm, salt, info) => {
+        const key = await subtle.importKey("raw", ikm, "HKDF", false, ["deriveKey"]);
+        return subtle.deriveKey(
+          { name: "HKDF", hash: "SHA-256", salt, info: textEncoder.encode(info) },
+          key,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt"],
+        );
+      };
+      const concatRoomIkm = (rKey, pKey) => {
+        const out = new Uint8Array(rKey.byteLength + (pKey ? pKey.byteLength : 0));
+        out.set(rKey, 0);
+        if (pKey) out.set(pKey, rKey.byteLength);
+        return out;
+      };
+      const wrapRoomKeyX25519 = async (rKey, recPubBytes, rId, uid, pKey) => {
+        const eph = await subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
+        const ephPub = new Uint8Array(await subtle.exportKey("raw", eph.publicKey));
+        const recPub = await subtle.importKey("raw", recPubBytes, { name: "X25519" }, false, []);
+        const shared = new Uint8Array(
+          await subtle.deriveBits({ name: "X25519", public: recPub }, eph.privateKey, 256),
+        );
+        const wrapKey = await hkdfDeriveAes(
+          shared,
+          textEncoder.encode(rId),
+          "gateward-v1-room-key-wrap",
+        );
+        const wrapped = await encryptAesGcm(
+          wrapKey,
+          concatRoomIkm(rKey, pKey),
+          textEncoder.encode(`${rId}:${uid}`),
+        );
+        return { ephemeral_public_key: b64uEncode(ephPub), wrapped_room_key: b64uEncode(wrapped) };
+      };
+      const unwrapRoomKeyX25519 = async (wrappedB64, ephPubB64, privKeyPkcs8, rId, uid) => {
+        const privKeyObj = await subtle.importKey(
+          "pkcs8",
+          privKeyPkcs8,
+          { name: "X25519" },
+          false,
+          ["deriveBits"],
+        );
+        const ephPub = await subtle.importKey("raw", b64uDecode(ephPubB64), { name: "X25519" }, false, []);
+        const shared = new Uint8Array(
+          await subtle.deriveBits({ name: "X25519", public: ephPub }, privKeyObj, 256),
+        );
+        const wrapKey = await hkdfDeriveAes(
+          shared,
+          textEncoder.encode(rId),
+          "gateward-v1-room-key-wrap",
+        );
+        const plain = await decryptAesGcm(
+          wrapKey,
+          b64uDecode(wrappedB64),
+          textEncoder.encode(`${rId}:${uid}`),
+        );
+        return {
+          roomKey: plain.slice(0, 32),
+          pinKey: plain.byteLength === 64 ? plain.slice(32) : undefined,
+        };
+      };
+
+      // 22a. Org Policy Enforcement: PIN-less room rejected 403 ORG_POLICY_VIOLATION
+      const badPolicyRoomId = webcrypto.randomUUID();
+      const badPolicyKey = webcrypto.getRandomValues(new Uint8Array(32));
+      const badPolicyVerifier = await hkdfDeriveBits(
+        badPolicyKey,
+        textEncoder.encode(badPolicyRoomId),
+        "gateward-v1-room-auth",
+        256,
+      );
+      const badPolicyMetaKey = await hkdfDeriveAes(
+        badPolicyKey,
+        textEncoder.encode(badPolicyRoomId),
+        "gateward-v1-room-meta",
+      );
+      const badPolicyMetaEnc = await encryptAesGcm(
+        badPolicyMetaKey,
+        textEncoder.encode(JSON.stringify({ version: 1, title: "Policy Reject Room" })),
+        textEncoder.encode(`gateward-v1-room-meta:${badPolicyRoomId}`),
+      );
+      const policyRejectRes = await m118Host.jar.req("/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_id: badPolicyRoomId,
+          organization_id: m118OrgId,
+          encrypted_room_meta: b64uEncode(badPolicyMetaEnc),
+          access_verifier: b64uEncode(badPolicyVerifier),
+          ttl_seconds: 3600,
+          recipient_envelopes: [
+            {
+              user_id: m118Host.bundle.id,
+              ...(await wrapRoomKeyX25519(
+                badPolicyKey,
+                m118Host.bundle.publicKey,
+                badPolicyRoomId,
+                m118Host.bundle.id,
+              )),
+            },
+          ],
+        }),
+      });
+      assert.equal(policyRejectRes.status, 403);
+      assert.equal(policyRejectRes.json.code, "ORG_POLICY_VIOLATION");
+      assert.equal(policyRejectRes.json.rule, "require_pin");
+
+      // Create compliant PIN-protected Team Exchange Room
+      const roomId = webcrypto.randomUUID();
+      createdRoomIds.push(roomId);
+      const roomKey = webcrypto.getRandomValues(new Uint8Array(32));
+      const roomPin = "774411";
+      const roomPinSalt = webcrypto.getRandomValues(new Uint8Array(16));
+      const roomPinSplit = await deriveSplitPinKeys(roomPin, roomPinSalt);
+      const roomIkm = concatRoomIkm(roomKey, roomPinSplit.pinKey);
+      const roomAuthVerifier = await hkdfDeriveBits(
+        roomIkm,
+        textEncoder.encode(roomId),
+        "gateward-v1-room-auth",
+        256,
+      );
+      const roomMetaKey = await hkdfDeriveAes(
+        roomIkm,
+        textEncoder.encode(roomId),
+        "gateward-v1-room-meta",
+      );
+      const secretRoomTitle = "Confidential M11.8 Audit Room";
+      const roomMetaEnc = await encryptAesGcm(
+        roomMetaKey,
+        textEncoder.encode(
+          JSON.stringify({ version: 1, title: secretRoomTitle, description: "PIN Protected" }),
+        ),
+        textEncoder.encode(`gateward-v1-room-meta:${roomId}`),
+      );
+      const createRoomRes = await m118Host.jar.req("/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_id: roomId,
+          organization_id: m118OrgId,
+          encrypted_room_meta: b64uEncode(roomMetaEnc),
+          access_verifier: b64uEncode(roomAuthVerifier),
+          ttl_seconds: 3600,
+          pin_salt: b64uEncode(roomPinSalt),
+          pin_auth_verifier: b64uEncode(roomPinSplit.pinAuthVerifier),
+          recipient_envelopes: [
+            {
+              user_id: m118Host.bundle.id,
+              ...(await wrapRoomKeyX25519(
+                roomKey,
+                m118Host.bundle.publicKey,
+                roomId,
+                m118Host.bundle.id,
+                roomPinSplit.pinKey,
+              )),
+            },
+            {
+              user_id: m118Peer.bundle.id,
+              ...(await wrapRoomKeyX25519(
+                roomKey,
+                m118Peer.bundle.publicKey,
+                roomId,
+                m118Peer.bundle.id,
+                roomPinSplit.pinKey,
+              )),
+            },
+          ],
+        }),
+      });
+      assert.equal(createRoomRes.status, 201, `Create room failed: ${createRoomRes.text}`);
+
+      // 22b. Guest PoW + Knowledge-of-Key + 5-strike Auto-Burn Check
+      const infoRes = await new ClientJar("198.51.100.242").req(`/api/rooms/${roomId}/info`);
+      assert.equal(infoRes.status, 200);
+      assert.equal(infoRes.json.pin_required, true);
+      assert.ok(infoRes.json.pin_salt);
+
+      const noPowAccess = await new ClientJar("198.51.100.242").req(
+        `/api/rooms/${roomId}/access`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            access_verifier: b64uEncode(roomAuthVerifier),
+            pin_auth_verifier: b64uEncode(roomPinSplit.pinAuthVerifier),
+          }),
+        },
+      );
+      assert.equal(noPowAccess.status, 403);
+      assert.equal(noPowAccess.json.code, "POW_REQUIRED");
+
+      const wrongKeyAccess = await new ClientJar("198.51.100.242").req(
+        `/api/rooms/${roomId}/access`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("room_access", "198.51.100.242")),
+          },
+          body: JSON.stringify({
+            access_verifier: b64uEncode(webcrypto.getRandomValues(new Uint8Array(32))),
+            pin_auth_verifier: b64uEncode(roomPinSplit.pinAuthVerifier),
+          }),
+        },
+      );
+      assert.equal(wrongKeyAccess.status, 401);
+      assert.equal(wrongKeyAccess.json.error, "INVALID_ROOM_KEY");
+
+      // Dedicated throwaway PIN room for 5-strike auto-burn
+      const lockRoomId = webcrypto.randomUUID();
+      createdRoomIds.push(lockRoomId);
+      const lockRoomKey = webcrypto.getRandomValues(new Uint8Array(32));
+      const lockPinSalt = webcrypto.getRandomValues(new Uint8Array(16));
+      const lockPinSplit = await deriveSplitPinKeys("112233", lockPinSalt);
+      const lockIkm = concatRoomIkm(lockRoomKey, lockPinSplit.pinKey);
+      const lockAuthVerifier = await hkdfDeriveBits(
+        lockIkm,
+        textEncoder.encode(lockRoomId),
+        "gateward-v1-room-auth",
+        256,
+      );
+      const lockMetaKey = await hkdfDeriveAes(
+        lockIkm,
+        textEncoder.encode(lockRoomId),
+        "gateward-v1-room-meta",
+      );
+      const lockMetaEnc = await encryptAesGcm(
+        lockMetaKey,
+        textEncoder.encode(JSON.stringify({ version: 1, title: "5-Strike Lock Test" })),
+        textEncoder.encode(`gateward-v1-room-meta:${lockRoomId}`),
+      );
+      assert.equal(
+        (
+          await m118Host.jar.req("/api/rooms", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              room_id: lockRoomId,
+              organization_id: m118OrgId,
+              encrypted_room_meta: b64uEncode(lockMetaEnc),
+              access_verifier: b64uEncode(lockAuthVerifier),
+              ttl_seconds: 3600,
+              pin_salt: b64uEncode(lockPinSalt),
+              pin_auth_verifier: b64uEncode(lockPinSplit.pinAuthVerifier),
+              recipient_envelopes: [
+                {
+                  user_id: m118Host.bundle.id,
+                  ...(await wrapRoomKeyX25519(
+                    lockRoomKey,
+                    m118Host.bundle.publicKey,
+                    lockRoomId,
+                    m118Host.bundle.id,
+                    lockPinSplit.pinKey,
+                  )),
+                },
+              ],
+            }),
+          })
+        ).status,
+        201,
+      );
+
+      const wrongPinSplit = await deriveSplitPinKeys("000000", lockPinSalt);
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        const res = await new ClientJar("198.51.100.243").req(
+          `/api/rooms/${lockRoomId}/access`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(await solvePowHeaders("room_access", "198.51.100.243")),
+            },
+            body: JSON.stringify({
+              access_verifier: b64uEncode(lockAuthVerifier),
+              pin_auth_verifier: b64uEncode(wrongPinSplit.pinAuthVerifier),
+            }),
+          },
+        );
+        if (attempt < 5) {
+          assert.equal(res.status, 401);
+          assert.equal(res.json.attempts_remaining, 5 - attempt);
+        } else {
+          assert.equal(res.status, 410);
+          assert.equal(res.json.code, "ROOM_PIN_LOCKED");
+        }
+      }
+      const lockedDb = await pool.query(
+        `SELECT status, octet_length(encrypted_room_meta) AS meta_len FROM exchange_rooms WHERE id = $1`,
+        [lockRoomId],
+      );
+      assert.equal(lockedDb.rows[0].status, "burned");
+      assert.equal(lockedDb.rows[0].meta_len, 0);
+
+      // 22c. Bi-Directional Encrypted Notes & Chunked File Exchange
+      const deriveItemKeysE2E = async (rIkm, rId, iId) => {
+        const salt = textEncoder.encode(`${rId}:${iId}`);
+        return {
+          itemMetaKey: await hkdfDeriveAes(rIkm, salt, "gateward-v1-room-item-meta"),
+          itemPayloadKey: await hkdfDeriveAes(rIkm, salt, "gateward-v1-room-item-payload"),
+        };
+      };
+
+      const hostNoteId = webcrypto.randomUUID();
+      const hostNoteText = "HostSecretNote: Upload signed Form 8879";
+      const hostNoteKeys = await deriveItemKeysE2E(roomIkm, roomId, hostNoteId);
+      const hostNoteRes = await m118Host.jar.req(`/api/rooms/${roomId}/items/note`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_id: hostNoteId,
+          encrypted_metadata: b64uEncode(
+            await encryptAesGcm(
+              hostNoteKeys.itemMetaKey,
+              textEncoder.encode(
+                JSON.stringify({ version: 1, kind: "note", originalSizeBytes: hostNoteText.length }),
+              ),
+              textEncoder.encode(`gateward-v1-room-item-meta:${roomId}:${hostNoteId}`),
+            ),
+          ),
+          encrypted_note: b64uEncode(
+            await encryptAesGcm(
+              hostNoteKeys.itemPayloadKey,
+              textEncoder.encode(hostNoteText),
+              textEncoder.encode(`gateward-v1-room-note:${roomId}:${hostNoteId}`),
+            ),
+          ),
+        }),
+      });
+      assert.equal(hostNoteRes.status, 201);
+
+      const hostFileId = webcrypto.randomUUID();
+      const hostFileBytes = textEncoder.encode("host-engagement-pdf-bytes-v1");
+      const hostFileKeys = await deriveItemKeysE2E(roomIkm, roomId, hostFileId);
+      const hostFileInit = await m118Host.jar.req(`/api/rooms/${roomId}/items/init`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_id: hostFileId,
+          chunk_count: 1,
+          total_size_bytes: hostFileBytes.byteLength,
+        }),
+      });
+      assert.equal(hostFileInit.status, 201);
+      assert.equal(
+        (
+          await fetch(hostFileInit.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: await encryptAesGcm(
+              hostFileKeys.itemPayloadKey,
+              hostFileBytes,
+              buildChunkAad(hostFileId, 0, true),
+            ),
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m118Host.jar.req(`/api/rooms/${roomId}/items/${hostFileId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              encrypted_metadata: b64uEncode(
+                await encryptAesGcm(
+                  hostFileKeys.itemMetaKey,
+                  textEncoder.encode(
+                    JSON.stringify({
+                      version: 1,
+                      kind: "file",
+                      filename: "host-engagement.pdf",
+                      mimeType: "application/pdf",
+                      originalSizeBytes: hostFileBytes.byteLength,
+                      chunkCount: 1,
+                      chunkSizeBytes: 5 * 1024 * 1024,
+                    }),
+                  ),
+                  textEncoder.encode(`gateward-v1-room-item-meta:${roomId}:${hostFileId}`),
+                ),
+              ),
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      // Guest unlocks with PoW + roomAuthVerifier + PIN
+      const guestJar = new ClientJar("198.51.100.244");
+      const guestAccessRes = await guestJar.req(`/api/rooms/${roomId}/access`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("room_access", "198.51.100.244")),
+        },
+        body: JSON.stringify({
+          access_verifier: b64uEncode(roomAuthVerifier),
+          pin_auth_verifier: b64uEncode(roomPinSplit.pinAuthVerifier),
+        }),
+      });
+      assert.equal(guestAccessRes.status, 200);
+      assert.equal(guestAccessRes.json.role, "guest");
+      const guestToken = guestAccessRes.json.room_token;
+      assert.ok(guestToken);
+      assert.equal(guestAccessRes.json.items.length, 2);
+
+      // Guest decrypts host file via /download
+      const guestDlRes = await guestJar.req(
+        `/api/rooms/${roomId}/items/${hostFileId}/download`,
+        { headers: { "x-gateward-room-token": guestToken } },
+      );
+      assert.equal(guestDlRes.status, 200);
+      const decHostFileBytes = await decryptAesGcm(
+        hostFileKeys.itemPayloadKey,
+        new Uint8Array(
+          await (await fetch(guestDlRes.json.download_urls[0])).arrayBuffer(),
+        ),
+        buildChunkAad(hostFileId, 0, true),
+      );
+      assert.deepEqual(decHostFileBytes, hostFileBytes);
+
+      // Guest posts encrypted note + chunked file back to host
+      const guestNoteId = webcrypto.randomUUID();
+      const guestNoteText = "GuestSecretReply: Signed 8879 attached cleanly";
+      const guestNoteKeys = await deriveItemKeysE2E(roomIkm, roomId, guestNoteId);
+      assert.equal(
+        (
+          await guestJar.req(`/api/rooms/${roomId}/items/note`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-gateward-room-token": guestToken,
+            },
+            body: JSON.stringify({
+              item_id: guestNoteId,
+              encrypted_metadata: b64uEncode(
+                await encryptAesGcm(
+                  guestNoteKeys.itemMetaKey,
+                  textEncoder.encode(
+                    JSON.stringify({ version: 1, kind: "note", originalSizeBytes: guestNoteText.length }),
+                  ),
+                  textEncoder.encode(`gateward-v1-room-item-meta:${roomId}:${guestNoteId}`),
+                ),
+              ),
+              encrypted_note: b64uEncode(
+                await encryptAesGcm(
+                  guestNoteKeys.itemPayloadKey,
+                  textEncoder.encode(guestNoteText),
+                  textEncoder.encode(`gateward-v1-room-note:${roomId}:${guestNoteId}`),
+                ),
+              ),
+            }),
+          })
+        ).status,
+        201,
+      );
+
+      const guestFileId = webcrypto.randomUUID();
+      const guestFileBytes = textEncoder.encode("guest-signed-8879-payload-data");
+      const guestFileKeys = await deriveItemKeysE2E(roomIkm, roomId, guestFileId);
+      const guestFileInit = await guestJar.req(`/api/rooms/${roomId}/items/init`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-gateward-room-token": guestToken,
+        },
+        body: JSON.stringify({
+          item_id: guestFileId,
+          chunk_count: 1,
+          total_size_bytes: guestFileBytes.byteLength,
+        }),
+      });
+      assert.equal(guestFileInit.status, 201);
+      assert.equal(
+        (
+          await fetch(guestFileInit.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: await encryptAesGcm(
+              guestFileKeys.itemPayloadKey,
+              guestFileBytes,
+              buildChunkAad(guestFileId, 0, true),
+            ),
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await guestJar.req(`/api/rooms/${roomId}/items/${guestFileId}/complete`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-gateward-room-token": guestToken,
+            },
+            body: JSON.stringify({
+              encrypted_metadata: b64uEncode(
+                await encryptAesGcm(
+                  guestFileKeys.itemMetaKey,
+                  textEncoder.encode(
+                    JSON.stringify({
+                      version: 1,
+                      kind: "file",
+                      filename: "guest-signed-8879.pdf",
+                      mimeType: "application/pdf",
+                      originalSizeBytes: guestFileBytes.byteLength,
+                      chunkCount: 1,
+                      chunkSizeBytes: 5 * 1024 * 1024,
+                    }),
+                  ),
+                  textEncoder.encode(`gateward-v1-room-item-meta:${roomId}:${guestFileId}`),
+                ),
+              ),
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      // Peer org member unlocks via X25519 envelope (no #roomKey or PIN needed!) and decrypts guest items
+      const peerAccessRes = await m118Peer.jar.req(`/api/rooms/${roomId}/access`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      assert.equal(peerAccessRes.status, 200);
+      assert.equal(peerAccessRes.json.role, "host");
+      assert.equal(peerAccessRes.json.items.length, 4);
+      const unwrappedPeer = await unwrapRoomKeyX25519(
+        peerAccessRes.json.key_envelope.wrapped_room_key,
+        peerAccessRes.json.key_envelope.ephemeral_public_key,
+        m118Peer.privKey,
+        roomId,
+        m118Peer.bundle.id,
+      );
+      const peerIkm = concatRoomIkm(unwrappedPeer.roomKey, unwrappedPeer.pinKey);
+      const peerRoomMeta = JSON.parse(
+        textDecoder.decode(
+          await decryptAesGcm(
+            await hkdfDeriveAes(peerIkm, textEncoder.encode(roomId), "gateward-v1-room-meta"),
+            b64uDecode(peerAccessRes.json.room.encrypted_room_meta),
+            textEncoder.encode(`gateward-v1-room-meta:${roomId}`),
+          ),
+        ),
+      );
+      assert.equal(peerRoomMeta.title, secretRoomTitle);
+
+      const peerGuestNote = peerAccessRes.json.items.find((it) => it.id === guestNoteId);
+      const peerNoteKeys = await deriveItemKeysE2E(peerIkm, roomId, guestNoteId);
+      const decPeerNote = textDecoder.decode(
+        await decryptAesGcm(
+          peerNoteKeys.itemPayloadKey,
+          b64uDecode(peerGuestNote.encrypted_note),
+          textEncoder.encode(`gateward-v1-room-note:${roomId}:${guestNoteId}`),
+        ),
+      );
+      assert.equal(decPeerNote, guestNoteText);
+
+      // Verify zero plaintext in Postgres exchange_rooms & room_items
+      const dbRoomRows = await pool.query(
+        `SELECT er.encrypted_room_meta, ri.encrypted_metadata, ri.encrypted_note
+         FROM exchange_rooms er
+         JOIN room_items ri ON ri.room_id = er.id
+         WHERE er.id = $1`,
+        [roomId],
+      );
+      for (const r of dbRoomRows.rows) {
+        const dump = [
+          Buffer.from(r.encrypted_room_meta).toString("utf8"),
+          Buffer.from(r.encrypted_metadata).toString("utf8"),
+          r.encrypted_note ? Buffer.from(r.encrypted_note).toString("utf8") : "",
+        ].join("|");
+        assert.equal(dump.includes(secretRoomTitle), false);
+        assert.equal(dump.includes(hostNoteText), false);
+        assert.equal(dump.includes(guestNoteText), false);
+        assert.equal(dump.includes("guest-signed-8879.pdf"), false);
+      }
+
+      // 22d. Host kill-switch burn, ciphertext shredding, guest token revocation & Ed25519 Room Receipt
+      const burnRoomRes = await m118Host.jar.req(`/api/rooms/${roomId}/burn`, {
+        method: "POST",
+      });
+      assert.equal(burnRoomRes.status, 200);
+      assert.equal(burnRoomRes.json.status, "burned");
+      assert.equal(burnRoomRes.json.purged, true);
+
+      // S3 objects under rooms/<roomId>/ must be gone
+      for (const itemUuid of [hostFileId, guestFileId]) {
+        let missing = false;
+        try {
+          await s3.send(
+            new HeadObjectCommand({
+              Bucket: S3_BUCKET,
+              Key: `rooms/${roomId}/items/${itemUuid}/chunk-0`,
+            }),
+          );
+        } catch {
+          missing = true;
+        }
+        assert.equal(missing, true, `Expected room chunk ${itemUuid} purged from S3`);
+      }
+
+      // Zero lingering ciphertext in Postgres
+      const burnedRoomCheck = await pool.query(
+        `SELECT
+           status,
+           octet_length(encrypted_room_meta) AS meta_len,
+           (SELECT COUNT(*)::int FROM room_key_envelopes WHERE room_id = $1) AS env_cnt,
+           (SELECT COUNT(*)::int FROM room_items WHERE room_id = $1 AND (status <> 'purged' OR encrypted_note IS NOT NULL OR octet_length(encrypted_metadata) > 0)) AS dirty_items
+         FROM exchange_rooms WHERE id = $1`,
+        [roomId],
+      );
+      assert.equal(burnedRoomCheck.rows[0].status, "burned");
+      assert.equal(burnedRoomCheck.rows[0].meta_len, 0);
+      assert.equal(burnedRoomCheck.rows[0].env_cnt, 0);
+      assert.equal(burnedRoomCheck.rows[0].dirty_items, 0);
+
+      // Existing guest token is immediately rejected (410)
+      const guestPostBurnNote = await guestJar.req(`/api/rooms/${roomId}/items/note`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-gateward-room-token": guestToken,
+        },
+        body: JSON.stringify({
+          item_id: webcrypto.randomUUID(),
+          encrypted_metadata: b64uEncode(new Uint8Array(32)),
+          encrypted_note: b64uEncode(new Uint8Array(32)),
+        }),
+      });
+      assert.equal(guestPostBurnNote.status, 410);
+
+      // Ed25519 Room Shredding Receipt verified offline via CLI
+      const roomReceiptRes = await m118Host.jar.req(`/api/rooms/${roomId}/receipt`);
+      assert.equal(roomReceiptRes.status, 200);
+      assert.equal(roomReceiptRes.json.receipt.version, "gateward-room-receipt-v1");
+      assert.equal(roomReceiptRes.json.receipt.item_count, 4);
+      assert.equal(roomReceiptRes.json.receipt.chunks_purged, true);
+      assert.equal(roomReceiptRes.json.receipt.envelopes_purged, true);
+      assert.ok(roomReceiptRes.json.receipt.audit_event_hashes.length >= 2);
+
+      const rrTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gw-room-receipt-"));
+      try {
+        const rrPath = path.join(rrTmpDir, "room-receipt.json");
+        fs.writeFileSync(rrPath, roomReceiptRes.text, "utf8");
+        const cliVerifyRaw = execFileSync(
+          process.execPath,
+          [path.join(process.cwd(), "bin", "gateward.mjs"), "receipt", "verify", rrPath, "--json"],
+          { encoding: "utf8" },
+        );
+        const cliVerifyJson = JSON.parse(cliVerifyRaw.trim());
+        assert.equal(cliVerifyJson.valid, true);
+        assert.equal(cliVerifyJson.receiptType, "room");
+        assert.equal(cliVerifyJson.roomId, roomId);
+      } finally {
+        fs.rmSync(rrTmpDir, { recursive: true, force: true });
+      }
+
+      console.log(
+        "[22/22] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {
@@ -6414,6 +7179,11 @@ async function main() {
       if (createdDropboxIds.length > 0) {
         await pool.query(`DELETE FROM dropboxes WHERE id = ANY($1::uuid[])`, [
           createdDropboxIds,
+        ]);
+      }
+      if (createdRoomIds.length > 0) {
+        await pool.query(`DELETE FROM exchange_rooms WHERE id = ANY($1::uuid[])`, [
+          createdRoomIds,
         ]);
       }
       if (createdOrgIds.length > 0) {

@@ -11,6 +11,8 @@ export interface PlanLimits {
   readonly maxActiveTransfers: number | null;
   readonly maxTtlSeconds: number;
   readonly maxActiveDropboxes: number | null;
+  readonly maxActiveRooms: number | null;
+  readonly maxRoomItems: number;
   readonly maxVerifiedContacts: number | null;
   readonly maxFilesPerBundle: number;
   readonly customBranding: boolean;
@@ -28,6 +30,8 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxActiveTransfers: 5,
     maxTtlSeconds: 86_400, // 24 hours (Burn After View allows up to 7d unopened)
     maxActiveDropboxes: 1,
+    maxActiveRooms: 1,
+    maxRoomItems: 25,
     maxVerifiedContacts: 3,
     maxFilesPerBundle: 5,
     customBranding: false,
@@ -43,6 +47,8 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxActiveTransfers: null,
     maxTtlSeconds: 604_800, // 7 days
     maxActiveDropboxes: null,
+    maxActiveRooms: null,
+    maxRoomItems: 100,
     maxVerifiedContacts: null,
     maxFilesPerBundle: 50,
     customBranding: true,
@@ -58,6 +64,8 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxActiveTransfers: null,
     maxTtlSeconds: 604_800, // 7 days
     maxActiveDropboxes: null,
+    maxActiveRooms: null,
+    maxRoomItems: 100,
     maxVerifiedContacts: null,
     maxFilesPerBundle: 50,
     customBranding: true,

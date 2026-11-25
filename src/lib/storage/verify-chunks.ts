@@ -1,6 +1,10 @@
 import type { PoolClient } from "pg";
 import { AES_GCM_OVERHEAD_BYTES, CHUNK_SIZE_BYTES } from "@/lib/crypto";
-import { listTransferChunks, type StoredChunkInfo } from "@/lib/storage/s3";
+import {
+  listRoomItemChunks,
+  listTransferChunks,
+  type StoredChunkInfo,
+} from "@/lib/storage/s3";
 
 export interface MismatchedChunkInfo {
   readonly chunkIndex: number;
@@ -185,6 +189,47 @@ export async function persistVerifiedChunks(
            etag = EXCLUDED.etag,
            uploaded_at = NOW()`,
     [transferId, indices, sizes, etags],
+  );
+}
+
+/**
+ * Verifies against S3/MinIO directly that all expected encrypted room item chunks
+ * are stored with exact byte lengths.
+ */
+export async function verifyRoomItemChunksInStorage(
+  roomId: string,
+  itemId: string,
+  chunkCount: number,
+  totalSizeBytes: number,
+  storageOrgId?: string | null,
+): Promise<ChunkVerificationResult> {
+  const stored = await listRoomItemChunks(roomId, itemId, storageOrgId);
+  return evaluateStoredChunks(stored, chunkCount, totalSizeBytes);
+}
+
+/**
+ * Persists verified S3 chunk metadata into `room_item_chunks` inside the caller's transaction.
+ */
+export async function persistVerifiedRoomItemChunks(
+  client: PoolClient,
+  itemId: string,
+  chunks: readonly StoredChunkInfo[],
+): Promise<void> {
+  if (chunks.length === 0) return;
+
+  const indices = chunks.map((c) => c.chunkIndex);
+  const sizes = chunks.map((c) => c.sizeBytes);
+  const etags = chunks.map((c) => c.etag);
+
+  await client.query(
+    `INSERT INTO room_item_chunks (item_id, chunk_index, size_bytes, etag)
+     SELECT $1, idx, sz, etag
+     FROM UNNEST($2::int[], $3::bigint[], $4::text[]) AS t(idx, sz, etag)
+     ON CONFLICT (item_id, chunk_index) DO UPDATE
+       SET size_bytes = EXCLUDED.size_bytes,
+           etag = EXCLUDED.etag,
+           uploaded_at = NOW()`,
+    [itemId, indices, sizes, etags],
   );
 }
 

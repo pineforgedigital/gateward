@@ -4,7 +4,11 @@ import { insertAuditEvent } from "@/lib/db/audit";
 import { sendEmail } from "@/lib/email/mailer";
 import { hashIp } from "@/lib/security/ip-hash";
 import { assertSafeWebhookTarget } from "@/lib/security/ssrf";
-import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
+import {
+  deleteRoomItemPrefixObjects,
+  deleteRoomPrefixObjects,
+  deleteTransferPrefixObjects,
+} from "@/lib/storage/s3";
 import { decryptWebhookSecret } from "@/lib/webhooks/secret-crypto";
 import {
   computeWebhookRetryDelaySeconds,
@@ -227,6 +231,87 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
   await query(`DELETE FROM pow_consumed_nonces WHERE expires_at <= NOW()`);
 
   await query(`DELETE FROM quorum_ceremonies WHERE expires_at <= NOW()`);
+
+  // Purge expired/burned exchange rooms & >24h abandoned pending room file items.
+  const roomCandidates = await query<{
+    id: string;
+    storage_org_id: string | null;
+    status: "active" | "burned" | "expired";
+  }>(
+    `SELECT id, storage_org_id, status
+     FROM exchange_rooms
+     WHERE storage_purged_at IS NULL
+       AND (status = 'burned' OR expires_at <= NOW())
+     ORDER BY created_at ASC
+     LIMIT 50`,
+  );
+
+  for (const roomRow of roomCandidates.rows) {
+    try {
+      await deleteRoomPrefixObjects(roomRow.id, roomRow.storage_org_id);
+      const nextRoomStatus = roomRow.status === "burned" ? "burned" : "expired";
+      await withTransaction(async (client) => {
+        await client.query(
+          `UPDATE exchange_rooms
+           SET status = $2,
+               storage_purged_at = NOW(),
+               encrypted_room_meta = $3
+           WHERE id = $1
+             AND storage_purged_at IS NULL`,
+          [roomRow.id, nextRoomStatus, Buffer.alloc(0)],
+        );
+        await client.query(`DELETE FROM room_key_envelopes WHERE room_id = $1`, [
+          roomRow.id,
+        ]);
+        await client.query(
+          `DELETE FROM room_item_chunks
+           WHERE item_id IN (SELECT id FROM room_items WHERE room_id = $1)`,
+          [roomRow.id],
+        );
+        await client.query(
+          `UPDATE room_items
+           SET status = 'purged',
+               encrypted_metadata = $2,
+               encrypted_note = NULL
+           WHERE room_id = $1`,
+          [roomRow.id, Buffer.alloc(0)],
+        );
+      });
+    } catch {
+      failedCount += 1;
+    }
+  }
+
+  const abandonedRoomItems = await query<{
+    id: string;
+    room_id: string;
+    storage_org_id: string | null;
+  }>(
+    `SELECT ri.id, ri.room_id, er.storage_org_id
+     FROM room_items ri
+     JOIN exchange_rooms er ON er.id = ri.room_id
+     WHERE ri.status = 'pending'
+       AND ri.created_at <= NOW() - INTERVAL '24 hours'
+     LIMIT 50`,
+  );
+
+  for (const abandoned of abandonedRoomItems.rows) {
+    try {
+      await deleteRoomItemPrefixObjects(
+        abandoned.room_id,
+        abandoned.id,
+        abandoned.storage_org_id,
+      );
+      await query(
+        `DELETE FROM room_items
+         WHERE id = $1
+           AND status = 'pending'`,
+        [abandoned.id],
+      );
+    } catch {
+      failedCount += 1;
+    }
+  }
 
   return {
     ok: true,

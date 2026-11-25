@@ -8,7 +8,12 @@ import {
   decryptChunk,
   decryptMetadata,
   decryptRecipientAck,
+  decryptRoomItemMetadata,
+  decryptRoomMetadata,
+  decryptRoomNote,
   decryptTransferLabel,
+  deriveRoomAccessVerifier,
+  deriveRoomItemKeys,
   deriveSplitPinKeys,
   deriveTransferKeys,
   encodeBase64Url,
@@ -20,6 +25,7 @@ import {
   unwrapMtkForMember,
   unwrapMtkForRecipient,
   unwrapQuorumShareForMember,
+  unwrapRoomKeyForMember,
   unwrapVaultBundleWithPrf,
   wrapQuorumShareForMember,
 } from "@/lib/crypto";
@@ -374,5 +380,58 @@ describe("Gateward frozen wire-protocol golden vectors (v1/v2)", () => {
     );
     expect(unwrappedCeremony.index).toBe(shares[0]!.index);
     expect(unwrappedCeremony.data).toEqual(shares[0]!.data);
+  });
+
+  it("verifies frozen Ephemeral Exchange Room (gateward-v1-room-*) golden vectors", async () => {
+    const roomKey = decodeBase64Url(vectors.mtkB64u);
+    const pinKey = decodeBase64Url(vectors.pinKeyB64u);
+    const er = vectors.exchangeRoom;
+
+    const accessVerifier = await deriveRoomAccessVerifier(
+      roomKey,
+      er.roomId,
+      pinKey,
+    );
+    expect(encodeBase64Url(accessVerifier)).toBe(er.accessVerifierB64u);
+
+    const decMeta = await decryptRoomMetadata(
+      decodeBase64Url(er.encryptedRoomMetaB64u),
+      roomKey,
+      er.roomId,
+      pinKey,
+    );
+    expect(decMeta).toEqual(er.roomMetaPlain);
+
+    const unwrapped = await unwrapRoomKeyForMember(
+      decodeBase64Url(er.wrappedPinRoomKeyB64u),
+      decodeBase64Url(vectors.recipientAck.ephemeralPublicKeyB64u),
+      decodeBase64Url(vectors.asymmetricX25519.recipientPrivateKeyPkcs8B64u),
+      er.roomId,
+      vectors.asymmetricX25519.memberUserId,
+    );
+    expect(unwrapped.roomKey).toEqual(roomKey);
+    expect(unwrapped.pinKey).toEqual(pinKey);
+
+    const itemSubkeys = await deriveRoomItemKeys(
+      roomKey,
+      er.roomId,
+      er.itemId,
+      pinKey,
+    );
+    const decItemMeta = await decryptRoomItemMetadata(
+      decodeBase64Url(er.itemMetaEncryptedB64u),
+      itemSubkeys.itemMetaKey,
+      er.roomId,
+      er.itemId,
+    );
+    expect(decItemMeta).toEqual(er.itemMetaPlain);
+
+    const decNote = await decryptRoomNote(
+      decodeBase64Url(er.noteEncryptedB64u),
+      itemSubkeys.itemPayloadKey,
+      er.roomId,
+      er.itemId,
+    );
+    expect(decNote).toBe(er.noteText);
   });
 });

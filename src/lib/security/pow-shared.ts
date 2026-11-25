@@ -5,6 +5,7 @@ export const POW_PURPOSES = [
   "dropbox_init",
   "otp_request",
   "auth_signup",
+  "room_access",
 ] as const;
 
 export type PowPurpose = (typeof POW_PURPOSES)[number];

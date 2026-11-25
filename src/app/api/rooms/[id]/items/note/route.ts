@@ -1,0 +1,201 @@
+import { decodeBase64Url } from "@/lib/crypto";
+import { withTransaction } from "@/lib/db";
+import { authorizeRoomActor } from "@/lib/rooms/auth";
+import {
+  createRoomNoteSchema,
+  roomIdSchema,
+  UNIFORM_ROOM_UNAVAILABLE_BODY,
+} from "@/lib/rooms/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
+
+export const dynamic = "force-dynamic";
+
+class RoomQuotaError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const ipLimited = await enforceIpRateLimit(request, RATE_LIMITS.roomWrite);
+  if (ipLimited) return ipLimited;
+
+  const { id: roomId } = await context.params;
+  if (!roomIdSchema.safeParse(roomId).success) {
+    return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
+  }
+
+  const actor = await authorizeRoomActor(request, roomId, "transfers:write");
+  if (!actor.ok) {
+    return actor.response;
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = createRoomNoteSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      { error: parsed.error.issues[0]?.message ?? "Invalid encrypted note payload." },
+      400,
+    );
+  }
+
+  const { item_id, encrypted_metadata, encrypted_note } = parsed.data;
+  const metaBuf = Buffer.from(decodeBase64Url(encrypted_metadata));
+  const noteBuf = Buffer.from(decodeBase64Url(encrypted_note));
+  const noteSizeBytes = noteBuf.byteLength;
+
+  try {
+    const created = await withTransaction(async (client) => {
+      const lockRes = await client.query<{
+        id: string;
+        creator_user_id: string;
+        organization_id: string | null;
+        status: string;
+        max_items: number;
+        max_total_bytes: string;
+        used_bytes: string;
+        expires_at: Date;
+      }>(
+        `SELECT
+           id,
+           creator_user_id,
+           organization_id,
+           status,
+           max_items,
+           max_total_bytes,
+           used_bytes,
+           expires_at
+         FROM exchange_rooms
+         WHERE id = $1
+         FOR UPDATE`,
+        [roomId],
+      );
+      const lockedRoom = lockRes.rows[0];
+      if (
+        !lockedRoom ||
+        lockedRoom.status !== "active" ||
+        lockedRoom.expires_at.getTime() <= Date.now()
+      ) {
+        throw new RoomQuotaError(410, UNIFORM_ROOM_UNAVAILABLE_BODY.error);
+      }
+
+      const itemCountRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM room_items
+         WHERE room_id = $1
+           AND status IN ('pending', 'active')`,
+        [roomId],
+      );
+      if ((itemCountRes.rows[0]?.count ?? 0) >= lockedRoom.max_items) {
+        throw new RoomQuotaError(
+          409,
+          `This exchange room has reached its maximum of ${lockedRoom.max_items} items.`,
+        );
+      }
+
+      const nextUsed = Number(lockedRoom.used_bytes) + noteSizeBytes;
+      if (nextUsed > Number(lockedRoom.max_total_bytes)) {
+        throw new RoomQuotaError(
+          413,
+          "This room does not have enough remaining byte quota for this note.",
+        );
+      }
+
+      const inserted = await client.query<{
+        id: string;
+        seq: string;
+        created_at: Date;
+      }>(
+        `INSERT INTO room_items (
+           id,
+           room_id,
+           author_role,
+           author_user_id,
+           kind,
+           status,
+           encrypted_metadata,
+           encrypted_note,
+           chunk_count,
+           total_size_bytes
+         )
+         VALUES ($1, $2, $3, $4, 'note', 'active', $5, $6, 0, $7)
+         RETURNING id, seq::text AS seq, created_at`,
+        [
+          item_id,
+          roomId,
+          actor.role,
+          actor.userId,
+          metaBuf,
+          noteBuf,
+          noteSizeBytes,
+        ],
+      );
+      const row = inserted.rows[0]!;
+
+      await client.query(
+        `UPDATE exchange_rooms
+         SET used_bytes = used_bytes + $2
+         WHERE id = $1`,
+        [roomId, noteSizeBytes],
+      );
+
+      await enqueueWebhookEvent(client, {
+        userId: lockedRoom.creator_user_id,
+        organizationId: lockedRoom.organization_id,
+        eventType: "room.item_added",
+        data: {
+          room_id: roomId,
+          item_id: row.id,
+          kind: "note",
+          author_role: actor.role,
+        },
+      });
+
+      return row;
+    });
+
+    return jsonNoStore(
+      {
+        item: {
+          id: created.id,
+          seq: Number(created.seq),
+          author_role: actor.role,
+          kind: "note",
+          encrypted_metadata,
+          encrypted_note,
+          chunk_count: 0,
+          total_size_bytes: noteSizeBytes,
+          created_at: created.created_at.toISOString(),
+        },
+      },
+      201,
+    );
+  } catch (err) {
+    if (err instanceof RoomQuotaError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      err.code === "23505"
+    ) {
+      return jsonNoStore({ error: "Duplicate item identifier." }, 409);
+    }
+    throw err;
+  }
+}

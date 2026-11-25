@@ -15,8 +15,11 @@ export async function executeReceiptVerifyCommand(
   if (cmd.json) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } else if (result.valid) {
+    const targetLabel = result.roomId
+      ? `room=${result.roomId}`
+      : `transfer=${result.transferId ?? "?"}`;
     process.stdout.write(
-      `VALID Ed25519 receipt: transfer=${result.transferId ?? "?"} key_id=${result.keyId ?? "?"}\n`,
+      `VALID Ed25519 receipt: ${targetLabel} key_id=${result.keyId ?? "?"}\n`,
     );
   } else {
     process.stderr.write(

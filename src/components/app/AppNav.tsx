@@ -11,6 +11,7 @@ const WORKSPACE_NAV_ITEMS = [
   { href: "/app", label: "Dashboard", exact: true },
   { href: "/app/send", label: "Send Transfer", exact: false },
   { href: "/app/dropboxes", label: "Dropboxes", exact: false },
+  { href: "/app/rooms", label: "Rooms", exact: false },
   { href: "/app/contacts", label: "Contacts", exact: false },
   { href: "/app/team", label: "Team", exact: false },
 ] as const;

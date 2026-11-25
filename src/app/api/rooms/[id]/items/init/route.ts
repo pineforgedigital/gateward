@@ -1,0 +1,188 @@
+import { CHUNK_SIZE_BYTES } from "@/lib/crypto";
+import { withTransaction } from "@/lib/db";
+import { authorizeRoomActor } from "@/lib/rooms/auth";
+import {
+  initRoomFileItemSchema,
+  roomIdSchema,
+  UNIFORM_ROOM_UNAVAILABLE_BODY,
+} from "@/lib/rooms/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { createRoomItemPresignedPutUrls } from "@/lib/storage/s3";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+class RoomInitError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const ipLimited = await enforceIpRateLimit(request, RATE_LIMITS.roomWrite);
+  if (ipLimited) return ipLimited;
+
+  const { id: roomId } = await context.params;
+  if (!roomIdSchema.safeParse(roomId).success) {
+    return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
+  }
+
+  const actor = await authorizeRoomActor(request, roomId, "transfers:write");
+  if (!actor.ok) {
+    return actor.response;
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = initRoomFileItemSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          "Invalid room file item initialization parameters.",
+      },
+      400,
+    );
+  }
+
+  const { item_id, chunk_count, total_size_bytes } = parsed.data;
+  const expectedChunks =
+    total_size_bytes === 0
+      ? 1
+      : Math.ceil(total_size_bytes / CHUNK_SIZE_BYTES);
+  if (chunk_count !== expectedChunks) {
+    return jsonNoStore(
+      {
+        error: `chunk_count (${chunk_count}) does not match expected ${expectedChunks} chunk(s) for ${total_size_bytes} bytes.`,
+      },
+      400,
+    );
+  }
+
+  try {
+    const initialized = await withTransaction(async (client) => {
+      const lockRes = await client.query<{
+        id: string;
+        status: string;
+        storage_org_id: string | null;
+        max_items: number;
+        max_total_bytes: string;
+        used_bytes: string;
+        expires_at: Date;
+      }>(
+        `SELECT
+           id,
+           status,
+           storage_org_id,
+           max_items,
+           max_total_bytes,
+           used_bytes,
+           expires_at
+         FROM exchange_rooms
+         WHERE id = $1
+         FOR UPDATE`,
+        [roomId],
+      );
+      const lockedRoom = lockRes.rows[0];
+      if (
+        !lockedRoom ||
+        lockedRoom.status !== "active" ||
+        lockedRoom.expires_at.getTime() <= Date.now()
+      ) {
+        throw new RoomInitError(410, UNIFORM_ROOM_UNAVAILABLE_BODY.error);
+      }
+
+      const itemCountRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM room_items
+         WHERE room_id = $1
+           AND status IN ('pending', 'active')`,
+        [roomId],
+      );
+      if ((itemCountRes.rows[0]?.count ?? 0) >= lockedRoom.max_items) {
+        throw new RoomInitError(
+          409,
+          `This exchange room has reached its maximum of ${lockedRoom.max_items} items.`,
+        );
+      }
+
+      if (
+        Number(lockedRoom.used_bytes) + total_size_bytes >
+        Number(lockedRoom.max_total_bytes)
+      ) {
+        throw new RoomInitError(
+          413,
+          "File exceeds the remaining storage quota for this exchange room.",
+        );
+      }
+
+      await client.query(
+        `INSERT INTO room_items (
+           id,
+           room_id,
+           author_role,
+           author_user_id,
+           kind,
+           status,
+           encrypted_metadata,
+           chunk_count,
+           total_size_bytes
+         )
+         VALUES ($1, $2, $3, $4, 'file', 'pending', $5, $6, $7)`,
+        [
+          item_id,
+          roomId,
+          actor.role,
+          actor.userId,
+          Buffer.alloc(0),
+          chunk_count,
+          total_size_bytes,
+        ],
+      );
+
+      return {
+        storageOrgId: lockedRoom.storage_org_id,
+      };
+    });
+
+    const uploadUrls = await createRoomItemPresignedPutUrls(
+      roomId,
+      item_id,
+      chunk_count,
+      initialized.storageOrgId,
+    );
+
+    return jsonNoStore(
+      {
+        item_id,
+        upload_urls: uploadUrls,
+      },
+      201,
+    );
+  } catch (err) {
+    if (err instanceof RoomInitError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      err.code === "23505"
+    ) {
+      return jsonNoStore({ error: "Duplicate room item identifier." }, 409);
+    }
+    throw err;
+  }
+}

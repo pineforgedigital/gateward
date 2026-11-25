@@ -285,3 +285,24 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
 - **Client & CLI Work:** Dedicated Web Worker (`pow-solver.worker.ts`) or Node CLI finds a hex `nonce` where `SHA-256(UTF8("${challenge}:${nonce}"))` has at least `difficulty_bits` leading zero bits, submitted via `X-Gateward-PoW-Challenge` and `X-Gateward-PoW-Nonce`.
 - **Single-Use Replay Guard:** Verified challenges atomically insert `(nonce, expires_at)` into `pow_consumed_nonces` (`ON CONFLICT DO NOTHING`), rejecting replays with HTTP `403` (`POW_REPLAYED`); expired nonces are purged by `runReaperSweep()`.
 
+---
+
+## 19. Ephemeral Bi-Directional Client Exchange Rooms (`gateward-v1-room-*`)
+
+- **Room Root Key (`roomKey`) & Optional 2FA PIN Mixing:**
+  - Host generates client-side UUIDv4 `roomId` and 256-bit `roomKey` (32 bytes, placed strictly in `#<roomKey>` for accountless external guests; never transmitted to any server).
+  - Effective IKM is `roomKey` (32 bytes) when unprotected, or `roomKey || pinKey` (64 bytes, where `pinKey` + `pinAuthVerifier` come from 600,000 PBKDF2-SHA-256 over `pin_salt`) when PIN-protected.
+- **Knowledge-of-Key Gate (`access_verifier`):**
+  - `access_verifier = HKDF-SHA-256(IKM, salt = UTF8(roomId), info = "gateward-v1-room-auth", length = 256 bits)`.
+  - Server stores only Argon2id hashes (`access_verifier_hash`, `pin_verifier_hash`), enforcing PoW (`room_access`) and row-locked 5-strike auto-burn (`burnAndPurgeRoom`) on guest PIN failures.
+  - Successful guest verification mints a 30-minute stateless HMAC-SHA-256 session token (`X-Gateward-Room-Token`, domain `"gateward-room-session-v1"`) bound to `roomId`.
+- **Host/Team X25519 Vault Envelopes (`room_key_envelopes`):**
+  - X25519 ECDH -> `HKDF-SHA-256(sharedSecret, salt = UTF8(roomId), info = "gateward-v1-room-key-wrap", length = 256 bits)` -> `AES-256-GCM(aad = UTF8("${roomId}:${recipientUserId}"))` wrapping `roomKey` (`60` bytes) or `roomKey || pinKey` (`92` bytes).
+- **Room Metadata & Per-Item Subkeys:**
+  - `roomMetaKey = HKDF-SHA-256(IKM, salt = UTF8(roomId), info = "gateward-v1-room-meta", length = 256 bits)`, `aad = UTF8("gateward-v1-room-meta:${roomId}")`.
+  - Per-item salt `UTF8("${roomId}:${itemId}")` (client-generated UUIDv4 `itemId`) derives `itemMetaKey` (`info = "gateward-v1-room-item-meta"`, `aad = UTF8("gateward-v1-room-item-meta:${roomId}:${itemId}")`) and `itemPayloadKey` (`info = "gateward-v1-room-item-payload"`).
+  - Encrypted notes use `AES-256-GCM(itemPayloadKey, aad = UTF8("gateward-v1-room-note:${roomId}:${itemId}"))`; chunked files reuse 5 MiB `AES-256-GCM` framing under `itemPayloadKey` + `transferUuid = itemId` stored under `rooms/${roomId}/items/${itemId}/chunk-${i}`.
+- **Burn, Purge & Ed25519 Room Shredding Receipt (`gateward-room-receipt-v1`):**
+  - `burnAndPurgeRoom()` and `runReaperSweep()` delete all S3/BYOS `rooms/${roomId}/` objects, delete `room_key_envelopes` and `room_item_chunks`, and overwrite `exchange_rooms.encrypted_room_meta` (`\x`) and `room_items` (`status = 'purged'`, `encrypted_metadata = \x`, `encrypted_note = NULL`).
+  - `GET /api/rooms/[id]/receipt` returns an Ed25519 signature over `"gateward-room-receipt-v1\n${canonicalJson(receipt)}"` verifiable strictly offline in `/verify` and `gateward receipt verify`.
+

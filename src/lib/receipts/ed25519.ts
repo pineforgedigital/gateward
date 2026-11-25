@@ -3,6 +3,8 @@ import { decodeBase64Url, encodeBase64Url } from "@/lib/crypto";
 import {
   buildReceiptSigningInput,
   computeReceiptKeyId,
+  type RoomShreddingReceipt,
+  type SignedRoomReceiptEnvelope,
   type SignedTransferReceiptEnvelope,
   type TransferShreddingReceipt,
 } from "@/lib/receipts/verify";
@@ -120,6 +122,33 @@ export async function signTransferReceipt(
 ): Promise<SignedTransferReceiptEnvelope> {
   const loaded = await loadReceiptSigningKeyPair(env);
   const receipt: TransferShreddingReceipt = {
+    ...input,
+    key_id: loaded.keyId,
+  };
+  const signingInput = buildReceiptSigningInput(receipt);
+  const sigBuf = await globalThis.crypto.subtle.sign(
+    "Ed25519",
+    loaded.privateKey,
+    signingInput,
+  );
+  return {
+    receipt,
+    algorithm: "Ed25519",
+    key_id: loaded.keyId,
+    public_key: loaded.rawPublicKeyB64u,
+    signature: encodeBase64Url(new Uint8Array(sigBuf)),
+  };
+}
+
+/**
+ * Signs a canonical exchange room shredding receipt with Gateward's server Ed25519 key.
+ */
+export async function signRoomReceipt(
+  input: Omit<RoomShreddingReceipt, "key_id">,
+  env: Record<string, string | undefined> = process.env,
+): Promise<SignedRoomReceiptEnvelope> {
+  const loaded = await loadReceiptSigningKeyPair(env);
+  const receipt: RoomShreddingReceipt = {
     ...input,
     key_id: loaded.keyId,
   };

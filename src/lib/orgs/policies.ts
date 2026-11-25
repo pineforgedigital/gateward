@@ -298,6 +298,45 @@ export function evaluateDropboxAgainstPolicy(
   return { ok: true };
 }
 
+export function evaluateRoomAgainstPolicy(
+  policy: EffectiveOrgPolicy,
+  input: {
+    hasPin: boolean;
+    ttlSeconds: number;
+  },
+): PolicyEvaluationResult {
+  const orgRef =
+    policy.organizationIds.length === 1 ? policy.organizationIds[0]! : null;
+
+  if (policy.requirePin && !input.hasPin) {
+    return {
+      ok: false,
+      violation: {
+        rule: "require_pin",
+        organizationId: orgRef,
+        error:
+          "Organization security policy requires a 2FA PIN on client exchange rooms.",
+      },
+    };
+  }
+
+  if (
+    policy.maxTtlSeconds !== null &&
+    input.ttlSeconds > policy.maxTtlSeconds
+  ) {
+    return {
+      ok: false,
+      violation: {
+        rule: "max_ttl_seconds",
+        organizationId: orgRef,
+        error: `Organization security policy caps exchange room lifetime at ${policy.maxTtlSeconds} seconds.`,
+      },
+    };
+  }
+
+  return { ok: true };
+}
+
 export async function getOrgPolicy(
   organizationId: string,
 ): Promise<OrgSecurityPolicy> {
