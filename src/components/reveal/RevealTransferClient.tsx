@@ -22,6 +22,7 @@ import {
   zeroByteBuffers,
 } from "@/lib/crypto";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
+import { buildPowHeaders } from "@/lib/security/pow-client";
 import { formatBytes } from "@/lib/transfers/format";
 import {
   probeOpfsAvailability,
@@ -253,9 +254,13 @@ export function RevealTransferClient({
     setOtpNotice(null);
     setOtpError(null);
     try {
+      const powHeaders = await buildPowHeaders("otp_request");
       const res = await fetch(`/api/transfers/${transferId}/otp/request`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...powHeaders,
+        },
         body: JSON.stringify({ email: recipientEmail.trim() }),
       });
       const data = (await res.json().catch(() => null)) as {

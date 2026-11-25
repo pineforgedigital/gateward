@@ -24,6 +24,8 @@ export const RATE_LIMITS = {
   developerManage: { prefix: "dev_manage", maxRequests: 30, windowSeconds: 300 },
   transferInfo: { prefix: "transfer_info", maxRequests: 60, windowSeconds: 60 },
   transferAck: { prefix: "transfer_ack", maxRequests: 10, windowSeconds: 300 },
+  powChallengeIp: { prefix: "pow_challenge", maxRequests: 120, windowSeconds: 60 },
+  dropboxPublic: { prefix: "dropbox_public", maxRequests: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

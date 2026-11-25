@@ -143,6 +143,7 @@ type CompletedTransfer =
       expiresAt: string;
       burnAfterView: boolean;
       pinProtected: boolean;
+      emailQueued?: boolean;
     };
 
 interface PendingResumeUpload {
@@ -284,6 +285,8 @@ export function SendTransferForm({
           },
         );
         const data = (await res.json().catch(() => null)) as {
+          sent?: boolean;
+          queued?: boolean;
           error?: string;
         } | null;
         if (!res.ok) {
@@ -300,6 +303,7 @@ export function SendTransferForm({
           expiresAt: pending.expiresAt,
           burnAfterView: pending.burnAfterView,
           pinProtected: pending.pinProtected,
+          emailQueued: Boolean(data?.queued && !data?.sent),
         });
       } else {
         const res = await fetch(
@@ -1045,7 +1049,9 @@ export function SendTransferForm({
                 ? "Share your zero-knowledge link"
                 : completed.channel === "contact_drop"
                   ? "Direct Contact Drop Delivered"
-                  : "Split-Key Handoff Email Sent"}
+                  : completed.emailQueued
+                    ? "Split-Key Handoff Queued for Retry"
+                    : "Split-Key Handoff Email Sent"}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">

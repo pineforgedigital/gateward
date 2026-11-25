@@ -21,6 +21,7 @@ import {
   wrapQuorumSharesForRecipients,
 } from "@/lib/crypto";
 import type { DropboxIntakeField } from "@/lib/dropboxes/validation";
+import { buildPowHeaders } from "@/lib/security/pow-client";
 import { formatBytes } from "@/lib/transfers/format";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
@@ -130,9 +131,13 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
 
     const mtk = generateMasterTransferKey();
     try {
+      const powHeaders = await buildPowHeaders("dropbox_init");
       const initRes = await fetch(`/api/dropboxes/${activeDropbox.id}/init`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...powHeaders,
+        },
         body: JSON.stringify({
           chunk_count: chunkCount,
           total_size_bytes: totalSelectedBytes,

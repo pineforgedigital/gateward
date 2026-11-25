@@ -489,3 +489,12 @@ CREATE INDEX IF NOT EXISTS idx_org_custom_domains_org
 CREATE INDEX IF NOT EXISTS idx_org_custom_domains_verified_host
   ON org_custom_domains(hostname)
   WHERE status = 'verified';
+
+-- 22. Single-Use Web Crypto Proof-of-Work Nonces
+CREATE TABLE IF NOT EXISTS pow_consumed_nonces (
+  nonce TEXT PRIMARY KEY,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pow_consumed_nonces_expires
+  ON pow_consumed_nonces(expires_at);

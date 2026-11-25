@@ -1,6 +1,6 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
-import { sendEmail } from "@/lib/email/mailer";
+import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderSplitKeyHandoffEmail } from "@/lib/email/templates";
 import { verifyRecipientEmailHash } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -163,10 +163,11 @@ export async function POST(
     pinRequired: claim.row.pin_required,
   });
 
+  let delivery: { delivered: boolean; queuedForRetry: boolean };
   try {
-    await sendEmail(message);
+    delivery = await sendEmailWithRetryFallback(message);
   } catch {
-    // Clear email_sent_at on transient SMTP failure so sender can retry cleanly.
+    // Clear email_sent_at if both immediate SMTP and retry queue fallback fail.
     await query(`UPDATE transfers SET email_sent_at = NULL WHERE id = $1`, [
       claim.row.id,
     ]).catch(() => undefined);
@@ -177,8 +178,20 @@ export async function POST(
     );
   }
 
+  if (delivery.queuedForRetry) {
+    return jsonNoStore(
+      {
+        sent: false,
+        queued: true,
+        transfer_uuid: claim.row.id,
+      },
+      202,
+    );
+  }
+
   return jsonNoStore({
     sent: true,
+    queued: false,
     transfer_uuid: claim.row.id,
   });
 }

@@ -96,6 +96,7 @@ export async function claimNextJobs(
            run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE NOW() END,
            locked_at = NULL,
            locked_by = NULL,
+           payload_json = CASE WHEN attempts >= max_attempts AND job_type = 'email.send' THEN '{}'::jsonb ELSE payload_json END,
            last_error = COALESCE(last_error, 'Worker lock expired after 5 minutes.')
        WHERE status = 'running'
          AND locked_at <= NOW() - INTERVAL '5 minutes'`,
@@ -174,7 +175,8 @@ export async function processJobBatch(options?: {
              completed_at = NOW(),
              locked_at = NULL,
              locked_by = NULL,
-             last_error = NULL
+             last_error = NULL,
+             payload_json = CASE WHEN job_type = 'email.send' THEN '{}'::jsonb ELSE payload_json END
          WHERE id = $1`,
         [job.id],
       );
@@ -187,7 +189,8 @@ export async function processJobBatch(options?: {
            SET status = 'dead_letter',
                locked_at = NULL,
                locked_by = NULL,
-               last_error = $2
+               last_error = $2,
+               payload_json = CASE WHEN job_type = 'email.send' THEN '{}'::jsonb ELSE payload_json END
            WHERE id = $1`,
           [job.id, errorMsg],
         );

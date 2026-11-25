@@ -258,3 +258,30 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
   - Storage endpoints enforce `https:` (HTTP allowed strictly for loopback when `ALLOW_DEV_LOOPBACK_STORAGE="true"` and `NODE_ENV !== "production"`), block RFC1918/CGNAT/link-local/metadata/IPv4-mapped IPv6 targets, and validate resolved DNS records before `HeadBucket`/`ListObjectsV2` probing.
   - Transfers initialized while BYOS is active stamp `transfers.storage_org_id = orgId` so resume, verification, reveal, and purge operations always hit the exact originating backend; `DELETE /api/orgs/[id]/storage` rejects with `409 BYOS_ACTIVE_TRANSFERS_EXIST` while unpurged BYOS transfers remain.
 
+---
+
+## 16. Production Stripe Billing Webhook Verification
+
+- `POST /api/billing/webhooks/stripe` verifies the `Stripe-Signature` header (`t=<unixSeconds>,v1=<hexHmac>,...`) exclusively via native Web Crypto HMAC-SHA-256 over the exact raw request body string `"${t}.${rawBody}"`.
+- Fails closed with HTTP `503` if `STRIPE_WEBHOOK_SECRET` is unset.
+- Rejects timestamps outside a strict ±5 minute (`300s`) replay window and performs constant-time signature comparison across all `v1` entries.
+- Runs `INSERT INTO billing_webhook_events ... ON CONFLICT (event_id) DO NOTHING`, `users` tier/subscription state updates, and `billing.plan_changed` governance audit insertion inside a single PostgreSQL transaction so duplicate deliveries are idempotent and transient DB failures still retry cleanly.
+
+---
+
+## 17. Multi-Tenant Custom Domains & Tenant Isolation
+
+- Organization owners/admins register bare RFC hostnames (`org_custom_domains`, max `10` per org; rejects IPs, `localhost`, reserved internal TLDs, wildcards, ports, paths, and primary app hosts).
+- DNS ownership requires a matching `TXT` record at `_gateward-verify.<hostname>` equal to the generated `gw-verify-<hex>` token (a dev override `ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE=true` is gated strictly to `localhost`/`127.0.0.1` `NEXT_PUBLIC_APP_URL`).
+- `src/proxy.ts` strips any client-supplied `x-gateward-custom-org-id` / `x-gateward-custom-hostname` headers on every request, short-circuits on primary app hosts before touching PostgreSQL, and resolves verified tenant hosts via a bounded 30-second / 500-entry LRU cache in `src/lib/orgs/domains.ts` (never caching `null` on transient DB errors; immediately evicted on domain verify or delete).
+- Public dropbox pages and endpoints (`/u/[id]`, `GET /api/dropboxes/[id]/public`, `POST /api/dropboxes/[id]/init`, `POST /api/dropboxes/[id]/complete`) enforce `dropbox.organization_id === x-gateward-custom-org-id` when served on a custom domain, returning uniform HTTP `410` on mismatch.
+
+---
+
+## 18. Zero-CAPTCHA Web Crypto SHA-256 Proof-of-Work (`pow_consumed_nonces`)
+
+- To prevent automated abuse of public unauthenticated endpoints (`POST /api/dropboxes/[id]/init`, `POST /api/transfers/[id]/otp/request`, `POST /api/auth/signup`) without third-party CAPTCHA scripts, clients request a challenge from `GET /api/security/pow-challenge?purpose=<dropbox_init|otp_request|auth_signup>`.
+- **Challenge Format:** `<base64url(payloadJson)>.<base64url(HMAC-SHA-256)>` signed with `POW_HMAC_SECRET` (or domain-separated `IP_HASH_PEPPER`), encoding `{ v: 1, purpose, difficulty_bits, nonce, issued_at, expires_at }` (5-minute TTL, `difficulty_bits` from `POW_DIFFICULTY_BITS`, default `16` in prod, `0` disables).
+- **Client & CLI Work:** Dedicated Web Worker (`pow-solver.worker.ts`) or Node CLI finds a hex `nonce` where `SHA-256(UTF8("${challenge}:${nonce}"))` has at least `difficulty_bits` leading zero bits, submitted via `X-Gateward-PoW-Challenge` and `X-Gateward-PoW-Nonce`.
+- **Single-Use Replay Guard:** Verified challenges atomically insert `(nonce, expires_at)` into `pow_consumed_nonces` (`ON CONFLICT DO NOTHING`), rejecting replays with HTTP `403` (`POW_REPLAYED`); expired nonces are purged by `runReaperSweep()`.
+

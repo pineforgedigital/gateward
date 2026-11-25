@@ -12,6 +12,7 @@ import {
   wrapPrivateKeyWithKek,
   wrapPrivateKeyWithRecoveryKey,
 } from "@/lib/crypto";
+import { buildPowHeaders } from "@/lib/security/pow-client";
 
 interface PreparedAccountPayload {
   email: string;
@@ -165,9 +166,13 @@ export function SignupForm() {
 
     setIsWorking(true);
     try {
+      const powHeaders = await buildPowHeaders("auth_signup");
       const res = await fetch("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...powHeaders,
+        },
         body: JSON.stringify({
           email: prepared.email,
           auth_verifier: prepared.authVerifierB64,

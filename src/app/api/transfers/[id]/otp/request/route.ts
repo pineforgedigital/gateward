@@ -4,6 +4,7 @@ import { query, withTransaction } from "@/lib/db";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderRevealOtpEmail } from "@/lib/email/templates";
 import { verifyRecipientEmailHash } from "@/lib/security/ip-hash";
+import { enforcePow } from "@/lib/security/pow";
 import {
   enforceIpRateLimit,
   enforceTransferRateLimit,
@@ -46,6 +47,9 @@ export async function POST(
     RATE_LIMITS.otpRequestIp,
   );
   if (ipLimited) return ipLimited;
+
+  const powBlocked = await enforcePow(request, "otp_request");
+  if (powBlocked) return powBlocked;
 
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {

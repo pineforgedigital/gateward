@@ -5,6 +5,7 @@ import {
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { sanitizeStoredBranding } from "@/lib/settings/branding";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -39,6 +40,12 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const limited = await enforceIpRateLimit(
+    request,
+    RATE_LIMITS.dropboxPublic,
+  );
+  if (limited) return limited;
+
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);

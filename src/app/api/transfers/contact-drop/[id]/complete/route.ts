@@ -4,7 +4,7 @@ import { contactDropCompleteSchema } from "@/lib/contacts/validation";
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
-import { sendEmail } from "@/lib/email/mailer";
+import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderContactDropNotificationEmail } from "@/lib/email/templates";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -231,6 +231,7 @@ export async function POST(
     });
 
     let notificationSent = false;
+    let notificationQueued = false;
     if (notify_recipient_email) {
       const partyRes = await query<NotificationPartyRow>(
         `SELECT
@@ -256,8 +257,11 @@ export async function POST(
           expiresAtIso: completed.expires_at.toISOString(),
           burnAfterView: completed.burn_after_view,
         });
-        await sendEmail(emailMsg);
-        notificationSent = true;
+        const delivery = await sendEmailWithRetryFallback(emailMsg).catch(
+          () => ({ delivered: false, queuedForRetry: false }),
+        );
+        notificationSent = delivery.delivered;
+        notificationQueued = delivery.queuedForRetry;
       }
     }
 
@@ -266,6 +270,7 @@ export async function POST(
       status: "active",
       expires_at: completed.expires_at.toISOString(),
       notification_sent: notificationSent,
+      notification_queued: notificationQueued,
     });
   } catch (error) {
     if (error instanceof ContactDropNotFoundError) {

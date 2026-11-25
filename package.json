@@ -2,6 +2,7 @@
   "name": "gateward",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "bin": {
     "gateward": "./bin/gateward.mjs"
   },
@@ -14,6 +15,7 @@
     "test": "vitest run",
     "test:e2e": "node scripts/e2e-verify.mjs",
     "db:migrate": "node scripts/migrate.mjs",
+    "worker": "node scripts/worker.mjs",
     "cli": "node bin/gateward.mjs"
   },
   "dependencies": {

@@ -3,6 +3,7 @@ import { withTransaction } from "@/lib/db";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { signupSchema } from "@/lib/auth/validation";
+import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -18,6 +19,9 @@ interface InsertedUserRow {
 export async function POST(request: Request): Promise<Response> {
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
   if (limited) return limited;
+
+  const powBlocked = await enforcePow(request, "auth_signup");
+  if (powBlocked) return powBlocked;
 
   let rawBody: unknown;
   try {

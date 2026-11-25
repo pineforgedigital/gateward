@@ -6,6 +6,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { invalidateCustomDomainCache } from "@/lib/orgs/domains";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -112,6 +113,8 @@ export async function DELETE(
   if (!deleted) {
     return jsonNoStore({ error: "Custom domain not found." }, 404);
   }
+
+  invalidateCustomDomainCache(deleted.hostname);
 
   return jsonNoStore({ ok: true, id: deleted.id, hostname: deleted.hostname });
 }

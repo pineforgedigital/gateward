@@ -442,6 +442,59 @@ function extractCspNonce(cspHeader) {
   return match?.[1] ?? null;
 }
 
+function countLeadingZeroBits(bytes) {
+  let zeroBits = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i];
+    if (byte === 0) {
+      zeroBits += 8;
+      continue;
+    }
+    for (let bit = 7; bit >= 0; bit--) {
+      if ((byte & (1 << bit)) === 0) {
+        zeroBits += 1;
+      } else {
+        return zeroBits;
+      }
+    }
+  }
+  return zeroBits;
+}
+
+async function solvePowChallengeE2E(challenge, difficultyBits) {
+  if (difficultyBits <= 0) return "0";
+  for (let counter = 0; counter < 5_000_000; counter++) {
+    const nonce = counter.toString(16);
+    const digest = new Uint8Array(
+      await subtle.digest(
+        "SHA-256",
+        textEncoder.encode(`${challenge}:${nonce}`),
+      ),
+    );
+    if (countLeadingZeroBits(digest) >= difficultyBits) {
+      return nonce;
+    }
+  }
+  throw new Error("E2E PoW solver exceeded iteration cap.");
+}
+
+async function solvePowHeaders(purpose, forwardedIp = "198.51.100.250") {
+  const res = await fetch(
+    `${BASE_URL}/api/security/pow-challenge?purpose=${encodeURIComponent(purpose)}`,
+    {
+      headers: { "x-forwarded-for": forwardedIp },
+    },
+  );
+  assert.equal(res.status, 200, `Failed to fetch PoW challenge (${res.status})`);
+  const data = await res.json();
+  if (data.difficulty_bits <= 0) return {};
+  const nonce = await solvePowChallengeE2E(data.challenge, data.difficulty_bits);
+  return {
+    "x-gateward-pow-challenge": data.challenge,
+    "x-gateward-pow-nonce": nonce,
+  };
+}
+
 class ClientJar {
   constructor(forwardedIp) {
     this.cookie = "";
@@ -641,6 +694,7 @@ async function main() {
         ALLOW_DEV_LOOPBACK_WEBHOOKS: "true",
         ALLOW_DEV_LOOPBACK_STORAGE: "true",
         ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE: "true",
+        POW_DIFFICULTY_BITS: "8",
         STRIPE_WEBHOOK_SECRET:
           "whsec_e2e_test_stripe_secret_000000000000000000000000",
         STRIPE_PRICE_PRO: "price_e2e_pro",
@@ -697,7 +751,10 @@ async function main() {
     ]) {
       const sRes = await jar.req("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
+        },
         body: JSON.stringify({
           email: bundle.email,
           auth_verifier: b64uEncode(bundle.authVerifier),
@@ -1082,6 +1139,7 @@ async function main() {
         headers: {
           "Content-Type": "application/json",
           "x-forwarded-for": "198.51.100.31",
+          ...(await solvePowHeaders("dropbox_init", "198.51.100.31")),
         },
         body: JSON.stringify({
           chunk_count: 1,
@@ -1542,6 +1600,7 @@ async function main() {
         headers: {
           "Content-Type": "application/json",
           "x-forwarded-for": "198.51.100.91",
+          ...(await solvePowHeaders("otp_request", "198.51.100.91")),
         },
         body: JSON.stringify({ email: "wrong-recipient@example.com" }),
       },
@@ -1575,7 +1634,10 @@ async function main() {
       `/api/transfers/${splitEmailId}/otp/request`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("otp_request", splitRevealJar.forwardedIp)),
+        },
         body: JSON.stringify({ email: bobBundle.email }),
       },
     );
@@ -2409,6 +2471,7 @@ async function main() {
       headers: {
         "Content-Type": "application/json",
         "x-forwarded-for": "198.51.100.130",
+        ...(await solvePowHeaders("dropbox_init", "198.51.100.130")),
       },
       body: JSON.stringify({
         chunk_count: 1,
@@ -2616,6 +2679,7 @@ async function main() {
       headers: {
         "Content-Type": "application/json",
         "x-forwarded-for": "198.51.100.130",
+        ...(await solvePowHeaders("dropbox_init", "198.51.100.130")),
       },
       body: JSON.stringify({
         chunk_count: 1,
@@ -4004,7 +4068,10 @@ async function main() {
     const m9SenderJar = new ClientJar("198.51.100.181");
     const m9SignupRes = await m9SenderJar.req("/api/auth/signup", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await solvePowHeaders("auth_signup", m9SenderJar.forwardedIp)),
+      },
       body: JSON.stringify({
         email: m9SenderBundle.email,
         kdf_salt: b64uEncode(m9SenderBundle.kdfSalt),
@@ -4220,7 +4287,10 @@ async function main() {
       `/api/transfers/${embargoTxId}/otp/request`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("otp_request", "198.51.100.190")),
+        },
         body: JSON.stringify({ email: "recipient@example.com" }),
       },
     );
@@ -4266,7 +4336,10 @@ async function main() {
       `/api/transfers/${embargoTxId}/otp/request`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("otp_request", "198.51.100.194")),
+        },
         body: JSON.stringify({ email: "recipient@example.com" }),
       },
     );
@@ -4469,7 +4542,10 @@ async function main() {
       `/api/dropboxes/${intakeBoxId}/init`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("dropbox_init", anonUploaderJar.forwardedIp)),
+        },
         body: JSON.stringify({ chunk_count: 1, total_size_bytes: 12 }),
       },
     );
@@ -4576,6 +4652,7 @@ async function main() {
     // =========================================================================
     // 19. M10 Deep Crypto Capstone: M-of-N Shamir Quorum, Key Rotation & BYOS S3
     // =========================================================================
+    let e2eQuorumDropboxId = null;
     {
       const gfAdd = (a, b) => (a ^ b) & 0xff;
       const gfMul = (a, b) => {
@@ -4666,7 +4743,10 @@ async function main() {
         const jar = new ClientJar(ip);
         const res = await jar.req("/api/auth/signup", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
+          },
           body: JSON.stringify({
             email: bundle.email,
             kdf_salt: b64uEncode(bundle.kdfSalt),
@@ -4745,6 +4825,7 @@ async function main() {
       assert.equal(qBoxRes.status, 201, `Create quorum box failed: ${qBoxRes.text}`);
       assert.equal(qBoxRes.json.dropbox.quorumThreshold, 2);
       const qBoxId = qBoxRes.json.dropbox.id;
+      e2eQuorumDropboxId = qBoxId;
       createdDropboxIds.push(qBoxId);
 
       const qPubRes = await fetch(`${BASE_URL}/api/dropboxes/${qBoxId}/public`);
@@ -4758,7 +4839,10 @@ async function main() {
         `/api/dropboxes/${qBoxId}/init`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("dropbox_init", "198.51.100.204")),
+          },
           body: JSON.stringify({
             chunk_count: 1,
             total_size_bytes: qPlain.byteLength,
@@ -5026,7 +5110,10 @@ async function main() {
           `/api/dropboxes/${rotBoxId}/init`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(await solvePowHeaders("dropbox_init", "198.51.100.206")),
+            },
             body: JSON.stringify({
               chunk_count: 1,
               total_size_bytes: plain.byteLength,
@@ -5298,7 +5385,10 @@ async function main() {
           `/api/dropboxes/${byosBoxId}/init`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(await solvePowHeaders("dropbox_init", "198.51.100.208")),
+            },
             body: JSON.stringify({
               chunk_count: 1,
               total_size_bytes: byosPlain.byteLength,
@@ -5482,7 +5572,10 @@ async function main() {
       const m11Jar = new ClientJar("198.51.100.220");
       const m11SignupRes = await m11Jar.req("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", m11Jar.forwardedIp)),
+        },
         body: JSON.stringify({
           email: m11Bundle.email,
           kdf_salt: b64uEncode(m11Bundle.kdfSalt),
@@ -5857,6 +5950,423 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 21. M11.5 Production Hardening: Web Crypto PoW, CLI Parity, Cache & Worker Daemon
+    // =========================================================================
+    {
+      // 21a. PoW Anti-Abuse Enforcement & Replay Protection
+      const missingPowSignup = await new ClientJar("198.51.100.230").req(
+        "/api/auth/signup",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        },
+      );
+      assert.equal(missingPowSignup.status, 403);
+      assert.equal(missingPowSignup.json.code, "POW_REQUIRED");
+
+      const wrongPurposePow = await solvePowHeaders("otp_request", "198.51.100.230");
+      const wrongPurposeDropbox = await new ClientJar("198.51.100.231").req(
+        `/api/dropboxes/${dropboxId}/init`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...wrongPurposePow,
+          },
+          body: JSON.stringify({ chunk_count: 1, total_size_bytes: 10 }),
+        },
+      );
+      assert.equal(wrongPurposeDropbox.status, 403);
+      assert.equal(wrongPurposeDropbox.json.code, "POW_INVALID");
+
+      const missingPowOtp = await new ClientJar("198.51.100.232").req(
+        `/api/transfers/${splitEmailId}/otp/request`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: "nobody@example.com" }),
+        },
+      );
+      assert.equal(missingPowOtp.status, 403);
+      assert.equal(missingPowOtp.json.code, "POW_REQUIRED");
+
+      const validOtpPow = await solvePowHeaders("otp_request", "198.51.100.232");
+      const firstOtpWithPow = await new ClientJar("198.51.100.232").req(
+        `/api/transfers/${splitEmailId}/otp/request`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...validOtpPow,
+          },
+          body: JSON.stringify({ email: "nobody@example.com" }),
+        },
+      );
+      assert.equal(firstOtpWithPow.status, 410); // splitEmailId was already burned earlier -> PoW passed & route ran
+
+      const replayOtpPow = await new ClientJar("198.51.100.233").req(
+        `/api/transfers/${splitEmailId}/otp/request`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...validOtpPow,
+          },
+          body: JSON.stringify({ email: "nobody@example.com" }),
+        },
+      );
+      assert.equal(replayOtpPow.status, 403);
+      assert.equal(replayOtpPow.json.code, "POW_REPLAYED");
+
+      // 21b. CLI Feature Parity (zero MODULE_TYPELESS_PACKAGE_JSON, dropbox upload, transfers list, burn)
+      const helpProc = await new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [
+          path.join(process.cwd(), "bin", "gateward.mjs"),
+          "--help",
+        ]);
+        const out = [];
+        const err = [];
+        child.stdout.on("data", (d) => out.push(d));
+        child.stderr.on("data", (d) => err.push(d));
+        child.on("error", reject);
+        child.on("close", (code) =>
+          resolve({
+            code,
+            stdout: Buffer.concat(out).toString("utf8"),
+            stderr: Buffer.concat(err).toString("utf8"),
+          }),
+        );
+      });
+      assert.equal(helpProc.code, 0);
+      assert.equal(
+        helpProc.stderr.includes("MODULE_TYPELESS_PACKAGE_JSON"),
+        false,
+        `Unexpected typeless package warning: ${helpProc.stderr}`,
+      );
+      assert.ok(helpProc.stdout.includes("dropbox upload"));
+      assert.ok(helpProc.stdout.includes("transfers list"));
+      assert.ok(helpProc.stdout.includes("gateward burn"));
+
+      // CLI API key for alice
+      const cliKeyRes = await alice.req("/api/developer/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "E2E M11.5 CLI Key",
+          scopes: ["transfers:read", "transfers:write"],
+        }),
+      });
+      assert.equal(cliKeyRes.status, 201);
+      const cliApiKey = cliKeyRes.json.token;
+
+      // Personal Dropbox + Intake via CLI
+      const cliBoxRes = await alice.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "CLI Personal Intake Box",
+          max_size_bytes: 5 * 1024 * 1024,
+          max_submissions: 5,
+          ttl_seconds: 86400,
+          intake_schema: [
+            { key: "client", label: "Client Name", kind: "text", required: true },
+          ],
+        }),
+      });
+      assert.equal(cliBoxRes.status, 201);
+      const cliBoxId = cliBoxRes.json.dropbox.id;
+      createdDropboxIds.push(cliBoxId);
+
+      const cliTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gw-cli-m115-"));
+      const cliSampleFile = path.join(cliTmpDir, "engagement-letter.txt");
+      const cliSampleContent = "zero-knowledge-cli-dropbox-upload-payload";
+      fs.writeFileSync(cliSampleFile, cliSampleContent, "utf8");
+
+      const runCli = (args) =>
+        execFileSync(
+          process.execPath,
+          [path.join(process.cwd(), "bin", "gateward.mjs"), ...args],
+          { encoding: "utf8" },
+        );
+
+      const cliPersonalRaw = runCli([
+        "dropbox",
+        "upload",
+        `${BASE_URL}/u/${cliBoxId}`,
+        cliSampleFile,
+        "--intake",
+        "client=CLI Intake Co",
+        "--json",
+      ]);
+      const cliPersonalOut = JSON.parse(cliPersonalRaw.trim());
+      assert.equal(cliPersonalOut.dropbox_id, cliBoxId);
+      assert.equal(cliPersonalOut.status, "active");
+      assert.equal(cliPersonalOut.intake_count, 1);
+      createdTransferIds.push(cliPersonalOut.transfer_uuid);
+
+      // Verify Alice decrypts CLI dropbox submission + encrypted intake
+      const [cliDecRes, aliceBoxForCli] = await Promise.all([
+        alice.req(`/api/transfers/${cliPersonalOut.transfer_uuid}/decrypt-inbound`, {
+          method: "POST",
+        }),
+        alice.req("/api/dropboxes"),
+      ]);
+      assert.equal(cliDecRes.status, 200);
+      assert.equal(aliceBoxForCli.status, 200);
+      const alicePrivForCli = await unwrapPrivateKeyWithKek(
+        aliceBundle.password,
+        aliceBoxForCli.json.account_keys.kdfSalt,
+        aliceBoxForCli.json.account_keys.encryptedPrivateKey,
+      );
+      const cliMtk = await unwrapMtkForRecipient(
+        b64uDecode(cliDecRes.json.wrapped_mtk),
+        b64uDecode(cliDecRes.json.ephemeral_public_key),
+        alicePrivForCli,
+        cliPersonalOut.transfer_uuid,
+      );
+      const cliKeys = await deriveTransferKeys(cliMtk, cliPersonalOut.transfer_uuid);
+      const cliMeta = JSON.parse(
+        textDecoder.decode(
+          await decryptAesGcm(
+            cliKeys.metadataKey,
+            b64uDecode(cliDecRes.json.encrypted_metadata),
+            textEncoder.encode(cliPersonalOut.transfer_uuid),
+          ),
+        ),
+      );
+      assert.equal(cliMeta.intakeResponses[0].value, "CLI Intake Co");
+
+      assert.ok(e2eQuorumDropboxId, "Expected Scenario 19 quorum dropbox ID");
+      const cliQuorumRaw = runCli([
+        "dropbox",
+        "upload",
+        `${BASE_URL}/u/${e2eQuorumDropboxId}`,
+        cliSampleFile,
+        "--json",
+      ]);
+      const cliQuorumOut = JSON.parse(cliQuorumRaw.trim());
+      assert.equal(cliQuorumOut.dropbox_id, e2eQuorumDropboxId);
+      assert.equal(cliQuorumOut.is_team, true);
+      assert.equal(cliQuorumOut.quorum_threshold, 2);
+      createdTransferIds.push(cliQuorumOut.transfer_uuid);
+
+      // Send a disposable transfer via CLI to verify `transfers list` + `burn`
+      const cliOutRaw = runCli([
+        "send",
+        cliSampleFile,
+        "--api-key",
+        cliApiKey,
+        "--server",
+        BASE_URL,
+        "--json",
+      ]);
+      const cliOutJson = JSON.parse(cliOutRaw.trim());
+      createdTransferIds.push(cliOutJson.transfer_uuid);
+
+      const cliListRaw = runCli([
+        "transfers",
+        "list",
+        "--status",
+        "active",
+        "--limit",
+        "20",
+        "--api-key",
+        cliApiKey,
+        "--server",
+        BASE_URL,
+        "--json",
+      ]);
+      const cliListJson = JSON.parse(cliListRaw.trim());
+      assert.ok(
+        cliListJson.transfers.some((t) => t.id === cliOutJson.transfer_uuid),
+      );
+
+      const cliBurnRaw = runCli([
+        "burn",
+        cliOutJson.transfer_uuid,
+        "--api-key",
+        cliApiKey,
+        "--server",
+        BASE_URL,
+        "--json",
+      ]);
+      const cliBurnJson = JSON.parse(cliBurnRaw.trim());
+      assert.equal(cliBurnJson.transfer_uuid, cliOutJson.transfer_uuid);
+      assert.equal(cliBurnJson.status, "burned");
+      assert.equal(cliBurnJson.purged, true);
+      await assertS3Gone(s3, cliOutJson.transfer_uuid);
+
+      fs.rmSync(cliTmpDir, { recursive: true, force: true });
+
+      // 21c. Custom Domain Cache Invalidation on Delete (real server proxy check)
+      const cacheUserEmail = `m115-cache-${Date.now()}@example.com`;
+      const cacheUserBundle = await createAccountBundle(cacheUserEmail, "Cache$ecret2026!");
+      const cacheJar = new ClientJar("198.51.100.234");
+      const cacheSignup = await cacheJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", cacheJar.forwardedIp)),
+        },
+        body: JSON.stringify({
+          email: cacheUserBundle.email,
+          kdf_salt: b64uEncode(cacheUserBundle.kdfSalt),
+          auth_verifier: b64uEncode(cacheUserBundle.authVerifier),
+          public_key: b64uEncode(cacheUserBundle.publicKey),
+          encrypted_private_key: b64uEncode(cacheUserBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            cacheUserBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(cacheSignup.status, 201);
+      cacheUserBundle.id = cacheSignup.json.user.id;
+      createdUserIds.push(cacheUserBundle.id);
+
+      assert.equal(
+        (
+          await cacheJar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+      const cacheOrgRes = await cacheJar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Cache Invalidation Org" }),
+      });
+      assert.equal(cacheOrgRes.status, 201);
+      const cacheOrgId = cacheOrgRes.json.organization.id;
+      createdOrgIds.push(cacheOrgId);
+
+      const cacheHost = `cache-${Date.now()}.acmecpa.example`;
+      const cacheDomAdd = await cacheJar.req(`/api/orgs/${cacheOrgId}/domains`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: cacheHost }),
+      });
+      assert.equal(cacheDomAdd.status, 201);
+      const cacheDomId = cacheDomAdd.json.domain.id;
+      const cacheDomVer = await cacheJar.req(
+        `/api/orgs/${cacheOrgId}/domains/${cacheDomId}/verify`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dev_override_txt: cacheDomAdd.json.domain.verificationToken,
+          }),
+        },
+      );
+      assert.equal(cacheDomVer.status, 200);
+
+      const cachePersBox = await cacheJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Cache Test Personal Box",
+          max_size_bytes: 5 * 1024 * 1024,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(cachePersBox.status, 201);
+      const cachePersBoxId = cachePersBox.json.dropbox.id;
+      createdDropboxIds.push(cachePersBoxId);
+
+      const hitWithHost = (hostVal) =>
+        new Promise((resolve, reject) => {
+          const req = http.request(
+            {
+              hostname: "127.0.0.1",
+              port: PORT,
+              path: `/api/dropboxes/${cachePersBoxId}/public`,
+              method: "GET",
+              headers: { Host: hostVal },
+            },
+            (res) => {
+              res.resume();
+              res.on("end", () => resolve(res.statusCode));
+            },
+          );
+          req.on("error", reject);
+          req.end();
+        });
+
+      // Bound to verified custom domain -> non-org dropbox blocked (410) & cached in proxy memory
+      assert.equal(await hitWithHost(cacheHost), 410);
+      assert.equal(await hitWithHost(cacheHost), 410);
+
+      // Delete custom domain -> cache immediately invalidated without waiting 30s!
+      const delCacheDom = await cacheJar.req(
+        `/api/orgs/${cacheOrgId}/domains/${cacheDomId}`,
+        { method: "DELETE" },
+      );
+      assert.equal(delCacheDom.status, 200);
+      assert.equal(await hitWithHost(cacheHost), 200);
+
+      // 21d. Standalone Worker Daemon `--once` + email.send payload scrubbing
+      const workerEmailAddr = `worker-daemon-${Date.now()}@example.com`;
+      const workerEmailJob = await pool.query(
+        `INSERT INTO background_jobs (job_type, payload_json, max_attempts)
+         VALUES ($1, $2::jsonb, 3)
+         RETURNING id`,
+        [
+          "email.send",
+          JSON.stringify({
+            to: workerEmailAddr,
+            subject: "Gateward Worker Daemon Delivery",
+            text: "Delivered asynchronously by scripts/worker.mjs",
+            html: "<p>Delivered asynchronously by scripts/worker.mjs</p>",
+          }),
+        ],
+      );
+      const workerJobId = workerEmailJob.rows[0].id;
+      createdJobIds.push(workerJobId);
+
+      const workerStdout = execFileSync(
+        process.execPath,
+        [path.join(process.cwd(), "scripts", "worker.mjs"), "--once"],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            DATABASE_URL,
+            S3_ENDPOINT,
+            S3_ACCESS_KEY_ID,
+            S3_SECRET_ACCESS_KEY,
+            S3_BUCKET,
+            SMTP_HOST,
+            SMTP_PORT,
+            SMTP_SECURE,
+            SMTP_FROM,
+          },
+        },
+      );
+      assert.ok(workerStdout.includes("[gateward-worker] once complete"));
+
+      const workerJobRow = await pool.query(
+        `SELECT status, payload_json FROM background_jobs WHERE id = $1`,
+        [workerJobId],
+      );
+      assert.equal(workerJobRow.rows[0].status, "completed");
+      assert.deepEqual(workerJobRow.rows[0].payload_json, {});
+
+      const workerEmailDelivered = await waitForMailpitMessage(
+        workerEmailAddr,
+        "Worker Daemon Delivery",
+      );
+      assert.ok(workerEmailDelivered);
+
+      console.log(
+        "[21/21] M11.5 Production Hardening (Web Crypto PoW + replay lock, CLI dropbox upload/list/burn & zero typeless warning, domain cache invalidation & standalone worker --once) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {
@@ -5879,6 +6389,7 @@ async function main() {
         }
       }
       await pool.query(`DELETE FROM rate_limits`).catch(() => undefined);
+      await pool.query(`DELETE FROM pow_consumed_nonces`).catch(() => undefined);
       if (createdJobIds.length > 0) {
         await pool.query(
           `DELETE FROM background_jobs WHERE id = ANY($1::uuid[])`,

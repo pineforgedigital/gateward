@@ -1,7 +1,7 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
-import { sendEmail } from "@/lib/email/mailer";
+import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderOrgInviteEmail } from "@/lib/email/templates";
 import {
   checkOrgSeatEntitlement,
@@ -244,7 +244,7 @@ export async function POST(
     });
 
     const teamUrl = `${resolveAppOrigin(request)}/app/team`;
-    await sendEmail(
+    await sendEmailWithRetryFallback(
       renderOrgInviteEmail({
         to: result.member.email,
         organizationName: result.orgName,

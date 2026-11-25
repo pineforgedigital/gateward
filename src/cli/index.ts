@@ -1,8 +1,11 @@
 import { parseCliArgs } from "@/cli/args";
 import { executeAuditVerifyCommand } from "@/cli/commands/audit-verify";
+import { executeBurnCommand } from "@/cli/commands/burn";
+import { executeDropboxUploadCommand } from "@/cli/commands/dropbox-upload";
 import { executeReceiptVerifyCommand } from "@/cli/commands/receipt-verify";
 import { executeReceiveCommand } from "@/cli/commands/receive";
 import { executeSendCommand } from "@/cli/commands/send";
+import { executeTransfersListCommand } from "@/cli/commands/transfers-list";
 
 const HELP_TEXT = `Gateward Zero-Knowledge CLI
 
@@ -22,6 +25,22 @@ Usage:
     --pin <pin>          Unlock a PIN-protected transfer
     --out <dir>          Output directory (defaults to current directory)
     --stdout             Stream decrypted bytes directly to stdout
+
+  gateward dropbox upload <url> <files...> [options]
+    --intake key=value   Encrypted intake field response (repeatable)
+    --json               Print structured JSON result
+
+  gateward transfers list [options]
+    --status <filter>    all | active | burned | expired (default all)
+    --limit <1..100>     Maximum transfers to return (default 50)
+    --api-key <key>      Developer API key (or GATEWARD_API_KEY env var)
+    --server <url>       Server origin (or GATEWARD_SERVER_URL env var)
+    --json               Print structured JSON result
+
+  gateward burn <transfer-uuid> [options]
+    --api-key <key>      Developer API key (or GATEWARD_API_KEY env var)
+    --server <url>       Server origin (or GATEWARD_SERVER_URL env var)
+    --json               Print structured JSON result
 
   gateward audit verify <file.json> [--json]
     Offline SHA-256 hash-chain verifier for Gateward audit logs
@@ -59,6 +78,21 @@ export async function runCli(argv: readonly string[]): Promise<void> {
 
     if (cmd.kind === "receipt_verify") {
       process.exitCode = await executeReceiptVerifyCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "dropbox_upload") {
+      process.exitCode = await executeDropboxUploadCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "transfers_list") {
+      process.exitCode = await executeTransfersListCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "burn") {
+      process.exitCode = await executeBurnCommand(cmd);
       return;
     }
   } catch (err) {

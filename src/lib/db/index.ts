@@ -61,3 +61,15 @@ export async function withTransaction<T>(
     client.release();
   }
 }
+
+/**
+ * Gracefully drains and closes the shared PostgreSQL pool (used by standalone workers/scripts).
+ */
+export async function closePool(): Promise<void> {
+  const pool = globalThis.__gatewardPgPool;
+  if (!pool) {
+    return;
+  }
+  globalThis.__gatewardPgPool = undefined;
+  await pool.end();
+}

@@ -9,8 +9,85 @@ const RESERVED_LOCAL_SUFFIXES = [".local", ".internal", ".localhost", ".arpa"];
 
 export const CUSTOM_ORG_ID_HEADER = "x-gateward-custom-org-id";
 export const CUSTOM_HOSTNAME_HEADER = "x-gateward-custom-hostname";
+export const CUSTOM_DOMAIN_CACHE_TTL_MS = 30_000;
+export const CUSTOM_DOMAIN_CACHE_MAX_ENTRIES = 500;
 
 export type TxtResolver = (hostname: string) => Promise<string[][]>;
+
+interface DomainCacheEntry {
+  readonly value: { orgId: string; hostname: string } | null;
+  readonly expiresAtMs: number;
+}
+
+declare global {
+  var __gatewardCustomDomainCache: Map<string, DomainCacheEntry> | undefined;
+}
+
+function getCustomDomainCacheMap(): Map<string, DomainCacheEntry> {
+  if (!globalThis.__gatewardCustomDomainCache) {
+    globalThis.__gatewardCustomDomainCache = new Map<string, DomainCacheEntry>();
+  }
+  return globalThis.__gatewardCustomDomainCache;
+}
+
+function readCachedDomain(
+  hostname: string,
+  nowMs: number,
+): DomainCacheEntry | null {
+  const cache = getCustomDomainCacheMap();
+  const entry = cache.get(hostname);
+  if (!entry) {
+    return null;
+  }
+  if (entry.expiresAtMs <= nowMs) {
+    cache.delete(hostname);
+    return null;
+  }
+  // Refresh LRU recency.
+  cache.delete(hostname);
+  cache.set(hostname, entry);
+  return entry;
+}
+
+function writeCachedDomain(
+  hostname: string,
+  value: { orgId: string; hostname: string } | null,
+  nowMs: number,
+): void {
+  const cache = getCustomDomainCacheMap();
+  if (cache.has(hostname)) {
+    cache.delete(hostname);
+  } else if (cache.size >= CUSTOM_DOMAIN_CACHE_MAX_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(hostname, {
+    value,
+    expiresAtMs: nowMs + CUSTOM_DOMAIN_CACHE_TTL_MS,
+  });
+}
+
+/**
+ * Evicts a normalized custom hostname (or the entire cache when omitted)
+ * immediately on verify/delete mutations.
+ */
+export function invalidateCustomDomainCache(hostname?: string): void {
+  const cache = getCustomDomainCacheMap();
+  if (!hostname) {
+    cache.clear();
+    return;
+  }
+  const normalized = normalizeCustomHostname(hostname);
+  if (normalized) {
+    cache.delete(normalized);
+  }
+}
+
+export function getCustomDomainCacheSize(): number {
+  return getCustomDomainCacheMap().size;
+}
 
 /**
  * Normalizes a candidate hostname or `Host` header (strips port & trailing dot, lowercases).
@@ -220,12 +297,16 @@ export async function verifyCustomDomainTxt(
 
 /**
  * Resolves a verified tenant organization ID for a non-primary `Host` header.
- * Short-circuits before touching Postgres for primary app hosts and fails open
- * (returns `null`) on unexpected DB errors so health/root routing stay resilient.
+ * Short-circuits before touching Postgres for primary app hosts, uses a bounded
+ * 30s/500-entry TTL cache, and fails open (`null`) WITHOUT caching on transient DB errors.
  */
 export async function resolveVerifiedCustomDomainOrgId(
   rawHost: string | null | undefined,
   env: Record<string, string | undefined> = process.env,
+  options?: {
+    nowMs?: number;
+    queryFn?: typeof query<{ organization_id: string }>;
+  },
 ): Promise<{ orgId: string; hostname: string } | null> {
   if (!rawHost || isPrimaryAppHost(rawHost, env)) {
     return null;
@@ -235,8 +316,15 @@ export async function resolveVerifiedCustomDomainOrgId(
     return null;
   }
 
+  const nowMs = options?.nowMs ?? Date.now();
+  const cached = readCachedDomain(hostname, nowMs);
+  if (cached !== null) {
+    return cached.value;
+  }
+
+  const runQuery = options?.queryFn ?? query<{ organization_id: string }>;
   try {
-    const res = await query<{ organization_id: string }>(
+    const res = await runQuery(
       `SELECT organization_id
        FROM org_custom_domains
        WHERE hostname = $1
@@ -245,7 +333,10 @@ export async function resolveVerifiedCustomDomainOrgId(
       [hostname],
     );
     const orgId = res.rows[0]?.organization_id;
-    return orgId ? { orgId, hostname } : null;
+    const resolved = orgId ? { orgId, hostname } : null;
+    // Only cache negative (`null`) resolutions when Postgres succeeded cleanly with 0 rows.
+    writeCachedDomain(hostname, resolved, nowMs);
+    return resolved;
   } catch {
     return null;
   }

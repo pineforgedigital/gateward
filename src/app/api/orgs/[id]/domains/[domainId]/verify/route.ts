@@ -9,6 +9,7 @@ import {
 import { normalizePlanTier } from "@/lib/entitlements/plans";
 import {
   buildDomainVerificationTxtName,
+  invalidateCustomDomainCache,
   verifyCustomDomainTxt,
 } from "@/lib/orgs/domains";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
@@ -172,6 +173,8 @@ export async function POST(
 
     return row;
   });
+
+  invalidateCustomDomainCache(updated.hostname);
 
   return jsonNoStore({
     domain: {

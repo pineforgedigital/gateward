@@ -37,6 +37,31 @@ export interface ParsedReceiptVerifyCommand {
   readonly json: boolean;
 }
 
+export interface ParsedDropboxUploadCommand {
+  readonly kind: "dropbox_upload";
+  readonly url: string;
+  readonly files: readonly string[];
+  readonly intake: Readonly<Record<string, string>>;
+  readonly json: boolean;
+}
+
+export interface ParsedTransfersListCommand {
+  readonly kind: "transfers_list";
+  readonly status: "all" | "active" | "burned" | "expired";
+  readonly limit: number;
+  readonly apiKey: string | null;
+  readonly serverUrl: string | null;
+  readonly json: boolean;
+}
+
+export interface ParsedBurnCommand {
+  readonly kind: "burn";
+  readonly transferId: string;
+  readonly apiKey: string | null;
+  readonly serverUrl: string | null;
+  readonly json: boolean;
+}
+
 export interface ParsedHelpCommand {
   readonly kind: "help";
 }
@@ -46,12 +71,20 @@ export type ParsedCliCommand =
   | ParsedReceiveCommand
   | ParsedAuditVerifyCommand
   | ParsedReceiptVerifyCommand
+  | ParsedDropboxUploadCommand
+  | ParsedTransfersListCommand
+  | ParsedBurnCommand
   | ParsedHelpCommand;
 
 export interface ParsedMagicLink {
   readonly origin: string;
   readonly transferUuid: string;
   readonly fragmentKey: string;
+}
+
+export interface ParsedDropboxPublicUrl {
+  readonly origin: string;
+  readonly dropboxId: string;
 }
 
 const UUID_REGEX =
@@ -119,6 +152,35 @@ export function parseTransferMagicUrl(rawUrl: string): ParsedMagicLink {
     origin: parsed.origin,
     transferUuid: transferUuid.toLowerCase(),
     fragmentKey,
+  };
+}
+
+/**
+ * Parses a public Gateward Dropbox URL (`<origin>/u/<dropbox-uuid>`).
+ */
+export function parseDropboxPublicUrl(rawUrl: string): ParsedDropboxPublicUrl {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("Invalid dropbox URL.");
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Dropbox URL must use http:// or https://.");
+  }
+
+  const pathMatch = /^\/u\/([^/]+)\/?$/.exec(parsed.pathname);
+  const dropboxId = pathMatch?.[1] ?? "";
+  if (!UUID_REGEX.test(dropboxId)) {
+    throw new Error(
+      "Dropbox URL must follow <origin>/u/<dropbox-uuid> format.",
+    );
+  }
+
+  return {
+    origin: parsed.origin,
+    dropboxId: dropboxId.toLowerCase(),
   };
 }
 
@@ -335,6 +397,154 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
       kind: "receipt_verify",
       filePath,
       publicKey,
+      json,
+    };
+  }
+
+  if (subcommand === "dropbox" && argv[1] === "upload") {
+    let url: string | null = null;
+    const files: string[] = [];
+    const intake: Record<string, string> = {};
+    let json = false;
+
+    for (let i = 2; i < argv.length; i++) {
+      const arg = argv[i]!;
+      if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg === "--json") {
+        json = true;
+      } else if (arg === "--intake") {
+        const pair = consumeFlagValue(argv, i, arg);
+        const eqIdx = pair.indexOf("=");
+        if (eqIdx <= 0) {
+          throw new Error('--intake requires key=value format (e.g. --intake client="Acme").');
+        }
+        const key = pair.slice(0, eqIdx).trim();
+        const value = pair.slice(eqIdx + 1);
+        if (!key) {
+          throw new Error("--intake key cannot be empty.");
+        }
+        intake[key] = value;
+        i += 1;
+      } else if (arg.startsWith("-")) {
+        throw new Error(`Unknown option for dropbox upload: ${arg}`);
+      } else if (!url) {
+        url = arg;
+      } else {
+        files.push(arg);
+      }
+    }
+
+    if (!url) {
+      throw new Error("dropbox upload requires a public dropbox URL (<origin>/u/<id>).");
+    }
+    if (files.length === 0) {
+      throw new Error("dropbox upload requires at least one file path.");
+    }
+    parseDropboxPublicUrl(url);
+
+    return {
+      kind: "dropbox_upload",
+      url,
+      files,
+      intake,
+      json,
+    };
+  }
+
+  if (subcommand === "transfers" && argv[1] === "list") {
+    let status: "all" | "active" | "burned" | "expired" = "all";
+    let limit = 50;
+    let apiKey: string | null = null;
+    let serverUrl: string | null = null;
+    let json = false;
+
+    for (let i = 2; i < argv.length; i++) {
+      const arg = argv[i]!;
+      if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg === "--json") {
+        json = true;
+      } else if (arg === "--status") {
+        const rawStatus = consumeFlagValue(argv, i, arg).trim().toLowerCase();
+        if (
+          rawStatus !== "all" &&
+          rawStatus !== "active" &&
+          rawStatus !== "burned" &&
+          rawStatus !== "expired"
+        ) {
+          throw new Error("--status must be one of: all, active, burned, expired.");
+        }
+        status = rawStatus;
+        i += 1;
+      } else if (arg === "--limit") {
+        const rawLimit = consumeFlagValue(argv, i, arg).trim();
+        if (!/^\d+$/.test(rawLimit)) {
+          throw new Error("--limit must be an integer between 1 and 100.");
+        }
+        const parsedLimit = Number.parseInt(rawLimit, 10);
+        if (parsedLimit < 1 || parsedLimit > 100) {
+          throw new Error("--limit must be between 1 and 100.");
+        }
+        limit = parsedLimit;
+        i += 1;
+      } else if (arg === "--api-key") {
+        apiKey = consumeFlagValue(argv, i, arg).trim();
+        i += 1;
+      } else if (arg === "--server") {
+        serverUrl = consumeFlagValue(argv, i, arg).trim();
+        i += 1;
+      } else {
+        throw new Error(`Unknown option for transfers list: ${arg}`);
+      }
+    }
+
+    return {
+      kind: "transfers_list",
+      status,
+      limit,
+      apiKey,
+      serverUrl,
+      json,
+    };
+  }
+
+  if (subcommand === "burn") {
+    let transferId: string | null = null;
+    let apiKey: string | null = null;
+    let serverUrl: string | null = null;
+    let json = false;
+
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i]!;
+      if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg === "--json") {
+        json = true;
+      } else if (arg === "--api-key") {
+        apiKey = consumeFlagValue(argv, i, arg).trim();
+        i += 1;
+      } else if (arg === "--server") {
+        serverUrl = consumeFlagValue(argv, i, arg).trim();
+        i += 1;
+      } else if (arg.startsWith("-")) {
+        throw new Error(`Unknown option for burn: ${arg}`);
+      } else if (!transferId) {
+        transferId = arg.trim().toLowerCase();
+      } else {
+        throw new Error(`Unexpected positional argument: ${arg}`);
+      }
+    }
+
+    if (!transferId || !UUID_REGEX.test(transferId)) {
+      throw new Error("burn requires a valid transfer UUID.");
+    }
+
+    return {
+      kind: "burn",
+      transferId,
+      apiKey,
+      serverUrl,
       json,
     };
   }

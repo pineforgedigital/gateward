@@ -224,6 +224,8 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
   );
   const rateLimitsPurged = expiredRateLimitsRes.rowCount ?? 0;
 
+  await query(`DELETE FROM pow_consumed_nonces WHERE expires_at <= NOW()`);
+
   await query(`DELETE FROM quorum_ceremonies WHERE expires_at <= NOW()`);
 
   return {

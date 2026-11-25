@@ -5,6 +5,7 @@ import {
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -39,6 +40,9 @@ export async function POST(
 ): Promise<Response> {
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.dropboxInit);
   if (limited) return limited;
+
+  const powBlocked = await enforcePow(request, "dropbox_init");
+  if (powBlocked) return powBlocked;
 
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
