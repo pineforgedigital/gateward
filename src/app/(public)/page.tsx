@@ -1,65 +1,64 @@
 import Link from "next/link";
+import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
+import { Badge, buttonStyles, Card } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
-
-const THREE_STEPS = [
-  {
-    step: "01",
-    title: "Encrypt Locally in RAM",
-    description:
-      "Your browser generates a 256-bit Master Transfer Key via native Web Crypto, packs single files or multi-file bundles in 5 MiB AES-256-GCM chunks, and wraps KEK-protected workspace labels locally.",
-  },
-  {
-    step: "02",
-    title: "Deliver via Split-Key or X25519",
-    description:
-      "Choose an accountless #fragment link, Split-Key Email Delivery (with 6-digit OTP + 15s Undo-Send), Verified Contact Drops, or branded multi-recipient Team Dropboxes.",
-  },
-  {
-    step: "03",
-    title: "Preview, Shred & Audit",
-    description:
-      "Inspect images, text, and PDFs via Zero-Disk RAM Previews, auto-burn within 1 hour to 7 days max, trigger the Kill Switch anytime, and verify every SHA-256 hash-chained audit event.",
-  },
-] as const;
 
 const CAPABILITIES = [
   {
     badge: "Split-Key Email + Undo-Send",
     title: "Two-Key Turn email delivery with 6-digit OTP",
     description:
-      "Your link carries only #KeyA while KeyB rests on Gateward until the recipient confirms a single-use 6-digit OTP—plus a 15-second Undo-Send buffer before email dispatch.",
+      "Your link carries only #KeyA while KeyB rests on Gateward until the recipient confirms a single-use 6-digit OTP — plus a 15-second Undo-Send buffer before dispatch.",
   },
   {
-    badge: "Multi-File & RAM Previews",
-    title: "Zero-ZIP encrypted bundles & Zero-Disk inspector",
+    badge: "Team & Shamir Quorum",
+    title: "M-of-N GF(256) team dropboxes & RBAC",
     description:
-      "Stream up to 50 files in sequential 5 MiB AES-GCM chunks without loading full files into memory, and preview images, PDFs, or text in isolated Blob frames before downloading.",
+      "External /u/[id] uploaders wrap keys for every active teammate or split secrets via M-of-N Shamir quorum policies so M approvals must finalize before decryption.",
   },
   {
-    badge: "Team Dropboxes & RBAC",
-    title: "Multi-recipient X25519 intake portals for firms",
+    badge: "Exchange Rooms (/r/[id])",
+    title: "Bi-directional client handoff rooms",
     description:
-      "Create organizations with Owner/Admin/Member roles. External /u/[id] uploaders wrap keys independently for every active teammate, and revoked members lose access immediately.",
+      "Share one #roomKey link (plus optional 2FA PIN) for multi-turn encrypted notes and 5 MiB streamed files with 5-strike auto-burn and signed shredding receipts.",
   },
   {
-    badge: "Tamper-Evident Audit Chain",
-    title: "Per-user SHA-256 linked event ledger",
+    badge: "Ed25519 & Audit Chains",
+    title: "Signed shredding receipts & SHA-256 chains",
     description:
-      "Every creation, reveal, download, PIN failure, burn, and purge links into a serialized SHA-256 hash chain verifiable in your browser or offline in /verify.",
+      "Every transfer and room purge emits an Ed25519 shredding receipt alongside SHA-256 linked user & org governance chains verifiable offline in /verify.",
   },
   {
-    badge: "Passkey PRF Unlock",
-    title: "One-tap Touch ID / Windows Hello vault access",
+    badge: "BYOS S3/R2 & Custom Domains",
+    title: "Your storage bucket, your domain, zero keys sent",
     description:
-      "Bind your X25519 identity key and KEK to WebAuthn PRF hardware secrets so biometric verification unlocks inbound drops and encrypted labels with zero storage persistence.",
+      "Route presigned ciphertext to AES-GCM wrapped BYOS S3/R2 storage and isolate tenant portals on TXT-verified custom hostnames with branded accents.",
   },
   {
-    badge: "Verified Contacts & 2FA PINs",
-    title: "Out-of-band fingerprints & 5-strike auto-burn",
+    badge: "Org Policies & Passkey PRF",
+    title: "Biometric vault unlock & workspace guardrails",
     description:
-      "Verify coworker X25519 SHA-256 fingerprints for direct inbox drops, or attach optional 600k PBKDF2 passcodes that shred S3 chunks after 5 wrong guesses.",
+      "Enforce mandatory 2FA PINs, TTL ceilings, and Burn After Viewing across your org while unlocking X25519 vault keys via Touch ID or Windows Hello WebAuthn PRF.",
+  },
+  {
+    badge: "Bundles & RAM Previews",
+    title: "Zero-ZIP bundles & Zero-Disk RAM/OPFS viewer",
+    description:
+      "Stream up to 50 files in sequential 5 MiB chunks, decrypt large payloads through isolated OPFS Web Workers, and inspect text, images, or PDFs in memory.",
+  },
+  {
+    badge: "Zero-CAPTCHA PoW",
+    title: "Baseline Web Worker anti-abuse gating",
+    description:
+      "Protect public signup, OTP requests, dropboxes, and room gates against floods using stateless SHA-256 Proof-of-Work challenges solved silently off the main thread.",
+  },
+  {
+    badge: "API Keys, Webhooks & CLI",
+    title: "Zero-knowledge automation for engineering teams",
+    description:
+      "Mint scoped SHA-256 API keys, receive HMAC-SHA-256 webhooks with SSRF guards and retry queues, and send/drop/burn payloads cleanly from the gateward CLI.",
   },
 ] as const;
 
@@ -67,115 +66,108 @@ export default async function HomePage() {
   const session = await getCurrentSession();
 
   return (
-    <div className="space-y-10">
-      <section className="rounded-lg border border-border bg-surface p-8 sm:p-10">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Zero-Knowledge Transfer &amp; Client Intake Platform
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">
+    <div className="space-y-12">
+      <Card padding="lg" className="sm:p-10">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="accent" size="sm" dot>
+            Zero-Knowledge Transfer &amp; Client Intake Platform
+          </Badge>
+          <Badge variant="neutral" size="sm">
+            100% Native Web Crypto
+          </Badge>
+        </div>
+
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
           Zero-knowledge file, bundle &amp; secret handoffs.
         </h1>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-          An ephemeral armored truck for modern teams — not a password vault.
-          Payloads encrypt strictly in your browser with native Web Crypto
-          AES-256-GCM, support zero-signup client dropboxes, and auto-shred on
-          schedule while proving integrity through SHA-256 audit chains.
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-fg-secondary sm:text-base">
+          An ephemeral armored truck for modern teams — not a password vault or
+          long-term archive. Payloads encrypt strictly in your browser with
+          native Web Crypto AES-256-GCM, support zero-signup client dropboxes
+          and bi-directional Exchange Rooms, and auto-shred on schedule.
         </p>
 
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <Link
             href={session ? "/app" : "/signup"}
-            className="inline-flex items-center justify-center rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className={buttonStyles({ variant: "primary", size: "lg" })}
           >
             {session ? "Open Workspace" : "Create Free Account"}
           </Link>
           <Link
             href="/verify"
-            className="inline-flex items-center justify-center rounded-md border border-accent/40 bg-accent/10 px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent/20"
+            className={buttonStyles({
+              variant: "secondary",
+              size: "lg",
+              className: "border-accent/40 text-accent hover:text-accent",
+            })}
           >
             Inspect Crypto Live (/verify)
           </Link>
           <Link
             href="/solutions"
-            className="inline-flex items-center justify-center rounded-md border border-border bg-elevated px-4 py-2.5 text-sm font-medium text-zinc-200 transition-colors hover:border-accent/60 hover:text-accent"
+            className={buttonStyles({ variant: "outline", size: "lg" })}
           >
             B2B Solutions
           </Link>
           <Link
             href="/pricing"
-            className="inline-flex items-center justify-center rounded-md border border-border bg-canvas px-4 py-2.5 text-sm font-medium text-zinc-300 transition-colors hover:border-zinc-500"
+            className={buttonStyles({ variant: "ghost", size: "lg" })}
           >
             Pricing
           </Link>
         </div>
 
         <dl className="mt-8 grid gap-4 border-t border-border pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded border border-border bg-elevated/60 p-4">
-            <dt className="font-mono text-xs text-muted uppercase">
+          <div className="rounded-md border border-border bg-surface-subtle p-4">
+            <dt className="font-mono text-[11px] text-muted uppercase">
               Encryption
             </dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
+            <dd className="mt-1 font-mono text-sm font-medium text-fg">
               AES-256-GCM · 5 MiB chunks
             </dd>
           </div>
-          <div className="rounded border border-border bg-elevated/60 p-4">
-            <dt className="font-mono text-xs text-muted uppercase">
+          <div className="rounded-md border border-border bg-surface-subtle p-4">
+            <dt className="font-mono text-[11px] text-muted uppercase">
               Key Transport
             </dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
+            <dd className="mt-1 font-mono text-sm font-medium text-fg">
               #fragment, Split-Key &amp; X25519
             </dd>
           </div>
-          <div className="rounded border border-border bg-elevated/60 p-4">
-            <dt className="font-mono text-xs text-muted uppercase">
-              Auditability
+          <div className="rounded-md border border-border bg-surface-subtle p-4">
+            <dt className="font-mono text-[11px] text-muted uppercase">
+              Verifiable Proof
             </dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
-              SHA-256 hash-chained log
+            <dd className="mt-1 font-mono text-sm font-medium text-fg">
+              Ed25519 + SHA-256 chains
             </dd>
           </div>
-          <div className="rounded border border-border bg-elevated/60 p-4">
-            <dt className="font-mono text-xs text-muted uppercase">
-              Vault Unlock
+          <div className="rounded-md border border-border bg-surface-subtle p-4">
+            <dt className="font-mono text-[11px] text-muted uppercase">
+              Vault &amp; Quorum
             </dt>
-            <dd className="mt-1 font-mono text-sm text-zinc-100">
-              Passkey PRF &amp; Split KDF
+            <dd className="mt-1 font-mono text-sm font-medium text-fg">
+              Passkey PRF &amp; GF(256) Shamir
             </dd>
           </div>
         </dl>
-      </section>
+      </Card>
 
       <section aria-labelledby="how-it-works-heading" className="space-y-4">
         <div>
           <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            How Gateward Works
+            Zero-Knowledge Architecture
           </p>
           <h2
             id="how-it-works-heading"
-            className="mt-1 text-xl font-semibold text-zinc-50"
+            className="mt-1 text-xl font-semibold text-fg sm:text-2xl"
           >
-            Client-encrypted delivery in three steps
+            Client-encrypted delivery in three verifiable stages
           </h2>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
-          {THREE_STEPS.map((item) => (
-            <div
-              key={item.step}
-              className="rounded-lg border border-border bg-surface p-6"
-            >
-              <span className="font-mono text-xs font-semibold text-accent">
-                STEP {item.step}
-              </span>
-              <h3 className="mt-2 text-base font-semibold text-zinc-100">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                {item.description}
-              </p>
-            </div>
-          ))}
-        </div>
+        <ArchitectureDiagram />
       </section>
 
       <section aria-labelledby="capabilities-heading" className="space-y-4">
@@ -185,7 +177,7 @@ export default async function HomePage() {
           </p>
           <h2
             id="capabilities-heading"
-            className="mt-1 text-xl font-semibold text-zinc-50"
+            className="mt-1 text-xl font-semibold text-fg sm:text-2xl"
           >
             Built for teams that refuse to trust server-side plaintext
           </h2>
@@ -193,56 +185,58 @@ export default async function HomePage() {
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CAPABILITIES.map((cap) => (
-            <div
-              key={cap.badge}
-              className="rounded-lg border border-border bg-surface p-6"
-            >
-              <span className="inline-block rounded border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent uppercase">
-                {cap.badge}
-              </span>
-              <h3 className="mt-3 text-base font-semibold text-zinc-100">
-                {cap.title}
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                {cap.description}
-              </p>
-            </div>
+            <Card key={cap.badge} padding="md" className="flex flex-col">
+              <div>
+                <Badge variant="accent" size="sm">
+                  {cap.badge}
+                </Badge>
+                <h3 className="mt-3 text-base font-semibold text-fg">
+                  {cap.title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                  {cap.description}
+                </p>
+              </div>
+            </Card>
           ))}
         </div>
       </section>
 
-      <section className="flex flex-col items-start justify-between gap-4 rounded-lg border border-border bg-surface p-6 sm:flex-row sm:items-center sm:p-8">
+      <Card
+        padding="lg"
+        className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"
+      >
         <div>
-          <h2 className="text-base font-semibold text-zinc-100">
+          <h2 className="text-base font-semibold text-fg">
             Don&apos;t take zero-knowledge claims on faith — verify them live
           </h2>
-          <p className="mt-1 text-xs text-zinc-400">
-            Test Gateward&apos;s native Web Crypto AES-256-GCM framing, flip a
-            byte to trigger AEAD rejection, or verify exported SHA-256 audit
-            chains offline in your browser.
+          <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
+            Test AES-256-GCM framing, flip 1 byte to trigger AEAD rejection, split
+            M-of-N GF(256) Shamir shares, or verify Ed25519 receipts and
+            SHA-256 audit chains offline in your browser.
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <Link
             href="/verify"
-            className="rounded-md border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent transition-colors hover:bg-accent/20"
+            className={buttonStyles({ variant: "secondary", size: "sm" })}
           >
             Open /verify Lab
           </Link>
           <Link
             href="/security"
-            className="rounded-md border border-border bg-elevated px-4 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-accent/60 hover:text-accent"
+            className={buttonStyles({ variant: "outline", size: "sm" })}
           >
             Read /security
           </Link>
           <Link
             href={session ? "/app/send" : "/signup"}
-            className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+            className={buttonStyles({ variant: "primary", size: "sm" })}
           >
             {session ? "Send Transfer" : "Get Started"}
           </Link>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

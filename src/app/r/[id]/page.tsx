@@ -1,9 +1,12 @@
 import { headers } from "next/headers";
-import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
+import { PortalShell } from "@/components/branding/PortalShell";
 import { GuestRoomPortal } from "@/components/rooms/GuestRoomPortal";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
-import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import {
+  CUSTOM_HOSTNAME_HEADER,
+  CUSTOM_ORG_ID_HEADER,
+} from "@/lib/orgs/domains";
 import { roomIdSchema } from "@/lib/rooms/validation";
 import {
   buildBrandAccentCss,
@@ -22,6 +25,7 @@ export default async function PublicExchangeRoomPage({
   const hdrs = await headers();
   const nonce = hdrs.get("x-nonce") ?? undefined;
   const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
+  const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
 
   let available = false;
   let pinRequired = false;
@@ -95,24 +99,20 @@ export default async function PublicExchangeRoomPage({
     : null;
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
-      {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
-
-      <BrandedPortalHeader branding={branding} badgeLabel="EXCHANGE ROOM" />
-
-      <main className="mx-auto my-12 w-full max-w-3xl">
-        <GuestRoomPortal
-          roomId={id}
-          available={available}
-          pinRequired={pinRequired}
-          pinSaltB64={pinSaltB64}
-          expiresAtIso={expiresAtIso}
-        />
-      </main>
-
-      <footer className="mx-auto w-full max-w-3xl border-t border-border pt-6 text-xs text-muted">
-        Gateward — A Pineforge Digital product
-      </footer>
-    </div>
+    <PortalShell
+      branding={branding}
+      brandAccentCss={brandAccentCss}
+      nonce={nonce}
+      badgeLabel="EXCHANGE ROOM"
+      customHostname={customHostname}
+    >
+      <GuestRoomPortal
+        roomId={id}
+        available={available}
+        pinRequired={pinRequired}
+        pinSaltB64={pinSaltB64}
+        expiresAtIso={expiresAtIso}
+      />
+    </PortalShell>
   );
 }

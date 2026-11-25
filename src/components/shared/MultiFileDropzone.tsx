@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Button, DownloadIcon } from "@/components/ui";
 import { calculateChunkCount, MAX_BUNDLE_FILES } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
 
@@ -107,18 +108,21 @@ export function MultiFileDropzone({
             appendCandidateFiles(e.dataTransfer.files);
           }
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-6 py-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-6 py-8 text-center transition-colors ${
           isDragging
             ? "border-accent bg-accent/10"
-            : "border-border bg-canvas hover:border-zinc-500"
+            : "border-border-strong bg-surface-subtle hover:border-accent/60"
         }`}
       >
-        <p className="text-sm font-medium text-zinc-200">
+        <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-md border border-border bg-elevated text-accent">
+          <DownloadIcon className="h-4 w-4 rotate-180" />
+        </div>
+        <p className="text-sm font-medium text-fg">
           Drag &amp; drop files here, or click to browse
         </p>
         <p className="mt-1 font-mono text-xs text-muted">{caption}</p>
         {files.length > 0 && (
-          <p className="mt-2 font-mono text-xs text-accent">
+          <p className="mt-2 font-mono text-xs font-medium text-accent">
             {files.length} {files.length === 1 ? "file" : "files"} staged ·{" "}
             {formatBytes(totalBytes)} · {plannedChunks}{" "}
             {plannedChunks === 1 ? "chunk" : "chunks"}
@@ -127,7 +131,7 @@ export function MultiFileDropzone({
       </div>
 
       {files.length > 0 && (
-        <div className="rounded-md border border-border bg-canvas">
+        <div className="rounded-md border border-border bg-surface-subtle">
           <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
             <span className="font-mono text-[11px] text-muted uppercase">
               Bundle Manifest ({files.length}/{maxFiles} files ·{" "}
@@ -137,7 +141,7 @@ export function MultiFileDropzone({
               type="button"
               disabled={disabled}
               onClick={handleClearAll}
-              className="font-mono text-[11px] text-muted hover:text-zinc-200 disabled:opacity-40"
+              className="cursor-pointer font-mono text-[11px] text-muted hover:text-fg disabled:opacity-40"
             >
               Clear All
             </button>
@@ -149,19 +153,21 @@ export function MultiFileDropzone({
                 className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-zinc-200">{file.name}</p>
+                  <p className="truncate font-mono text-fg">{file.name}</p>
                   <p className="font-mono text-[11px] text-muted">
                     {formatBytes(file.size)}
                   </p>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={disabled}
                   onClick={() => handleRemoveAt(idx)}
-                  className="shrink-0 rounded border border-border bg-surface px-2 py-1 font-mono text-[11px] text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40"
+                  className="hover:border-danger/40 hover:text-danger-fg"
                 >
                   Remove
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

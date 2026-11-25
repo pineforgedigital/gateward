@@ -87,8 +87,8 @@
   --color-fg: var(--gw-fg);
   --color-fg-secondary: var(--gw-fg-secondary);
   --color-muted: var(--gw-muted);
-  --color-accent: var(--gw-accent);
-  --color-accent-hover: var(--gw-accent-hover);
+  --color-accent: var(--brand-accent, var(--gw-accent));
+  --color-accent-hover: var(--brand-accent, var(--gw-accent-hover));
   --color-accent-fg: var(--gw-accent-fg);
   --color-accent-light: #0f766e;
   --color-warning: var(--gw-warning);
@@ -113,7 +113,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:not([tabindex="-1"]):focus-visible {
-  outline: 2px solid var(--gw-accent);
+  outline: 2px solid var(--brand-accent, var(--gw-accent));
   outline-offset: 2px;
 }
 
@@ -181,13 +181,13 @@ textarea:focus-visible,
 }
 
 .gw-progress::-webkit-progress-value {
-  background-color: var(--gw-accent);
+  background-color: var(--brand-accent, var(--gw-accent));
   border-radius: 9999px;
   transition: width 200ms ease;
 }
 
 .gw-progress::-moz-progress-bar {
-  background-color: var(--gw-accent);
+  background-color: var(--brand-accent, var(--gw-accent));
   border-radius: 9999px;
 }
 
@@ -220,7 +220,7 @@ textarea:focus-visible,
   background-image: linear-gradient(
     90deg,
     var(--gw-elevated) 0%,
-    var(--gw-accent) 45%,
+    var(--brand-accent, var(--gw-accent)) 45%,
     var(--gw-elevated) 90%
   );
   background-size: 200% 100%;

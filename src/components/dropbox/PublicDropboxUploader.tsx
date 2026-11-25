@@ -3,6 +3,17 @@
 import { useState } from "react";
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CheckCircleIcon,
+  Input,
+  ProgressBar,
+  ShieldIcon,
+  Textarea,
+} from "@/components/ui";
+import {
   buildBundleManifest,
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
@@ -45,6 +56,7 @@ interface UploadProgress {
   completedChunks: number;
   totalChunks: number;
   label: string;
+  indeterminate?: boolean;
 }
 
 interface PublicDropboxUploaderProps {
@@ -63,24 +75,29 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
 
   if (!dropbox) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8">
-        <p className="font-mono text-xs tracking-widest text-muted uppercase">
+      <Card padding="lg">
+        <Badge variant="neutral" size="sm">
           Dropbox Unavailable
-        </p>
-        <h1 className="mt-2 text-xl font-semibold text-zinc-50">
+        </Badge>
+        <h1 className="mt-3 text-xl font-semibold text-fg">
           No longer accepting submissions
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+        <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
           This dropbox is no longer available. It may have expired, reached its
           submission limit, or been closed by the sender.
         </p>
-      </div>
+      </Card>
     );
   }
 
   const activeDropbox = dropbox;
   const intakeFields = activeDropbox.intakeSchema ?? [];
   const totalSelectedBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
+  const isQuorum =
+    Boolean(activeDropbox.isTeam) &&
+    activeDropbox.quorumThreshold !== null &&
+    activeDropbox.quorumThreshold !== undefined &&
+    activeDropbox.quorumThreshold >= 2;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,12 +143,21 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
     setProgress({
       completedChunks: 0,
       totalChunks: chunkCount,
-      label: "Initializing encrypted upload slot...",
+      label: "Solving browser Proof-of-Work challenge off main thread...",
+      indeterminate: true,
     });
 
     const mtk = generateMasterTransferKey();
     try {
       const powHeaders = await buildPowHeaders("dropbox_init");
+
+      setProgress({
+        completedChunks: 0,
+        totalChunks: chunkCount,
+        label: "Initializing encrypted upload slot...",
+        indeterminate: true,
+      });
+
       const initRes = await fetch(`/api/dropboxes/${activeDropbox.id}/init`, {
         method: "POST",
         headers: {
@@ -237,6 +263,12 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
           ? fromBlob(selectedFiles[0]!)
           : fromBlobs(selectedFiles);
 
+      setProgress({
+        completedChunks: 0,
+        totalChunks: chunkCount,
+        label: `Encrypting & uploading chunks (0/${chunkCount})...`,
+      });
+
       await uploadEncryptedChunksParallel({
         source: payloadSource,
         payloadKey: transferKeys.payloadKey,
@@ -329,144 +361,148 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
 
   if (deliveredTransferId) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8">
-        <span className="inline-flex rounded border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-xs text-accent">
-          X25519 + AES-256-GCM DELIVERED
-        </span>
-        <h1 className="mt-3 text-xl font-semibold text-zinc-50 sm:text-2xl">
-          File encrypted &amp; delivered
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-          Your file was encrypted locally in your browser to the dropbox
-          owner&apos;s X25519 public key before upload. Neither Gateward nor
-          storage servers can read it.
+      <Card variant="accent" padding="lg">
+        <div className="flex items-center gap-2">
+          <Badge variant="accent" size="sm" dot>
+            {isQuorum
+              ? `${activeDropbox.quorumThreshold}-of-${activeDropbox.recipients?.length ?? "?"} Shamir Quorum + X25519`
+              : "X25519 + AES-256-GCM DELIVERED"}
+          </Badge>
+        </div>
+        <div className="mt-3 flex items-center gap-2.5">
+          <CheckCircleIcon className="h-5 w-5 shrink-0 text-accent" />
+          <h1 className="text-xl font-semibold text-fg sm:text-2xl">
+            File encrypted &amp; delivered
+          </h1>
+        </div>
+        <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+          Your payload was encrypted locally in your browser to the dropbox
+          recipient keys before upload. Neither Gateward nor storage servers can
+          read it.
         </p>
 
-        <dl className="mt-6 grid gap-3 rounded-md border border-border bg-canvas p-4 text-xs sm:grid-cols-2">
+        <dl className="mt-6 grid gap-3 rounded-md border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
           <div>
             <dt className="font-mono text-muted uppercase">Dropbox</dt>
-            <dd className="mt-1 font-medium text-zinc-100">
-              {activeDropbox.title}
-            </dd>
+            <dd className="mt-1 font-medium text-fg">{activeDropbox.title}</dd>
           </div>
           <div>
             <dt className="font-mono text-muted uppercase">Delivery ID</dt>
-            <dd className="mt-1 font-mono text-zinc-200">
+            <dd className="mt-1 font-mono break-all text-fg">
               {deliveredTransferId}
             </dd>
           </div>
         </dl>
 
         <div className="mt-6 border-t border-border pt-5">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="md"
             onClick={() => setDeliveredTransferId(null)}
-            className="rounded-md border border-border bg-elevated px-4 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-500"
           >
             Send Another File
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
     );
   }
 
-  const percent =
-    progress && progress.totalChunks > 0
-      ? Math.round((progress.completedChunks / progress.totalChunks) * 100)
-      : 0;
-
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-lg border border-border bg-surface p-6 sm:p-8"
-    >
-      <div className="border-b border-border pb-5">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Encrypted File Request
-        </p>
-        <h1 className="mt-1 text-xl font-semibold text-zinc-50 sm:text-2xl">
-          {activeDropbox.title}
-        </h1>
-        {activeDropbox.quorumThreshold && activeDropbox.quorumThreshold >= 2 && (
-          <p className="mt-2 inline-flex rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 font-mono text-[11px] text-sky-300">
-            {activeDropbox.quorumThreshold}-of-
-            {activeDropbox.recipients?.length ?? "?"} Shamir Quorum Policy · M
-            approvals required to decrypt
-          </p>
-        )}
-        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-          No account required. Files are encrypted locally in your browser
-          using X25519 + AES-256-GCM before upload
-          {activeDropbox.isTeam && activeDropbox.recipients
-            ? ` (wrapped independently for ${activeDropbox.recipients.length} active team ${activeDropbox.recipients.length === 1 ? "member" : "members"})`
-            : ""}
-          . Max size:{" "}
-          <span className="font-mono text-zinc-200">
-            {formatBytes(activeDropbox.maxSizeBytes)}
-          </span>
-          .
-        </p>
-      </div>
+    <Card padding="lg">
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="border-b border-border pb-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent" size="sm" dot>
+              Encrypted File Request
+            </Badge>
+            {isQuorum ? (
+              <Badge variant="info" size="sm">
+                {activeDropbox.quorumThreshold}-of-
+                {activeDropbox.recipients?.length ?? "?"} Shamir Quorum Policy
+              </Badge>
+            ) : activeDropbox.isTeam && activeDropbox.recipients ? (
+              <Badge variant="neutral" size="sm">
+                Team X25519 ({activeDropbox.recipients.length}{" "}
+                {activeDropbox.recipients.length === 1 ? "member" : "members"})
+              </Badge>
+            ) : (
+              <Badge variant="neutral" size="sm">
+                Personal X25519
+              </Badge>
+            )}
+          </div>
 
-      {intakeFields.length > 0 && (
-        <div className="mt-6 space-y-4 rounded-md border border-border bg-canvas p-4">
-          <p className="font-mono text-xs text-muted uppercase">
-            Encrypted Intake Prompts (Zero-Knowledge)
+          <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+            {activeDropbox.title}
+          </h1>
+
+          <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+            No account required. Files and intake answers encrypt locally in
+            your browser using X25519 + AES-256-GCM before upload
+            {activeDropbox.isTeam && activeDropbox.recipients
+              ? ` (wrapped independently for ${activeDropbox.recipients.length} active team ${
+                  activeDropbox.recipients.length === 1 ? "member" : "members"
+                }${isQuorum ? `; ${activeDropbox.quorumThreshold} approvals required to decrypt` : ""})`
+              : ""}
+            . Max size:{" "}
+            <span className="font-mono font-medium text-fg">
+              {formatBytes(activeDropbox.maxSizeBytes)}
+            </span>
+            .
           </p>
-          {intakeFields.map((field) => {
-            const inputId = `intake-${field.key}`;
-            const val = intakeValues[field.key] ?? "";
-            return (
-              <div key={field.key}>
-                <label
-                  htmlFor={inputId}
-                  className="block text-xs font-medium text-zinc-200"
-                >
-                  {field.label}
-                  {field.required && (
-                    <span className="ml-1 text-danger">*</span>
-                  )}
-                </label>
-                {field.kind === "textarea" ? (
-                  <textarea
-                    id={inputId}
-                    rows={3}
-                    required={field.required}
-                    maxLength={MAX_INTAKE_VALUE_CHARS}
-                    disabled={isUploading}
-                    value={val}
-                    onChange={(e) =>
-                      setIntakeValues((prev) => ({
-                        ...prev,
-                        [field.key]: e.target.value,
-                      }))
-                    }
-                    className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                  />
-                ) : (
-                  <input
-                    id={inputId}
-                    type="text"
-                    required={field.required}
-                    maxLength={MAX_INTAKE_VALUE_CHARS}
-                    disabled={isUploading}
-                    value={val}
-                    onChange={(e) =>
-                      setIntakeValues((prev) => ({
-                        ...prev,
-                        [field.key]: e.target.value,
-                      }))
-                    }
-                    className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-                  />
-                )}
-              </div>
-            );
-          })}
         </div>
-      )}
 
-      <div className="mt-6">
+        {intakeFields.length > 0 && (
+          <div className="space-y-4 rounded-md border border-border bg-surface-subtle p-4">
+            <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
+              Encrypted Intake Prompts (Zero-Knowledge)
+            </p>
+            {intakeFields.map((field) => {
+              const inputId = `intake-${field.key}`;
+              const val = intakeValues[field.key] ?? "";
+              if (field.kind === "textarea") {
+                return (
+                  <Textarea
+                    key={field.key}
+                    id={inputId}
+                    label={field.label}
+                    required={field.required}
+                    rows={3}
+                    maxLength={MAX_INTAKE_VALUE_CHARS}
+                    disabled={isUploading}
+                    value={val}
+                    onChange={(e) =>
+                      setIntakeValues((prev) => ({
+                        ...prev,
+                        [field.key]: e.target.value,
+                      }))
+                    }
+                  />
+                );
+              }
+              return (
+                <Input
+                  key={field.key}
+                  id={inputId}
+                  type="text"
+                  label={field.label}
+                  required={field.required}
+                  maxLength={MAX_INTAKE_VALUE_CHARS}
+                  disabled={isUploading}
+                  value={val}
+                  onChange={(e) =>
+                    setIntakeValues((prev) => ({
+                      ...prev,
+                      [field.key]: e.target.value,
+                    }))
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+
         <MultiFileDropzone
           inputId="dropbox-file-input"
           files={selectedFiles}
@@ -479,47 +515,42 @@ export function PublicDropboxUploader({ dropbox }: PublicDropboxUploaderProps) {
           onValidationError={(msg) => setErrorMessage(msg)}
           caption="Encrypted in 5 MiB chunks directly in browser RAM (single file or up to 50 bundled files)"
         />
-      </div>
 
-      {progress && (
-        <div
-          className="mt-6 rounded-md border border-border bg-canvas p-4"
-          aria-live="polite"
-        >
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-zinc-200">{progress.label}</span>
-            <span className="font-mono text-accent">{percent}%</span>
+        {progress && (
+          <div
+            className="rounded-md border border-border bg-surface-subtle p-4"
+            aria-live="polite"
+          >
+            <ProgressBar
+              label={progress.label}
+              value={progress.completedChunks}
+              max={Math.max(1, progress.totalChunks)}
+              indeterminate={progress.indeterminate}
+            />
           </div>
-          <progress
-            value={percent}
-            max={100}
-            aria-label={progress.label}
-            className="gw-progress mt-2.5 block"
-          />
-        </div>
-      )}
+        )}
 
-      {errorMessage && (
-        <div
-          role="alert"
-          className="mt-5 rounded-md border border-danger/40 bg-danger/10 p-3.5 text-sm text-rose-200"
-        >
-          {errorMessage}
-        </div>
-      )}
+        {errorMessage && (
+          <AlertBanner variant="danger">{errorMessage}</AlertBanner>
+        )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-        <span className="font-mono text-xs text-muted">
-          Auto-expires 24h after upload
-        </span>
-        <button
-          type="submit"
-          disabled={selectedFiles.length === 0 || isUploading}
-          className="rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {isUploading ? "Encrypting & Uploading..." : "Encrypt & Deliver"}
-        </button>
-      </div>
-    </form>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted">
+            <ShieldIcon className="h-3.5 w-3.5 text-accent" />
+            <span>Auto-expires 24h after upload</span>
+          </span>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={isUploading}
+            loadingLabel="Encrypting & Uploading..."
+            disabled={selectedFiles.length === 0 || isUploading}
+          >
+            Encrypt &amp; Deliver
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

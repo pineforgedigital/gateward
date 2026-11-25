@@ -2,6 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  DownloadIcon,
+  Input,
+  LockIcon,
+  ProgressBar,
+  SendIcon,
+  UnlockIcon,
+} from "@/components/ui";
+import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
   decodeBase64Url,
@@ -53,6 +65,13 @@ interface GuestItemView {
   readonly originalSizeBytes: number;
 }
 
+interface TransferProgressState {
+  label: string;
+  value?: number;
+  max?: number;
+  indeterminate?: boolean;
+}
+
 export function GuestRoomPortal({
   roomId,
   available,
@@ -77,6 +96,7 @@ export function GuestRoomPortal({
   const [noteInput, setNoteInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [progress, setProgress] = useState<TransferProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [gone, setGone] = useState(!available);
 
@@ -84,6 +104,13 @@ export function GuestRoomPortal({
     async (keyBytes: Uint8Array<ArrayBuffer>, pinValue?: string) => {
       setIsBusy(true);
       setErrorMsg(null);
+      setProgress({
+        label: pinRequired
+          ? "Deriving 2FA PIN & solving Proof-of-Work challenge..."
+          : "Solving browser Proof-of-Work & unlocking Exchange Room...",
+        indeterminate: true,
+      });
+
       try {
         let derivedPinKey: Uint8Array<ArrayBuffer> | undefined;
         let pinAuthVerifierB64: string | undefined;
@@ -105,6 +132,12 @@ export function GuestRoomPortal({
           derivedPinKey,
         );
         const powHeaders = await buildPowHeaders("room_access");
+
+        setProgress({
+          label: "Verifying room proof & decrypting room metadata...",
+          indeterminate: true,
+        });
+
         const res = await fetch(`/api/rooms/${roomId}/access`, {
           method: "POST",
           headers: {
@@ -194,6 +227,7 @@ export function GuestRoomPortal({
           err instanceof Error ? err.message : "Failed to unlock room.",
         );
       } finally {
+        setProgress(null);
         setIsBusy(false);
       }
     },
@@ -300,9 +334,14 @@ export function GuestRoomPortal({
     if (!fragmentKey || !roomToken || !selectedFile || isBusy) return;
     setIsBusy(true);
     setErrorMsg(null);
+    const chunkCount = calculateChunkCount(selectedFile.size, CHUNK_SIZE_BYTES);
+    setProgress({
+      label: `Initializing encrypted room file upload (${chunkCount} chunks)...`,
+      indeterminate: true,
+    });
+
     try {
       const itemId = crypto.randomUUID();
-      const chunkCount = calculateChunkCount(selectedFile.size, CHUNK_SIZE_BYTES);
       const initRes = await fetch(`/api/rooms/${roomId}/items/init`, {
         method: "POST",
         headers: {
@@ -339,6 +378,13 @@ export function GuestRoomPortal({
         transferUuid: itemId,
         chunkCount,
         uploadUrls: initData.upload_urls,
+        onProgress: ({ completedChunks, totalChunks }) => {
+          setProgress({
+            label: `Encrypting & uploading ${selectedFile.name} (${completedChunks}/${totalChunks})...`,
+            value: completedChunks,
+            max: totalChunks,
+          });
+        },
       });
 
       const safeName = sanitizeBundleFilename(selectedFile.name);
@@ -357,14 +403,17 @@ export function GuestRoomPortal({
         itemId,
       );
 
-      const compRes = await fetch(`/api/rooms/${roomId}/items/${itemId}/complete`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Gateward-Room-Token": roomToken,
+      const compRes = await fetch(
+        `/api/rooms/${roomId}/items/${itemId}/complete`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Gateward-Room-Token": roomToken,
+          },
+          body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
         },
-        body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
-      });
+      );
       if (!compRes.ok) {
         const err = (await compRes.json().catch(() => null)) as {
           error?: string;
@@ -387,6 +436,7 @@ export function GuestRoomPortal({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "File upload failed.");
     } finally {
+      setProgress(null);
       setIsBusy(false);
     }
   }
@@ -395,6 +445,10 @@ export function GuestRoomPortal({
     if (!fragmentKey || !roomToken || isBusy) return;
     setIsBusy(true);
     setErrorMsg(null);
+    setProgress({
+      label: `Downloading & decrypting ${item.filename ?? "file"}...`,
+      indeterminate: true,
+    });
     try {
       const res = await fetch(
         `/api/rooms/${roomId}/items/${item.id}/download`,
@@ -428,6 +482,11 @@ export function GuestRoomPortal({
       );
       const parts: Uint8Array<ArrayBuffer>[] = [];
       for (let i = 0; i < data.download_urls.length; i++) {
+        setProgress({
+          label: `Decrypting chunk ${i + 1} of ${data.download_urls.length}...`,
+          value: i + 1,
+          max: data.download_urls.length,
+        });
         const chunkRes = await fetch(data.download_urls[i]!);
         if (!chunkRes.ok) {
           throw new Error(`Chunk download ${i + 1} failed.`);
@@ -457,171 +516,278 @@ export function GuestRoomPortal({
       anchor.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to decrypt file.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to decrypt file.",
+      );
     } finally {
+      setProgress(null);
       setIsBusy(false);
     }
   }
 
   if (gone) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8">
-        <p className="font-mono text-xs tracking-widest text-muted uppercase">
+      <Card padding="lg">
+        <Badge variant="neutral" size="sm">
           Room Unavailable
-        </p>
-        <h1 className="mt-2 text-xl font-semibold text-zinc-50">
+        </Badge>
+        <h1 className="mt-3 text-xl font-semibold text-fg">
           This exchange room is no longer available
         </h1>
-        <p className="mt-2 text-sm text-zinc-400">
+        <p className="mt-2 text-sm text-fg-secondary">
           It may have expired or been permanently burned by the sender.
         </p>
-      </div>
+      </Card>
     );
   }
 
   if (missingKey) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8">
-        <p className="font-mono text-xs tracking-widest text-warning uppercase">
+      <Card variant="warning" padding="lg">
+        <Badge variant="warning" size="sm">
           Missing Fragment Key
-        </p>
-        <h1 className="mt-2 text-xl font-semibold text-zinc-50">
+        </Badge>
+        <h1 className="mt-3 text-xl font-semibold text-fg">
           Decryption key `#&lt;roomKey&gt;` missing from URL
         </h1>
-      </div>
+        <p className="mt-2 text-sm text-fg-secondary">
+          Request the complete Exchange Room link from the host. Gateward never
+          receives the URL fragment key.
+        </p>
+      </Card>
     );
   }
 
   if (!roomToken) {
     return (
-      <div className="space-y-4 rounded-lg border border-border bg-surface p-8">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Zero-Knowledge Room Gate
-        </p>
-        <h1 className="text-xl font-semibold text-zinc-50">
-          {pinRequired ? "Enter 2FA PIN to unlock room" : "Unlocking Exchange Room..."}
-        </h1>
-        {errorMsg && (
-          <p role="alert" className="text-xs text-rose-300">
-            {errorMsg}
+      <Card padding="lg" className="space-y-5">
+        <div>
+          <Badge variant="accent" size="sm" dot>
+            Zero-Knowledge Room Gate
+          </Badge>
+          <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+            {pinRequired
+              ? "Enter 2FA PIN to unlock room"
+              : "Unlocking Exchange Room..."}
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+            {pinRequired
+              ? "Your PIN is mixed locally with the URL #roomKey via 600k PBKDF2 + HKDF before verifying room access (5 incorrect attempts auto-burn the room)."
+              : "Deriving your local room access verifier and solving anti-abuse Proof-of-Work off the main thread."}
           </p>
+        </div>
+
+        {progress && (
+          <div className="rounded-md border border-border bg-surface-subtle p-3.5">
+            <ProgressBar
+              label={progress.label}
+              value={progress.value}
+              max={progress.max}
+              indeterminate={progress.indeterminate}
+            />
+          </div>
         )}
+
+        {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
+
         {pinRequired && fragmentKey && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void unlockRoom(fragmentKey, pinInput);
             }}
-            className="flex flex-wrap gap-3"
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
           >
-            <input
-              type="password"
-              required
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Enter room PIN"
-              className="rounded-md border border-border bg-canvas px-3 py-2 text-sm text-zinc-100 focus:border-accent focus:outline-none"
-            />
-            <button
+            <div className="flex-1">
+              <Input
+                id="guest-room-pin"
+                type="password"
+                label="Room 2FA PIN"
+                required
+                monospace
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Enter room PIN"
+              />
+            </div>
+            <Button
               type="submit"
-              disabled={isBusy}
-              className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-40"
+              variant="primary"
+              size="lg"
+              loading={isBusy}
+              loadingLabel="Verifying Proof..."
+              leftIcon={<UnlockIcon className="h-4 w-4" />}
             >
-              {isBusy ? "Verifying Proof..." : "Unlock Exchange Room"}
-            </button>
+              Unlock Exchange Room
+            </Button>
           </form>
         )}
-      </div>
+      </Card>
     );
   }
 
   return (
-    <div className="space-y-6 rounded-lg border border-border bg-surface p-6 sm:p-8">
-      <div className="border-b border-border pb-4">
-        <p className="font-mono text-xs text-accent uppercase">
-          Encrypted Client Room · Expires {expiresAtIso}
-        </p>
-        <h1 className="mt-1 text-xl font-semibold text-zinc-50">{roomTitle}</h1>
-        {roomDescription && (
-          <p className="mt-1 text-sm text-zinc-400">{roomDescription}</p>
-        )}
+    <Card padding="lg" className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent" size="sm" dot>
+              Encrypted Client Room
+            </Badge>
+            {pinRequired && (
+              <Badge variant="info" size="sm">
+                <LockIcon className="mr-1 inline h-3 w-3" />
+                2FA PIN Verified
+              </Badge>
+            )}
+          </div>
+          <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+            {roomTitle}
+          </h1>
+          {roomDescription && (
+            <p className="mt-1.5 text-sm leading-relaxed text-fg-secondary">
+              {roomDescription}
+            </p>
+          )}
+        </div>
+        <div className="text-right font-mono text-[11px] text-muted">
+          <p className="uppercase">Expires</p>
+          <p className="mt-0.5 text-fg-secondary">
+            {new Date(expiresAtIso).toLocaleString()}
+          </p>
+        </div>
       </div>
 
-      {errorMsg && (
-        <p role="alert" className="text-xs text-rose-300">
-          {errorMsg}
-        </p>
+      {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
+
+      {progress && (
+        <div className="rounded-md border border-border bg-surface-subtle p-3.5">
+          <ProgressBar
+            label={progress.label}
+            value={progress.value}
+            max={progress.max}
+            indeterminate={progress.indeterminate}
+          />
+        </div>
       )}
 
       <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
+            Encrypted Exchange Timeline ({items.length})
+          </p>
+        </div>
+
         {items.length === 0 ? (
-          <p className="text-xs text-muted">No encrypted messages or files yet.</p>
+          <div className="rounded-md border border-dashed border-border-strong bg-surface-subtle px-4 py-6 text-center text-xs text-muted">
+            No encrypted messages or files yet. Post a reply note or upload a
+            file below.
+          </div>
         ) : (
-          items.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas p-3 text-xs"
-            >
-              <div className="space-y-1">
-                <span className="font-mono text-[11px] text-accent uppercase">
-                  {item.authorRole} · {item.kind} ·{" "}
-                  {formatBytes(item.originalSizeBytes)}
-                </span>
-                {item.kind === "note" ? (
-                  <p className="whitespace-pre-wrap text-zinc-100">
-                    {item.noteText}
-                  </p>
-                ) : (
-                  <p className="font-mono text-zinc-100">{item.filename}</p>
+          <div className="space-y-2.5">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-md border p-3.5 text-xs ${
+                  item.authorRole === "host"
+                    ? "border-border bg-surface-subtle"
+                    : "border-accent/30 bg-accent/5"
+                }`}
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={item.authorRole === "host" ? "neutral" : "accent"}
+                      size="sm"
+                    >
+                      {item.authorRole}
+                    </Badge>
+                    <span className="font-mono text-[11px] text-muted uppercase">
+                      #{item.seq} · {item.kind} ·{" "}
+                      {formatBytes(item.originalSizeBytes)}
+                    </span>
+                  </div>
+
+                  {item.kind === "note" ? (
+                    <p className="leading-relaxed whitespace-pre-wrap text-fg">
+                      {item.noteText}
+                    </p>
+                  ) : (
+                    <p className="truncate font-mono font-medium text-fg">
+                      {item.filename}
+                    </p>
+                  )}
+                </div>
+
+                {item.kind === "file" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => void handleDownloadFile(item)}
+                    leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                  >
+                    Decrypt &amp; Download
+                  </Button>
                 )}
               </div>
-              {item.kind === "file" && (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void handleDownloadFile(item)}
-                  className="rounded border border-border bg-elevated px-3 py-1 font-mono text-xs text-zinc-100 hover:border-accent"
-                >
-                  Decrypt & Download
-                </button>
-              )}
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 
-      <form onSubmit={handlePostNote} className="flex flex-wrap gap-2">
-        <input
-          type="text"
-          value={noteInput}
-          onChange={(e) => setNoteInput(e.target.value)}
-          placeholder="Post an encrypted reply note..."
-          className="min-w-60 flex-1 rounded-md border border-border bg-canvas px-3 py-2 text-xs text-zinc-100 focus:border-accent focus:outline-none"
-        />
-        <button
+      <form
+        onSubmit={handlePostNote}
+        className="flex flex-col gap-2 border-t border-border pt-5 sm:flex-row sm:items-end"
+      >
+        <div className="flex-1">
+          <Input
+            id="guest-room-note"
+            type="text"
+            label="Encrypted Reply Note"
+            value={noteInput}
+            onChange={(e) => setNoteInput(e.target.value)}
+            placeholder="Post an encrypted reply note..."
+          />
+        </div>
+        <Button
           type="submit"
+          variant="primary"
+          size="md"
           disabled={isBusy || !noteInput.trim()}
-          className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-40"
+          leftIcon={<SendIcon className="h-3.5 w-3.5" />}
         >
           Send Encrypted Note
-        </button>
+        </Button>
       </form>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-        <input
-          type="file"
-          onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-          className="text-xs text-zinc-300"
-        />
-        <button
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-subtle p-4">
+        <div className="space-y-1">
+          <label
+            htmlFor="guest-room-file-input"
+            className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+          >
+            Encrypt &amp; Upload File (5 MiB AES-GCM Chunks)
+          </label>
+          <input
+            id="guest-room-file-input"
+            type="file"
+            disabled={isBusy}
+            onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+            className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-fg"
+          />
+        </div>
+        <Button
           type="button"
+          variant="secondary"
+          size="md"
           disabled={isBusy || !selectedFile}
           onClick={() => void handleUploadFile()}
-          className="rounded-md border border-border bg-elevated px-4 py-2 text-xs font-medium text-zinc-100 hover:border-accent disabled:opacity-40"
         >
-          Encrypt & Upload File
-        </button>
+          Encrypt &amp; Upload File
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }

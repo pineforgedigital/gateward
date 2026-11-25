@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { PLAN_CATALOG, PLAN_TIERS, type PlanTier } from "@/lib/entitlements/plans";
+import { AlertBanner, Badge, buttonStyles, Card } from "@/components/ui";
+import {
+  PLAN_CATALOG,
+  PLAN_TIERS,
+  type PlanTier,
+} from "@/lib/entitlements/plans";
 import { formatBytes } from "@/lib/transfers/format";
 
 interface PricingSectionProps {
@@ -12,134 +17,157 @@ interface PricingSectionProps {
 const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
   free: "Full zero-knowledge protection for individuals & occasional sensitive handoffs.",
   pro: "Unlimited transfers, B2B branded portals, 7-day retention & compliance exports.",
-  team: "Organization-wide scale with 10 GiB payloads & 10-seat team allowances.",
+  team: "Organization governance, 10 GiB payloads, Shamir quorum, BYOS S3/R2 & custom domains.",
 };
 
-const COMPARISON_ROWS: readonly {
-  feature: string;
-  free: string;
-  pro: string;
-  team: string;
-}[] = [
-  {
-    feature: "Browser AES-256-GCM 5 MiB Streaming",
-    free: "Included",
-    pro: "Included",
-    team: "Included",
-  },
-  {
-    feature: "Burn After Viewing & Bot-Proof Reveal",
-    free: "Included (7d max)",
-    pro: "Included (7d max)",
-    team: "Included (7d max)",
-  },
-  {
-    feature: "Passkeys, 2FA PINs & Split-Key Email",
-    free: "Included",
-    pro: "Included",
-    team: "Included",
-  },
-  {
-    feature: "In-Browser SHA-256 Audit Chain Verifier",
-    free: "Included",
-    pro: "Included",
-    team: "Included",
-  },
-  {
-    feature: "Zero-Disk RAM File Previews",
-    free: "Included",
-    pro: "Included",
-    team: "Included",
-  },
-  {
-    feature: "Max Payload Size",
-    free: "100 MiB",
-    pro: "5 GiB",
-    team: "10 GiB",
-  },
-  {
-    feature: "Active Outbound Transfers",
-    free: "5 concurrent",
-    pro: "Unlimited",
-    team: "Unlimited",
-  },
-  {
-    feature: "Standard Non-Burn TTL",
-    free: "Up to 24 hours",
-    pro: "Up to 7 days",
-    team: "Up to 7 days",
-  },
-  {
-    feature: "Active Inbound Dropboxes (/u/[id])",
-    free: "1 active",
-    pro: "Unlimited",
-    team: "Unlimited",
-  },
-  {
-    feature: "Verified X25519 Contacts",
-    free: "Up to 3",
-    pro: "Unlimited",
-    team: "Unlimited",
-  },
-  {
-    feature: "Multi-File Encrypted Bundle Cap",
-    free: "Up to 5 files",
-    pro: "Up to 50 files",
-    team: "Up to 50 files",
-  },
-  {
-    feature: "Custom B2B Portal Branding",
-    free: "Gateward default",
-    pro: "Included",
-    team: "Included",
-  },
-  {
-    feature: "Audit Log CSV / JSON Compliance Export",
-    free: "—",
-    pro: "Included",
-    team: "Included",
-  },
-  {
-    feature: "Team Seat Allowance",
-    free: "1 seat",
-    pro: "1 seat",
-    team: "10 seats",
-  },
-];
+function formatTtlLimit(seconds: number): string {
+  const days = Math.round(seconds / 86_400);
+  if (days >= 2) return `Up to ${days} days`;
+  const hours = Math.round(seconds / 3600);
+  return `Up to ${hours} hours`;
+}
 
 export function PricingSection({ isAuthenticated }: PricingSectionProps) {
   const [annual, setAnnual] = useState(true);
 
+  const freePlan = PLAN_CATALOG.free;
+  const proPlan = PLAN_CATALOG.pro;
+  const teamPlan = PLAN_CATALOG.team;
+
+  const comparisonRows: readonly {
+    feature: string;
+    free: string;
+    pro: string;
+    team: string;
+  }[] = [
+    {
+      feature: "Browser AES-256-GCM 5 MiB Streaming",
+      free: "Included",
+      pro: "Included",
+      team: "Included",
+    },
+    {
+      feature: "Burn After Viewing & Bot-Proof Reveal",
+      free: "Included (7d max)",
+      pro: "Included (7d max)",
+      team: "Included (7d max)",
+    },
+    {
+      feature: "Passkey PRF, 2FA PINs & Split-Key Email OTP",
+      free: "Included",
+      pro: "Included",
+      team: "Included",
+    },
+    {
+      feature: "Ed25519 Receipts & SHA-256 Audit Verifier",
+      free: "Included",
+      pro: "Included",
+      team: "Included",
+    },
+    {
+      feature: "Zero-Disk RAM & OPFS File Previews",
+      free: "Included",
+      pro: "Included",
+      team: "Included",
+    },
+    {
+      feature: "Max Payload Size",
+      free: formatBytes(freePlan.maxTransferSizeBytes),
+      pro: formatBytes(proPlan.maxTransferSizeBytes),
+      team: formatBytes(teamPlan.maxTransferSizeBytes),
+    },
+    {
+      feature: "Active Outbound Transfers",
+      free: `${freePlan.maxActiveTransfers} concurrent`,
+      pro: "Unlimited",
+      team: "Unlimited",
+    },
+    {
+      feature: "Standard Non-Burn TTL",
+      free: formatTtlLimit(freePlan.maxTtlSeconds),
+      pro: formatTtlLimit(proPlan.maxTtlSeconds),
+      team: formatTtlLimit(teamPlan.maxTtlSeconds),
+    },
+    {
+      feature: "Active Inbound Dropboxes (/u/[id])",
+      free: `${freePlan.maxActiveDropboxes} active`,
+      pro: "Unlimited",
+      team: "Unlimited",
+    },
+    {
+      feature: "Active Client Exchange Rooms (/r/[id])",
+      free: `${freePlan.maxActiveRooms} active`,
+      pro: "Unlimited",
+      team: "Unlimited",
+    },
+    {
+      feature: "Max Items per Exchange Room",
+      free: `${freePlan.maxRoomItems} items`,
+      pro: `${proPlan.maxRoomItems} items`,
+      team: `${teamPlan.maxRoomItems} items`,
+    },
+    {
+      feature: "Verified X25519 Contacts",
+      free: `Up to ${freePlan.maxVerifiedContacts}`,
+      pro: "Unlimited",
+      team: "Unlimited",
+    },
+    {
+      feature: "Multi-File Encrypted Bundle Cap",
+      free: `Up to ${freePlan.maxFilesPerBundle} files`,
+      pro: `Up to ${proPlan.maxFilesPerBundle} files`,
+      team: `Up to ${teamPlan.maxFilesPerBundle} files`,
+    },
+    {
+      feature: "Custom B2B Portal Branding",
+      free: freePlan.customBranding ? "Included" : "Gateward default",
+      pro: proPlan.customBranding ? "Included" : "Gateward default",
+      team: teamPlan.customBranding ? "Included" : "Gateward default",
+    },
+    {
+      feature: "Audit Log CSV / JSON Compliance Export",
+      free: freePlan.auditExport ? "Included" : "—",
+      pro: proPlan.auditExport ? "Included" : "—",
+      team: teamPlan.auditExport ? "Included" : "—",
+    },
+    {
+      feature: "Team Seat Allowance & Org Governance",
+      free: `${freePlan.teamSeatAllowance} seat`,
+      pro: `${proPlan.teamSeatAllowance} seat`,
+      team: `${teamPlan.teamSeatAllowance} seats`,
+    },
+  ];
+
   return (
-    <div className="space-y-10">
-      <section className="rounded-lg border border-border bg-surface p-8 sm:p-10">
+    <div className="space-y-8">
+      <Card padding="lg" className="sm:p-10">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
+            <Badge variant="accent" size="sm" dot>
               Transparent SaaS Pricing
-            </p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl">
-              Pay for scale &amp; compliance—never for encryption.
+            </Badge>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+              Pay for scale &amp; compliance — never for encryption.
             </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-zinc-400">
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-fg-secondary">
               Every Gateward tier uses the exact same browser-native Web Crypto
-              AES-256-GCM chunks, X25519 key wrapping, and SHA-256 chained audit
-              verification.
+              AES-256-GCM chunks, X25519 key wrapping, Ed25519 receipts, and
+              SHA-256 chained audit verification.
             </p>
           </div>
 
           <div
             role="group"
             aria-label="Billing interval"
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas p-1"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle p-1"
           >
             <button
               type="button"
               onClick={() => setAnnual(false)}
-              className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
+              className={`cursor-pointer rounded px-3 py-1.5 font-mono text-xs transition-colors ${
                 !annual
-                  ? "bg-elevated text-zinc-50"
-                  : "text-muted hover:text-zinc-200"
+                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                  : "text-muted hover:text-fg"
               }`}
             >
               Monthly
@@ -147,10 +175,10 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
             <button
               type="button"
               onClick={() => setAnnual(true)}
-              className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
+              className={`cursor-pointer rounded px-3 py-1.5 font-mono text-xs transition-colors ${
                 annual
-                  ? "bg-accent/15 text-accent"
-                  : "text-muted hover:text-zinc-200"
+                  ? "bg-accent/15 text-accent ring-1 ring-accent/30"
+                  : "text-muted hover:text-fg"
               }`}
             >
               Annual (Save 20%)
@@ -167,31 +195,29 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
             const highlighted = tier === "pro";
 
             return (
-              <div
+              <Card
                 key={tier}
-                className={`flex flex-col justify-between rounded-lg border p-6 ${
-                  highlighted
-                    ? "border-accent/60 bg-canvas"
-                    : "border-border bg-canvas"
-                }`}
+                variant={highlighted ? "accent" : "subtle"}
+                padding="md"
+                className="flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-lg font-semibold text-zinc-50">
+                    <h2 className="text-lg font-semibold text-fg">
                       {plan.displayName}
                     </h2>
                     {highlighted && (
-                      <span className="rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent uppercase">
+                      <Badge variant="accent" size="sm">
                         Recommended
-                      </span>
+                      </Badge>
                     )}
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                  <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                     {TIER_SUMMARIES[tier]}
                   </p>
 
                   <div className="mt-5 flex items-baseline gap-1.5 border-y border-border py-4">
-                    <span className="font-mono text-3xl font-semibold text-zinc-50">
+                    <span className="font-mono text-3xl font-semibold text-fg">
                       ${price}
                     </span>
                     <span className="font-mono text-xs text-muted">
@@ -199,9 +225,10 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                     </span>
                   </div>
 
-                  <ul className="mt-5 space-y-2 text-xs text-zinc-300">
+                  <ul className="mt-5 space-y-2 text-xs text-fg-secondary">
                     <li>
-                      • Up to {formatBytes(plan.maxTransferSizeBytes)} per transfer
+                      • Up to {formatBytes(plan.maxTransferSizeBytes)} per
+                      transfer
                     </li>
                     <li>
                       •{" "}
@@ -217,29 +244,39 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                     </li>
                     <li>
                       •{" "}
+                      {plan.maxActiveRooms === null
+                        ? `Unlimited Exchange Rooms (${plan.maxRoomItems} items/room)`
+                        : `${plan.maxActiveRooms} active Exchange Room (${plan.maxRoomItems} items)`}
+                    </li>
+                    <li>
+                      •{" "}
                       {plan.maxVerifiedContacts === null
                         ? "Unlimited verified contacts"
                         : `Up to ${plan.maxVerifiedContacts} verified contacts`}
                     </li>
                     <li>
-                      • Up to {plan.maxFilesPerBundle} files per encrypted bundle
+                      • Up to {plan.maxFilesPerBundle} files per encrypted
+                      bundle
                     </li>
                     <li>
                       •{" "}
-                      {plan.customBranding
-                        ? "Custom B2B portal branding & CSV/JSON export"
-                        : "All core zero-knowledge security included"}
+                      {tier === "team"
+                        ? `${plan.teamSeatAllowance} org seats, Shamir quorum, BYOS & custom domains`
+                        : plan.customBranding
+                          ? "Custom B2B portal branding & CSV/JSON export"
+                          : "All core zero-knowledge security included"}
                     </li>
                   </ul>
                 </div>
 
                 <Link
                   href={isAuthenticated ? "/app/billing" : "/signup"}
-                  className={`mt-6 inline-flex w-full items-center justify-center rounded-md px-4 py-2.5 text-xs font-semibold transition-colors ${
-                    highlighted
-                      ? "bg-accent text-zinc-950 hover:bg-emerald-400"
-                      : "border border-border bg-elevated text-zinc-100 hover:border-accent/60 hover:text-accent"
-                  }`}
+                  className={buttonStyles({
+                    variant: highlighted ? "primary" : "secondary",
+                    size: "md",
+                    fullWidth: true,
+                    className: "mt-6",
+                  })}
                 >
                   {isAuthenticated
                     ? "Manage Plan in App"
@@ -247,55 +284,51 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                       ? "Create Free Account"
                       : `Start with ${plan.displayName}`}
                 </Link>
-              </div>
+              </Card>
             );
           })}
         </div>
-      </section>
+      </Card>
 
-      <section className="rounded-lg border border-accent/30 bg-accent/10 p-6 sm:p-8">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          Security Guarantee
-        </p>
-        <h2 className="mt-1 text-lg font-semibold text-zinc-50">
-          Core Zero-Knowledge Security Is Never Paywalled
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-zinc-300">
-          Passkeys (WebAuthn), 2FA PIN auto-burn protection, Split-Key Email OTP
-          release, Burn After Viewing, KEK-encrypted private labels, and
-          in-browser SHA-256 audit chain verification are enabled on every Free
-          account. Paid plans only meter operational scale, retention length,
-          white-label branding, and team capacity.
-        </p>
-      </section>
+      <AlertBanner
+        variant="success"
+        title="Security Guarantee: Core Zero-Knowledge Security Is Never Paywalled"
+      >
+        Passkeys (WebAuthn PRF), 2FA PIN auto-burn protection, Split-Key Email
+        OTP release, Burn After Viewing, Client Exchange Rooms, KEK-encrypted
+        private labels, Ed25519 receipts, and offline SHA-256 audit chain
+        verification are enabled on every Free account. Paid plans only meter
+        operational scale, retention length, white-label branding, and team
+        governance capacity.
+      </AlertBanner>
 
-      <section className="rounded-lg border border-border bg-surface p-6 sm:p-8">
-        <h2 className="text-lg font-semibold text-zinc-50">
+      <Card padding="lg">
+        <h2 className="text-lg font-semibold text-fg">
           Feature &amp; Security Comparison
         </h2>
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 overflow-x-auto rounded-md border border-border">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-border bg-canvas font-mono text-[11px] text-muted uppercase">
-                <th className="px-4 py-3">Capability</th>
-                <th className="px-4 py-3">Free</th>
-                <th className="px-4 py-3">Pro</th>
-                <th className="px-4 py-3">Team</th>
+              <tr className="border-b border-border bg-surface-subtle font-mono text-[11px] text-muted uppercase">
+                <th className="px-4 py-3 font-medium">Capability</th>
+                <th className="px-4 py-3 font-medium">Free</th>
+                <th className="px-4 py-3 font-medium">Pro</th>
+                <th className="px-4 py-3 font-medium">Team</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {COMPARISON_ROWS.map((row) => (
-                <tr key={row.feature} className="hover:bg-elevated/40">
-                  <td className="px-4 py-3 font-medium text-zinc-200">
+            <tbody className="divide-y divide-border bg-surface">
+              {comparisonRows.map((row) => (
+                <tr key={row.feature} className="hover:bg-elevated/50">
+                  <td className="px-4 py-3 font-medium text-fg">
                     {row.feature}
                   </td>
-                  <td className="px-4 py-3 font-mono text-zinc-400">
+                  <td className="px-4 py-3 font-mono text-muted">
                     {row.free}
                   </td>
-                  <td className="px-4 py-3 font-mono text-zinc-200">
+                  <td className="px-4 py-3 font-mono text-fg-secondary">
                     {row.pro}
                   </td>
-                  <td className="px-4 py-3 font-mono text-accent">
+                  <td className="px-4 py-3 font-mono font-medium text-accent">
                     {row.team}
                   </td>
                 </tr>
@@ -303,7 +336,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
             </tbody>
           </table>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
+import { PortalShell } from "@/components/branding/PortalShell";
 import {
   PublicDropboxUploader,
   type PublicDropboxInfo,
@@ -7,7 +7,10 @@ import {
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { parseStoredIntakeSchema } from "@/lib/dropboxes/validation";
-import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import {
+  CUSTOM_HOSTNAME_HEADER,
+  CUSTOM_ORG_ID_HEADER,
+} from "@/lib/orgs/domains";
 import {
   buildBrandAccentCss,
   sanitizeStoredBranding,
@@ -50,6 +53,7 @@ export default async function PublicDropboxPage({
   const hdrs = await headers();
   const nonce = hdrs.get("x-nonce") ?? undefined;
   const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
+  const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
 
   let dropbox: PublicDropboxInfo | null = null;
   let branding: BrandingConfig | null = null;
@@ -174,18 +178,14 @@ export default async function PublicDropboxPage({
     : null;
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
-      {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
-
-      <BrandedPortalHeader branding={branding} badgeLabel="INBOUND DROPBOX" />
-
-      <main className="mx-auto my-12 w-full max-w-3xl">
-        <PublicDropboxUploader dropbox={dropbox} />
-      </main>
-
-      <footer className="mx-auto w-full max-w-3xl border-t border-border pt-6 text-xs text-muted">
-        Gateward — A Pineforge Digital product
-      </footer>
-    </div>
+    <PortalShell
+      branding={branding}
+      brandAccentCss={brandAccentCss}
+      nonce={nonce}
+      badgeLabel="INBOUND DROPBOX"
+      customHostname={customHostname}
+    >
+      <PublicDropboxUploader dropbox={dropbox} />
+    </PortalShell>
   );
 }

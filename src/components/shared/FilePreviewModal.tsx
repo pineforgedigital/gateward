@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCountdownPill } from "@/components/shared/ClipboardCountdownPill";
 import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear";
+import { AlertBanner, Badge, Button, CloseIcon } from "@/components/ui";
+import { acquireBodyScrollLock } from "@/components/ui/scroll-lock";
 import { type BundleFileEntry, extractFileSlices } from "@/lib/crypto";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
@@ -23,6 +25,12 @@ export function FilePreviewModal({
   const [wrapLines, setWrapLines] = useState(true);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const clipboard = useClipboardAutoClear(30);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const previewData = useMemo(() => {
     if (!file || !decryptedChunks) return null;
@@ -56,10 +64,7 @@ export function FilePreviewModal({
       };
     }
 
-    if (
-      classification.kind === "image" ||
-      classification.kind === "pdf"
-    ) {
+    if (classification.kind === "image" || classification.kind === "pdf") {
       // Strictly construct preview Blob using canonical MIME returned by policy, never sender MIME.
       const blob = new Blob(slices, {
         type: classification.canonicalMimeType,
@@ -100,18 +105,38 @@ export function FilePreviewModal({
     };
   }, [previewData]);
 
+  const isOpen = Boolean(file && decryptedChunks && previewData);
+
   useEffect(() => {
-    if (!file) return;
+    if (!isOpen) return undefined;
+
+    const previousFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const releaseScrollLock = acquireBodyScrollLock();
+
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) {
+      panel.focus();
+    }
+
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        event.preventDefault();
+        onCloseRef.current();
       }
     }
+
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      releaseScrollLock();
+      if (previousFocused && previousFocused.isConnected) {
+        previousFocused.focus();
+      }
     };
-  }, [file, onClose]);
+  }, [isOpen]);
 
   if (!file || !decryptedChunks || !previewData) {
     return null;
@@ -122,47 +147,51 @@ export function FilePreviewModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ram-preview-title"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ram-preview-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-surface text-fg shadow-2xl focus:outline-none"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[10px] text-accent uppercase">
+              <Badge variant="accent" size="sm">
                 Zero-Disk RAM Preview
-              </span>
+              </Badge>
               <span className="font-mono text-[11px] text-muted">
                 {formatBytes(file.size)} · {classification.canonicalMimeType}
               </span>
             </div>
             <h2
               id="ram-preview-title"
-              className="mt-1 truncate font-mono text-sm font-semibold text-zinc-100"
+              className="mt-1.5 truncate font-mono text-sm font-semibold text-fg"
             >
               {file.name}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => onDownload(file)}
-              className="rounded border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-accent/60 hover:text-accent"
             >
               Download File
-            </button>
+            </Button>
             <button
               type="button"
               onClick={onClose}
-              className="rounded border border-border bg-canvas px-2.5 py-1.5 font-mono text-xs text-muted hover:text-zinc-100"
+              aria-label="Close preview"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-elevated text-muted transition-colors hover:border-border-strong hover:text-fg"
             >
-              Esc
+              <CloseIcon className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -172,24 +201,26 @@ export function FilePreviewModal({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setWrapLines((prev) => !prev)}
-                    className="rounded border border-border bg-elevated px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-zinc-500"
                   >
                     {wrapLines ? "Wrap: On" : "Wrap: Off"}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
                     onClick={() => {
                       if (previewData.text !== null) {
                         void clipboard.copyWithAutoClear(previewData.text);
                       }
                     }}
-                    className="rounded bg-accent px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
                   >
                     Copy Text
-                  </button>
+                  </Button>
                 </div>
                 <ClipboardCountdownPill
                   status={clipboard.status}
@@ -199,20 +230,18 @@ export function FilePreviewModal({
               </div>
 
               {clipboard.errorMessage && (
-                <p className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-                  {clipboard.errorMessage}
-                </p>
+                <AlertBanner variant="danger">{clipboard.errorMessage}</AlertBanner>
               )}
 
-              <div className="overflow-auto rounded-md border border-border bg-canvas p-3 font-mono text-xs">
+              <div className="overflow-auto rounded-md border border-border bg-surface-subtle p-3 font-mono text-xs">
                 <ol className="space-y-0.5">
                   {previewData.lines.map((line, idx) => (
                     <li key={idx} className="flex gap-4">
-                      <span className="w-10 shrink-0 select-none text-right text-zinc-600">
+                      <span className="w-10 shrink-0 select-none text-right text-muted">
                         {idx + 1}
                       </span>
                       <code
-                        className={`text-zinc-100 ${
+                        className={`text-fg ${
                           wrapLines
                             ? "break-all whitespace-pre-wrap"
                             : "whitespace-pre"
@@ -228,7 +257,7 @@ export function FilePreviewModal({
           )}
 
           {classification.kind === "image" && blobUrl && (
-            <div className="flex flex-col items-center justify-center rounded-md border border-border bg-canvas p-4">
+            <div className="flex flex-col items-center justify-center rounded-md border border-border bg-surface-subtle p-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- Renders memory-backed Blob URL directly from RAM without remote URL */}
               <img
                 src={blobUrl}
@@ -247,24 +276,26 @@ export function FilePreviewModal({
               <iframe
                 src={blobUrl}
                 title={file.name}
-                className="h-[68vh] w-full rounded-md border border-border bg-canvas"
+                className="h-[68vh] w-full rounded-md border border-border bg-surface-subtle"
               />
             </div>
           )}
 
           {classification.kind === "unsupported" && (
-            <div className="rounded-md border border-border bg-canvas p-8 text-center">
-              <p className="font-mono text-sm text-zinc-200">
+            <div className="rounded-md border border-border bg-surface-subtle p-8 text-center">
+              <p className="font-mono text-sm text-fg">
                 Preview Unavailable in Browser RAM
               </p>
               <p className="mt-2 text-xs text-muted">{classification.reason}</p>
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="md"
                 onClick={() => onDownload(file)}
-                className="mt-4 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                className="mt-4"
               >
                 Download {file.name}
-              </button>
+              </Button>
             </div>
           )}
         </div>

@@ -1,8 +1,9 @@
 import { headers } from "next/headers";
-import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
+import { PortalShell } from "@/components/branding/PortalShell";
 import { RevealTransferClient } from "@/components/reveal/RevealTransferClient";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { CUSTOM_HOSTNAME_HEADER } from "@/lib/orgs/domains";
 import {
   buildBrandAccentCss,
   sanitizeStoredBranding,
@@ -31,7 +32,9 @@ export default async function RevealPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const hdrs = await headers();
+  const nonce = hdrs.get("x-nonce") ?? undefined;
+  const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
 
   let initialAvailable = false;
   let initialBurnAfterView = false;
@@ -93,31 +96,24 @@ export default async function RevealPage({
     : null;
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10">
-      {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
-
-      <BrandedPortalHeader
-        branding={branding}
-        badgeLabel="ACCOUNTLESS REVEAL"
+    <PortalShell
+      branding={branding}
+      brandAccentCss={brandAccentCss}
+      nonce={nonce}
+      badgeLabel="ACCOUNTLESS REVEAL"
+      customHostname={customHostname}
+    >
+      <RevealTransferClient
+        transferId={id}
+        initialAvailable={initialAvailable}
+        initialBurnAfterView={initialBurnAfterView}
+        initialMaxDownloads={initialMaxDownloads}
+        initialDownloadsRemaining={initialDownloadsRemaining}
+        initialAvailableAt={initialAvailableAt}
+        initialDeliveryMode={initialDeliveryMode}
+        initialPinRequired={initialPinRequired}
+        initialPinSalt={initialPinSalt}
       />
-
-      <main className="mx-auto my-12 w-full max-w-3xl">
-        <RevealTransferClient
-          transferId={id}
-          initialAvailable={initialAvailable}
-          initialBurnAfterView={initialBurnAfterView}
-          initialMaxDownloads={initialMaxDownloads}
-          initialDownloadsRemaining={initialDownloadsRemaining}
-          initialAvailableAt={initialAvailableAt}
-          initialDeliveryMode={initialDeliveryMode}
-          initialPinRequired={initialPinRequired}
-          initialPinSalt={initialPinSalt}
-        />
-      </main>
-
-      <footer className="mx-auto w-full max-w-3xl border-t border-border pt-6 text-xs text-muted">
-        Gateward — A Pineforge Digital product
-      </footer>
-    </div>
+    </PortalShell>
   );
 }

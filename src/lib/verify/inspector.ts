@@ -3,6 +3,12 @@ import {
   type AuditChainEntry,
   computeAuditEventHash,
 } from "@/lib/audit/chain";
+import {
+  computeGovernanceEventHash,
+  GOVERNANCE_GENESIS_HASH,
+  type GovernanceAuditEntry,
+  type GovernanceScopeType,
+} from "@/lib/audit/governance";
 
 export const VERIFY_LAB_MAX_BYTES = 1024 * 1024; // 1 MiB inspector cap
 
@@ -61,8 +67,23 @@ function readRequiredString(
   return val;
 }
 
+function extractEventArray(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "events" in parsed &&
+    Array.isArray((parsed as { events: unknown }).events)
+  ) {
+    return (parsed as { events: unknown[] }).events;
+  }
+  return null;
+}
+
 /**
- * Parses an exported Gateward Audit Log JSON (`{ events: [...] }` from `/api/audit?export=json`
+ * Parses an exported Gateward Transfer Audit Log JSON (`{ events: [...] }` from `/api/audit?export=json`
  * or a raw JSON array of events) into typed `AuditChainEntry[]` ready for `verifyAuditChain()`.
  */
 export function parseAuditExportJson(
@@ -77,17 +98,8 @@ export function parseAuditExportJson(
     return { ok: false, error: "Input is not valid JSON." };
   }
 
-  let rawList: unknown;
-  if (Array.isArray(parsed)) {
-    rawList = parsed;
-  } else if (
-    typeof parsed === "object" &&
-    parsed !== null &&
-    "events" in parsed &&
-    Array.isArray((parsed as { events: unknown }).events)
-  ) {
-    rawList = (parsed as { events: unknown[] }).events;
-  } else {
+  const rawList = extractEventArray(parsed);
+  if (!rawList) {
     return {
       ok: false,
       error:
@@ -96,7 +108,7 @@ export function parseAuditExportJson(
   }
 
   try {
-    const entries: AuditChainEntry[] = (rawList as unknown[]).map((item, idx) => {
+    const entries: AuditChainEntry[] = rawList.map((item, idx) => {
       if (typeof item !== "object" || item === null || Array.isArray(item)) {
         throw new Error(`Audit entry at index ${idx} is not an object.`);
       }
@@ -129,6 +141,119 @@ export function parseAuditExportJson(
       error: err instanceof Error ? err.message : "Failed to parse audit events.",
     };
   }
+}
+
+/**
+ * Parses an exported Gateward Governance Audit JSON (`{ scope, scope_id, events: [...] }`
+ * from `/api/audit/governance?export=json`) into `GovernanceAuditEntry[]`.
+ */
+export function parseGovernanceAuditExportJson(
+  rawJson: string,
+):
+  | { ok: true; entries: GovernanceAuditEntry[] }
+  | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: "Input is not valid JSON." };
+  }
+
+  const rawList = extractEventArray(parsed);
+  if (!rawList) {
+    return {
+      ok: false,
+      error:
+        'Expected a JSON array of governance events or `{ "events": [...] }`.',
+    };
+  }
+
+  try {
+    const entries: GovernanceAuditEntry[] = rawList.map((item, idx) => {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+        throw new Error(`Governance entry at index ${idx} is not an object.`);
+      }
+      const obj = item as Record<string, unknown>;
+      const rawSeq = obj.seq;
+      const seq =
+        typeof rawSeq === "number" ? rawSeq : Number.parseInt(String(rawSeq), 10);
+      if (!Number.isSafeInteger(seq) || seq < 1) {
+        throw new Error(`Invalid seq at index ${idx}.`);
+      }
+
+      const rawScopeType = readRequiredString(obj, "scope_type", "scopeType");
+      if (rawScopeType !== "user" && rawScopeType !== "org") {
+        throw new Error(
+          `Invalid scope_type '${rawScopeType}' at index ${idx}.`,
+        );
+      }
+
+      const rawMetadata = obj.metadata ?? obj.metadata_json ?? {};
+      const metadata =
+        typeof rawMetadata === "object" &&
+        rawMetadata !== null &&
+        !Array.isArray(rawMetadata)
+          ? (rawMetadata as Record<string, unknown>)
+          : {};
+
+      return {
+        seq,
+        id: readRequiredString(obj, "id", "id"),
+        scopeType: rawScopeType as GovernanceScopeType,
+        scopeId: readRequiredString(obj, "scope_id", "scopeId"),
+        actorUserId: readOptionalString(obj, "actor_user_id", "actorUserId"),
+        eventType: readRequiredString(obj, "event_type", "eventType"),
+        targetId: readOptionalString(obj, "target_id", "targetId"),
+        metadata,
+        ipHashPrefix: readRequiredString(obj, "ip_hash_prefix", "ipHashPrefix"),
+        createdAt: readRequiredString(obj, "created_at", "createdAt"),
+        prevEventHash: readRequiredString(obj, "prev_event_hash", "prevEventHash"),
+        eventHash: readRequiredString(obj, "event_hash", "eventHash"),
+      };
+    });
+
+    return { ok: true, entries };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to parse governance audit events.",
+    };
+  }
+}
+
+/**
+ * Auto-detects whether an audit JSON export is a Transfer chain (`gateward-audit-v1`)
+ * or a Governance chain (`gateward-gov-audit-v1`).
+ */
+export function detectAuditExportKind(
+  rawJson: string,
+): "governance" | "transfer" {
+  try {
+    const parsed = JSON.parse(rawJson) as unknown;
+    const events = extractEventArray(parsed);
+    const first = events?.[0];
+    if (
+      typeof first === "object" &&
+      first !== null &&
+      ("scope_type" in first || "scopeType" in first)
+    ) {
+      return "governance";
+    }
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "scope" in parsed &&
+      "scope_id" in parsed
+    ) {
+      return "governance";
+    }
+  } catch {
+    // Fall back to transfer parser validation errors
+  }
+  return "transfer";
 }
 
 /**
@@ -206,4 +331,92 @@ export async function buildSampleAuditChain(tampered: boolean): Promise<string> 
   }
 
   return JSON.stringify({ events }, null, 2);
+}
+
+/**
+ * Generates a realistic 4-event Gateward Governance SHA-256 audit log JSON export.
+ * When `tampered` is true, alters `event_type` on `seq = 3` after hashing so
+ * offline verification highlights `brokenAtSeq === 3`.
+ */
+export async function buildSampleGovernanceChain(
+  tampered: boolean,
+): Promise<string> {
+  const orgId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const specs = [
+    {
+      seq: 1,
+      id: "20000000-0000-4000-8000-000000000001",
+      eventType: "policy.updated",
+      targetId: orgId,
+      metadata: { require_pin: true, max_ttl_seconds: 86400 },
+      ipHashPrefix: "9f86d081884c",
+      createdAt: "2026-11-24T12:00:00.000Z",
+    },
+    {
+      seq: 2,
+      id: "20000000-0000-4000-8000-000000000002",
+      eventType: "domain.verified",
+      targetId: "portal.acme.example",
+      metadata: { tls: "verified" },
+      ipHashPrefix: "9f86d081884c",
+      createdAt: "2026-11-24T12:05:00.000Z",
+    },
+    {
+      seq: 3,
+      id: "20000000-0000-4000-8000-000000000003",
+      eventType: "quorum.approved",
+      targetId: "550e8400-e29b-41d4-a716-446655440000",
+      metadata: { approvals: 2, threshold: 2 },
+      ipHashPrefix: "4e07408562be",
+      createdAt: "2026-11-24T12:10:00.000Z",
+    },
+    {
+      seq: 4,
+      id: "20000000-0000-4000-8000-000000000004",
+      eventType: "room.burned",
+      targetId: "770e8400-e29b-41d4-a716-446655440000",
+      metadata: { reason: "manual_burn" },
+      ipHashPrefix: "9f86d081884c",
+      createdAt: "2026-11-24T12:15:00.000Z",
+    },
+  ] as const;
+
+  let prevEventHash = GOVERNANCE_GENESIS_HASH;
+  const events: Record<string, unknown>[] = [];
+
+  for (const spec of specs) {
+    const eventHash = await computeGovernanceEventHash({
+      seq: spec.seq,
+      id: spec.id,
+      scopeType: "org",
+      scopeId: orgId,
+      actorUserId: actorId,
+      eventType: spec.eventType,
+      targetId: spec.targetId,
+      metadata: spec.metadata,
+      ipHashPrefix: spec.ipHashPrefix,
+      createdAt: spec.createdAt,
+      prevEventHash,
+    });
+
+    events.push({
+      seq: spec.seq,
+      id: spec.id,
+      scope_type: "org",
+      scope_id: orgId,
+      actor_user_id: actorId,
+      event_type: tampered && spec.seq === 3 ? "member.revoked" : spec.eventType,
+      target_id: spec.targetId,
+      metadata: spec.metadata,
+      ip_hash_prefix: spec.ipHashPrefix,
+      created_at: spec.createdAt,
+      prev_event_hash: prevEventHash,
+      event_hash: eventHash,
+    });
+
+    prevEventHash = eventHash;
+  }
+
+  return JSON.stringify({ scope: "org", scope_id: orgId, events }, null, 2);
 }

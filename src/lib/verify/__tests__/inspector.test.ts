@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { verifyAuditChain } from "@/lib/audit/chain";
+import { verifyGovernanceAuditChain } from "@/lib/audit/governance";
 import {
   buildSampleAuditChain,
+  buildSampleGovernanceChain,
   bytesToHex,
+  detectAuditExportKind,
   flipByteAt,
   parseAuditExportJson,
+  parseGovernanceAuditExportJson,
 } from "@/lib/verify/inspector";
 
 describe("Interactive /verify Lab Helpers & Offline Audit Inspector", () => {
   it("parses valid sample audit chain JSON and passes live SHA-256 verification", async () => {
     const raw = await buildSampleAuditChain(false);
+    expect(detectAuditExportKind(raw)).toBe("transfer");
+
     const parsed = parseAuditExportJson(raw);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -32,9 +38,35 @@ describe("Interactive /verify Lab Helpers & Offline Audit Inspector", () => {
     expect(result.brokenAtSeq).toBe(3);
   });
 
+  it("parses and verifies valid and tampered governance audit chains", async () => {
+    const validRaw = await buildSampleGovernanceChain(false);
+    expect(detectAuditExportKind(validRaw)).toBe("governance");
+
+    const validParsed = parseGovernanceAuditExportJson(validRaw);
+    expect(validParsed.ok).toBe(true);
+    if (!validParsed.ok) return;
+
+    expect(validParsed.entries).toHaveLength(4);
+    const validRes = await verifyGovernanceAuditChain(validParsed.entries);
+    expect(validRes.valid).toBe(true);
+    expect(validRes.totalChecked).toBe(4);
+
+    const tamperedRaw = await buildSampleGovernanceChain(true);
+    const tamperedParsed = parseGovernanceAuditExportJson(tamperedRaw);
+    expect(tamperedParsed.ok).toBe(true);
+    if (!tamperedParsed.ok) return;
+
+    const tamperedRes = await verifyGovernanceAuditChain(tamperedParsed.entries);
+    expect(tamperedRes.valid).toBe(false);
+    expect(tamperedRes.brokenAtSeq).toBe(3);
+  });
+
   it("supports bare JSON arrays, rejects malformed JSON, and flips bytes non-destructively", () => {
     expect(parseAuditExportJson("{not json")).toMatchObject({ ok: false });
     expect(parseAuditExportJson('{"foo": 1}')).toMatchObject({ ok: false });
+    expect(parseGovernanceAuditExportJson("{not json")).toMatchObject({
+      ok: false,
+    });
 
     const bareValid = parseAuditExportJson(
       JSON.stringify([

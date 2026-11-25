@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AlertBanner, Badge, buttonStyles, Card } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Security & Threat Model — Gateward",
@@ -12,37 +13,37 @@ const CRYPTO_LAYERS = [
     label: "Payload & Chunk Encryption",
     value: "AES-256-GCM · 5 MiB chunks",
     detail:
-      "Every transfer generates a random 256-bit Master Transfer Key (MTK) via the native browser Web Crypto API. Files and text secrets are encrypted in fixed 5 MiB chunks with unique 96-bit IVs and chunk-bound Additional Authenticated Data (transfer_uuid, chunkIndex, isLastChunk) to detect tampering, reordering, or truncation.",
+      "Every transfer and exchange room item generates a random 256-bit key via native browser Web Crypto. Files and secrets encrypt in fixed 5 MiB chunks with unique 96-bit IVs and chunk-bound Additional Authenticated Data (UUID, chunkIndex, isLastChunk) to detect tampering, reordering, or truncation.",
   },
   {
-    label: "Subkey Isolation",
+    label: "Subkey & Room Isolation",
     value: "HKDF-SHA-256",
     detail:
-      "The MTK derives independent 256-bit AES-GCM subkeys for encrypted metadata (filename, MIME type, size) and chunk payloads. Optional 2FA PINs mix a PBKDF2-derived 256-bit secret into HKDF input key material inside the browser.",
+      "Master keys derive isolated 256-bit AES-GCM subkeys for encrypted metadata (filename, MIME type, intake prompts) and payload chunks. Optional 2FA PINs mix a 600k PBKDF2 secret into HKDF input key material inside the browser.",
   },
   {
     label: "URL #fragment Key Transport",
     value: "Referrer-Policy: no-referrer",
     detail:
-      "For outbound magic links (/d/<id>#<key>), the decryption key stays strictly inside the URL hash fragment and is never sent in HTTP requests or query parameters. On reveal, the browser parses the key into RAM and immediately strips the #fragment via history.replaceState.",
+      "For outbound magic links (/d/<id>#<key>) and Exchange Rooms (/r/<id>#<roomKey>), keys stay strictly inside the URL hash fragment and never cross the network. On /d/[id] reveal, the browser parses the key into RAM and strips the #fragment via history.replaceState.",
   },
   {
-    label: "Asymmetric Dropboxes & Contacts",
-    value: "X25519 + SHA-256 Fingerprints",
+    label: "Asymmetric Dropboxes & Quorum",
+    value: "X25519 + GF(256) Shamir",
     detail:
-      "Inbound Encrypted Dropboxes (/u/[id]) and Verified Contacts wrap each transfer's MTK to the recipient's X25519 public key using an ephemeral X25519 keypair and HKDF-SHA-256. Recurring contacts compare human-readable SHA-256 key fingerprints out-of-band.",
+      "Inbound Dropboxes (/u/[id]) and Verified Contacts wrap keys via ephemeral X25519 ECDH + HKDF-SHA-256. Team Shamir Dropboxes split the 256-bit MTK across M-of-N GF(256) shares (polynomial 0x11b) so M partner approvals must finalize decryption.",
   },
   {
-    label: "Account Keys & PIN Protection",
-    value: "600k PBKDF2 + Argon2id",
+    label: "Account Keys & Hardware Unlock",
+    value: "600k PBKDF2 + Argon2id + PRF",
     detail:
-      "Account passwords and optional transfer PINs pass through 600,000-iteration client-side PBKDF2-HMAC-SHA-256 split-key derivation. Only the verification half reaches the server (hashed with Argon2id); the key-encryption half never leaves your browser.",
+      "Account passwords and transfer PINs pass through 600,000-iteration client PBKDF2-HMAC-SHA-256 split-key derivation; only the verifier half hits the server (Argon2id hashed). Passkey PRF binds hardware biometrics directly to your key vault.",
   },
   {
-    label: "Bot-Proof Burn & Strict CSP",
-    value: "GET landing · POST reveal · CSP nonces",
+    label: "Verifiable Shredding & Strict CSP",
+    value: "Ed25519 + SHA-256 + CSP nonces",
     detail:
-      "Opening GET /d/[id] only loads a neutral confirmation page so link-preview scanners cannot trigger Burn After Viewing. Every response enforces per-request CSP nonces ('strict-dynamic'), frame-ancestors 'none', and img-src 'self' blob: data:.",
+      "GET /d/[id] renders only a bot-proof confirmation page. Manual burns, auto-burns, and room purges issue Ed25519 signed receipts linked alongside SHA-256 hash-chained audit logs, enforced under per-request nonce CSP ('strict-dynamic', frame-ancestors 'none').",
   },
 ] as const;
 
@@ -50,42 +51,42 @@ const PROTECTED_VECTORS = [
   {
     vector: "Database or Object Storage Compromise",
     defense:
-      "Payloads, original filenames, and MIME types are encrypted with AES-256-GCM before upload. URL #fragment keys never reach the server, and account private keys are wrapped client-side.",
+      "Payloads, original filenames, MIME types, intake responses, and room notes are AES-256-GCM encrypted before upload. URL #fragment keys never reach the server, and account private keys and BYOS credentials are wrapped cleanly.",
   },
   {
     vector: "XSS & Third-Party Script Injection",
     defense:
-      "Strict per-request cryptographic nonce CSP ('strict-dynamic'), zero dangerouslySetInnerHTML, minimal frontend dependencies, and narrow connect-src rules blocking unauthorized exfiltration.",
+      "Strict per-request cryptographic nonce CSP (default-src 'none', 'strict-dynamic'), zero unsafe HTML injection, zero inline style attributes, and narrow connect-src rules scoping S3/BYOS origins.",
   },
   {
     vector: "Slack, iMessage & Email Link-Preview Scanners",
     defense:
-      "GET /d/[id] renders only a bot-proof landing screen. Fetching presigned ciphertext URLs and incrementing burn counters require an explicit user-triggered POST.",
+      "GET /d/[id] renders only a bot-proof landing screen. Fetching presigned ciphertext URLs and incrementing burn/download counters require an explicit user-triggered POST.",
   },
   {
-    vector: "PIN & Auth Brute-Force Attacks",
+    vector: "PIN, OTP & Auth Brute-Force / Abuse Floods",
     defense:
-      "600,000-iteration client PBKDF2 + server Argon2id verification, PostgreSQL sliding-window rate limiting (429 Retry-After), and hard auto-burn after 5 failed transfer PIN attempts.",
+      "600k PBKDF2 + Argon2id verification, PostgreSQL sliding-window rate limits (429 Retry-After), stateless Web Worker Proof-of-Work anti-abuse headers with replay locking, and atomic 5-strike auto-burn.",
   },
   {
     vector: "Chunk Reordering, Swapping, or Truncation",
     defense:
-      "Each chunk's AES-GCM AAD binds the transfer UUID, sequential chunkIndex, and isLastChunk flag. Modified or reordered chunks fail authentication with a Web Crypto OperationError.",
+      "Each chunk's AES-GCM AAD binds the transfer/item UUID, sequential chunkIndex, and isLastChunk flag. Modified or reordered chunks fail authentication with Web Crypto OperationError.",
   },
   {
-    vector: "Clickjacking & UI Redressing",
+    vector: "Clickjacking & Custom-Domain Tenant Crossover",
     defense:
-      "Enforces frame-ancestors 'none' in CSP alongside X-Frame-Options: DENY across dynamic routes.",
+      "Enforces frame-ancestors 'none' and X-Frame-Options: DENY, strips untrusted client tenant headers in proxy middleware, and isolates custom domains strictly to active organization portals.",
   },
   {
-    vector: "Server Key-Substitution MITM (Contacts)",
+    vector: "Server Key-Substitution MITM (Contacts & Rotation)",
     defense:
-      "Account directories surface SHA-256 X25519 key fingerprints so paired contacts can confirm identity keys out-of-band before exchanging direct drops.",
+      "Verified Contacts expose SHA-256 X25519 key fingerprints for out-of-band verification alongside versioned X25519 identity key rotation retaining decrypt-only historical access.",
   },
   {
-    vector: "Abusive Storage Exhaustion & Orphaned Blobs",
+    vector: "Orphaned Storage & Unpurged Burn Ciphertext",
     defense:
-      "Short-lived presigned S3 PUT URLs, strict per-transfer/account rate limits, immediate manual Kill Switch purging, and a scheduled background reaper purging abandoned and expired chunks.",
+      "Immediate manual Kill Switch purging, 7-day maximum TTL ceilings, S3/BYOS prefix deletion + DB ciphertext overwrite on room/transfer burn, and SKIP LOCKED background reaper sweeps.",
   },
 ] as const;
 
@@ -115,26 +116,26 @@ const OUT_OF_SCOPE_RISKS = [
 export default function SecurityPage() {
   return (
     <div className="space-y-8">
-      <section className="rounded-lg border border-border bg-surface p-8 sm:p-10">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
+      <Card padding="lg" className="sm:p-10">
+        <Badge variant="accent" size="sm" dot>
           Threat Model &amp; Cryptography
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-50 sm:text-3xl">
+        </Badge>
+        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
           How Gateward protects ephemeral handoffs
         </h1>
-        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-zinc-400">
-          Gateward treats the server, PostgreSQL metadata store, and S3-compatible
+        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-fg-secondary">
+          Gateward treats the server, PostgreSQL metadata store, and S3/R2
           object storage as an untrusted blind relay. All encryption and
           decryption execute locally inside your browser using native Web Crypto
-          primitives — plaintext files, original filenames, MIME types, and
-          decryption keys never cross our trust boundary.
+          primitives — plaintext files, original filenames, intake responses,
+          and decryption keys never cross our trust boundary.
         </p>
 
         <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CRYPTO_LAYERS.map((layer) => (
             <div
               key={layer.label}
-              className="rounded-md border border-border bg-canvas p-5"
+              className="rounded-md border border-border bg-surface-subtle p-5"
             >
               <p className="font-mono text-[11px] text-muted uppercase">
                 {layer.label}
@@ -142,25 +143,25 @@ export default function SecurityPage() {
               <p className="mt-1 font-mono text-sm font-semibold text-accent">
                 {layer.value}
               </p>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                 {layer.detail}
               </p>
             </div>
           ))}
         </div>
-      </section>
+      </Card>
 
-      <section className="rounded-lg border border-border bg-surface p-8 sm:p-10">
+      <Card padding="lg" className="sm:p-10">
         <p className="font-mono text-xs tracking-widest text-accent uppercase">
           In-Scope Defenses
         </p>
-        <h2 className="mt-1 text-xl font-semibold text-zinc-50">
+        <h2 className="mt-1 text-xl font-semibold text-fg">
           What Gateward protects against
         </h2>
 
-        <div className="mt-6 overflow-hidden rounded-md border border-border">
+        <div className="mt-6 overflow-x-auto rounded-md border border-border">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-border bg-canvas font-mono text-[11px] text-muted uppercase">
+            <thead className="border-b border-border bg-surface-subtle font-mono text-[11px] text-muted uppercase">
               <tr>
                 <th className="px-4 py-3 font-medium">Attack Vector</th>
                 <th className="px-4 py-3 font-medium">Technical Defense</th>
@@ -169,10 +170,10 @@ export default function SecurityPage() {
             <tbody className="divide-y divide-border bg-surface">
               {PROTECTED_VECTORS.map((item) => (
                 <tr key={item.vector}>
-                  <td className="px-4 py-3.5 align-top font-medium text-zinc-100 sm:w-64">
+                  <td className="px-4 py-3.5 align-top font-medium text-fg sm:w-64">
                     {item.vector}
                   </td>
-                  <td className="px-4 py-3.5 leading-relaxed text-zinc-400">
+                  <td className="px-4 py-3.5 leading-relaxed text-fg-secondary">
                     {item.defense}
                   </td>
                 </tr>
@@ -180,16 +181,16 @@ export default function SecurityPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </Card>
 
-      <section className="rounded-lg border border-warning/30 bg-surface p-8 sm:p-10">
-        <p className="font-mono text-xs tracking-widest text-warning uppercase">
+      <Card variant="warning" padding="lg" className="sm:p-10">
+        <p className="font-mono text-xs tracking-widest text-warning-fg uppercase">
           Explicit Trust Boundaries
         </p>
-        <h2 className="mt-1 text-xl font-semibold text-zinc-50">
+        <h2 className="mt-1 text-xl font-semibold text-fg">
           What Gateward does not protect against
         </h2>
-        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+        <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
           No web platform can neutralize every adversary. Gateward documents its
           non-protected scenarios plainly so teams can verify operational fit.
         </p>
@@ -198,37 +199,45 @@ export default function SecurityPage() {
           {OUT_OF_SCOPE_RISKS.map((risk) => (
             <div
               key={risk.title}
-              className="rounded-md border border-border bg-canvas p-5"
+              className="rounded-md border border-border bg-surface-subtle p-5"
             >
-              <h3 className="text-sm font-semibold text-zinc-100">
-                {risk.title}
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              <h3 className="text-sm font-semibold text-fg">{risk.title}</h3>
+              <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                 {risk.detail}
               </p>
             </div>
           ))}
         </div>
 
+        <AlertBanner variant="warning" className="mt-6">
+          Gateward is an ephemeral transfer platform and is{" "}
+          <strong>not HIPAA-compliant</strong>; Protected Health Information
+          (PHI) is prohibited. Review our{" "}
+          <Link href="/legal/privacy" className="text-accent underline">
+            Privacy Policy
+          </Link>{" "}
+          and{" "}
+          <Link href="/legal/terms" className="text-accent underline">
+            Terms of Service
+          </Link>
+          .
+        </AlertBanner>
+
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5 text-xs">
-          <span className="text-muted">
-            Review how Gateward handles metadata and retention in our{" "}
-            <Link
-              href="/legal/privacy"
-              className="text-accent underline hover:text-emerald-300"
-            >
-              Privacy Policy
-            </Link>
-            .
-          </span>
+          <Link
+            href="/verify"
+            className={buttonStyles({ variant: "secondary", size: "sm" })}
+          >
+            Inspect Crypto Live (/verify)
+          </Link>
           <Link
             href="/signup"
-            className="rounded-md bg-accent px-4 py-2 font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+            className={buttonStyles({ variant: "primary", size: "sm" })}
           >
             Create Zero-Knowledge Account
           </Link>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }
