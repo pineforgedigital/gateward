@@ -13,6 +13,9 @@ interface InfoRow {
   download_count: number;
   available_at: Date | null;
   watermark_preview: boolean;
+  require_attestation: boolean;
+  required_attestation_count: number;
+  attestation_count: number;
   delivery_mode: "magic_link" | "split_key_email";
   pin_salt: Buffer | null;
   pin_required: boolean;
@@ -39,6 +42,13 @@ export async function GET(
        download_count,
        available_at,
        watermark_preview,
+       require_attestation,
+       required_attestation_count,
+       (
+         SELECT COUNT(*)::int
+         FROM transfer_attestations tat
+         WHERE tat.transfer_id = transfers.id
+       ) AS attestation_count,
        delivery_mode,
        pin_salt,
        (pin_verifier_hash IS NOT NULL AND pin_salt IS NOT NULL) AS pin_required
@@ -74,6 +84,9 @@ export async function GET(
     embargoed,
     available_at: row.available_at ? row.available_at.toISOString() : null,
     watermark_preview: row.watermark_preview,
+    require_attestation: row.require_attestation,
+    required_attestation_count: row.required_attestation_count,
+    attestation_count: row.attestation_count,
     delivery_mode: row.delivery_mode,
     pin_required: row.pin_required,
     pin_salt: row.pin_salt ? encodeBase64Url(new Uint8Array(row.pin_salt)) : null,

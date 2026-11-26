@@ -45,6 +45,7 @@ export const GOVERNANCE_EVENT_TYPES = [
   "reminder.sent",
   "batch.created",
   "batch.revoked",
+  "compliance.pack_exported",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

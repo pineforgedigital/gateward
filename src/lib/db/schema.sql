@@ -145,6 +145,9 @@ CREATE TABLE IF NOT EXISTS transfers (
   email_sent_at TIMESTAMPTZ,                 -- Prevents duplicate Split-Key handoff emails
   encrypted_sender_label BYTEA,              -- Optional KEK-encrypted private label/note/tags (AES-256-GCM)
   require_attestation BOOLEAN NOT NULL DEFAULT FALSE,
+  required_attestation_count INT NOT NULL DEFAULT 1 CHECK (
+    required_attestation_count >= 1 AND required_attestation_count <= 5
+  ),
   watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
   reminder_email TEXT,
   reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
@@ -222,7 +225,11 @@ CREATE TABLE IF NOT EXISTS transfer_acknowledgements (
 -- Signed Ed25519 Transfer Attestations (`gateward-attestation-v1`)
 CREATE TABLE IF NOT EXISTS transfer_attestations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  transfer_id UUID NOT NULL UNIQUE REFERENCES transfers(id) ON DELETE CASCADE,
+  transfer_id UUID NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
+  attestation_step INT NOT NULL DEFAULT 1 CHECK (
+    attestation_step >= 1 AND attestation_step <= 5
+  ),
+  previous_attestation_hash CHAR(64),
   payload_sha256_hex CHAR(64) NOT NULL,
   statement_text TEXT NOT NULL,
   signer_label TEXT,
@@ -231,8 +238,12 @@ CREATE TABLE IF NOT EXISTS transfer_attestations (
   signature_b64u TEXT NOT NULL,
   key_id TEXT NOT NULL,
   ip_hash TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (transfer_id, attestation_step)
 );
+
+CREATE INDEX IF NOT EXISTS idx_transfer_attestations_transfer_step
+  ON transfer_attestations(transfer_id, attestation_step ASC);
 
 -- 5. Verified Contacts (Account-to-Account X25519 Pairing)
 CREATE TABLE IF NOT EXISTS contacts (
@@ -454,7 +465,8 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'transfer.attested',
       'reminder.sent',
       'batch.created',
-      'batch.revoked'
+      'batch.revoked',
+      'compliance.pack_exported'
     )
   ),
   target_id TEXT,
@@ -714,6 +726,9 @@ CREATE TABLE IF NOT EXISTS request_templates (
   require_pin BOOLEAN NOT NULL DEFAULT FALSE,
   burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
   require_attestation BOOLEAN NOT NULL DEFAULT FALSE,
+  required_attestation_count INT NOT NULL DEFAULT 1 CHECK (
+    required_attestation_count >= 1 AND required_attestation_count <= 5
+  ),
   watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
   max_downloads INT CHECK (
     max_downloads IS NULL OR (max_downloads >= 1 AND max_downloads <= 25)

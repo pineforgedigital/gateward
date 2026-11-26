@@ -31,6 +31,7 @@ interface SendSecurityPolicyCardProps {
   pinEnabled: boolean;
   pinInput: string;
   requireAttestation: boolean;
+  requiredAttestationCount?: number;
   watermarkPreview?: boolean;
   policyEnforcesWatermark?: boolean;
   reminderOffsetHours: "" | "6" | "24";
@@ -44,6 +45,7 @@ interface SendSecurityPolicyCardProps {
   onPinEnabledChange: (enabled: boolean) => void;
   onPinInputChange: (value: string) => void;
   onRequireAttestationChange: (enabled: boolean) => void;
+  onRequiredAttestationCountChange?: (count: number) => void;
   onWatermarkPreviewChange?: (enabled: boolean) => void;
   onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
   onReminderEmailChange: (value: string) => void;
@@ -64,6 +66,7 @@ export function SendSecurityPolicyCard({
   pinEnabled,
   pinInput,
   requireAttestation,
+  requiredAttestationCount = 1,
   watermarkPreview = false,
   policyEnforcesWatermark = false,
   reminderOffsetHours,
@@ -77,6 +80,7 @@ export function SendSecurityPolicyCard({
   onPinEnabledChange,
   onPinInputChange,
   onRequireAttestationChange,
+  onRequiredAttestationCountChange,
   onWatermarkPreviewChange,
   onReminderOffsetHoursChange,
   onReminderEmailChange,
@@ -194,13 +198,23 @@ export function SendSecurityPolicyCard({
         <div className="mt-2 grid gap-2.5 sm:grid-cols-5">
           {EXPIRATION_PRESETS.map((preset) => {
             const active = preset.id === presetId;
+            const multiSignerBlocksBurn =
+              preset.burnAfterView &&
+              requireAttestation &&
+              requiredAttestationCount > 1;
             const requiresUpgrade =
-              !preset.burnAfterView && preset.ttlSeconds > maxTtlSeconds;
+              (!preset.burnAfterView && preset.ttlSeconds > maxTtlSeconds) ||
+              multiSignerBlocksBurn;
             return (
               <button
                 key={preset.id}
                 type="button"
                 disabled={requiresUpgrade}
+                title={
+                  multiSignerBlocksBurn
+                    ? "Disabled for multi-party attestations so all signers can reveal."
+                    : undefined
+                }
                 onClick={() => onSelectPreset(preset.id)}
                 className={`rounded-md border px-3 py-2.5 text-left transition-colors ${
                   requiresUpgrade
@@ -255,10 +269,30 @@ export function SendSecurityPolicyCard({
             }}
           >
             <option value="">Unlimited until timer expires</option>
-            <option value="1">1 download (Burn After View)</option>
-            <option value="2">2 downloads max</option>
-            <option value="3">3 downloads max</option>
-            <option value="5">5 downloads max</option>
+            <option
+              value="1"
+              disabled={requireAttestation && requiredAttestationCount > 1}
+            >
+              1 download (Burn After View)
+            </option>
+            <option
+              value="2"
+              disabled={requireAttestation && requiredAttestationCount > 2}
+            >
+              2 downloads max
+            </option>
+            <option
+              value="3"
+              disabled={requireAttestation && requiredAttestationCount > 3}
+            >
+              3 downloads max
+            </option>
+            <option
+              value="5"
+              disabled={requireAttestation && requiredAttestationCount > 5}
+            >
+              5 downloads max
+            </option>
             <option value="10">10 downloads max</option>
             <option value="25">25 downloads max</option>
           </Select>
@@ -315,6 +349,31 @@ export function SendSecurityPolicyCard({
             label="Require recipient attestation (Ed25519)"
             description="Prompts the recipient after decryption to sign a server-timestamped SHA-256 receipt of the unlocked files."
           />
+
+          {requireAttestation && onRequiredAttestationCountChange && (
+            <div className="border-t border-border pt-4">
+              <Select
+                id="transfer-required-attestations"
+                label="Required confirmations"
+                disabled={isSubmitting}
+                value={requiredAttestationCount}
+                onChange={(e) =>
+                  onRequiredAttestationCountChange(Number(e.target.value))
+                }
+                hint={
+                  requiredAttestationCount > 1
+                    ? "Burn After View is disabled for multi-party attestations so every required signer can reveal and sign sequentially."
+                    : "Sequential Ed25519 signatures link over the exact same decrypted payload SHA-256."
+                }
+              >
+                <option value={1}>1 signer (single confirmation)</option>
+                <option value={2}>2 signers (sequential chain)</option>
+                <option value={3}>3 signers (sequential chain)</option>
+                <option value={4}>4 signers (sequential chain)</option>
+                <option value={5}>5 signers (sequential chain)</option>
+              </Select>
+            </div>
+          )}
 
           {onWatermarkPreviewChange && (
             <div className="border-t border-border pt-4">

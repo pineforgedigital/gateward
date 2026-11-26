@@ -3,6 +3,7 @@
 import { Badge, Tabs, type TabItem } from "@/components/ui";
 import { AuditChainVerifierTab } from "@/components/verify/AuditChainVerifierTab";
 import { CipherInspectorTab } from "@/components/verify/CipherInspectorTab";
+import { CompliancePackVerifierTab } from "@/components/verify/CompliancePackVerifierTab";
 import { ReceiptVerifierTab } from "@/components/verify/ReceiptVerifierTab";
 import { ShamirQuorumDemoTab } from "@/components/verify/ShamirQuorumDemoTab";
 
@@ -46,6 +47,16 @@ const LAB_TABS: readonly TabItem[] = [
       </Badge>
     ),
     content: <ShamirQuorumDemoTab />,
+  },
+  {
+    id: "compliance",
+    label: "Compliance Pack Verifier",
+    badge: (
+      <Badge variant="neutral" size="sm">
+        05
+      </Badge>
+    ),
+    content: <CompliancePackVerifierTab />,
   },
 ];
 

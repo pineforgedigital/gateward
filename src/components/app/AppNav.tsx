@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CommandPaletteModal } from "@/components/app/CommandPaletteModal";
 import { SignOutButton } from "@/components/app/SignOutButton";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
@@ -224,8 +225,20 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [sidebarPref, setSidebarPref] =
     useState<SidebarPreference>(initialSidebar);
+
+  useEffect(() => {
+    function handleGlobalKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, []);
 
   const collapsed = sidebarPref === "collapsed";
   const currentSection = getSectionLabel(pathname);
@@ -483,6 +496,26 @@ export function AppShell({
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Open workspace command palette"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                </button>
                 <VaultStatusPill compact />
                 <Link
                   href="/app/send"
@@ -511,6 +544,29 @@ export function AppShell({
               </div>
 
               <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 text-xs text-muted transition-colors hover:border-border-strong hover:text-fg"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <span>Search workspace...</span>
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                    Ctrl K
+                  </kbd>
+                </button>
                 <VaultStatusPill />
                 <Link
                   href="/app/send"
@@ -537,6 +593,11 @@ export function AppShell({
           </div>
         </footer>
       </div>
+
+      <CommandPaletteModal
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
     </div>
   );
 }

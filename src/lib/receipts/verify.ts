@@ -47,6 +47,9 @@ export interface TransferAttestationReceipt {
   readonly attested_at: string;
   readonly issued_at: string;
   readonly key_id: string;
+  readonly attestation_step?: number;
+  readonly required_attestation_count?: number;
+  readonly previous_attestation_hash?: string | null;
 }
 
 export type AnyShreddingReceipt =
@@ -127,6 +130,18 @@ export function buildRoomReceiptSigningInput(
   receipt: RoomShreddingReceipt,
 ): Uint8Array<ArrayBuffer> {
   return buildReceiptSigningInput(receipt);
+}
+
+/**
+ * Computes the deterministic lowercase SHA-256 hex digest of a signed attestation
+ * envelope so multi-party sequential attestations can form a verifiable link chain.
+ */
+export async function computeAttestationEnvelopeHash(
+  envelope: SignedAttestationEnvelope,
+): Promise<string> {
+  const canonicalBytes = utf8Encoder.encode(canonicalJsonStringify(envelope));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", canonicalBytes);
+  return bytesToLowerHex(digest);
 }
 
 /**

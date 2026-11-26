@@ -7,6 +7,8 @@ import { transferIdSchema } from "@/lib/transfers/validation";
 export const dynamic = "force-dynamic";
 
 interface AttestationLookupRow {
+  attestation_step: number;
+  required_attestation_count: number;
   receipt_json: SignedAttestationEnvelope;
 }
 
@@ -26,7 +28,10 @@ export async function GET(
   }
 
   const res = await query<AttestationLookupRow>(
-    `SELECT ta.receipt_json
+    `SELECT
+       ta.attestation_step,
+       t.required_attestation_count,
+       ta.receipt_json
      FROM transfer_attestations ta
      JOIN transfers t ON t.id = ta.transfer_id
      LEFT JOIN dropboxes d ON d.id = t.dropbox_id
@@ -47,12 +52,11 @@ export async function GET(
            )
          )
        )
-     LIMIT 1`,
+     ORDER BY ta.attestation_step ASC`,
     [id, session.user.id],
   );
 
-  const row = res.rows[0];
-  if (!row) {
+  if (res.rows.length === 0) {
     return jsonNoStore(
       { error: "Attestation certificate not found for this transfer." },
       404,
@@ -60,16 +64,42 @@ export async function GET(
   }
 
   const url = new URL(request.url);
+  const stepParam = url.searchParams.get("step");
+  let selectedRow = res.rows[res.rows.length - 1]!;
+  if (stepParam) {
+    const parsedStep = Number.parseInt(stepParam, 10);
+    if (!Number.isFinite(parsedStep) || parsedStep < 1) {
+      return jsonNoStore({ error: "Invalid step parameter." }, 400);
+    }
+    const found = res.rows.find((r) => r.attestation_step === parsedStep);
+    if (!found) {
+      return jsonNoStore(
+        { error: `Attestation step ${parsedStep} not found.` },
+        404,
+      );
+    }
+    selectedRow = found;
+  }
+
   if (url.searchParams.get("download") === "1") {
-    return new Response(JSON.stringify(row.receipt_json, null, 2), {
+    const filename =
+      res.rows.length > 1 || stepParam
+        ? `gateward-attestation-${id}-step-${selectedRow.attestation_step}.json`
+        : `gateward-attestation-${id}.json`;
+    return new Response(JSON.stringify(selectedRow.receipt_json, null, 2), {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="gateward-attestation-${id}.json"`,
+        "Content-Disposition": `attachment; filename="${filename}"`,
         "Cache-Control": "no-store",
       },
     });
   }
 
-  return jsonNoStore(row.receipt_json);
+  return jsonNoStore({
+    ...selectedRow.receipt_json,
+    required_attestation_count: selectedRow.required_attestation_count,
+    completed_count: res.rows.length,
+    attestations: res.rows.map((r) => r.receipt_json),
+  });
 }

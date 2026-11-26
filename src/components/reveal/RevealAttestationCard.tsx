@@ -16,9 +16,11 @@ import {
 } from "@/lib/receipts/verify";
 
 export interface RevealAttestationConfig {
-  readonly attestToken: string;
+  readonly attestToken: string | null;
   readonly payloadSha256Hex: string;
   readonly alreadySubmitted: boolean;
+  readonly requiredCount: number;
+  readonly initialAttestations: readonly SignedAttestationEnvelope[];
 }
 
 interface RevealAttestationCardProps {
@@ -33,14 +35,19 @@ export function RevealAttestationCard({
   const [confirmed, setConfirmed] = useState(false);
   const [signerLabel, setSignerLabel] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [signedEnvelope, setSignedEnvelope] =
-    useState<SignedAttestationEnvelope | null>(null);
-  const [submitted, setSubmitted] = useState(config.alreadySubmitted);
+  const [attestations, setAttestations] = useState<
+    readonly SignedAttestationEnvelope[]
+  >(config.initialAttestations);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const requiredCount = Math.max(1, config.requiredCount);
+  const completedCount = attestations.length;
+  const quotaMet =
+    config.alreadySubmitted || completedCount >= requiredCount;
 
   async function handleSubmitAttestation(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!confirmed || isSubmitting || submitted) return;
+    if (!confirmed || isSubmitting || quotaMet || !config.attestToken) return;
 
     setIsSubmitting(true);
     setErrorMsg(null);
@@ -57,6 +64,7 @@ export function RevealAttestationCard({
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         attestation?: SignedAttestationEnvelope;
+        attestations?: SignedAttestationEnvelope[];
       } | null;
 
       if (!res.ok || !data?.attestation) {
@@ -65,8 +73,13 @@ export function RevealAttestationCard({
         );
       }
 
-      setSignedEnvelope(data.attestation);
-      setSubmitted(true);
+      const nextList =
+        Array.isArray(data.attestations) && data.attestations.length > 0
+          ? data.attestations
+          : [...attestations, data.attestation];
+      setAttestations(nextList);
+      setConfirmed(false);
+      setSignerLabel("");
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -78,113 +91,154 @@ export function RevealAttestationCard({
     }
   }
 
-  function handleDownloadReceipt() {
-    if (!signedEnvelope) return;
-    const blob = new Blob([JSON.stringify(signedEnvelope, null, 2)], {
+  function handleDownloadReceipt(envelope: SignedAttestationEnvelope) {
+    const stepNum = envelope.receipt.attestation_step ?? 1;
+    const blob = new Blob([JSON.stringify(envelope, null, 2)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `gateward-attestation-${transferId}.json`;
+    anchor.download =
+      requiredCount > 1
+        ? `gateward-attestation-${transferId}-step-${stepNum}.json`
+        : `gateward-attestation-${transferId}.json`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
   }
 
-  if (submitted) {
-    return (
-      <AlertBanner
-        variant="success"
-        title="Cryptographic Attestation Recorded (Ed25519)"
-        className="mt-6"
-        action={
-          signedEnvelope ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
-              onClick={handleDownloadReceipt}
-            >
-              Download Attestation JSON
-            </Button>
-          ) : undefined
-        }
-      >
-        <div className="space-y-1 text-xs">
-          <p>
-            Verified payload SHA-256:{" "}
-            <span className="font-mono text-fg">
-              {signedEnvelope?.receipt.payload_sha256_hex ??
-                config.payloadSha256Hex}
-            </span>
-          </p>
-          {signedEnvelope?.receipt.signer_label && (
-            <p>
-              Attested by:{" "}
-              <span className="font-medium text-fg">
-                {signedEnvelope.receipt.signer_label}
-              </span>
-            </p>
-          )}
-        </div>
-      </AlertBanner>
-    );
-  }
+  const latestEnvelope =
+    attestations.length > 0 ? attestations[attestations.length - 1]! : null;
 
   return (
-    <Card variant="subtle" padding="md" className="mt-6">
-      <form
-        onSubmit={(e) => void handleSubmitAttestation(e)}
-        className="space-y-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant="info" size="sm">
-            Sender Requested · Ed25519 Attestation
+    <Card variant="subtle" padding="md" className="mt-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={quotaMet ? "accent" : "info"} size="sm">
+            {requiredCount > 1
+              ? `Multi-party attestation (${completedCount} of ${requiredCount} signed)`
+              : quotaMet
+                ? "Attestation recorded (Ed25519)"
+                : "Sender requested · Ed25519 attestation"}
           </Badge>
-          <span className="font-mono text-[11px] text-muted">
-            gateward-attestation-v1
+        </div>
+        <span className="font-mono text-[11px] text-muted">
+          gateward-attestation-v1
+        </span>
+      </div>
+
+      <div className="rounded-md border border-border bg-elevated px-3 py-2 font-mono text-[11px] text-fg-secondary break-all">
+        <span className="text-muted">Local decrypted SHA-256: </span>
+        <span className="text-fg">{config.payloadSha256Hex}</span>
+      </div>
+
+      {attestations.length > 0 && (
+        <ol className="space-y-2">
+          {attestations.map((env, index) => {
+            const stepNum = env.receipt.attestation_step ?? index + 1;
+            const prevHash = env.receipt.previous_attestation_hash;
+            return (
+              <li
+                key={`${stepNum}-${env.signature.slice(0, 12)}`}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3 py-2.5 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="neutral" size="sm">
+                      Step {stepNum} of {requiredCount}
+                    </Badge>
+                    <span className="font-medium text-fg">
+                      {env.receipt.signer_label ?? "Unnamed recipient"}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[11px] text-muted">
+                    {new Date(env.receipt.attested_at).toLocaleString()}
+                    {prevHash ? ` · prev ${prevHash.slice(0, 12)}…` : ""}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                  onClick={() => handleDownloadReceipt(env)}
+                >
+                  Download JSON
+                </Button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {quotaMet ? (
+        <AlertBanner
+          variant="success"
+          title={
+            requiredCount > 1
+              ? `All ${requiredCount} sequential attestations recorded`
+              : "Cryptographic attestation recorded (Ed25519)"
+          }
+          action={
+            latestEnvelope ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                onClick={() => handleDownloadReceipt(latestEnvelope)}
+              >
+                Download Latest JSON
+              </Button>
+            ) : undefined
+          }
+        >
+          <span className="text-xs">
+            Verified payload SHA-256:{" "}
+            <span className="font-mono text-fg">{config.payloadSha256Hex}</span>
           </span>
-        </div>
+        </AlertBanner>
+      ) : config.attestToken ? (
+        <form
+          onSubmit={(e) => void handleSubmitAttestation(e)}
+          className="space-y-3 border-t border-border pt-3"
+        >
+          <Checkbox
+            label={STANDARD_ATTESTATION_STATEMENT}
+            checked={confirmed}
+            disabled={isSubmitting}
+            onChange={(e) => setConfirmed(e.target.checked)}
+          />
 
-        <div className="rounded-md border border-border bg-elevated px-3 py-2 font-mono text-[11px] text-fg-secondary break-all">
-          <span className="text-muted">Local Decrypted SHA-256: </span>
-          <span className="text-fg">{config.payloadSha256Hex}</span>
-        </div>
+          <Input
+            id="attest-signer-label"
+            label={`Signer ${completedCount + 1} of ${requiredCount} name or role (optional)`}
+            maxLength={80}
+            disabled={isSubmitting}
+            value={signerLabel}
+            onChange={(e) => setSignerLabel(e.target.value)}
+            placeholder="e.g., Jane Doe, Managing Partner"
+          />
 
-        <Checkbox
-          label={STANDARD_ATTESTATION_STATEMENT}
-          checked={confirmed}
-          disabled={isSubmitting}
-          onChange={(e) => setConfirmed(e.target.checked)}
-        />
+          {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
-        <Input
-          id="attest-signer-label"
-          label="Your Name or Role (Optional)"
-          maxLength={80}
-          disabled={isSubmitting}
-          value={signerLabel}
-          onChange={(e) => setSignerLabel(e.target.value)}
-          placeholder="e.g., Jane Doe, Managing Partner"
-        />
-
-        {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
-
-        <div className="flex justify-end">
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            loading={isSubmitting}
-            disabled={!confirmed}
-          >
-            Sign &amp; Record Attestation
-          </Button>
-        </div>
-      </form>
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={isSubmitting}
+              disabled={!confirmed}
+            >
+              {requiredCount > 1
+                ? `Sign confirmation ${completedCount + 1} of ${requiredCount}`
+                : "Sign & Record Attestation"}
+            </Button>
+          </div>
+        </form>
+      ) : null}
     </Card>
   );
 }

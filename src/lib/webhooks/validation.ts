@@ -18,6 +18,7 @@ export const WEBHOOK_EVENTS = [
   "reminder.sent",
   "batch.created",
   "batch.revoked",
+  "compliance.pack_exported",
 ] as const;
 
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];

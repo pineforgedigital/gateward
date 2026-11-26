@@ -91,8 +91,29 @@ interface RevealApiResponse {
   ack_token?: string;
   ack_submitted?: boolean;
   require_attestation?: boolean;
+  required_attestation_count?: number;
+  attestation_count?: number;
   attest_token?: string;
   attestation_submitted?: boolean;
+  attestations?: Array<{
+    receipt: {
+      version: "gateward-attestation-v1";
+      transfer_id: string;
+      payload_sha256_hex: string;
+      statement_text: string;
+      signer_label: string | null;
+      attested_at: string;
+      issued_at: string;
+      key_id: string;
+      attestation_step?: number;
+      required_attestation_count?: number;
+      previous_attestation_hash?: string | null;
+    };
+    algorithm: "Ed25519";
+    key_id: string;
+    public_key: string;
+    signature: string;
+  }>;
   watermark_preview?: boolean;
   expires_at: string;
   download_urls: string[];
@@ -508,15 +529,20 @@ export function RevealTransferClient({
           metadata,
           "gateward-decrypted-file",
         );
-        if (revealData.require_attestation && revealData.attest_token) {
+        if (
+          revealData.require_attestation &&
+          (revealData.attest_token || revealData.attestation_submitted)
+        ) {
           const digestHex = await computeBundleAttestationSha256Hex({
             files,
             opfsFile: opfsResult.file,
           });
           setAttestConfig({
-            attestToken: revealData.attest_token,
+            attestToken: revealData.attest_token ?? null,
             payloadSha256Hex: digestHex,
             alreadySubmitted: Boolean(revealData.attestation_submitted),
+            requiredCount: revealData.required_attestation_count ?? 1,
+            initialAttestations: revealData.attestations ?? [],
           });
         }
         setState({
@@ -606,18 +632,25 @@ export function RevealTransferClient({
         );
         zeroByteBuffers(decryptedParts);
         const secretDigestHex =
-          revealData.require_attestation && revealData.attest_token
+          revealData.require_attestation &&
+          (revealData.attest_token || revealData.attestation_submitted)
             ? await computeBytesSha256Hex(combined)
             : null;
         const secretText = new TextDecoder("utf-8", { fatal: true }).decode(
           combined,
         );
         combined.fill(0);
-        if (secretDigestHex && revealData.attest_token) {
+        if (
+          secretDigestHex &&
+          revealData.require_attestation &&
+          (revealData.attest_token || revealData.attestation_submitted)
+        ) {
           setAttestConfig({
-            attestToken: revealData.attest_token,
+            attestToken: revealData.attest_token ?? null,
             payloadSha256Hex: secretDigestHex,
             alreadySubmitted: Boolean(revealData.attestation_submitted),
+            requiredCount: revealData.required_attestation_count ?? 1,
+            initialAttestations: revealData.attestations ?? [],
           });
         }
         setState({
@@ -641,15 +674,20 @@ export function RevealTransferClient({
           metadata,
           "gateward-decrypted-file",
         );
-        if (revealData.require_attestation && revealData.attest_token) {
+        if (
+          revealData.require_attestation &&
+          (revealData.attest_token || revealData.attestation_submitted)
+        ) {
           const digestHex = await computeBundleAttestationSha256Hex({
             files,
             chunks: decryptedParts,
           });
           setAttestConfig({
-            attestToken: revealData.attest_token,
+            attestToken: revealData.attest_token ?? null,
             payloadSha256Hex: digestHex,
             alreadySubmitted: Boolean(revealData.attestation_submitted),
+            requiredCount: revealData.required_attestation_count ?? 1,
+            initialAttestations: revealData.attestations ?? [],
           });
         }
 

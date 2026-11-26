@@ -32,6 +32,8 @@ interface TransferRow {
   ack_encrypted_ack: Buffer | null;
   ack_created_at: Date | null;
   require_attestation: boolean;
+  required_attestation_count: number;
+  att_count: number;
   att_sha256_hex: string | null;
   att_signer_label: string | null;
   att_attested_at: Date | null;
@@ -67,12 +69,32 @@ export default async function DashboardPage() {
          ta.encrypted_ack AS ack_encrypted_ack,
          ta.created_at AS ack_created_at,
          t.require_attestation,
+         t.required_attestation_count,
+         COALESCE(tat.att_count, 0)::int AS att_count,
          tat.payload_sha256_hex AS att_sha256_hex,
          tat.signer_label AS att_signer_label,
          tat.attested_at AS att_attested_at
        FROM transfers t
        LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
-       LEFT JOIN transfer_attestations tat ON tat.transfer_id = t.id
+       LEFT JOIN LATERAL (
+         SELECT
+           latest.payload_sha256_hex,
+           latest.signer_label,
+           latest.attested_at,
+           stats.att_count
+         FROM (
+           SELECT COUNT(*)::int AS att_count
+           FROM transfer_attestations ta_cnt
+           WHERE ta_cnt.transfer_id = t.id
+         ) stats
+         LEFT JOIN LATERAL (
+           SELECT ta_row.payload_sha256_hex, ta_row.signer_label, ta_row.attested_at
+           FROM transfer_attestations ta_row
+           WHERE ta_row.transfer_id = t.id
+           ORDER BY ta_row.attestation_step DESC
+           LIMIT 1
+         ) latest ON TRUE
+       ) tat ON TRUE
        WHERE t.sender_id = $1
           OR t.recipient_id = $1
        ORDER BY t.created_at DESC
@@ -150,6 +172,8 @@ export default async function DashboardPage() {
         }
         : null,
       requireAttestation: row.require_attestation,
+      requiredAttestationCount: row.required_attestation_count,
+      attestationCount: row.att_count,
       attestation:
         row.att_sha256_hex && row.att_attested_at
           ? {

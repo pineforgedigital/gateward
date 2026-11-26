@@ -25,6 +25,7 @@ import {
   type TransferLabelPayload,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
+import type { SignedAttestationEnvelope } from "@/lib/receipts/verify";
 import {
   type DashboardTransferItem,
   formatRemainingTime,
@@ -101,6 +102,9 @@ export function TransferDetailDrawer({
     message: string;
   } | null>(null);
   const [ackDecryptError, setAckDecryptError] = useState<string | null>(null);
+  const [attestationsList, setAttestationsList] = useState<
+    readonly SignedAttestationEnvelope[]
+  >([]);
 
   useEffect(() => {
     const ack = item?.acknowledgement;
@@ -214,9 +218,25 @@ export function TransferDetailDrawer({
         setIsEditingLabel(false);
         setConfirmBurn(false);
         setLabelError(null);
+        setAttestationsList([]);
       }
     });
     void load();
+    if ((item.attestationCount ?? (item.attestation ? 1 : 0)) > 0) {
+      void fetch(`/api/transfers/${item.id}/attestation`, { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) return null;
+          return (await res.json()) as {
+            attestations?: SignedAttestationEnvelope[];
+          };
+        })
+        .then((data) => {
+          if (!cancelled && data && Array.isArray(data.attestations)) {
+            setAttestationsList(data.attestations);
+          }
+        })
+        .catch(() => undefined);
+    }
 
     return () => {
       cancelled = true;
@@ -617,17 +637,88 @@ export function TransferDetailDrawer({
                 <p className="font-mono text-[11px] font-medium text-muted uppercase">
                   Cryptographic Client Attestation (Ed25519)
                 </p>
-                {item.attestation ? (
-                  <Badge variant="accent" size="sm">
-                    Attested
-                  </Badge>
-                ) : (
-                  <Badge variant="warning" size="sm">
-                    Pending Recipient Attestation
-                  </Badge>
-                )}
+                {(() => {
+                  const reqCount = Math.max(1, item.requiredAttestationCount ?? 1);
+                  const doneCount =
+                    attestationsList.length > 0
+                      ? attestationsList.length
+                      : (item.attestationCount ?? (item.attestation ? 1 : 0));
+                  if (doneCount >= reqCount) {
+                    return (
+                      <Badge variant="accent" size="sm">
+                        {reqCount > 1
+                          ? `${doneCount} of ${reqCount} signed`
+                          : "Attested"}
+                      </Badge>
+                    );
+                  }
+                  if (doneCount > 0) {
+                    return (
+                      <Badge variant="warning" size="sm">
+                        {doneCount} of {reqCount} signed
+                      </Badge>
+                    );
+                  }
+                  return (
+                    <Badge variant="warning" size="sm">
+                      {reqCount > 1
+                        ? `0 of ${reqCount} signed`
+                        : "Pending recipient attestation"}
+                    </Badge>
+                  );
+                })()}
               </div>
-              {item.attestation ? (
+              {attestationsList.length > 0 ? (
+                <div className="mt-3 space-y-2.5 text-xs">
+                  <p className="font-mono text-[11px] break-all text-fg-secondary">
+                    SHA-256:{" "}
+                    <span className="text-fg">
+                      {attestationsList[0]!.receipt.payload_sha256_hex}
+                    </span>
+                  </p>
+                  <ol className="space-y-2">
+                    {attestationsList.map((att, idx) => {
+                      const stepNum = att.receipt.attestation_step ?? idx + 1;
+                      const prevHash = att.receipt.previous_attestation_hash;
+                      return (
+                        <li
+                          key={`${stepNum}-${att.signature.slice(0, 12)}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface px-3 py-2"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="neutral" size="sm">
+                                Step {stepNum} of{" "}
+                                {att.receipt.required_attestation_count ??
+                                  Math.max(1, item.requiredAttestationCount ?? 1)}
+                              </Badge>
+                              <span className="font-medium text-fg">
+                                {att.receipt.signer_label ?? "Unnamed signer"}
+                              </span>
+                            </div>
+                            <p className="font-mono text-[11px] text-muted">
+                              {new Date(att.receipt.attested_at).toLocaleString()}
+                              {prevHash ? ` · prev ${prevHash.slice(0, 12)}…` : ""}
+                            </p>
+                          </div>
+                          <a
+                            href={`/api/transfers/${item.id}/attestation?step=${stepNum}&download=1`}
+                            download={
+                              attestationsList.length > 1
+                                ? `gateward-attestation-${item.id}-step-${stepNum}.json`
+                                : `gateward-attestation-${item.id}.json`
+                            }
+                            className={buttonStyles({ variant: "secondary", size: "sm" })}
+                          >
+                            <DownloadIcon className="h-3.5 w-3.5" />
+                            <span>JSON</span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              ) : item.attestation ? (
                 <div className="mt-3 space-y-2 text-xs">
                   <p className="font-mono text-[11px] break-all text-fg-secondary">
                     SHA-256: <span className="text-fg">{item.attestation.payloadSha256Hex}</span>

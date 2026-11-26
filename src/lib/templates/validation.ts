@@ -46,6 +46,7 @@ export const createTemplateSchema = z
     require_pin: z.boolean().default(false),
     burn_after_view: z.boolean().default(false),
     require_attestation: z.boolean().default(false),
+    required_attestation_count: z.number().int().min(1).max(5).default(1),
     watermark_preview: z.boolean().default(false),
     max_downloads: z
       .number()
@@ -79,6 +80,31 @@ export const createTemplateSchema = z
         message:
           "Burn After Viewing templates cannot specify max_downloads > 1.",
       });
+    }
+    if (
+      data.target_kind === "transfer" &&
+      data.require_attestation &&
+      data.required_attestation_count > 1
+    ) {
+      if (data.burn_after_view || data.max_downloads === 1) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["burn_after_view"],
+          message:
+            "Multi-party attestation templates cannot enable Burn After View.",
+        });
+      }
+      if (
+        data.max_downloads !== undefined &&
+        data.max_downloads !== null &&
+        data.max_downloads < data.required_attestation_count
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["max_downloads"],
+          message: `Template max_downloads must be at least ${data.required_attestation_count} for multi-party attestation.`,
+        });
+      }
     }
     if (
       data.quorum_threshold !== undefined &&
@@ -135,6 +161,7 @@ export const updateTemplateSchema = z
     require_pin: z.boolean().optional(),
     burn_after_view: z.boolean().optional(),
     require_attestation: z.boolean().optional(),
+    required_attestation_count: z.number().int().min(1).max(5).optional(),
     watermark_preview: z.boolean().optional(),
     max_downloads: z
       .number()
@@ -177,6 +204,7 @@ export interface RequestTemplateItem {
   readonly require_pin: boolean;
   readonly burn_after_view: boolean;
   readonly require_attestation: boolean;
+  readonly required_attestation_count?: number;
   readonly watermark_preview?: boolean;
   readonly max_downloads: number | null;
   readonly max_submissions: number | null;
@@ -192,6 +220,7 @@ export interface ClampedTemplateDefaults {
   readonly requirePin: boolean;
   readonly burnAfterView: boolean;
   readonly requireAttestation: boolean;
+  readonly requiredAttestationCount: number;
   readonly watermarkPreview: boolean;
   readonly maxDownloads: number | null;
   readonly maxSubmissions: number | null;
@@ -212,6 +241,7 @@ export function clampTemplateDefaultsWithPolicy(
     | "require_pin"
     | "burn_after_view"
     | "require_attestation"
+    | "required_attestation_count"
     | "watermark_preview"
     | "max_downloads"
     | "max_submissions"
@@ -224,6 +254,9 @@ export function clampTemplateDefaultsWithPolicy(
   let ttlSeconds = template.default_ttl_seconds;
   let requirePin = template.require_pin;
   let burnAfterView = template.burn_after_view;
+  let requiredAttestationCount = template.require_attestation
+    ? Math.max(1, Math.min(5, template.required_attestation_count ?? 1))
+    : 1;
   let watermarkPreview = Boolean(template.watermark_preview);
   let maxDownloads = template.max_downloads;
   let clampedByPolicy = false;
@@ -236,6 +269,9 @@ export function clampTemplateDefaultsWithPolicy(
     if (policy.forceBurnAfterView && !burnAfterView) {
       burnAfterView = true;
       maxDownloads = 1;
+      if (requiredAttestationCount > 1) {
+        requiredAttestationCount = 1;
+      }
       clampedByPolicy = true;
     }
     if (policy.enforceWatermarkPreview && !watermarkPreview) {
@@ -256,6 +292,7 @@ export function clampTemplateDefaultsWithPolicy(
     requirePin,
     burnAfterView,
     requireAttestation: template.require_attestation,
+    requiredAttestationCount,
     watermarkPreview,
     maxDownloads,
     maxSubmissions: template.max_submissions,

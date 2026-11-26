@@ -97,6 +97,7 @@ export const initTransferSchema = z
     matter_id: z.string().uuid().nullable().optional(),
     batch_id: z.string().uuid().nullable().optional(),
     require_attestation: z.boolean().default(false),
+    required_attestation_count: z.number().int().min(1).max(5).default(1),
     watermark_preview: z.boolean().default(false),
     reminder_email: z.string().trim().max(320).nullable().optional(),
     reminder_offset_hours: z.number().int().nullable().optional(),
@@ -123,6 +124,28 @@ export const initTransferSchema = z
         message:
           "burn_after_view transfers cannot have max_downloads greater than 1.",
       });
+    }
+
+    if (data.require_attestation && data.required_attestation_count > 1) {
+      if (data.burn_after_view === true || data.max_downloads === 1) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["burn_after_view"],
+          message:
+            "Multi-party attestation transfers cannot enable burn_after_view because remaining signers must still reveal and attest.",
+        });
+      }
+      if (
+        data.max_downloads !== undefined &&
+        data.max_downloads !== null &&
+        data.max_downloads < data.required_attestation_count
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["max_downloads"],
+          message: `max_downloads must be at least ${data.required_attestation_count} to allow all required signers to reveal.`,
+        });
+      }
     }
 
     const hasSalt = data.pin_salt !== undefined;

@@ -108,6 +108,7 @@ export function TemplatesManager({
   const [requirePin, setRequirePin] = useState(false);
   const [burnAfterView, setBurnAfterView] = useState(false);
   const [requireAttestation, setRequireAttestation] = useState(false);
+  const [requiredAttestationCount, setRequiredAttestationCount] = useState(1);
   const [watermarkPreview, setWatermarkPreview] = useState(false);
   const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
   const [intakeDrafts, setIntakeDrafts] = useState<DropboxIntakeDraft[]>([]);
@@ -173,14 +174,27 @@ export function TemplatesManager({
           organization_id: scopeOrgId || null,
           default_ttl_seconds: ttlSeconds,
           require_pin: requirePin,
-          burn_after_view: targetKind === "transfer" ? burnAfterView : false,
+          burn_after_view:
+            targetKind === "transfer" && !(requireAttestation && requiredAttestationCount > 1)
+              ? burnAfterView
+              : false,
           require_attestation:
             targetKind === "transfer" ? requireAttestation : false,
+          required_attestation_count:
+            targetKind === "transfer" && requireAttestation
+              ? requiredAttestationCount
+              : 1,
           watermark_preview:
             targetKind === "transfer" ? watermarkPreview : false,
-          ...(targetKind === "transfer" && burnAfterView
+          ...(targetKind === "transfer" &&
+          burnAfterView &&
+          !(requireAttestation && requiredAttestationCount > 1)
             ? { max_downloads: 1 }
-            : {}),
+            : targetKind === "transfer" &&
+                requireAttestation &&
+                requiredAttestationCount > 1
+              ? { max_downloads: requiredAttestationCount }
+              : {}),
           ...(targetKind === "dropbox"
             ? { max_submissions: Math.max(maxSubmissions, normalizedChecklist.length || 1) }
             : {}),
@@ -215,6 +229,7 @@ export function TemplatesManager({
       setName("");
       setIntakeDrafts([]);
       setChecklistDrafts([]);
+      setRequiredAttestationCount(1);
       setWatermarkPreview(false);
       setShowCreateForm(false);
     } catch (err) {
@@ -458,13 +473,40 @@ export function TemplatesManager({
                     <Checkbox
                       label="Burn After Viewing (1 download max)"
                       checked={burnAfterView}
+                      disabled={requireAttestation && requiredAttestationCount > 1}
                       onChange={(e) => setBurnAfterView(e.target.checked)}
                     />
                     <Checkbox
                       label="Require recipient attestation (Ed25519)"
                       checked={requireAttestation}
-                      onChange={(e) => setRequireAttestation(e.target.checked)}
+                      onChange={(e) => {
+                        setRequireAttestation(e.target.checked);
+                        if (!e.target.checked) {
+                          setRequiredAttestationCount(1);
+                        }
+                      }}
                     />
+                    {requireAttestation && (
+                      <Select
+                        id="tpl-required-attestations"
+                        label="Required confirmations"
+                        value={requiredAttestationCount}
+                        onChange={(e) => {
+                          const count = Number(e.target.value);
+                          setRequiredAttestationCount(count);
+                          if (count > 1) {
+                            setBurnAfterView(false);
+                          }
+                        }}
+                        className="w-auto py-1.5 text-xs"
+                      >
+                        <option value={1}>1 signer (single confirmation)</option>
+                        <option value={2}>2 signers (sequential chain)</option>
+                        <option value={3}>3 signers (sequential chain)</option>
+                        <option value={4}>4 signers (sequential chain)</option>
+                        <option value={5}>5 signers (sequential chain)</option>
+                      </Select>
+                    )}
                     <Checkbox
                       label="Watermark RAM previews"
                       checked={watermarkPreview}

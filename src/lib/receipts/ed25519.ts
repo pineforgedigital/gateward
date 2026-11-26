@@ -1,6 +1,11 @@
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { decodeBase64Url, encodeBase64Url } from "@/lib/crypto";
 import {
+  buildCompliancePackSigningInput,
+  type CompliancePackPayload,
+  type SignedCompliancePackEnvelope,
+} from "@/lib/receipts/compliance-pack";
+import {
   buildReceiptSigningInput,
   computeReceiptKeyId,
   type RoomShreddingReceipt,
@@ -190,6 +195,34 @@ export async function signTransferAttestation(
   );
   return {
     receipt,
+    algorithm: "Ed25519",
+    key_id: loaded.keyId,
+    public_key: loaded.rawPublicKeyB64u,
+    signature: encodeBase64Url(new Uint8Array(sigBuf)),
+  };
+}
+
+/**
+ * Signs a canonical Auditor Compliance Pack (`gateward-compliance-pack-v1`)
+ * with Gateward's server Ed25519 key.
+ */
+export async function signCompliancePack(
+  input: Omit<CompliancePackPayload, "key_id">,
+  env: Record<string, string | undefined> = process.env,
+): Promise<SignedCompliancePackEnvelope> {
+  const loaded = await loadReceiptSigningKeyPair(env);
+  const pack: CompliancePackPayload = {
+    ...input,
+    key_id: loaded.keyId,
+  };
+  const signingInput = buildCompliancePackSigningInput(pack);
+  const sigBuf = await globalThis.crypto.subtle.sign(
+    "Ed25519",
+    loaded.privateKey,
+    signingInput,
+  );
+  return {
+    pack,
     algorithm: "Ed25519",
     key_id: loaded.keyId,
     public_key: loaded.rawPublicKeyB64u,

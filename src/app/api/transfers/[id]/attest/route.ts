@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { query, withTransaction } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { signTransferAttestation } from "@/lib/receipts/ed25519";
 import {
+  computeAttestationEnvelopeHash,
   STANDARD_ATTESTATION_STATEMENT,
   type SignedAttestationEnvelope,
 } from "@/lib/receipts/verify";
@@ -37,17 +38,20 @@ const submitAttestationSchema = z.object({
     .optional(),
 });
 
-interface AttestTransferRow {
+interface LockedTransferAttestRow {
   id: string;
   sender_id: string | null;
-  organization_id: string | null;
+  dropbox_id: string | null;
+  matter_id: string | null;
   status: string;
   require_attestation: boolean;
+  required_attestation_count: number;
   expires_at: Date;
-  manually_burned: boolean;
 }
 
 interface ExistingAttestationRow {
+  attestation_step: number;
+  payload_sha256_hex: string;
   receipt_json: SignedAttestationEnvelope;
   attested_at: Date;
 }
@@ -92,77 +96,133 @@ export async function POST(
     );
   }
 
-  const transferRes = await query<AttestTransferRow>(
-    `SELECT
-       t.id,
-       t.sender_id,
-       COALESCE(d.organization_id, m.organization_id) AS organization_id,
-       t.status,
-       t.require_attestation,
-       t.expires_at,
-       EXISTS (
-         SELECT 1
-         FROM audit_events ae
-         WHERE ae.transfer_id = t.id
-           AND ae.event_type = 'burned_manual'
-       ) AS manually_burned
-     FROM transfers t
-     LEFT JOIN dropboxes d ON d.id = t.dropbox_id
-     LEFT JOIN matters m ON m.id = t.matter_id
-     WHERE t.id = $1
-     LIMIT 1`,
-    [id],
-  );
-
-  const transfer = transferRes.rows[0];
-  if (
-    !transfer ||
-    !transfer.require_attestation ||
-    (transfer.status !== "active" && transfer.status !== "burned") ||
-    transfer.expires_at.getTime() <= Date.now() ||
-    transfer.manually_burned
-  ) {
-    return unavailableResponse();
-  }
-
-  // Return existing signed certificate cleanly if already attested
-  const existingCheck = await query<ExistingAttestationRow>(
-    `SELECT receipt_json, attested_at
-     FROM transfer_attestations
-     WHERE transfer_id = $1
-     LIMIT 1`,
-    [id],
-  );
-  if (existingCheck.rows[0]) {
-    return jsonNoStore({
-      ok: true,
-      already_attested: true,
-      attestation: existingCheck.rows[0].receipt_json,
-    });
-  }
-
-  const attestedAtIso = new Date().toISOString();
   const normalizedSigner =
     parsed.data.signer_label && parsed.data.signer_label.length > 0
       ? parsed.data.signer_label
       : null;
-
-  const signedEnvelope = await signTransferAttestation({
-    version: "gateward-attestation-v1",
-    transfer_id: transfer.id,
-    payload_sha256_hex: parsed.data.payload_sha256_hex,
-    statement_text: STANDARD_ATTESTATION_STATEMENT,
-    signer_label: normalizedSigner,
-    attested_at: attestedAtIso,
-    issued_at: attestedAtIso,
-  });
-
   const ipHash = hashClientIp(request);
 
-  const result = await withTransaction(async (client) => {
+  const outcome = await withTransaction(async (client) => {
+    // Lock the transfer row directly without outer joins so sequential signers serialize cleanly
+    const transferRes = await client.query<LockedTransferAttestRow>(
+      `SELECT
+         id,
+         sender_id,
+         dropbox_id,
+         matter_id,
+         status,
+         require_attestation,
+         required_attestation_count,
+         expires_at
+       FROM transfers
+       WHERE id = $1
+       FOR UPDATE`,
+      [id],
+    );
+
+    const transfer = transferRes.rows[0];
+    if (
+      !transfer ||
+      !transfer.require_attestation ||
+      (transfer.status !== "active" && transfer.status !== "burned") ||
+      transfer.expires_at.getTime() <= Date.now()
+    ) {
+      return { kind: "unavailable" as const };
+    }
+
+    const burnMetaRes = await client.query<{
+      manually_burned: boolean;
+      organization_id: string | null;
+    }>(
+      `SELECT
+         EXISTS (
+           SELECT 1
+           FROM audit_events ae
+           WHERE ae.transfer_id = $1
+             AND ae.event_type = 'burned_manual'
+         ) AS manually_burned,
+         COALESCE(
+           (SELECT d.organization_id FROM dropboxes d WHERE d.id = $2),
+           (SELECT m.organization_id FROM matters m WHERE m.id = $3)
+         ) AS organization_id`,
+      [transfer.id, transfer.dropbox_id, transfer.matter_id],
+    );
+    const meta = burnMetaRes.rows[0];
+    if (meta?.manually_burned) {
+      return { kind: "unavailable" as const };
+    }
+
+    const organizationId = meta?.organization_id ?? null;
+    const requiredCount = Math.max(1, transfer.required_attestation_count ?? 1);
+
+    const existingRes = await client.query<ExistingAttestationRow>(
+      `SELECT
+         attestation_step,
+         payload_sha256_hex,
+         receipt_json,
+         attested_at
+       FROM transfer_attestations
+       WHERE transfer_id = $1
+       ORDER BY attestation_step ASC`,
+      [transfer.id],
+    );
+
+    const existingRows = existingRes.rows;
+    const existingEnvelopes = existingRows.map((r) => r.receipt_json);
+
+    if (existingRows.length >= requiredCount) {
+      if (requiredCount === 1) {
+        return {
+          kind: "already_attested" as const,
+          envelope: existingEnvelopes[0]!,
+          attestations: existingEnvelopes,
+          requiredCount,
+        };
+      }
+      return {
+        kind: "quota_met" as const,
+        attestations: existingEnvelopes,
+        requiredCount,
+      };
+    }
+
+    if (
+      existingRows.length > 0 &&
+      existingRows[0]!.payload_sha256_hex !== parsed.data.payload_sha256_hex
+    ) {
+      return {
+        kind: "digest_mismatch" as const,
+        expectedSha: existingRows[0]!.payload_sha256_hex,
+      };
+    }
+
+    const nextStep = existingRows.length + 1;
+    const previousHash =
+      existingRows.length > 0
+        ? await computeAttestationEnvelopeHash(
+            existingRows[existingRows.length - 1]!.receipt_json,
+          )
+        : null;
+    const attestedAtIso = new Date().toISOString();
+
+    const signedEnvelope = await signTransferAttestation({
+      version: "gateward-attestation-v1",
+      transfer_id: transfer.id,
+      payload_sha256_hex: parsed.data.payload_sha256_hex,
+      statement_text: STANDARD_ATTESTATION_STATEMENT,
+      signer_label: normalizedSigner,
+      attested_at: attestedAtIso,
+      issued_at: attestedAtIso,
+      attestation_step: nextStep,
+      required_attestation_count: requiredCount,
+      previous_attestation_hash: previousHash,
+    });
+
     const inserted = await client.query<ExistingAttestationRow>(
       `INSERT INTO transfer_attestations (
          transfer_id,
+         attestation_step,
+         previous_attestation_hash,
          payload_sha256_hex,
          statement_text,
          signer_label,
@@ -172,11 +232,12 @@ export async function POST(
          key_id,
          ip_hash
        )
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)
-       ON CONFLICT (transfer_id) DO NOTHING
-       RETURNING receipt_json, attested_at`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11)
+       RETURNING attestation_step, payload_sha256_hex, receipt_json, attested_at`,
       [
         transfer.id,
+        nextStep,
+        previousHash,
         parsed.data.payload_sha256_hex,
         STANDARD_ATTESTATION_STATEMENT,
         normalizedSigner,
@@ -188,19 +249,8 @@ export async function POST(
       ],
     );
 
-    if (inserted.rows.length === 0) {
-      const winner = await client.query<ExistingAttestationRow>(
-        `SELECT receipt_json, attested_at
-         FROM transfer_attestations
-         WHERE transfer_id = $1
-         LIMIT 1`,
-        [transfer.id],
-      );
-      return {
-        alreadyAttested: true as const,
-        envelope: winner.rows[0]!.receipt_json,
-      };
-    }
+    const newEnvelope = inserted.rows[0]!.receipt_json;
+    const allEnvelopes = [...existingEnvelopes, newEnvelope];
 
     await insertAuditEvent(client, {
       transferId: transfer.id,
@@ -208,16 +258,18 @@ export async function POST(
       ipHash,
     });
 
-    if (transfer.organization_id || transfer.sender_id) {
+    if (organizationId || transfer.sender_id) {
       await insertGovernanceAuditEvent(client, {
-        scopeType: transfer.organization_id ? "org" : "user",
-        scopeId: transfer.organization_id ?? transfer.sender_id!,
+        scopeType: organizationId ? "org" : "user",
+        scopeId: organizationId ?? transfer.sender_id!,
         actorUserId: transfer.sender_id,
         eventType: "transfer.attested",
         targetId: transfer.id,
         metadata: {
           payload_sha256_hex: parsed.data.payload_sha256_hex,
           key_id: signedEnvelope.key_id,
+          attestation_step: nextStep,
+          required_attestation_count: requiredCount,
         },
         ipHash,
       });
@@ -225,27 +277,74 @@ export async function POST(
 
     await enqueueWebhookEvent(client, {
       userId: transfer.sender_id,
-      organizationId: transfer.organization_id,
+      organizationId,
       eventType: "transfer.attested",
       data: {
         transfer_id: transfer.id,
         payload_sha256_hex: parsed.data.payload_sha256_hex,
         attested_at: attestedAtIso,
+        attestation_step: nextStep,
+        required_attestation_count: requiredCount,
       },
     });
 
     return {
-      alreadyAttested: false as const,
-      envelope: inserted.rows[0]!.receipt_json,
+      kind: "created" as const,
+      envelope: newEnvelope,
+      attestations: allEnvelopes,
+      completedCount: nextStep,
+      requiredCount,
     };
   });
+
+  if (outcome.kind === "unavailable") {
+    return unavailableResponse();
+  }
+
+  if (outcome.kind === "digest_mismatch") {
+    return jsonNoStore(
+      {
+        error:
+          "Submitted payload SHA-256 does not match the initial signer attestation digest.",
+        code: "ATTESTATION_DIGEST_MISMATCH",
+      },
+      409,
+    );
+  }
+
+  if (outcome.kind === "quota_met") {
+    return jsonNoStore(
+      {
+        error: "All required attestations have already been recorded.",
+        code: "ATTESTATION_QUOTA_MET",
+        completed_count: outcome.attestations.length,
+        required_attestation_count: outcome.requiredCount,
+        attestations: outcome.attestations,
+      },
+      409,
+    );
+  }
+
+  if (outcome.kind === "already_attested") {
+    return jsonNoStore({
+      ok: true,
+      already_attested: true,
+      attestation: outcome.envelope,
+      attestations: outcome.attestations,
+      completed_count: outcome.attestations.length,
+      required_attestation_count: outcome.requiredCount,
+    });
+  }
 
   return jsonNoStore(
     {
       ok: true,
-      already_attested: result.alreadyAttested,
-      attestation: result.envelope,
+      already_attested: false,
+      attestation: outcome.envelope,
+      attestations: outcome.attestations,
+      completed_count: outcome.completedCount,
+      required_attestation_count: outcome.requiredCount,
     },
-    result.alreadyAttested ? 200 : 201,
+    201,
   );
 }

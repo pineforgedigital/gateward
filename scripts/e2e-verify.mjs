@@ -9729,6 +9729,383 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 29. M19 Auditor Compliance Pack, Multi-Party Sequential Attestations & Quota Guards
+    // =========================================================================
+    {
+      const m19Suffix = `${suffix}-m19`;
+      const m19OwnerJar = new ClientJar("198.51.100.251");
+      const m19OwnerBundle = await createAccountBundle(
+        `e2e-m19-owner-${m19Suffix}@example.com`,
+        "M19OwnerPass!2026#",
+      );
+      const m19SignupRes = await m19OwnerJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.251")),
+        },
+        body: JSON.stringify({
+          email: m19OwnerBundle.email,
+          kdf_salt: b64uEncode(m19OwnerBundle.kdfSalt),
+          auth_verifier: b64uEncode(m19OwnerBundle.authVerifier),
+          public_key: b64uEncode(m19OwnerBundle.publicKey),
+          encrypted_private_key: b64uEncode(m19OwnerBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m19OwnerBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m19SignupRes.status, 201);
+      m19OwnerBundle.id = m19SignupRes.json.user.id;
+      createdUserIds.push(m19OwnerBundle.id);
+
+      assert.equal(
+        (
+          await m19OwnerJar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      const m19OrgRes = await m19OwnerJar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: `M19 Compliance Firm ${m19Suffix}` }),
+      });
+      assert.equal(m19OrgRes.status, 201);
+      const m19OrgId = m19OrgRes.json.organization.id;
+      createdOrgIds.push(m19OrgId);
+
+      // Guardrail #1: reject burn_after_view=true and max_downloads < required_attestation_count
+      const badMultiBurn = await m19OwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 20,
+          ttl_seconds: 3600,
+          burn_after_view: true,
+          require_attestation: true,
+          required_attestation_count: 2,
+          delivery_mode: "magic_link",
+        }),
+      });
+      assert.equal(badMultiBurn.status, 400);
+
+      const badMultiDownloads = await m19OwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 20,
+          ttl_seconds: 3600,
+          burn_after_view: false,
+          max_downloads: 1,
+          require_attestation: true,
+          required_attestation_count: 2,
+          delivery_mode: "magic_link",
+        }),
+      });
+      assert.equal(badMultiDownloads.status, 400);
+
+      // Template with required_attestation_count = 2
+      const m19TplRes = await m19OwnerJar.req("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Dual-Sign Wire Release",
+          organization_id: m19OrgId,
+          target_kind: "transfer",
+          default_ttl_seconds: 86400,
+          burn_after_view: false,
+          max_downloads: 3,
+          require_attestation: true,
+          required_attestation_count: 2,
+        }),
+      });
+      assert.equal(m19TplRes.status, 201);
+      assert.equal(m19TplRes.json.template.required_attestation_count, 2);
+
+      // Initialize transfer requiring 2 sequential attestations
+      const m19Plain = textEncoder.encode("m19-dual-attestation-payload");
+      const m19ShaHex = Buffer.from(
+        await subtle.digest("SHA-256", m19Plain),
+      ).toString("hex");
+      const m19Init = await m19OwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: m19OrgId,
+          chunk_count: 1,
+          total_size_bytes: m19Plain.byteLength,
+          ttl_seconds: 86400,
+          burn_after_view: false,
+          max_downloads: 3,
+          require_attestation: true,
+          required_attestation_count: 2,
+          delivery_mode: "magic_link",
+        }),
+      });
+      assert.equal(m19Init.status, 201);
+      const m19TxId = m19Init.json.transfer_uuid;
+      createdTransferIds.push(m19TxId);
+
+      const m19Mtk = webcrypto.getRandomValues(new Uint8Array(32));
+      const m19Keys = await deriveTransferKeys(m19Mtk, m19TxId);
+      const m19Meta = await encryptAesGcm(
+        m19Keys.metadataKey,
+        textEncoder.encode(
+          JSON.stringify({
+            version: 1,
+            kind: "secret",
+            mimeType: "text/plain; charset=utf-8",
+            originalSizeBytes: m19Plain.byteLength,
+            chunkCount: 1,
+            chunkSizeBytes: 5 * 1024 * 1024,
+          }),
+        ),
+        textEncoder.encode(m19TxId),
+      );
+      const m19Chunk = await encryptAesGcm(
+        m19Keys.payloadKey,
+        m19Plain,
+        buildChunkAad(m19TxId, 0, true),
+      );
+      assert.equal(
+        (
+          await fetch(m19Init.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: m19Chunk,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m19OwnerJar.req(`/api/transfers/${m19TxId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ encrypted_metadata: b64uEncode(m19Meta) }),
+          })
+        ).status,
+        200,
+      );
+
+      // Reveal #1 issues attest_token with required_attestation_count=2
+      const m19Rev1 = await (
+        await fetch(`${BASE_URL}/api/transfers/${m19TxId}/reveal`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        })
+      ).json();
+      assert.equal(m19Rev1.require_attestation, true);
+      assert.equal(m19Rev1.required_attestation_count, 2);
+      assert.equal(m19Rev1.attestation_count, 0);
+      assert.equal(m19Rev1.attestation_submitted, false);
+      assert.ok(m19Rev1.attest_token);
+
+      // Attestation Step #1
+      const att1Res = await fetch(`${BASE_URL}/api/transfers/${m19TxId}/attest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attest_token: m19Rev1.attest_token,
+          payload_sha256_hex: m19ShaHex,
+          signer_label: "Alice Partner",
+        }),
+      });
+      assert.equal(att1Res.status, 201);
+      const att1Json = await att1Res.json();
+      assert.equal(att1Json.completed_count, 1);
+      assert.equal(att1Json.required_attestation_count, 2);
+      assert.equal(att1Json.attestation.receipt.attestation_step, 1);
+      assert.equal(att1Json.attestation.receipt.previous_attestation_hash, null);
+
+      // Step #2 with wrong payload SHA-256 fails 409 ATTESTATION_DIGEST_MISMATCH
+      const mismatchAtt = await fetch(
+        `${BASE_URL}/api/transfers/${m19TxId}/attest`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            attest_token: m19Rev1.attest_token,
+            payload_sha256_hex: "f".repeat(64),
+            signer_label: "Tampered Bob",
+          }),
+        },
+      );
+      assert.equal(mismatchAtt.status, 409);
+      const mismatchJson = await mismatchAtt.json();
+      assert.equal(mismatchJson.code, "ATTESTATION_DIGEST_MISMATCH");
+
+      // Reveal #2 sees 1 of 2 completed and still emits attest_token
+      const m19Rev2 = await (
+        await fetch(`${BASE_URL}/api/transfers/${m19TxId}/reveal`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        })
+      ).json();
+      assert.equal(m19Rev2.attestation_count, 1);
+      assert.equal(m19Rev2.attestation_submitted, false);
+      assert.equal(m19Rev2.attestations.length, 1);
+      assert.ok(m19Rev2.attest_token);
+
+      // Attestation Step #2 chains via SHA-256(canonical step 1 envelope)
+      const step1Canonical = JSON.stringify(
+        sortJsonValueCanonical(att1Json.attestation),
+      );
+      const expectedStep1Hash = Buffer.from(
+        await subtle.digest("SHA-256", textEncoder.encode(step1Canonical)),
+      ).toString("hex");
+
+      const att2Res = await fetch(`${BASE_URL}/api/transfers/${m19TxId}/attest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attest_token: m19Rev2.attest_token,
+          payload_sha256_hex: m19ShaHex,
+          signer_label: "Bob CFO",
+        }),
+      });
+      assert.equal(att2Res.status, 201);
+      const att2Json = await att2Res.json();
+      assert.equal(att2Json.completed_count, 2);
+      assert.equal(att2Json.required_attestation_count, 2);
+      assert.equal(att2Json.attestation.receipt.attestation_step, 2);
+      assert.equal(
+        att2Json.attestation.receipt.previous_attestation_hash,
+        expectedStep1Hash,
+      );
+      assert.equal(att2Json.attestations.length, 2);
+
+      // Step #3 overflow rejected cleanly with 409 ATTESTATION_QUOTA_MET
+      const att3Res = await fetch(`${BASE_URL}/api/transfers/${m19TxId}/attest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attest_token: m19Rev2.attest_token,
+          payload_sha256_hex: m19ShaHex,
+          signer_label: "Extra Signer",
+        }),
+      });
+      assert.equal(att3Res.status, 409);
+      const att3Json = await att3Res.json();
+      assert.equal(att3Json.code, "ATTESTATION_QUOTA_MET");
+
+      // GET /api/transfers/[id]/attestation returns backward-compatible envelope + attestations[]
+      const getAttRes = await m19OwnerJar.req(
+        `/api/transfers/${m19TxId}/attestation`,
+      );
+      assert.equal(getAttRes.status, 200);
+      assert.equal(getAttRes.json.algorithm, "Ed25519");
+      assert.equal(getAttRes.json.completed_count, 2);
+      assert.equal(getAttRes.json.required_attestation_count, 2);
+      assert.equal(getAttRes.json.attestations.length, 2);
+
+      // Verify LEFT JOIN LATERAL prevents duplicate rows in GET /api/transfers
+      const listTxRes = await m19OwnerJar.req("/api/transfers");
+      assert.equal(listTxRes.status, 200);
+      const matchingRows = listTxRes.json.transfers.filter(
+        (tr) => tr.id === m19TxId,
+      );
+      assert.equal(matchingRows.length, 1);
+      assert.equal(matchingRows[0].attestation_count, 2);
+      assert.equal(matchingRows[0].required_attestation_count, 2);
+
+      // Export User & Org Compliance Packs (`gateward-compliance-pack-v1`) and verify offline
+      const userPackRes = await m19OwnerJar.req("/api/audit/compliance-pack");
+      assert.equal(userPackRes.status, 200);
+      const signedPack = userPackRes.json;
+      assert.equal(signedPack.algorithm, "Ed25519");
+      assert.equal(signedPack.pack.schema, "gateward-compliance-pack-v1");
+      assert.equal(signedPack.pack.scope_type, "user");
+      assert.equal(signedPack.pack.scope_id, m19OwnerBundle.id);
+      assert.equal(signedPack.pack.transfer_audit_chain.anchored_from_genesis, true);
+      assert.equal(signedPack.pack.governance_audit_chain.anchored_from_genesis, true);
+      assert.ok(signedPack.pack.attestations.length >= 2);
+      assert.ok(
+        signedPack.pack.governance_audit_chain.events.some(
+          (ev) => ev.event_type === "compliance.pack_exported",
+        ),
+      );
+
+      // Offline Ed25519 signature check against well-known public key
+      const wellKnownKeys = await (
+        await fetch(`${BASE_URL}/api/well-known/receipt-keys`)
+      ).json();
+      const pubRawBytes = b64uDecode(wellKnownKeys.keys[0].public_key_raw);
+      const edPubKey = await subtle.importKey(
+        "raw",
+        pubRawBytes,
+        { name: "Ed25519" },
+        false,
+        ["verify"],
+      );
+      const packSigningBytes = textEncoder.encode(
+        `gateward-compliance-pack-v1\n${JSON.stringify(sortJsonValueCanonical(signedPack.pack))}`,
+      );
+      const packSigOk = await subtle.verify(
+        "Ed25519",
+        edPubKey,
+        b64uDecode(signedPack.signature),
+        packSigningBytes,
+      );
+      assert.equal(packSigOk, true);
+
+      // Verify governance & transfer SHA-256 chains in the exported compliance pack
+      await assertGovernanceChainValid(
+        signedPack.pack.governance_audit_chain.events,
+        "user",
+        m19OwnerBundle.id,
+      );
+      let prevTxHash = "0".repeat(64);
+      for (const ev of signedPack.pack.transfer_audit_chain.events) {
+        assert.equal(ev.prev_event_hash, prevTxHash);
+        const txCanonical = [
+          "gateward-audit-v1",
+          String(ev.seq),
+          ev.id,
+          ev.transfer_id ?? "",
+          ev.actor_user_id ?? "",
+          ev.event_type,
+          String(ev.ip_hash_prefix ?? "").slice(0, 12),
+          new Date(ev.created_at).toISOString(),
+          ev.prev_event_hash,
+        ].join("|");
+        const txDigest = Buffer.from(
+          await subtle.digest("SHA-256", textEncoder.encode(txCanonical)),
+        ).toString("hex");
+        assert.equal(ev.event_hash, txDigest);
+        prevTxHash = ev.event_hash;
+      }
+
+      // Org Compliance Pack export includes policy snapshot + org governance chain
+      const orgPackRes = await m19OwnerJar.req(
+        `/api/audit/compliance-pack?org_id=${m19OrgId}`,
+      );
+      assert.equal(orgPackRes.status, 200);
+      assert.equal(orgPackRes.json.pack.scope_type, "org");
+      assert.equal(orgPackRes.json.pack.scope_id, m19OrgId);
+      assert.ok(orgPackRes.json.pack.policy_snapshot);
+      await assertGovernanceChainValid(
+        orgPackRes.json.pack.governance_audit_chain.events,
+        "org",
+        m19OrgId,
+      );
+
+      console.log(
+        "[29/29] M19 Auditor Compliance Pack, Multi-Party Sequential Attestations & Quota Guards passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {

@@ -117,6 +117,12 @@ export async function PATCH(
     values.push(authz.row.target_kind === "transfer" ? d.require_attestation : false);
     sets.push(`require_attestation = $${values.length}`);
   }
+  if (d.required_attestation_count !== undefined) {
+    values.push(
+      authz.row.target_kind === "transfer" ? d.required_attestation_count : 1,
+    );
+    sets.push(`required_attestation_count = $${values.length}`);
+  }
   if (d.watermark_preview !== undefined) {
     values.push(authz.row.target_kind === "transfer" ? d.watermark_preview : false);
     sets.push(`watermark_preview = $${values.length}`);

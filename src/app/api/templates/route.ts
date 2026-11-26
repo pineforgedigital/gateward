@@ -33,6 +33,7 @@ interface TemplateRow {
   require_pin: boolean;
   burn_after_view: boolean;
   require_attestation: boolean;
+  required_attestation_count: number;
   watermark_preview: boolean;
   max_downloads: number | null;
   max_submissions: number | null;
@@ -56,6 +57,7 @@ function serializeTemplate(row: TemplateRow): RequestTemplateItem {
     require_pin: row.require_pin,
     burn_after_view: row.burn_after_view,
     require_attestation: row.require_attestation,
+    required_attestation_count: row.required_attestation_count ?? 1,
     watermark_preview: row.watermark_preview,
     max_downloads: row.max_downloads,
     max_submissions: row.max_submissions,
@@ -94,6 +96,7 @@ export async function GET(request: Request): Promise<Response> {
        rt.require_pin,
        rt.burn_after_view,
        rt.require_attestation,
+       rt.required_attestation_count,
        rt.watermark_preview,
        rt.max_downloads,
        rt.max_submissions,
@@ -163,6 +166,7 @@ export async function POST(request: Request): Promise<Response> {
     require_pin,
     burn_after_view,
     require_attestation,
+    required_attestation_count,
     watermark_preview,
     max_downloads = null,
     max_submissions = null,
@@ -232,6 +236,7 @@ export async function POST(request: Request): Promise<Response> {
          require_pin,
          burn_after_view,
          require_attestation,
+         required_attestation_count,
          watermark_preview,
          max_downloads,
          max_submissions,
@@ -239,7 +244,7 @@ export async function POST(request: Request): Promise<Response> {
          intake_schema_json,
          checklist_slots_json
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16::jsonb)
        RETURNING
          id,
          creator_user_id,
@@ -251,6 +256,7 @@ export async function POST(request: Request): Promise<Response> {
          require_pin,
          burn_after_view,
          require_attestation,
+         required_attestation_count,
          watermark_preview,
          max_downloads,
          max_submissions,
@@ -269,6 +275,9 @@ export async function POST(request: Request): Promise<Response> {
         require_pin,
         burn_after_view,
         target_kind === "transfer" ? require_attestation : false,
+        target_kind === "transfer" && require_attestation
+          ? required_attestation_count
+          : 1,
         target_kind === "transfer" ? watermark_preview : false,
         max_downloads,
         max_submissions,

@@ -106,6 +106,7 @@ export async function POST(request: Request): Promise<Response> {
     matter_id = null,
     batch_id = null,
     require_attestation = false,
+    required_attestation_count = 1,
     watermark_preview = false,
     reminder_email = null,
     reminder_offset_hours = null,
@@ -322,6 +323,7 @@ export async function POST(request: Request): Promise<Response> {
            server_key_share,
            recipient_email_hash,
            require_attestation,
+           required_attestation_count,
            watermark_preview,
            reminder_email,
            reminder_offset_hours,
@@ -350,8 +352,9 @@ export async function POST(request: Request): Promise<Response> {
            $18,
            $19,
            $20,
+           $21,
            'pending',
-           NOW() + make_interval(secs => $21)
+           NOW() + make_interval(secs => $22)
          )
          RETURNING id, expires_at, available_at`,
         [
@@ -372,6 +375,7 @@ export async function POST(request: Request): Promise<Response> {
           serverKeyShareBuffer,
           recipientEmailHash,
           require_attestation,
+          require_attestation ? required_attestation_count : 1,
           watermark_preview,
           reminderConfig.email,
           reminderConfig.offsetHours,

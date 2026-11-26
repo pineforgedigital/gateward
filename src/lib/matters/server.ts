@@ -160,6 +160,7 @@ interface TemplateWorkspaceRow {
   require_pin: boolean;
   burn_after_view: boolean;
   require_attestation: boolean;
+  required_attestation_count: number;
   watermark_preview: boolean;
   max_downloads: number | null;
   max_submissions: number | null;
@@ -276,6 +277,7 @@ export async function listAccessibleTemplatesForUser(
        rt.require_pin,
        rt.burn_after_view,
        rt.require_attestation,
+       rt.required_attestation_count,
        rt.watermark_preview,
        rt.max_downloads,
        rt.max_submissions,
@@ -317,6 +319,7 @@ export async function listAccessibleTemplatesForUser(
     require_pin: row.require_pin,
     burn_after_view: row.burn_after_view,
     require_attestation: row.require_attestation,
+    required_attestation_count: row.required_attestation_count ?? 1,
     watermark_preview: row.watermark_preview,
     max_downloads: row.max_downloads,
     max_submissions: row.max_submissions,

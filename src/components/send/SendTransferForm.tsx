@@ -216,6 +216,9 @@ export function SendTransferForm({
   const [requireAttestation, setRequireAttestation] = useState<boolean>(
     Boolean(initClamped?.requireAttestation),
   );
+  const [requiredAttestationCount, setRequiredAttestationCount] = useState<number>(
+    initClamped?.requiredAttestationCount ?? 1,
+  );
   const [watermarkPreview, setWatermarkPreview] = useState<boolean>(
     Boolean(initClamped?.watermarkPreview || initPolicy?.enforceWatermarkPreview),
   );
@@ -275,6 +278,7 @@ export function SendTransferForm({
     setMaxDownloads(clamped.burnAfterView ? 1 : clamped.maxDownloads);
     setPinEnabled(clamped.requirePin);
     setRequireAttestation(clamped.requireAttestation);
+    setRequiredAttestationCount(clamped.requiredAttestationCount);
     setWatermarkPreview(clamped.watermarkPreview);
     if (
       reminderOffsetHours &&
@@ -847,6 +851,9 @@ export function SendTransferForm({
               }
             : {}),
           require_attestation: requireAttestation,
+          ...(requireAttestation && requiredAttestationCount > 1
+            ? { required_attestation_count: requiredAttestationCount }
+            : {}),
           ...(effectiveWatermarkPreview ? { watermark_preview: true } : {}),
           ...(reminderOffsetHours !== "" && reminderEmail.trim()
             ? {
@@ -1291,10 +1298,12 @@ export function SendTransferForm({
                 needsSecurityHardening={!pinEnabled || !selectedPreset.burnAfterView}
                 onHardenSecurity={() => {
                   setPinEnabled(true);
-                  setPresetId("burn");
-                  setMaxDownloads(1);
-                  setReminderOffsetHours("");
-                  setReminderEmail("");
+                  if (!(requireAttestation && requiredAttestationCount > 1)) {
+                    setPresetId("burn");
+                    setMaxDownloads(1);
+                    setReminderOffsetHours("");
+                    setReminderEmail("");
+                  }
                 }}
                 onMaskText={() => {
                   const { maskedText } = maskPiiInText(secretText);
@@ -1321,6 +1330,7 @@ export function SendTransferForm({
               pinEnabled={pinEnabled}
               pinInput={pinInput}
               requireAttestation={requireAttestation}
+              requiredAttestationCount={requiredAttestationCount}
               watermarkPreview={watermarkPreview}
               policyEnforcesWatermark={policyEnforcesWatermark}
               reminderOffsetHours={reminderOffsetHours}
@@ -1370,7 +1380,23 @@ export function SendTransferForm({
                 if (!enabled) setPinInput("");
               }}
               onPinInputChange={setPinInput}
-              onRequireAttestationChange={setRequireAttestation}
+              onRequireAttestationChange={(enabled) => {
+                setRequireAttestation(enabled);
+                if (!enabled) {
+                  setRequiredAttestationCount(1);
+                }
+              }}
+              onRequiredAttestationCountChange={(count) => {
+                setRequiredAttestationCount(count);
+                if (count > 1) {
+                  if (presetId === "burn") {
+                    setPresetId("24h");
+                  }
+                  if (maxDownloads !== null && maxDownloads < count) {
+                    setMaxDownloads(count);
+                  }
+                }
+              }}
               onWatermarkPreviewChange={setWatermarkPreview}
               onReminderOffsetHoursChange={setReminderOffsetHours}
               onReminderEmailChange={setReminderEmail}

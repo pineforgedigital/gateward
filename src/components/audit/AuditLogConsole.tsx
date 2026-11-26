@@ -200,9 +200,11 @@ export function AuditLogConsole({
   const [govVerification, setGovVerification] =
     useState<GovernanceChainVerificationResult | null>(null);
 
-  // Receipts state
+  // Receipts & compliance pack state
   const [receiptBusyId, setReceiptBusyId] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [packBusy, setPackBusy] = useState(false);
+  const [packError, setPackError] = useState<string | null>(null);
 
   useEffect(() => {
     const kek = getKek();
@@ -466,6 +468,50 @@ export function AuditLogConsole({
       JSON.stringify(payload, null, 2),
       "application/json;charset=utf-8",
     );
+  }
+
+  async function handleExportCompliancePack(targetScope: "user" | string) {
+    if (packBusy) return;
+    setPackBusy(true);
+    setPackError(null);
+    try {
+      const params = new URLSearchParams();
+      params.set("download", "1");
+      if (targetScope !== "user") {
+        params.set("org_id", targetScope);
+      }
+      if (fromDate) {
+        params.set("from", `${fromDate}T00:00:00.000Z`);
+      }
+      if (toDate) {
+        params.set("to", `${toDate}T23:59:59.999Z`);
+      }
+      const res = await fetch(`/api/audit/compliance-pack?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          err?.error ?? `Failed to export compliance pack (HTTP ${res.status}).`,
+        );
+      }
+      const jsonText = await res.text();
+      const dateSlug = new Date().toISOString().slice(0, 10);
+      const scopeSlug = targetScope === "user" ? "user" : "org";
+      triggerBlobDownload(
+        `gateward-compliance-pack-${scopeSlug}-${dateSlug}.json`,
+        jsonText,
+        "application/json;charset=utf-8",
+      );
+    } catch (err) {
+      setPackError(
+        err instanceof Error ? err.message : "Failed to export compliance pack.",
+      );
+    } finally {
+      setPackBusy(false);
+    }
   }
 
   async function handleDownloadReceipt(item: ReceiptResourceItem) {
@@ -787,15 +833,26 @@ export function AuditLogConsole({
                     : "Verify Governance Chain"}
                 </Button>
                 {canExportAudit && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={govEvents.length === 0}
-                    onClick={handleExportGovJson}
-                  >
-                    Export Governance JSON
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={govEvents.length === 0}
+                      onClick={handleExportGovJson}
+                    >
+                      Export Governance JSON
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      loading={packBusy}
+                      onClick={() => void handleExportCompliancePack(govScope)}
+                    >
+                      Export compliance pack
+                    </Button>
+                  </>
                 )}
               </div>
             </CardContent>
@@ -1023,6 +1080,16 @@ export function AuditLogConsole({
                 >
                   Export CSV
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={packBusy}
+                  leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                  onClick={() => void handleExportCompliancePack("user")}
+                >
+                  Export compliance pack
+                </Button>
               </>
             ) : (
               <Link
@@ -1035,6 +1102,12 @@ export function AuditLogConsole({
           </div>
         }
       />
+
+      {packError && (
+        <AlertBanner variant="danger" onDismiss={() => setPackError(null)}>
+          {packError}
+        </AlertBanner>
+      )}
 
       <Tabs
         items={tabItems}

@@ -46,7 +46,9 @@ interface LockedTransferRow {
   server_key_share: Buffer | null;
   ack_submitted: boolean;
   require_attestation: boolean;
+  required_attestation_count: number;
   watermark_preview: boolean;
+  attestation_count: number;
   attestation_submitted: boolean;
 }
 
@@ -156,12 +158,18 @@ export async function POST(
            WHERE ta.transfer_id = t.id
          ) AS ack_submitted,
          t.require_attestation,
+         t.required_attestation_count,
          t.watermark_preview,
-         EXISTS (
-           SELECT 1
+         (
+           SELECT COUNT(*)::int
            FROM transfer_attestations tat
            WHERE tat.transfer_id = t.id
-         ) AS attestation_submitted
+         ) AS attestation_count,
+         (
+           SELECT COUNT(*)::int
+           FROM transfer_attestations tat
+           WHERE tat.transfer_id = t.id
+         ) >= t.required_attestation_count AS attestation_submitted
        FROM transfers t
        LEFT JOIN users sender_u ON sender_u.id = t.sender_id
        LEFT JOIN dropboxes d ON d.id = t.dropbox_id
@@ -400,11 +408,37 @@ export async function POST(
       });
     }
 
+    const existingAttestations = row.require_attestation
+      ? (
+          await client.query<{
+            attestation_step: number;
+            signer_label: string | null;
+            attested_at: Date;
+            payload_sha256_hex: string;
+            previous_attestation_hash: string | null;
+            receipt_json: Record<string, unknown>;
+          }>(
+            `SELECT
+               attestation_step,
+               signer_label,
+               attested_at,
+               payload_sha256_hex,
+               previous_attestation_hash,
+               receipt_json
+             FROM transfer_attestations
+             WHERE transfer_id = $1
+             ORDER BY attestation_step ASC`,
+            [row.id],
+          )
+        ).rows
+      : [];
+
     return {
       kind: "active" as const,
       row,
       downloadsRemaining,
       isFinalDownload,
+      existingAttestations: existingAttestations.map((a) => a.receipt_json),
     };
   });
 
@@ -532,8 +566,11 @@ export async function POST(
       }
       : {}),
     require_attestation: outcome.row.require_attestation,
+    required_attestation_count: outcome.row.required_attestation_count,
+    attestation_count: outcome.existingAttestations.length,
     watermark_preview: outcome.row.watermark_preview,
     attestation_submitted: outcome.row.attestation_submitted,
+    attestations: outcome.existingAttestations,
     ...(outcome.row.require_attestation && !outcome.row.attestation_submitted
       ? { attest_token: createAttestToken(outcome.row.id) }
       : {}),

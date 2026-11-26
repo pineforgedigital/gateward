@@ -41,6 +41,8 @@ export interface DashboardTransferItem {
   createdAt: string;
   acknowledgement: EncryptedAcknowledgementItem | null;
   requireAttestation?: boolean;
+  requiredAttestationCount?: number;
+  attestationCount?: number;
   attestation?: TransferAttestationSummary | null;
 }
 
