@@ -10,6 +10,8 @@ export const WEBHOOK_EVENTS = [
   "room.created",
   "room.item_added",
   "room.burned",
+  "matter.created",
+  "matter.burned",
 ] as const;
 
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];

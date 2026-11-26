@@ -1,0 +1,357 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import {
+  AlertBanner,
+  AlertTriangleIcon,
+  Badge,
+  Button,
+  buttonStyles,
+  Card,
+  CardContent,
+  Drawer,
+  Input,
+  LockIcon,
+  ShieldIcon,
+  StatusBadge,
+  Textarea,
+} from "@/components/ui";
+import type { MatterMetadataPayload } from "@/lib/crypto";
+import type { MatterListItem } from "@/lib/matters/validation";
+import type { RequestTemplateItem } from "@/lib/templates/validation";
+
+export interface DecryptedMatterItem {
+  readonly raw: MatterListItem;
+  readonly unlocked: boolean;
+  readonly metadata: MatterMetadataPayload | null;
+}
+
+interface MatterDetailDrawerProps {
+  readonly item: DecryptedMatterItem | null;
+  readonly templates: readonly RequestTemplateItem[];
+  readonly isBusy: boolean;
+  readonly errorMsg: string | null;
+  readonly onClose: () => void;
+  readonly onUpdateMetadata: (
+    matter: MatterListItem,
+    nextMeta: MatterMetadataPayload,
+  ) => Promise<boolean>;
+  readonly onSetStatus: (
+    matterId: string,
+    status: "active" | "closed",
+  ) => Promise<void>;
+  readonly onCloseAndBurn: (matterId: string) => Promise<void>;
+}
+
+export function MatterDetailDrawer({
+  item,
+  templates,
+  isBusy,
+  errorMsg,
+  onClose,
+  onUpdateMetadata,
+  onSetStatus,
+  onCloseAndBurn,
+}: MatterDetailDrawerProps) {
+  const [clientName, setClientName] = useState(
+    () => item?.metadata?.title ?? "",
+  );
+  const [matterRef, setMatterRef] = useState(
+    () => item?.metadata?.clientRef ?? "",
+  );
+  const [notes, setNotes] = useState(() => item?.metadata?.notes ?? "");
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [confirmBurnText, setConfirmBurnText] = useState("");
+  const [showBurnConfirm, setShowBurnConfirm] = useState(false);
+
+  if (!item) return null;
+
+  const { raw, unlocked, metadata } = item;
+  const isBurned = raw.status === "burned";
+  const isActive = raw.status === "active";
+  const displayTitle = unlocked && metadata
+    ? metadata.title
+    : `Encrypted Matter (${raw.id.slice(0, 8)})`;
+
+  const querySuffix = selectedTemplateId
+    ? `matter=${raw.id}&template=${selectedTemplateId}`
+    : `matter=${raw.id}`;
+
+  async function handleSaveMeta(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!clientName.trim() || isBusy) return;
+    await onUpdateMetadata(raw, {
+      version: 1,
+      title: clientName.trim(),
+      ...(matterRef.trim() ? { clientRef: matterRef.trim() } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    });
+  }
+
+  async function handleConfirmBurn() {
+    if (confirmBurnText.trim().toUpperCase() !== "SHRED" || isBusy) return;
+    await onCloseAndBurn(raw.id);
+    setConfirmBurnText("");
+    setShowBurnConfirm(false);
+  }
+
+  return (
+    <Drawer
+      isOpen
+      onClose={onClose}
+      title={displayTitle}
+      description={
+        raw.organization_name
+          ? `Team Matter · ${raw.organization_name}`
+          : "Personal Matter"
+      }
+      size="lg"
+    >
+      <div className="space-y-6">
+        {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge
+            status={
+              raw.status === "burned"
+                ? "burned"
+                : raw.status === "closed"
+                  ? "expired"
+                  : "active"
+            }
+            label={raw.status}
+          />
+          <Badge variant="info" size="sm">
+            Zero-Knowledge AES-256-GCM
+          </Badge>
+          {metadata?.clientRef && (
+            <Badge variant="neutral" size="sm">
+              Ref: {metadata.clientRef}
+            </Badge>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          <Card>
+            <CardContent className="p-3 text-center">
+              <div className="font-mono text-lg font-semibold text-fg">
+                {raw.counts.transfers}
+              </div>
+              <div className="text-xs text-muted">Transfers</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 text-center">
+              <div className="font-mono text-lg font-semibold text-fg">
+                {raw.counts.dropboxes}
+              </div>
+              <div className="text-xs text-muted">Dropboxes</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 text-center">
+              <div className="font-mono text-lg font-semibold text-fg">
+                {raw.counts.rooms}
+              </div>
+              <div className="text-xs text-muted">Exchange Rooms</div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {isActive && (
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-fg">
+                  Launch inside this Matter
+                </h3>
+                <ShieldIcon className="h-4 w-4 text-accent" />
+              </div>
+
+              {templates.length > 0 && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="drawer-template-select"
+                    className="block text-xs font-medium text-muted"
+                  >
+                    Optional Request Template
+                  </label>
+                  <select
+                    id="drawer-template-select"
+                    value={selectedTemplateId}
+                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                    className="w-full rounded-md border border-border bg-elevated px-3 py-1.5 text-xs text-fg"
+                  >
+                    <option value="">No template (manual setup)</option>
+                    {templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} ({tpl.target_kind})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/app/send?${querySuffix}`}
+                  className={buttonStyles({ variant: "primary", size: "sm" })}
+                >
+                  Send File / Secret
+                </Link>
+                <Link
+                  href={`/app/dropboxes?${querySuffix}`}
+                  className={buttonStyles({ variant: "secondary", size: "sm" })}
+                >
+                  Create Dropbox
+                </Link>
+                <Link
+                  href={`/app/rooms?${querySuffix}`}
+                  className={buttonStyles({ variant: "secondary", size: "sm" })}
+                >
+                  Open Exchange Room
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {unlocked && !isBurned && (
+          <Card>
+            <CardContent className="p-4">
+              <form
+                onSubmit={(e) => void handleSaveMeta(e)}
+                className="space-y-3"
+              >
+                <h3 className="text-sm font-semibold text-fg">
+                  Encrypted Matter Metadata
+                </h3>
+                <Input
+                  id="drawer-client-name"
+                  label="Client / Matter Name"
+                  required
+                  maxLength={120}
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                />
+                <Input
+                  id="drawer-matter-ref"
+                  label="Reference Code (Optional)"
+                  maxLength={80}
+                  value={matterRef}
+                  onChange={(e) => setMatterRef(e.target.value)}
+                  placeholder="e.g., TAX-2026-042"
+                />
+                <Textarea
+                  id="drawer-matter-notes"
+                  label="Encrypted Notes (Optional)"
+                  rows={3}
+                  maxLength={2000}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="sm"
+                    loading={isBusy}
+                    disabled={!clientName.trim()}
+                  >
+                    Re-Encrypt &amp; Save
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {!unlocked && !isBurned && (
+          <AlertBanner variant="info">
+            Unlock your Vault keys to inspect or update encrypted client names
+            and matter notes.
+          </AlertBanner>
+        )}
+
+        {!isBurned && (
+          <div className="space-y-3 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {raw.status === "active" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isBusy}
+                  leftIcon={<LockIcon className="h-3.5 w-3.5" />}
+                  onClick={() => void onSetStatus(raw.id, "closed")}
+                >
+                  Close Matter
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() => void onSetStatus(raw.id, "active")}
+                >
+                  Reopen Matter
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={isBusy}
+                leftIcon={<AlertTriangleIcon className="h-3.5 w-3.5" />}
+                onClick={() => setShowBurnConfirm((prev) => !prev)}
+              >
+                Close &amp; Shred All Data
+              </Button>
+            </div>
+
+            {showBurnConfirm && (
+              <AlertBanner
+                variant="danger"
+                title="Permanent Zero-Knowledge Shredding"
+              >
+                <div className="space-y-3">
+                  <p className="text-xs">
+                    This permanently deletes all encrypted S3 chunks across
+                    every transfer, dropbox submission, and exchange room linked
+                    to this matter, and records an irreversible governance
+                    event.
+                  </p>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <Input
+                      id="confirm-shred-input"
+                      label="Type SHRED to confirm"
+                      value={confirmBurnText}
+                      onChange={(e) => setConfirmBurnText(e.target.value)}
+                      placeholder="SHRED"
+                      wrapperClassName="w-40"
+                    />
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      loading={isBusy}
+                      disabled={
+                        confirmBurnText.trim().toUpperCase() !== "SHRED"
+                      }
+                      onClick={() => void handleConfirmBurn()}
+                    >
+                      Permanently Shred Matter
+                    </Button>
+                  </div>
+                </div>
+              </AlertBanner>
+            )}
+          </div>
+        )}
+      </div>
+    </Drawer>
+  );
+}

@@ -8,6 +8,8 @@ export type EntitlementDenialCode =
   | "MAX_TTL_EXCEEDED"
   | "MAX_ACTIVE_DROPBOXES"
   | "MAX_ACTIVE_ROOMS"
+  | "MAX_ACTIVE_MATTERS"
+  | "MAX_TEMPLATES"
   | "MAX_VERIFIED_CONTACTS"
   | "CUSTOM_BRANDING_REQUIRED"
   | "AUDIT_EXPORT_REQUIRED"
@@ -206,6 +208,48 @@ export function checkRoomCreateEntitlement(
     };
   }
 
+  return null;
+}
+
+export function checkMatterCreateEntitlement(
+  tier: PlanTier,
+  currentActiveMatters: number,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (
+    limits.maxActiveMatters !== null &&
+    currentActiveMatters >= limits.maxActiveMatters
+  ) {
+    return {
+      code: "MAX_ACTIVE_MATTERS",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveMatters} active client matters. Upgrade to Pro for unlimited matters.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxActiveMatters,
+      currentUsage: currentActiveMatters,
+    };
+  }
+  return null;
+}
+
+export function checkTemplateCreateEntitlement(
+  tier: PlanTier,
+  currentTemplates: number,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (
+    limits.maxTemplates !== null &&
+    currentTemplates >= limits.maxTemplates
+  ) {
+    return {
+      code: "MAX_TEMPLATES",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxTemplates} saved request templates. Upgrade to Pro for unlimited templates.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxTemplates,
+      currentUsage: currentTemplates,
+    };
+  }
   return null;
 }
 

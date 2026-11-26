@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   submission_count INT NOT NULL DEFAULT 0,
   intake_schema_json JSONB,                  -- Optional structured intake prompt definitions (max 10 fields)
   quorum_threshold INT CHECK (quorum_threshold IS NULL OR (quorum_threshold >= 2 AND quorum_threshold <= 10)),
+  matter_id UUID,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -99,6 +100,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   sender_id UUID REFERENCES users(id) ON DELETE SET NULL,     -- NULL for accountless inbound dropbox uploads
   recipient_id UUID REFERENCES users(id) ON DELETE SET NULL,  -- Set for Inbound Dropboxes & Verified Contacts
   dropbox_id UUID REFERENCES dropboxes(id) ON DELETE SET NULL,
+  matter_id UUID,
   direction TEXT NOT NULL CHECK (direction IN ('outbound_link', 'inbound_dropbox', 'contact_drop')),
   encrypted_metadata BYTEA NOT NULL,         -- AES-256-GCM (IV || ciphertext || tag)
   ephemeral_public_key BYTEA,                -- X25519 ephPub (32 bytes; required for dropbox/contact drops)
@@ -396,7 +398,11 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'domain.deleted',
       'billing.plan_changed',
       'room.created',
-      'room.burned'
+      'room.burned',
+      'matter.created',
+      'matter.burned',
+      'template.created',
+      'template.deleted'
     )
   ),
   target_id TEXT,
@@ -518,6 +524,7 @@ CREATE TABLE IF NOT EXISTS exchange_rooms (
   creator_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
   storage_org_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
+  matter_id UUID,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'burned', 'expired')),
   encrypted_room_meta BYTEA NOT NULL,
   access_verifier_hash TEXT NOT NULL,
@@ -612,6 +619,80 @@ CREATE INDEX IF NOT EXISTS idx_email_change_tokens_user
 
 CREATE INDEX IF NOT EXISTS idx_email_change_tokens_expires
   ON email_change_tokens(expires_at);
+
+-- 25. M14 Zero-Knowledge Client Matters & Reusable Request Templates
+CREATE TABLE IF NOT EXISTS matters (
+  id UUID PRIMARY KEY,
+  creator_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'burned')),
+  encrypted_matter_meta BYTEA NOT NULL,
+  burned_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_matters_creator
+  ON matters(creator_user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_matters_org
+  ON matters(organization_id, created_at DESC)
+  WHERE organization_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS matter_key_envelopes (
+  matter_id UUID NOT NULL REFERENCES matters(id) ON DELETE CASCADE,
+  recipient_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_key_version INT NOT NULL DEFAULT 1,
+  ephemeral_public_key BYTEA NOT NULL,
+  wrapped_matter_key BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (matter_id, recipient_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS request_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  creator_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'general',
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('dropbox', 'room', 'transfer')),
+  default_ttl_seconds INT NOT NULL DEFAULT 86400 CHECK (
+    default_ttl_seconds >= 3600 AND default_ttl_seconds <= 604800
+  ),
+  require_pin BOOLEAN NOT NULL DEFAULT FALSE,
+  burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
+  max_downloads INT CHECK (
+    max_downloads IS NULL OR (max_downloads >= 1 AND max_downloads <= 25)
+  ),
+  max_submissions INT CHECK (
+    max_submissions IS NULL OR (max_submissions >= 1 AND max_submissions <= 100)
+  ),
+  quorum_threshold INT CHECK (
+    quorum_threshold IS NULL OR (quorum_threshold >= 2 AND quorum_threshold <= 10)
+  ),
+  intake_schema_json JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_request_templates_creator
+  ON request_templates(creator_user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_request_templates_org
+  ON request_templates(organization_id, created_at DESC)
+  WHERE organization_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_transfers_matter
+  ON transfers(matter_id, created_at DESC)
+  WHERE matter_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_dropboxes_matter
+  ON dropboxes(matter_id, created_at DESC)
+  WHERE matter_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_exchange_rooms_matter
+  ON exchange_rooms(matter_id, created_at DESC)
+  WHERE matter_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS room_item_chunks (
   item_id UUID NOT NULL REFERENCES room_items(id) ON DELETE CASCADE,

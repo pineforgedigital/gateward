@@ -54,6 +54,16 @@ import {
   wrapRoomKeyForMembers,
 } from "@/lib/crypto";
 import type { PlanTier } from "@/lib/entitlements/plans";
+import {
+  decryptAccessibleMatterLabels,
+  formatMatterOptionLabel,
+} from "@/lib/matters/client";
+import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
+import type { MatterListItem } from "@/lib/matters/validation";
+import {
+  clampTemplateDefaultsWithPolicy,
+  type RequestTemplateItem,
+} from "@/lib/templates/validation";
 import { formatBytes } from "@/lib/transfers/format";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
@@ -62,6 +72,11 @@ interface RoomsConsoleProps {
   readonly selfRecipient: RoomMemberRecipient;
   readonly organizations: readonly RoomOrgOption[];
   readonly initialRooms: readonly InitialRoomSummary[];
+  readonly initialMatters?: readonly MatterListItem[];
+  readonly initialTemplates?: readonly RequestTemplateItem[];
+  readonly policiesSummary?: UserOrgPoliciesSummary;
+  readonly initialTemplateId?: string | null;
+  readonly initialMatterId?: string | null;
   readonly planTier: PlanTier;
 }
 
@@ -82,15 +97,63 @@ export function RoomsConsole({
   selfRecipient,
   organizations,
   initialRooms,
+  initialMatters = [],
+  initialTemplates = [],
+  policiesSummary,
+  initialTemplateId = null,
+  initialMatterId = null,
   planTier,
 }: RoomsConsoleProps) {
-  const { isUnlocked, openUnlockModal, getPrivateKey } = useVaultKey();
+  const { isUnlocked, openUnlockModal, getKek, getPrivateKey } = useVaultKey();
+
+  const matchedInitMatter = initialMatterId
+    ? initialMatters.find(
+        (m) => m.id === initialMatterId && m.status === "active",
+      ) ?? null
+    : null;
+  const matchedInitTemplate = initialTemplateId
+    ? initialTemplates.find((t) => t.id === initialTemplateId) ?? null
+    : null;
+  const initOrgId = matchedInitMatter
+    ? (matchedInitMatter.organization_id ?? "")
+    : (matchedInitTemplate?.organization_id ?? "");
+  const initPolicy =
+    (initOrgId
+      ? policiesSummary?.byOrgId[initOrgId]
+      : policiesSummary?.personalPolicy) ?? null;
+  const initClamped = matchedInitTemplate
+    ? clampTemplateDefaultsWithPolicy(matchedInitTemplate, initPolicy)
+    : null;
 
   const [rooms, setRooms] = useState<readonly InitialRoomSummary[]>(initialRooms);
-  const [titleInput, setTitleInput] = useState("");
+  const [titleInput, setTitleInput] = useState(
+    matchedInitTemplate?.name ?? "",
+  );
   const [descInput, setDescInput] = useState("");
-  const [selectedOrgId, setSelectedOrgId] = useState("");
-  const [ttlSeconds, setTtlSeconds] = useState(86_400);
+  const [selectedOrgId, setSelectedOrgId] = useState(initOrgId);
+  const [selectedMatterId, setSelectedMatterId] = useState(
+    matchedInitMatter?.id ?? "",
+  );
+  const [selectedTemplateId, setSelectedTemplateId] = useState(
+    matchedInitTemplate?.id ?? "",
+  );
+  const [ttlSeconds, setTtlSeconds] = useState(
+    initClamped?.ttlSeconds ??
+      (initPolicy?.maxTtlSeconds
+        ? Math.min(86_400, initPolicy.maxTtlSeconds)
+        : 86_400),
+  );
+  const [pinRequiredNotice, setPinRequiredNotice] = useState<boolean>(
+    Boolean(initClamped?.requirePin || initPolicy?.requirePin),
+  );
+  const [policyClampedNotice, setPolicyClampedNotice] = useState<string | null>(
+    initClamped?.clampedByPolicy
+      ? "Organization security policy enforced stricter PIN or TTL limits on this template."
+      : null,
+  );
+  const [decryptedMattersById, setDecryptedMattersById] = useState<
+    Record<string, import("@/lib/crypto").MatterMetadataPayload>
+  >({});
   const [pinInput, setPinInput] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
@@ -120,6 +183,67 @@ export function RoomsConsole({
       wipeRoomKeys();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isUnlocked || initialMatters.length === 0) return;
+    let cancelled = false;
+    const kek = getKek();
+    (async () => {
+      const next = await decryptAccessibleMatterLabels({
+        matters: initialMatters,
+        userId,
+        kek,
+        getPrivateKey,
+      });
+      if (!cancelled) {
+        setDecryptedMattersById(next);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isUnlocked, initialMatters, userId, getKek, getPrivateKey]);
+
+  const effectiveDecryptedMatters = isUnlocked ? decryptedMattersById : {};
+  const activePolicy =
+    (selectedOrgId
+      ? policiesSummary?.byOrgId[selectedOrgId]
+      : policiesSummary?.personalPolicy) ?? null;
+
+  function applyRoomTemplate(tplId: string) {
+    setSelectedTemplateId(tplId);
+    const tpl = initialTemplates.find((t) => t.id === tplId) ?? null;
+    if (!tpl) {
+      setPolicyClampedNotice(null);
+      setPinRequiredNotice(Boolean(activePolicy?.requirePin));
+      return;
+    }
+    const nextOrgId = tpl.organization_id ?? selectedOrgId;
+    if (tpl.organization_id && tpl.organization_id !== selectedOrgId) {
+      setSelectedOrgId(tpl.organization_id);
+      if (selectedMatterId) {
+        const cur = initialMatters.find((m) => m.id === selectedMatterId);
+        if (cur && (cur.organization_id ?? "") !== tpl.organization_id) {
+          setSelectedMatterId("");
+        }
+      }
+    }
+    const targetPolicy =
+      (nextOrgId
+        ? policiesSummary?.byOrgId[nextOrgId]
+        : policiesSummary?.personalPolicy) ?? null;
+    const clamped = clampTemplateDefaultsWithPolicy(tpl, targetPolicy);
+    if (!titleInput.trim()) {
+      setTitleInput(tpl.name);
+    }
+    setTtlSeconds(clamped.ttlSeconds);
+    setPinRequiredNotice(clamped.requirePin);
+    setPolicyClampedNotice(
+      clamped.clampedByPolicy
+        ? "Organization security policy tightened PIN or TTL defaults from this template."
+        : null,
+    );
+  }
 
   function closeWorkspace() {
     if (openedRoom) {
@@ -159,6 +283,11 @@ export function RoomsConsole({
 
       let pinSaltB64: string | undefined;
       let pinAuthVerifierB64: string | undefined;
+      if (pinRequiredNotice && pinInput.trim().length < 6) {
+        throw new Error(
+          "A 2FA PIN (6+ characters) is required by the active template or organization security policy.",
+        );
+      }
       if (pinInput.trim().length > 0) {
         if (pinInput.trim().length < 6) {
           throw new Error("Room PIN must be at least 6 characters.");
@@ -200,6 +329,7 @@ export function RoomsConsole({
         body: JSON.stringify({
           room_id: roomId,
           ...(org ? { organization_id: org.id } : {}),
+          ...(selectedMatterId ? { matter_id: selectedMatterId } : {}),
           encrypted_room_meta: encodeBase64Url(encryptedMeta),
           access_verifier: encodeBase64Url(accessVerifier),
           ttl_seconds: ttlSeconds,
@@ -679,7 +809,62 @@ export function RoomsConsole({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {policyClampedNotice && (
+            <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
+          )}
           <form onSubmit={(e) => void handleCreateRoom(e)} className="space-y-4">
+            {(initialTemplates.length > 0 || initialMatters.length > 0) && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {initialTemplates.length > 0 && (
+                  <Select
+                    id="room-template"
+                    label="Apply Request Template (Optional)"
+                    value={selectedTemplateId}
+                    onChange={(e) => applyRoomTemplate(e.target.value)}
+                  >
+                    <option value="">No template (custom room)</option>
+                    {initialTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                        {tpl.organization_name
+                          ? ` (${tpl.organization_name})`
+                          : ""}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+
+                {initialMatters.length > 0 && (
+                  <Select
+                    id="room-matter"
+                    label="Attach to Client Matter (Optional)"
+                    value={selectedMatterId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedMatterId(nextId);
+                      const m = initialMatters.find((x) => x.id === nextId);
+                      if (m && (m.organization_id ?? "") !== selectedOrgId) {
+                        setSelectedOrgId(m.organization_id ?? "");
+                      }
+                    }}
+                  >
+                    <option value="">Standalone Exchange Room (No Matter)</option>
+                    {initialMatters
+                      .filter(
+                        (m) =>
+                          m.status === "active" &&
+                          (m.organization_id ?? "") === selectedOrgId,
+                      )
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {formatMatterOptionLabel(m, effectiveDecryptedMatters)}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </div>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 id="room-title"
@@ -695,7 +880,34 @@ export function RoomsConsole({
                 id="room-org"
                 label="Scope (Personal or Team)"
                 value={selectedOrgId}
-                onChange={(e) => setSelectedOrgId(e.target.value)}
+                onChange={(e) => {
+                  const nextOrgId = e.target.value;
+                  setSelectedOrgId(nextOrgId);
+                  if (selectedMatterId) {
+                    const m = initialMatters.find(
+                      (x) => x.id === selectedMatterId,
+                    );
+                    if (m && (m.organization_id ?? "") !== nextOrgId) {
+                      setSelectedMatterId("");
+                    }
+                  }
+                  const nextPol =
+                    (nextOrgId
+                      ? policiesSummary?.byOrgId[nextOrgId]
+                      : policiesSummary?.personalPolicy) ?? null;
+                  if (nextPol?.requirePin) {
+                    setPinRequiredNotice(true);
+                  }
+                  if (
+                    nextPol?.maxTtlSeconds &&
+                    ttlSeconds > nextPol.maxTtlSeconds
+                  ) {
+                    setTtlSeconds(nextPol.maxTtlSeconds);
+                    setPolicyClampedNotice(
+                      "Organization security policy capped room expiration lifetime.",
+                    );
+                  }
+                }}
               >
                 <option value="">Personal Exchange Room</option>
                 {organizations.map((org) => (
@@ -721,11 +933,17 @@ export function RoomsConsole({
 
               <Input
                 id="room-pin"
-                label="Optional 2FA PIN (6+ chars)"
+                label={
+                  pinRequiredNotice
+                    ? "Required 2FA PIN (6+ chars)"
+                    : "Optional 2FA PIN (6+ chars)"
+                }
                 type="password"
+                required={pinRequiredNotice}
+                minLength={pinRequiredNotice ? 6 : undefined}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Optional"
+                placeholder={pinRequiredNotice ? "Required (6+ chars)" : "Optional"}
               />
 
               <Input

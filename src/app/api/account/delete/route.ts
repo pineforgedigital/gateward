@@ -216,6 +216,26 @@ export async function POST(request: Request): Promise<Response> {
         [session.user.id],
       );
 
+      await client.query(
+        `UPDATE matters m
+         SET creator_user_id = o.owner_id
+         FROM organizations o
+         WHERE m.organization_id = o.id
+           AND m.creator_user_id = $1
+           AND m.organization_id IS NOT NULL`,
+        [session.user.id],
+      );
+
+      await client.query(
+        `UPDATE request_templates rt
+         SET creator_user_id = o.owner_id
+         FROM organizations o
+         WHERE rt.organization_id = o.id
+           AND rt.creator_user_id = $1
+           AND rt.organization_id IS NOT NULL`,
+        [session.user.id],
+      );
+
       // Burn & shred personal transfers strictly (never org-scoped transfers).
       const purgedPersonalIdsRes = await client.query<{ id: string }>(
         `UPDATE transfers t

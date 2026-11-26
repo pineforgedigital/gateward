@@ -31,6 +31,7 @@ import {
   generateIdentityKeyPair,
   generateRecoveryKey,
   type LabeledTransferInput,
+  type PersonalMatterInput,
   preparePasswordChangeRotation,
   preparePasswordRotationFromUnlockedVault,
   type VersionedUserKeyInput,
@@ -253,6 +254,7 @@ export function AccountSecurityPanel({
         kdf_salt: string | null;
         encrypted_private_key: string;
         labeled_transfers: LabeledTransferInput[];
+        personal_matters?: PersonalMatterInput[];
         user_keys?: VersionedUserKeyInput[];
       };
       if (!labelsData.kdf_salt) {
@@ -266,6 +268,7 @@ export function AccountSecurityPanel({
         currentKdfSaltB64: labelsData.kdf_salt,
         currentEncryptedPrivateKeyB64: labelsData.encrypted_private_key,
         labeledTransfers: labelsData.labeled_transfers,
+        personalMatters: labelsData.personal_matters ?? [],
         userKeys: labelsData.user_keys ?? [],
       });
 
@@ -278,6 +281,7 @@ export function AccountSecurityPanel({
           new_auth_verifier: rotated.newAuthVerifierB64u,
           new_encrypted_private_key: rotated.newEncryptedPrivateKeyB64u,
           rewrapped_labels: rotated.rewrappedLabels,
+          rewrapped_matters: rotated.rewrappedMatters,
           rewrapped_user_keys: rotated.rewrappedUserKeys,
         }),
       });
@@ -379,6 +383,7 @@ export function AccountSecurityPanel({
         challenge_id?: string;
         server_ephemeral_public_key?: string;
         labeled_transfers?: LabeledTransferInput[];
+        personal_matters?: PersonalMatterInput[];
         user_keys?: VersionedUserKeyInput[];
       } | null;
       if (
@@ -404,6 +409,7 @@ export function AccountSecurityPanel({
         activePrivateKeyPkcs8: priv,
         newPassword: prfNewPassword,
         labeledTransfers: initData.labeled_transfers ?? [],
+        personalMatters: initData.personal_matters ?? [],
         userKeys: initData.user_keys ?? [],
       });
 
@@ -419,6 +425,7 @@ export function AccountSecurityPanel({
             new_auth_verifier: rotated.newAuthVerifierB64u,
             new_encrypted_private_key: rotated.newEncryptedPrivateKeyB64u,
             rewrapped_labels: rotated.rewrappedLabels,
+            rewrapped_matters: rotated.rewrappedMatters,
             rewrapped_user_keys: rotated.rewrappedUserKeys,
           }),
         },

@@ -2,6 +2,11 @@ import { RoomsConsole } from "@/components/rooms/RoomsConsole";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import {
+  listAccessibleMattersForUser,
+  listAccessibleTemplatesForUser,
+  loadUserOrgPoliciesSummary,
+} from "@/lib/matters/server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +26,7 @@ export interface RoomOrgOption {
 export interface InitialRoomSummary {
   readonly id: string;
   readonly organization_id: string | null;
+  readonly matter_id: string | null;
   readonly organization_name: string | null;
   readonly status: "active" | "burned" | "expired";
   readonly live_status: "active" | "burned" | "expired";
@@ -39,20 +45,32 @@ export interface InitialRoomSummary {
   } | null;
 }
 
-export default async function RoomsPage() {
+export default async function RoomsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ template?: string; matter?: string }>;
+}) {
   const session = await getCurrentSession();
   if (!session) {
     return null;
   }
 
-  return loadRoomsPageContent(session.user.id, session.user.planTier);
+  const resolvedParams = await searchParams;
+  return loadRoomsPageContent(
+    session.user.id,
+    session.user.planTier,
+    resolvedParams.template ?? null,
+    resolvedParams.matter ?? null,
+  );
 }
 
 async function loadRoomsPageContent(
   userId: string,
   planTier: Parameters<typeof RoomsConsole>[0]["planTier"],
+  initialTemplateId: string | null,
+  initialMatterId: string | null,
 ) {
-  const [selfRes, orgsRes, roomsRes] = await Promise.all([
+  const [selfRes, orgsRes, roomsRes, matters, templates] = await Promise.all([
     query<{
       user_id: string;
       public_key: Buffer;
@@ -112,6 +130,7 @@ async function loadRoomsPageContent(
     query<{
       id: string;
       organization_id: string | null;
+      matter_id: string | null;
       organization_name: string | null;
       status: "active" | "burned" | "expired";
       is_expired: boolean;
@@ -130,6 +149,7 @@ async function loadRoomsPageContent(
       `SELECT
          er.id,
          er.organization_id,
+         er.matter_id,
          o.name AS organization_name,
          er.status,
          (er.expires_at <= NOW()) AS is_expired,
@@ -169,6 +189,8 @@ async function loadRoomsPageContent(
        LIMIT 100`,
       [userId],
     ),
+    listAccessibleMattersForUser(userId),
+    listAccessibleTemplatesForUser(userId, "room"),
   ]);
 
   const selfRow = selfRes.rows[0];
@@ -202,6 +224,7 @@ async function loadRoomsPageContent(
   const initialRooms: InitialRoomSummary[] = roomsRes.rows.map((row) => ({
     id: row.id,
     organization_id: row.organization_id,
+    matter_id: row.matter_id,
     organization_name: row.organization_name,
     status: row.status,
     live_status:
@@ -235,12 +258,23 @@ async function loadRoomsPageContent(
         : null,
   }));
 
+  const orgOptions = Array.from(orgMap.values());
+  const policiesSummary = await loadUserOrgPoliciesSummary(
+    userId,
+    orgOptions.map((o) => o.id),
+  );
+
   return (
     <RoomsConsole
       userId={userId}
       selfRecipient={selfRecipient}
-      organizations={Array.from(orgMap.values())}
+      organizations={orgOptions}
       initialRooms={initialRooms}
+      initialMatters={matters}
+      initialTemplates={templates}
+      policiesSummary={policiesSummary}
+      initialTemplateId={initialTemplateId}
+      initialMatterId={initialMatterId}
       planTier={planTier}
     />
   );

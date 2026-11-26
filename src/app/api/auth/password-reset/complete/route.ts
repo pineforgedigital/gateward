@@ -145,8 +145,8 @@ export async function POST(request: Request): Promise<Response> {
       [userId, newVerifierHash, saltBuf, pubBuf, encPrivBuf, recPrivBuf],
     );
 
-    // Clear encrypted sender labels encrypted under the forgotten old password KEK
-    // so subsequent password rotations stay strictly synchronized.
+    // Clear encrypted sender labels & KEK-encrypted personal matter titles encrypted under
+    // the forgotten old password KEK so subsequent password rotations stay strictly synchronized.
     await client.query(
       `UPDATE transfers
        SET encrypted_sender_label = NULL
@@ -156,6 +156,17 @@ export async function POST(request: Request): Promise<Response> {
        )
          AND encrypted_sender_label IS NOT NULL`,
       [userId],
+    );
+
+    await client.query(
+      `UPDATE matters
+       SET encrypted_matter_meta = $2,
+           status = CASE WHEN status = 'active' THEN 'closed' ELSE status END,
+           updated_at = NOW()
+       WHERE creator_user_id = $1
+         AND organization_id IS NULL
+         AND octet_length(encrypted_matter_meta) > 0`,
+      [userId, Buffer.alloc(0)],
     );
 
     const clearedPrfRes = await client.query<{ id: string }>(

@@ -18,12 +18,20 @@ import {
 } from "@/components/ui";
 import { MAX_INTAKE_FIELDS } from "@/lib/crypto";
 import type { PlanLimits } from "@/lib/entitlements/plans";
+import type { MatterListItem } from "@/lib/matters/validation";
 import type { ActiveOrgOption } from "@/lib/orgs/validation";
+import type { RequestTemplateItem } from "@/lib/templates/validation";
 import {
   SIZE_OPTIONS,
   TTL_OPTIONS,
   type DropboxIntakeDraft,
 } from "@/components/dropbox/types";
+
+interface MatterSelectOption {
+  id: string;
+  label: string;
+  matter: MatterListItem;
+}
 
 interface CreateDropboxCardProps {
   title: string;
@@ -32,6 +40,14 @@ interface CreateDropboxCardProps {
   onScopeOrgChange: (orgId: string) => void;
   activeOrganizations: ActiveOrgOption[];
   selectedOrg: ActiveOrgOption | null;
+  selectedMatterId: string;
+  onMatterChange: (matterId: string) => void;
+  matterOptions: readonly MatterSelectOption[];
+  templates: readonly RequestTemplateItem[];
+  selectedTemplateId: string;
+  onTemplateSelect: (templateId: string) => void;
+  policyClampedNotice: string | null;
+  maxTtlPolicySeconds: number | null;
   maxSizeBytes: number;
   onMaxSizeBytesChange: (bytes: number) => void;
   ttlSeconds: number;
@@ -57,6 +73,14 @@ export function CreateDropboxCard({
   onScopeOrgChange,
   activeOrganizations,
   selectedOrg,
+  selectedMatterId,
+  onMatterChange,
+  matterOptions,
+  templates,
+  selectedTemplateId,
+  onTemplateSelect,
+  policyClampedNotice,
+  maxTtlPolicySeconds,
   maxSizeBytes,
   onMaxSizeBytesChange,
   ttlSeconds,
@@ -89,10 +113,48 @@ export function CreateDropboxCard({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {policyClampedNotice && (
+          <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
+        )}
         <form
           onSubmit={onSubmit}
           className="grid gap-4 sm:grid-cols-4"
         >
+          {templates.length > 0 && (
+            <Select
+              id="dropbox-template"
+              label="Apply Request Template (Optional)"
+              value={selectedTemplateId}
+              onChange={(e) => onTemplateSelect(e.target.value)}
+              wrapperClassName="sm:col-span-2"
+            >
+              <option value="">No template (custom dropbox)</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name}
+                  {tpl.organization_name ? ` (${tpl.organization_name})` : ""}
+                </option>
+              ))}
+            </Select>
+          )}
+
+          {matterOptions.length > 0 && (
+            <Select
+              id="dropbox-matter"
+              label="Attach to Client Matter (Optional)"
+              value={selectedMatterId}
+              onChange={(e) => onMatterChange(e.target.value)}
+              wrapperClassName={templates.length > 0 ? "sm:col-span-2" : "sm:col-span-4"}
+            >
+              <option value="">Standalone Dropbox (No Matter)</option>
+              {matterOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          )}
+
           <Input
             id="dropbox-title"
             label="Neutral Title (shown to uploader)"
@@ -151,14 +213,20 @@ export function CreateDropboxCard({
           >
             {TTL_OPTIONS.map((opt) => {
               const lockedByPlan = opt.seconds > limits.maxTtlSeconds;
+              const lockedByPolicy =
+                maxTtlPolicySeconds !== null && opt.seconds > maxTtlPolicySeconds;
               return (
                 <option
                   key={opt.seconds}
                   value={opt.seconds}
-                  disabled={lockedByPlan}
+                  disabled={lockedByPlan || lockedByPolicy}
                 >
                   {opt.label}
-                  {lockedByPlan ? " — Pro/Team" : ""}
+                  {lockedByPlan
+                    ? " — Pro/Team"
+                    : lockedByPolicy
+                      ? " — Org Policy"
+                      : ""}
                 </option>
               );
             })}

@@ -17,6 +17,7 @@ import {
   getOrgPolicy,
   policyViolationResponse,
 } from "@/lib/orgs/policies";
+import { validateMatterAttachment } from "@/lib/matters/server";
 import type { OrgRole } from "@/lib/orgs/validation";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -25,6 +26,7 @@ export const dynamic = "force-dynamic";
 interface CreatedDropboxRow {
   id: string;
   title: string;
+  matter_id: string | null;
   organization_id: string | null;
   quorum_threshold: number | null;
   max_size_bytes: string;
@@ -88,6 +90,7 @@ export async function POST(request: Request): Promise<Response> {
   const {
     title,
     organization_id,
+    matter_id = null,
     quorum_threshold,
     max_size_bytes,
     max_submissions,
@@ -202,10 +205,24 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  let resolvedMatterId: string | null = null;
+  if (matter_id) {
+    const matterCheck = await validateMatterAttachment({
+      matterId: matter_id,
+      userId: session.user.id,
+      targetOrgId: orgId,
+    });
+    if (!matterCheck.ok) {
+      return jsonNoStore({ error: matterCheck.error }, matterCheck.status);
+    }
+    resolvedMatterId = matterCheck.matter.id;
+  }
+
   const result = await query<CreatedDropboxRow>(
     `INSERT INTO dropboxes (
        owner_id,
        organization_id,
+       matter_id,
        quorum_threshold,
        title,
        max_size_bytes,
@@ -221,13 +238,15 @@ export async function POST(request: Request): Promise<Response> {
        $4,
        $5,
        $6,
-       $7::jsonb,
+       $7,
+       $8::jsonb,
        'active',
-       NOW() + make_interval(secs => $8)
+       NOW() + make_interval(secs => $9)
      )
      RETURNING
        id,
        title,
+       matter_id,
        organization_id,
        quorum_threshold,
        max_size_bytes,
@@ -240,6 +259,7 @@ export async function POST(request: Request): Promise<Response> {
     [
       session.user.id,
       orgId,
+      resolvedMatterId,
       normalizedQuorumThreshold,
       title,
       max_size_bytes,
@@ -259,6 +279,7 @@ export async function POST(request: Request): Promise<Response> {
       dropbox: {
         id: row.id,
         title: row.title,
+        matterId: row.matter_id,
         organizationId: row.organization_id,
         organizationName,
         memberRole,

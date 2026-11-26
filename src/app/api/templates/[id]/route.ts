@@ -1,0 +1,188 @@
+import { resolveAuthContext } from "@/lib/auth/context";
+import { query, withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import {
+  templateIdSchema,
+  updateTemplateSchema,
+} from "@/lib/templates/validation";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+async function authorizeTemplateMutation(templateId: string, userId: string) {
+  const res = await query<{
+    id: string;
+    creator_user_id: string;
+    organization_id: string | null;
+    target_kind: string;
+  }>(
+    `SELECT id, creator_user_id, organization_id, target_kind
+     FROM request_templates
+     WHERE id = $1
+     LIMIT 1`,
+    [templateId],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    return { ok: false as const, status: 404, error: "Template not found." };
+  }
+
+  if (row.organization_id === null) {
+    if (row.creator_user_id !== userId) {
+      return { ok: false as const, status: 403, error: "Access denied." };
+    }
+    return { ok: true as const, row };
+  }
+
+  const memRes = await query<{ role: string }>(
+    `SELECT role
+     FROM organization_members
+     WHERE organization_id = $1
+       AND user_id = $2
+       AND status = 'active'
+     LIMIT 1`,
+    [row.organization_id, userId],
+  );
+  const role = memRes.rows[0]?.role ?? null;
+  if (
+    !role ||
+    (row.creator_user_id !== userId && role !== "owner" && role !== "admin")
+  ) {
+    return { ok: false as const, status: 403, error: "Access denied." };
+  }
+  return { ok: true as const, row };
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+  const userId = authResult.auth.user.id;
+
+  const { id } = await context.params;
+  if (!templateIdSchema.safeParse(id).success) {
+    return jsonNoStore({ error: "Invalid template identifier." }, 400);
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = updateTemplateSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      { error: parsed.error.issues[0]?.message ?? "Invalid template update." },
+      400,
+    );
+  }
+
+  const authz = await authorizeTemplateMutation(id, userId);
+  if (!authz.ok) {
+    return jsonNoStore({ error: authz.error }, authz.status);
+  }
+
+  const d = parsed.data;
+  const sets: string[] = ["updated_at = NOW()"];
+  const values: unknown[] = [id];
+
+  if (d.name !== undefined) {
+    values.push(d.name);
+    sets.push(`name = $${values.length}`);
+  }
+  if (d.category !== undefined) {
+    values.push(d.category);
+    sets.push(`category = $${values.length}`);
+  }
+  if (d.default_ttl_seconds !== undefined) {
+    values.push(d.default_ttl_seconds);
+    sets.push(`default_ttl_seconds = $${values.length}`);
+  }
+  if (d.require_pin !== undefined) {
+    values.push(d.require_pin);
+    sets.push(`require_pin = $${values.length}`);
+  }
+  if (d.burn_after_view !== undefined) {
+    values.push(d.burn_after_view);
+    sets.push(`burn_after_view = $${values.length}`);
+  }
+  if (d.max_downloads !== undefined) {
+    values.push(d.max_downloads);
+    sets.push(`max_downloads = $${values.length}`);
+  }
+  if (d.max_submissions !== undefined) {
+    values.push(d.max_submissions);
+    sets.push(`max_submissions = $${values.length}`);
+  }
+  if (d.quorum_threshold !== undefined) {
+    values.push(d.quorum_threshold);
+    sets.push(`quorum_threshold = $${values.length}`);
+  }
+  if (d.intake_schema !== undefined) {
+    values.push(
+      d.intake_schema && d.intake_schema.length > 0
+        ? JSON.stringify(d.intake_schema)
+        : null,
+    );
+    sets.push(`intake_schema_json = $${values.length}::jsonb`);
+  }
+
+  const res = await query<{ updated_at: Date }>(
+    `UPDATE request_templates
+     SET ${sets.join(", ")}
+     WHERE id = $1
+     RETURNING updated_at`,
+    values,
+  );
+
+  return jsonNoStore({
+    ok: true,
+    id,
+    updated_at:
+      res.rows[0]?.updated_at.toISOString() ?? new Date().toISOString(),
+  });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const authResult = await resolveAuthContext(request, "transfers:write");
+  if (!authResult.ok) {
+    return authResult.response;
+  }
+  const userId = authResult.auth.user.id;
+
+  const { id } = await context.params;
+  if (!templateIdSchema.safeParse(id).success) {
+    return jsonNoStore({ error: "Invalid template identifier." }, 400);
+  }
+
+  const authz = await authorizeTemplateMutation(id, userId);
+  if (!authz.ok) {
+    return jsonNoStore({ error: authz.error }, authz.status);
+  }
+
+  const ipHash = hashClientIp(request);
+  await withTransaction(async (client) => {
+    await client.query(`DELETE FROM request_templates WHERE id = $1`, [id]);
+    await insertGovernanceAuditEvent(client, {
+      scopeType: authz.row.organization_id ? "org" : "user",
+      scopeId: authz.row.organization_id ?? authz.row.creator_user_id,
+      actorUserId: userId,
+      eventType: "template.deleted",
+      targetId: id,
+      metadata: { target_kind: authz.row.target_kind },
+      ipHash,
+    });
+  });
+
+  return jsonNoStore({ ok: true, id });
+}

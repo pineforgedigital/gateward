@@ -35,6 +35,10 @@ export const GOVERNANCE_EVENT_TYPES = [
   "billing.plan_changed",
   "room.created",
   "room.burned",
+  "matter.created",
+  "matter.burned",
+  "template.created",
+  "template.deleted",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

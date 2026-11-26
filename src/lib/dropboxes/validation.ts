@@ -39,6 +39,7 @@ export type LiveDropboxStatus = "active" | "closed" | "expired";
 export interface DropboxSummaryItem {
   id: string;
   title: string;
+  matterId: string | null;
   organizationId: string | null;
   organizationName: string | null;
   memberRole: OrgRole | null;
@@ -169,6 +170,7 @@ export const createDropboxSchema = z
       .min(1, "Title is required.")
       .max(120, "Title must be 120 characters or fewer."),
     organization_id: z.string().uuid().nullable().optional(),
+    matter_id: z.string().uuid().nullable().optional(),
     quorum_threshold: z.number().int().min(2).max(10).nullable().optional(),
     max_size_bytes: z
       .number()

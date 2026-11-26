@@ -21,13 +21,18 @@ interface UserKeyRow {
   encrypted_private_key: Buffer;
 }
 
+interface PersonalMatterRow {
+  id: string;
+  encrypted_matter_meta: Buffer;
+}
+
 export async function GET(): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
 
-  const [userRes, labelsRes, keysRes] = await Promise.all([
+  const [userRes, labelsRes, keysRes, mattersRes] = await Promise.all([
     query<PasswordSlotRow>(
       `SELECT kdf_salt, encrypted_private_key
        FROM users
@@ -54,6 +59,16 @@ export async function GET(): Promise<Response> {
        ORDER BY version DESC`,
       [session.user.id],
     ),
+    query<PersonalMatterRow>(
+      `SELECT id, encrypted_matter_meta
+       FROM matters
+       WHERE creator_user_id = $1
+         AND organization_id IS NULL
+         AND status <> 'burned'
+         AND octet_length(encrypted_matter_meta) > 0
+       ORDER BY created_at DESC`,
+      [session.user.id],
+    ),
   ]);
 
   const user = userRes.rows[0];
@@ -70,6 +85,12 @@ export async function GET(): Promise<Response> {
       id: row.id,
       encrypted_sender_label: encodeBase64Url(
         new Uint8Array(row.encrypted_sender_label),
+      ),
+    })),
+    personal_matters: mattersRes.rows.map((row) => ({
+      id: row.id,
+      encrypted_matter_meta: encodeBase64Url(
+        new Uint8Array(row.encrypted_matter_meta),
       ),
     })),
     user_keys: keysRes.rows.map((row) => ({

@@ -127,10 +127,12 @@ export {
 
 export {
   type LabeledTransferInput,
+  type PersonalMatterInput,
   type PreparedPasswordRotation,
   type PreparedUnlockedPasswordRotation,
   preparePasswordChangeRotation,
   preparePasswordRotationFromUnlockedVault,
+  type RewrappedPersonalMatter,
   type RewrappedTransferLabel,
   type RewrappedUserKey,
   type VersionedUserKeyInput,
@@ -245,3 +247,28 @@ export {
   wrapRoomKeyForMember,
   wrapRoomKeyForMembers,
 } from "./rooms";
+
+export {
+  buildPersonalMatterAad,
+  decryptOrgMatterMeta,
+  decryptPersonalMatterMeta,
+  deriveMatterMetaKey,
+  encryptOrgMatterMeta,
+  encryptPersonalMatterMeta,
+  generateMatterKey,
+  HKDF_INFO_MATTER_KEY_WRAP,
+  HKDF_INFO_MATTER_META,
+  MATTER_CLIENT_REF_MAX_CHARS,
+  MATTER_KEY_BYTES,
+  MATTER_META_KEK_AAD_PREFIX,
+  MATTER_META_ORG_AAD_PREFIX,
+  MATTER_NOTES_MAX_CHARS,
+  MATTER_TITLE_MAX_CHARS,
+  MATTER_WRAPPED_KEY_BYTES,
+  type MatterMetadataPayload,
+  normalizeMatterMetadata,
+  unwrapMatterKeyForMember,
+  wrapMatterKeyForMember,
+  wrapMatterKeyForMembers,
+  type WrappedMemberMatterKeyResult,
+} from "./matters";

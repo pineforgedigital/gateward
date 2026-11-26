@@ -13,6 +13,7 @@ import {
   loadEffectiveTransferPolicyForUser,
   policyViolationResponse,
 } from "@/lib/orgs/policies";
+import { validateMatterAttachment } from "@/lib/matters/server";
 import {
   createRoomSchema,
   DEFAULT_ROOM_MAX_ITEMS,
@@ -28,6 +29,7 @@ interface RoomListRow {
   id: string;
   creator_user_id: string;
   organization_id: string | null;
+  matter_id: string | null;
   organization_name: string | null;
   status: "active" | "burned" | "expired";
   encrypted_room_meta: Buffer;
@@ -68,6 +70,7 @@ export async function GET(request: Request): Promise<Response> {
        er.id,
        er.creator_user_id,
        er.organization_id,
+       er.matter_id,
        o.name AS organization_name,
        er.status,
        er.encrypted_room_meta,
@@ -123,6 +126,7 @@ export async function GET(request: Request): Promise<Response> {
       id: row.id,
       creator_user_id: row.creator_user_id,
       organization_id: row.organization_id,
+      matter_id: row.matter_id,
       organization_name: row.organization_name,
       status: row.status,
       live_status: liveStatus,
@@ -192,6 +196,7 @@ export async function POST(request: Request): Promise<Response> {
   const {
     room_id,
     organization_id = null,
+    matter_id = null,
     encrypted_room_meta,
     access_verifier,
     ttl_seconds,
@@ -238,6 +243,19 @@ export async function POST(request: Request): Promise<Response> {
   });
   if (!policyCheck.ok) {
     return policyViolationResponse(policyCheck.violation);
+  }
+
+  let resolvedMatterId: string | null = null;
+  if (matter_id) {
+    const matterCheck = await validateMatterAttachment({
+      matterId: matter_id,
+      userId,
+      targetOrgId: organization_id,
+    });
+    if (!matterCheck.ok) {
+      return jsonNoStore({ error: matterCheck.error }, matterCheck.status);
+    }
+    resolvedMatterId = matterCheck.matter.id;
   }
 
   const [accessVerifierHash, pinVerifierHash] = await Promise.all([
@@ -310,6 +328,7 @@ export async function POST(request: Request): Promise<Response> {
            id,
            creator_user_id,
            organization_id,
+           matter_id,
            storage_org_id,
            status,
            encrypted_room_meta,
@@ -322,14 +341,15 @@ export async function POST(request: Request): Promise<Response> {
            expires_at
          )
          VALUES (
-           $1, $2, $3, $4, 'active', $5, $6, $7, $8, $9, $10, $11,
-           NOW() + make_interval(secs => $12)
+           $1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, $11, $12,
+           NOW() + make_interval(secs => $13)
          )
          RETURNING id, expires_at, created_at`,
         [
           room_id,
           userId,
           organization_id,
+          resolvedMatterId,
           storageOrgId,
           Buffer.from(decodeBase64Url(encrypted_room_meta)),
           accessVerifierHash,
@@ -399,6 +419,7 @@ export async function POST(request: Request): Promise<Response> {
         room: {
           id: created.id,
           organization_id,
+          matter_id: resolvedMatterId,
           storage_org_id: storageOrgId,
           pin_required: hasPin,
           max_items: resolvedMaxItems,

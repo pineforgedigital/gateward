@@ -24,6 +24,7 @@ import {
   Card,
   ProgressBar,
   SectionHeader,
+  Select,
 } from "@/components/ui";
 import {
   buildBundleManifest,
@@ -48,6 +49,16 @@ import {
   wrapMtkForRecipient,
 } from "@/lib/crypto";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
+import {
+  decryptAccessibleMatterLabels,
+  formatMatterOptionLabel,
+} from "@/lib/matters/client";
+import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
+import type { MatterListItem } from "@/lib/matters/validation";
+import {
+  clampTemplateDefaultsWithPolicy,
+  type RequestTemplateItem,
+} from "@/lib/templates/validation";
 import { formatBytes } from "@/lib/transfers/format";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
@@ -82,11 +93,34 @@ interface PendingResumeUpload {
 
 interface SendTransferFormProps {
   acceptedContacts?: AcceptedContactTarget[];
+  initialMatters?: readonly MatterListItem[];
+  initialTemplates?: readonly RequestTemplateItem[];
+  policiesSummary?: UserOrgPoliciesSummary;
+  initialTemplateId?: string | null;
+  initialMatterId?: string | null;
   planTier?: PlanTier;
+}
+
+function mapTemplateToPresetId(
+  ttlSeconds: number,
+  burnAfterView: boolean,
+  maxPlanTtlSeconds: number,
+): ExpirationPresetId {
+  if (burnAfterView) return "burn";
+  const capped = Math.min(ttlSeconds, maxPlanTtlSeconds);
+  if (capped <= 3600) return "1h";
+  if (capped <= 86400) return "24h";
+  if (capped <= 259200) return "3d";
+  return "7d";
 }
 
 export function SendTransferForm({
   acceptedContacts = [],
+  initialMatters = [],
+  initialTemplates = [],
+  policiesSummary,
+  initialTemplateId = null,
+  initialMatterId = null,
   planTier = "free",
 }: SendTransferFormProps) {
   const limits = getPlanLimits(planTier);
@@ -96,22 +130,140 @@ export function SendTransferForm({
     canUnlockWithPassword,
     canUnlockWithPasskeyPrf,
     getKek,
+    getPrivateKey,
     openUnlockModal,
   } = useVaultKey();
   const dispatchInFlightRef = useRef(false);
   const pendingResumeRef = useRef<PendingResumeUpload | null>(null);
 
+  const matchedInitMatter = initialMatterId
+    ? initialMatters.find(
+        (m) => m.id === initialMatterId && m.status === "active",
+      ) ?? null
+    : null;
+  const matchedInitTemplate = initialTemplateId
+    ? initialTemplates.find((t) => t.id === initialTemplateId) ?? null
+    : null;
+  const initOrgId =
+    matchedInitMatter?.organization_id ??
+    matchedInitTemplate?.organization_id ??
+    null;
+  const initPolicy =
+    (initOrgId
+      ? policiesSummary?.byOrgId[initOrgId]
+      : policiesSummary?.personalPolicy) ?? null;
+  const initClamped = matchedInitTemplate
+    ? clampTemplateDefaultsWithPolicy(matchedInitTemplate, initPolicy)
+    : null;
+
+  const [selectedMatterId, setSelectedMatterId] = useState<string>(
+    matchedInitMatter?.id ?? "",
+  );
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    matchedInitTemplate?.id ?? "",
+  );
+  const [policyClampedNotice, setPolicyClampedNotice] = useState<string | null>(
+    initClamped?.clampedByPolicy
+      ? "Organization security policy overrode weaker template defaults (e.g., mandatory 2FA PIN, Burn After View, or TTL cap)."
+      : null,
+  );
+  const [decryptedMattersById, setDecryptedMattersById] = useState<
+    Record<string, import("@/lib/crypto").MatterMetadataPayload>
+  >({});
+
   const [mode, setMode] = useState<PayloadMode>("secret");
-  const [deliveryChannel, setDeliveryChannel] =
-    useState<DeliveryChannel>("magic_link");
+  const [deliveryChannel, setDeliveryChannel] = useState<DeliveryChannel>(
+    initPolicy?.requireSplitKeyEmail ? "email" : "magic_link",
+  );
   const [recipientEmail, setRecipientEmail] = useState("");
   const [secretText, setSecretText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [presetId, setPresetId] = useState<ExpirationPresetId>("24h");
-  const [maxDownloads, setMaxDownloads] = useState<number | null>(null);
+  const [presetId, setPresetId] = useState<ExpirationPresetId>(
+    initClamped
+      ? mapTemplateToPresetId(
+          initClamped.ttlSeconds,
+          initClamped.burnAfterView,
+          limits.maxTtlSeconds,
+        )
+      : initPolicy?.forceBurnAfterView
+        ? "burn"
+        : initPolicy?.maxTtlSeconds && initPolicy.maxTtlSeconds < 86400
+          ? mapTemplateToPresetId(
+              initPolicy.maxTtlSeconds,
+              false,
+              limits.maxTtlSeconds,
+            )
+          : "24h",
+  );
+  const [maxDownloads, setMaxDownloads] = useState<number | null>(
+    initClamped?.burnAfterView
+      ? 1
+      : (initClamped?.maxDownloads ??
+          (initPolicy?.forceBurnAfterView ? 1 : null)),
+  );
   const [availableAtLocal, setAvailableAtLocal] = useState("");
-  const [pinEnabled, setPinEnabled] = useState(false);
+  const [pinEnabled, setPinEnabled] = useState<boolean>(
+    Boolean(initClamped?.requirePin || initPolicy?.requirePin),
+  );
   const [pinInput, setPinInput] = useState("");
+
+  useEffect(() => {
+    if (!isUnlocked || !userId || initialMatters.length === 0) return;
+    let cancelled = false;
+    const kek = getKek();
+    (async () => {
+      const next = await decryptAccessibleMatterLabels({
+        matters: initialMatters,
+        userId,
+        kek,
+        getPrivateKey,
+      });
+      if (!cancelled) {
+        setDecryptedMattersById(next);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isUnlocked, userId, initialMatters, getKek, getPrivateKey]);
+
+  const effectiveDecryptedMatters = isUnlocked ? decryptedMattersById : {};
+  const selectedMatter = selectedMatterId
+    ? initialMatters.find((m) => m.id === selectedMatterId) ?? null
+    : null;
+
+  function applySendTemplate(tplId: string) {
+    setSelectedTemplateId(tplId);
+    const tpl = initialTemplates.find((t) => t.id === tplId) ?? null;
+    if (!tpl) {
+      setPolicyClampedNotice(null);
+      return;
+    }
+    const targetOrgId =
+      selectedMatter?.organization_id ?? tpl.organization_id ?? null;
+    const effectivePol =
+      (targetOrgId
+        ? policiesSummary?.byOrgId[targetOrgId]
+        : policiesSummary?.personalPolicy) ?? null;
+    const clamped = clampTemplateDefaultsWithPolicy(tpl, effectivePol);
+    setPresetId(
+      mapTemplateToPresetId(
+        clamped.ttlSeconds,
+        clamped.burnAfterView,
+        limits.maxTtlSeconds,
+      ),
+    );
+    setMaxDownloads(clamped.burnAfterView ? 1 : clamped.maxDownloads);
+    setPinEnabled(clamped.requirePin);
+    if (effectivePol?.requireSplitKeyEmail) {
+      setDeliveryChannel("email");
+    }
+    setPolicyClampedNotice(
+      clamped.clampedByPolicy
+        ? "Organization security policy overrode weaker template defaults (e.g., mandatory 2FA PIN, Burn After View, or TTL cap)."
+        : null,
+    );
+  }
 
   const [showLabelSection, setShowLabelSection] = useState(false);
   const [privateLabel, setPrivateLabel] = useState("");
@@ -600,6 +752,10 @@ export function SendTransferForm({
           total_size_bytes: totalSizeBytes,
           ttl_seconds: selectedPreset.ttlSeconds,
           burn_after_view: selectedPreset.burnAfterView,
+          ...(selectedMatterId ? { matter_id: selectedMatterId } : {}),
+          ...(selectedMatter?.organization_id
+            ? { organization_id: selectedMatter.organization_id }
+            : {}),
           ...(effectiveMaxDownloads !== null
             ? { max_downloads: effectiveMaxDownloads }
             : {}),
@@ -956,6 +1112,54 @@ export function SendTransferForm({
 
       <Card padding="lg">
         <form onSubmit={handleSubmit} className="space-y-6">
+          {(initialTemplates.length > 0 || initialMatters.length > 0) && (
+            <div className="space-y-3 rounded-md border border-border bg-surface-subtle p-4">
+              {policyClampedNotice && (
+                <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {initialTemplates.length > 0 && (
+                  <Select
+                    id="send-template-select"
+                    label="Apply Request Template (Optional)"
+                    disabled={isSubmitting}
+                    value={selectedTemplateId}
+                    onChange={(e) => applySendTemplate(e.target.value)}
+                  >
+                    <option value="">No template (custom transfer)</option>
+                    {initialTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                        {tpl.organization_name
+                          ? ` (${tpl.organization_name})`
+                          : ""}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+
+                {initialMatters.length > 0 && (
+                  <Select
+                    id="send-matter-select"
+                    label="Attach to Client Matter (Optional)"
+                    disabled={isSubmitting}
+                    value={selectedMatterId}
+                    onChange={(e) => setSelectedMatterId(e.target.value)}
+                  >
+                    <option value="">Standalone Transfer (No Matter)</option>
+                    {initialMatters
+                      .filter((m) => m.status === "active")
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {formatMatterOptionLabel(m, effectiveDecryptedMatters)}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </div>
+            </div>
+          )}
+
           <SendPayloadComposer
             mode={mode}
             secretText={secretText}

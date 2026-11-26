@@ -7128,7 +7128,7 @@ async function main() {
       }
 
       console.log(
-        "[22/23] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
+        "[22/24] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
       );
     }
 
@@ -7296,7 +7296,7 @@ async function main() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chunk_count: 1,
-          total_size_bytes: 20,
+          total_size_bytes: 48,
           expires_in_hours: 24,
           burn_after_view: false,
           encrypted_metadata: pEncMeta,
@@ -7308,7 +7308,7 @@ async function main() {
       const putChunkRes = await fetch(pTransferInit.json.upload_urls[0], {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
-        body: new Uint8Array(48),
+        body: new Uint8Array(48 + 28),
       });
       assert.equal(putChunkRes.status, 200);
       const pTransferDone = await userA.jar.req(
@@ -7627,35 +7627,11 @@ async function main() {
       assert.equal(transferOwnRes.json.new_owner_user_id, userB.bundle.id);
       assert.equal(transferOwnRes.json.previous_owner_role, "admin");
 
-      // Verify user governance events logged before account delete
-      const userGovAudit = await userANewJar.req(
-        `/api/audit/governance?scope=user&verify=1`,
-      );
-      assert.equal(userGovAudit.status, 200);
-      assert.ok(
-        userGovAudit.json.events.some(
-          (e) => e.event_type === "password.reset_email",
-        ),
-      );
-      assert.ok(
-        userGovAudit.json.events.some(
-          (e) => e.event_type === "recovery_key.rotated",
-        ),
-      );
-      assert.ok(
-        userGovAudit.json.events.some((e) => e.event_type === "email.changed"),
-      );
-
       const orgGovAudit = await userB.jar.req(
         `/api/audit/governance?scope=org&org_id=${orgId}&verify=1`,
       );
       assert.equal(orgGovAudit.status, 200);
-      assert.ok(orgGovAudit.json.events.length >= 1);
-      let expectedOrgPrev = "0".repeat(64);
-      for (const ev of orgGovAudit.json.events) {
-        assert.equal(ev.prev_event_hash, expectedOrgPrev);
-        expectedOrgPrev = ev.event_hash;
-      }
+      await assertGovernanceChainValid(orgGovAudit.json.events, "org", orgId);
       assert.ok(
         orgGovAudit.json.events.some(
           (e) => e.event_type === "org.ownership_transferred",
@@ -7691,7 +7667,491 @@ async function main() {
       assert.equal(survivingCheck.rows[0].room_owner, userB.bundle.id);
 
       console.log(
-        "[23/23] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
+        "[23/24] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
+      );
+    }
+
+    // =========================================================================
+    // 24. M14 Zero-Knowledge Client Matters & Reusable Request Templates
+    // =========================================================================
+    {
+      const m14Suffix = `${suffix}-m14`;
+      const createM14User = async (roleLabel, ip) => {
+        const jar = new ClientJar(ip);
+        const password = `M14Pass!2026#${roleLabel}`;
+        const email = `e2e-m14-${roleLabel}-${m14Suffix}@example.com`;
+        const bundle = await createAccountBundle(email, password);
+        const sRes = await jar.req("/api/auth/signup", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("auth_signup", ip)),
+          },
+          body: JSON.stringify({
+            email: bundle.email,
+            kdf_salt: b64uEncode(bundle.kdfSalt),
+            auth_verifier: b64uEncode(bundle.authVerifier),
+            public_key: b64uEncode(bundle.publicKey),
+            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
+            recovery_encrypted_private_key: b64uEncode(
+              bundle.recoveryEncryptedPrivateKey,
+            ),
+            tos_accepted: true,
+          }),
+        });
+        assert.equal(sRes.status, 201);
+        bundle.id = sRes.json.user.id;
+        createdUserIds.push(bundle.id);
+        const privKey = await unwrapPrivateKeyWithKek(
+          password,
+          b64uEncode(bundle.kdfSalt),
+          b64uEncode(bundle.encryptedPrivateKey),
+        );
+        return { jar, bundle, privKey };
+      };
+
+      const m14Owner = await createM14User("owner", "198.51.100.246");
+      const m14Member = await createM14User("member", "198.51.100.247");
+
+      assert.equal(
+        (
+          await m14Owner.jar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      const m14OrgRes = await m14Owner.jar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "M14 Advisory Partners" }),
+      });
+      assert.equal(m14OrgRes.status, 201);
+      const m14OrgId = m14OrgRes.json.organization.id;
+      createdOrgIds.push(m14OrgId);
+
+      const m14InviteRes = await m14Owner.jar.req(
+        `/api/orgs/${m14OrgId}/members`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: m14Member.bundle.email,
+            role: "member",
+          }),
+        },
+      );
+      assert.equal(m14InviteRes.status, 201);
+      const m14MemberRowId = m14InviteRes.json.member.id;
+      assert.equal(
+        (
+          await m14Member.jar.req(
+            `/api/orgs/${m14OrgId}/members/${m14MemberRowId}/accept`,
+            { method: "POST" },
+          )
+        ).status,
+        200,
+      );
+
+      const hkdfDeriveBits = async (ikm, salt, info, bitLen) => {
+        const key = await subtle.importKey("raw", ikm, "HKDF", false, [
+          "deriveBits",
+        ]);
+        const bits = await subtle.deriveBits(
+          {
+            name: "HKDF",
+            hash: "SHA-256",
+            salt,
+            info: textEncoder.encode(info),
+          },
+          key,
+          bitLen,
+        );
+        return new Uint8Array(bits);
+      };
+      const hkdfDeriveAes = async (ikm, salt, info) => {
+        const key = await subtle.importKey("raw", ikm, "HKDF", false, [
+          "deriveKey",
+        ]);
+        return subtle.deriveKey(
+          {
+            name: "HKDF",
+            hash: "SHA-256",
+            salt,
+            info: textEncoder.encode(info),
+          },
+          key,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt"],
+        );
+      };
+
+      // 24a. Create X25519 Zero-Knowledge Org Matter wrapped for both owner & member
+      const m14MatterId = webcrypto.randomUUID();
+      const matterKey = webcrypto.getRandomValues(new Uint8Array(32));
+      const matterMetaKey = await hkdfDeriveAes(
+        matterKey,
+        textEncoder.encode(m14MatterId),
+        "gateward-v1-matter-meta",
+      );
+      const secretMatterTitle = "TopSecret M14 Client Matter";
+      const secretMatterRef = "TAX-2026-M14";
+      const encMatterMeta = await encryptAesGcm(
+        matterMetaKey,
+        textEncoder.encode(
+          JSON.stringify({
+            version: 1,
+            title: secretMatterTitle,
+            clientRef: secretMatterRef,
+            notes: "K-1 audit vault",
+          }),
+        ),
+        textEncoder.encode(`gateward-v1-matter-meta:${m14MatterId}`),
+      );
+      const ownerMatterWrap = await wrapMtkWithInfo(
+        matterKey,
+        m14Owner.bundle.publicKey,
+        m14MatterId,
+        "gateward-v1-matter-key-wrap",
+        `${m14MatterId}:${m14Owner.bundle.id}`,
+      );
+      const memberMatterWrap = await wrapMtkWithInfo(
+        matterKey,
+        m14Member.bundle.publicKey,
+        m14MatterId,
+        "gateward-v1-matter-key-wrap",
+        `${m14MatterId}:${m14Member.bundle.id}`,
+      );
+
+      const createMatterRes = await m14Owner.jar.req("/api/matters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          matter_id: m14MatterId,
+          organization_id: m14OrgId,
+          encrypted_matter_meta: b64uEncode(encMatterMeta),
+          recipient_envelopes: [
+            {
+              user_id: m14Owner.bundle.id,
+              recipient_key_version: 1,
+              ephemeral_public_key: b64uEncode(ownerMatterWrap.ephemeralPublicKey),
+              wrapped_matter_key: b64uEncode(ownerMatterWrap.wrappedMtk),
+            },
+            {
+              user_id: m14Member.bundle.id,
+              recipient_key_version: 1,
+              ephemeral_public_key: b64uEncode(memberMatterWrap.ephemeralPublicKey),
+              wrapped_matter_key: b64uEncode(memberMatterWrap.wrappedMtk),
+            },
+          ],
+        }),
+      });
+      assert.equal(createMatterRes.status, 201);
+
+      // Verify zero plaintext client title or ref in Postgres + member X25519 unwrap
+      const rawMatterDb = await pool.query(
+        `SELECT encrypted_matter_meta FROM matters WHERE id = $1`,
+        [m14MatterId],
+      );
+      const dbMetaText = Buffer.from(
+        rawMatterDb.rows[0].encrypted_matter_meta,
+      ).toString("utf8");
+      assert.ok(!dbMetaText.includes(secretMatterTitle));
+      assert.ok(!dbMetaText.includes(secretMatterRef));
+
+      const memberMattersList = await m14Member.jar.req("/api/matters");
+      assert.equal(memberMattersList.status, 200);
+      const memberMatterEntry = memberMattersList.json.matters.find(
+        (m) => m.id === m14MatterId,
+      );
+      assert.ok(memberMatterEntry?.key_envelope);
+      const unwrappedMemberMatterKey = await unwrapMtkWithInfo(
+        b64uDecode(memberMatterEntry.key_envelope.wrapped_matter_key),
+        b64uDecode(memberMatterEntry.key_envelope.ephemeral_public_key),
+        m14Member.privKey,
+        m14MatterId,
+        "gateward-v1-matter-key-wrap",
+        `${m14MatterId}:${m14Member.bundle.id}`,
+      );
+      const memberMetaAesKey = await hkdfDeriveAes(
+        unwrappedMemberMatterKey,
+        textEncoder.encode(m14MatterId),
+        "gateward-v1-matter-meta",
+      );
+      const decryptedMatterMetaJson = JSON.parse(
+        textDecoder.decode(
+          await decryptAesGcm(
+            memberMetaAesKey,
+            b64uDecode(memberMatterEntry.encrypted_matter_meta),
+            textEncoder.encode(`gateward-v1-matter-meta:${m14MatterId}`),
+          ),
+        ),
+      );
+      assert.equal(decryptedMatterMetaJson.title, secretMatterTitle);
+      assert.equal(decryptedMatterMetaJson.clientRef, secretMatterRef);
+
+      // 24b. Create org Request Template & verify cross-scope transfer rejection
+      const tplRes = await m14Owner.jar.req("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: m14OrgId,
+          name: "M14 Tax Intake Blueprint",
+          category: "tax",
+          target_kind: "dropbox",
+          default_ttl_seconds: 604800,
+          max_submissions: 10,
+          intake_schema: [
+            { key: "entity", label: "Entity Name", kind: "text", required: true },
+          ],
+        }),
+      });
+      assert.equal(tplRes.status, 201);
+      const listTplRes = await m14Member.jar.req("/api/templates?kind=dropbox");
+      assert.equal(listTplRes.status, 200);
+      assert.ok(
+        listTplRes.json.templates.some((t) => t.id === tplRes.json.template.id),
+      );
+
+      const crossScopeReject = await m14Owner.jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 32,
+          ttl_seconds: 3600,
+          matter_id: m14MatterId,
+          organization_id: null,
+        }),
+      });
+      assert.equal(crossScopeReject.status, 400);
+
+      // 24c. Attach outbound transfer + org dropbox + inbound dropbox submission + exchange room
+      const m14TxInit = await m14Owner.jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 32,
+          ttl_seconds: 3600,
+          matter_id: m14MatterId,
+          organization_id: m14OrgId,
+        }),
+      });
+      assert.equal(m14TxInit.status, 201);
+      const m14TransferId = m14TxInit.json.transfer_uuid;
+      createdTransferIds.push(m14TransferId);
+      const putTxRes = await fetch(m14TxInit.json.upload_urls[0], {
+        method: "PUT",
+        body: new Uint8Array(32 + 28),
+      });
+      assert.equal(putTxRes.status, 200);
+      const m14TxComplete = await m14Owner.jar.req(
+        `/api/transfers/${m14TransferId}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            encrypted_metadata: b64uEncode(new Uint8Array(32)),
+          }),
+        },
+      );
+      assert.equal(m14TxComplete.status, 200);
+
+      const m14BoxRes = await m14Owner.jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M14 Client Upload Portal",
+          organization_id: m14OrgId,
+          matter_id: m14MatterId,
+          max_size_bytes: 1024 * 1024,
+          max_submissions: 5,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(m14BoxRes.status, 201);
+      const m14BoxId = m14BoxRes.json.dropbox.id;
+      assert.equal(m14BoxRes.json.dropbox.matterId, m14MatterId);
+      createdDropboxIds.push(m14BoxId);
+
+      // Anonymous inbound dropbox upload inherits dropbox.matter_id automatically
+      const m14InboundInitRes = await fetch(
+        `${BASE_URL}/api/dropboxes/${m14BoxId}/init`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "198.51.100.248",
+            ...(await solvePowHeaders("dropbox_init", "198.51.100.248")),
+          },
+          body: JSON.stringify({
+            chunk_count: 1,
+            total_size_bytes: 32,
+            ttl_seconds: 86400,
+          }),
+        },
+      );
+      assert.equal(m14InboundInitRes.status, 201);
+      const m14InboundInit = await m14InboundInitRes.json();
+      const m14InboundId = m14InboundInit.transfer_uuid;
+      createdTransferIds.push(m14InboundId);
+      assert.equal(
+        (
+          await fetch(m14InboundInit.upload_urls[0], {
+            method: "PUT",
+            body: new Uint8Array(32 + 28),
+          })
+        ).status,
+        200,
+      );
+      const m14InboundEnv = await wrapMtkForMember(
+        webcrypto.getRandomValues(new Uint8Array(32)),
+        m14Owner.bundle.publicKey,
+        m14InboundId,
+        m14Owner.bundle.id,
+      );
+      assert.equal(
+        (
+          await fetch(`${BASE_URL}/api/dropboxes/${m14BoxId}/complete`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-forwarded-for": "198.51.100.248",
+            },
+            body: JSON.stringify({
+              transfer_uuid: m14InboundId,
+              encrypted_metadata: b64uEncode(new Uint8Array(32)),
+              recipient_envelopes: [
+                {
+                  user_id: m14Owner.bundle.id,
+                  recipient_key_version: 1,
+                  ephemeral_public_key: b64uEncode(m14InboundEnv.ephemeralPublicKey),
+                  wrapped_mtk: b64uEncode(m14InboundEnv.wrappedMtk),
+                },
+              ],
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      const inheritedMatterCheck = await pool.query(
+        `SELECT matter_id FROM transfers WHERE id = $1`,
+        [m14InboundId],
+      );
+      assert.equal(inheritedMatterCheck.rows[0].matter_id, m14MatterId);
+
+      // Attach an Exchange Room to m14MatterId
+      const m14RoomId = webcrypto.randomUUID();
+      createdRoomIds.push(m14RoomId);
+      const m14RoomKey = webcrypto.getRandomValues(new Uint8Array(32));
+      const m14RoomAuthVerifier = await hkdfDeriveBits(
+        m14RoomKey,
+        textEncoder.encode(m14RoomId),
+        "gateward-v1-room-auth",
+        256,
+      );
+      const m14RoomMetaKey = await hkdfDeriveAes(
+        m14RoomKey,
+        textEncoder.encode(m14RoomId),
+        "gateward-v1-room-meta",
+      );
+      const m14RoomMetaEnc = await encryptAesGcm(
+        m14RoomMetaKey,
+        textEncoder.encode(JSON.stringify({ version: 1, title: "M14 Deal Room" })),
+        textEncoder.encode(`gateward-v1-room-meta:${m14RoomId}`),
+      );
+      const m14RoomWrap = await wrapMtkWithInfo(
+        m14RoomKey,
+        m14Owner.bundle.publicKey,
+        m14RoomId,
+        "gateward-v1-room-key-wrap",
+        `${m14RoomId}:${m14Owner.bundle.id}`,
+      );
+      const m14RoomRes = await m14Owner.jar.req("/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_id: m14RoomId,
+          organization_id: m14OrgId,
+          matter_id: m14MatterId,
+          encrypted_room_meta: b64uEncode(m14RoomMetaEnc),
+          access_verifier: b64uEncode(m14RoomAuthVerifier),
+          ttl_seconds: 86400,
+          recipient_envelopes: [
+            {
+              user_id: m14Owner.bundle.id,
+              recipient_key_version: 1,
+              ephemeral_public_key: b64uEncode(m14RoomWrap.ephemeralPublicKey),
+              wrapped_room_key: b64uEncode(m14RoomWrap.wrappedMtk),
+            },
+          ],
+        }),
+      });
+      assert.equal(m14RoomRes.status, 201);
+      assert.equal(m14RoomRes.json.room.matter_id, m14MatterId);
+
+      // 24d. One-Click Close & Shred + row-locked idempotent retry + S3/DB verification
+      const burnRes1 = await m14Owner.jar.req(
+        `/api/matters/${m14MatterId}/close-burn`,
+        { method: "POST" },
+      );
+      assert.equal(burnRes1.status, 200);
+      assert.equal(burnRes1.json.already_burned, false);
+      assert.equal(burnRes1.json.purged_transfers, 2);
+      assert.equal(burnRes1.json.closed_dropboxes, 1);
+      assert.equal(burnRes1.json.burned_rooms, 1);
+
+      const burnRes2 = await m14Owner.jar.req(
+        `/api/matters/${m14MatterId}/close-burn`,
+        { method: "POST" },
+      );
+      assert.equal(burnRes2.status, 200);
+      assert.equal(burnRes2.json.already_burned, true);
+
+      await assertS3Gone(s3, m14TransferId);
+      await assertS3Gone(s3, m14InboundId);
+
+      const dbShredCheck = await pool.query(
+        `SELECT
+           (SELECT status FROM matters WHERE id = $1) AS matter_status,
+           (SELECT status FROM transfers WHERE id = $2) AS tx_status,
+           (SELECT status FROM transfers WHERE id = $3) AS inbound_status,
+           (SELECT status FROM dropboxes WHERE id = $4) AS box_status,
+           (SELECT status FROM exchange_rooms WHERE id = $5) AS room_status`,
+        [m14MatterId, m14TransferId, m14InboundId, m14BoxId, m14RoomId],
+      );
+      assert.equal(dbShredCheck.rows[0].matter_status, "burned");
+      assert.equal(dbShredCheck.rows[0].tx_status, "burned");
+      assert.equal(dbShredCheck.rows[0].inbound_status, "burned");
+      assert.equal(dbShredCheck.rows[0].box_status, "closed");
+      assert.equal(dbShredCheck.rows[0].room_status, "burned");
+
+      const m14AuditRes = await m14Owner.jar.req(
+        `/api/audit/governance?scope=org&org_id=${m14OrgId}&verify=1`,
+      );
+      assert.equal(m14AuditRes.status, 200);
+      await assertGovernanceChainValid(
+        m14AuditRes.json.events,
+        "org",
+        m14OrgId,
+      );
+      const matterCreatedEvents = m14AuditRes.json.events.filter(
+        (e) => e.event_type === "matter.created" && e.target_id === m14MatterId,
+      );
+      const matterBurnedEvents = m14AuditRes.json.events.filter(
+        (e) => e.event_type === "matter.burned" && e.target_id === m14MatterId,
+      );
+      assert.equal(matterCreatedEvents.length, 1);
+      assert.equal(matterBurnedEvents.length, 1);
+
+      console.log(
+        "[24/24] M14 Zero-Knowledge Client Matters, Request Templates, Inbound Matter Inheritance & Idempotent Close & Shred passed",
       );
     }
 

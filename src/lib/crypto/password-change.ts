@@ -9,10 +9,16 @@ import {
 import { GatewardCryptoError } from "./constants";
 import { decodeBase64Url, encodeBase64Url } from "./encoding";
 import { decryptTransferLabel, encryptTransferLabel } from "./labels";
+import { decryptPersonalMatterMeta, encryptPersonalMatterMeta } from "./matters";
 
 export interface LabeledTransferInput {
   readonly id: string;
   readonly encrypted_sender_label: string;
+}
+
+export interface PersonalMatterInput {
+  readonly id: string;
+  readonly encrypted_matter_meta: string;
 }
 
 export interface VersionedUserKeyInput {
@@ -26,6 +32,11 @@ export interface RewrappedTransferLabel {
   readonly encrypted_sender_label: string;
 }
 
+export interface RewrappedPersonalMatter {
+  readonly matter_id: string;
+  readonly encrypted_matter_meta: string;
+}
+
 export interface RewrappedUserKey {
   readonly version: number;
   readonly encrypted_private_key: string;
@@ -37,6 +48,7 @@ export interface PreparedPasswordRotation {
   readonly newAuthVerifierB64u: string;
   readonly newEncryptedPrivateKeyB64u: string;
   readonly rewrappedLabels: readonly RewrappedTransferLabel[];
+  readonly rewrappedMatters: readonly RewrappedPersonalMatter[];
   readonly rewrappedUserKeys: readonly RewrappedUserKey[];
   readonly newKek: CryptoKey;
   readonly privateKeyPkcs8: Uint8Array<ArrayBuffer>;
@@ -48,6 +60,7 @@ export interface PreparedUnlockedPasswordRotation {
   readonly newAuthVerifierB64u: string;
   readonly newEncryptedPrivateKeyB64u: string;
   readonly rewrappedLabels: readonly RewrappedTransferLabel[];
+  readonly rewrappedMatters: readonly RewrappedPersonalMatter[];
   readonly rewrappedUserKeys: readonly RewrappedUserKey[];
   readonly newKek: CryptoKey;
   readonly privateKeyPkcs8: Uint8Array<ArrayBuffer>;
@@ -55,9 +68,9 @@ export interface PreparedUnlockedPasswordRotation {
 }
 
 /**
- * Unwraps historical keys and existing encrypted labels using an already-unlocked
- * vault `currentKek` (e.g., from WebAuthn Passkey PRF) and re-wraps every secret
- * locally under a fresh 600k PBKDF2 salt & KEK without requiring the old password.
+ * Unwraps historical keys, existing encrypted labels, and KEK-encrypted personal matters
+ * using an already-unlocked vault `currentKek` (e.g., WebAuthn Passkey PRF) and re-wraps
+ * every secret locally under a fresh 600k PBKDF2 salt & KEK without requiring old password.
  */
 export async function preparePasswordRotationFromUnlockedVault(params: {
   userId: string;
@@ -65,6 +78,7 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
   activePrivateKeyPkcs8: Uint8Array<ArrayBuffer>;
   newPassword: string;
   labeledTransfers: readonly LabeledTransferInput[];
+  personalMatters?: readonly PersonalMatterInput[];
   userKeys?: readonly VersionedUserKeyInput[];
   iterations?: number;
 }): Promise<PreparedUnlockedPasswordRotation> {
@@ -74,6 +88,7 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
     activePrivateKeyPkcs8,
     newPassword,
     labeledTransfers,
+    personalMatters = [],
     userKeys = [],
     iterations = ACCOUNT_KDF_ITERATIONS,
   } = params;
@@ -102,17 +117,30 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
     }
   }
 
-  const decryptedLabels = await Promise.all(
-    labeledTransfers.map(async (item) => ({
-      id: item.id,
-      payload: await decryptTransferLabel(
-        decodeBase64Url(item.encrypted_sender_label),
-        currentKek,
-        item.id,
-        userId,
-      ),
-    })),
-  );
+  const [decryptedLabels, decryptedMatters] = await Promise.all([
+    Promise.all(
+      labeledTransfers.map(async (item) => ({
+        id: item.id,
+        payload: await decryptTransferLabel(
+          decodeBase64Url(item.encrypted_sender_label),
+          currentKek,
+          item.id,
+          userId,
+        ),
+      })),
+    ),
+    Promise.all(
+      personalMatters.map(async (item) => ({
+        id: item.id,
+        payload: await decryptPersonalMatterMeta(
+          decodeBase64Url(item.encrypted_matter_meta),
+          currentKek,
+          item.id,
+          userId,
+        ),
+      })),
+    ),
+  ]);
 
   const newSalt = generateKdfSalt();
   const newSplit = await deriveSplitPasswordRawKek(
@@ -150,12 +178,27 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
         };
       }),
     );
+    const rewrappedMatters: RewrappedPersonalMatter[] = await Promise.all(
+      decryptedMatters.map(async (item) => {
+        const rewrapped = await encryptPersonalMatterMeta(
+          item.payload,
+          newSplit.kek,
+          item.id,
+          userId,
+        );
+        return {
+          matter_id: item.id,
+          encrypted_matter_meta: encodeBase64Url(rewrapped),
+        };
+      }),
+    );
 
     return {
       newKdfSaltB64u: encodeBase64Url(newSalt),
       newAuthVerifierB64u: encodeBase64Url(newSplit.authVerifier),
       newEncryptedPrivateKeyB64u: encodeBase64Url(newEncryptedPrivateKey),
       rewrappedLabels,
+      rewrappedMatters,
       rewrappedUserKeys,
       newKek: newSplit.kek,
       privateKeyPkcs8: activeCopy,
@@ -167,9 +210,9 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
 }
 
 /**
- * Unwraps the caller's X25519 private key(s) (active + historical `decrypt_only` versions)
- * and all existing KEK-encrypted dashboard labels under the current password's KEK, then
- * atomically re-wraps every secret under a fresh 600k PBKDF2 salt & KEK.
+ * Unwraps the caller's X25519 private key(s) (active + historical `decrypt_only` versions),
+ * KEK-encrypted dashboard labels, and KEK-encrypted personal matters under the current
+ * password's KEK, then atomically re-wraps every secret under a fresh 600k PBKDF2 salt & KEK.
  */
 export async function preparePasswordChangeRotation(params: {
   userId: string;
@@ -178,6 +221,7 @@ export async function preparePasswordChangeRotation(params: {
   currentKdfSaltB64: string;
   currentEncryptedPrivateKeyB64: string;
   labeledTransfers: readonly LabeledTransferInput[];
+  personalMatters?: readonly PersonalMatterInput[];
   userKeys?: readonly VersionedUserKeyInput[];
   iterations?: number;
 }): Promise<PreparedPasswordRotation> {
@@ -188,6 +232,7 @@ export async function preparePasswordChangeRotation(params: {
     currentKdfSaltB64,
     currentEncryptedPrivateKeyB64,
     labeledTransfers,
+    personalMatters = [],
     userKeys = [],
     iterations = ACCOUNT_KDF_ITERATIONS,
   } = params;
@@ -223,17 +268,30 @@ export async function preparePasswordChangeRotation(params: {
     privateKeysByVersion.set(entry.version, unwrapped);
   }
 
-  const decryptedLabels = await Promise.all(
-    labeledTransfers.map(async (item) => ({
-      id: item.id,
-      payload: await decryptTransferLabel(
-        decodeBase64Url(item.encrypted_sender_label),
-        oldSplit.kek,
-        item.id,
-        userId,
-      ),
-    })),
-  );
+  const [decryptedLabels, decryptedMatters] = await Promise.all([
+    Promise.all(
+      labeledTransfers.map(async (item) => ({
+        id: item.id,
+        payload: await decryptTransferLabel(
+          decodeBase64Url(item.encrypted_sender_label),
+          oldSplit.kek,
+          item.id,
+          userId,
+        ),
+      })),
+    ),
+    Promise.all(
+      personalMatters.map(async (item) => ({
+        id: item.id,
+        payload: await decryptPersonalMatterMeta(
+          decodeBase64Url(item.encrypted_matter_meta),
+          oldSplit.kek,
+          item.id,
+          userId,
+        ),
+      })),
+    ),
+  ]);
 
   const newSalt = generateKdfSalt();
   const newSplit = await deriveSplitPasswordRawKek(
@@ -271,6 +329,20 @@ export async function preparePasswordChangeRotation(params: {
         };
       }),
     );
+    const rewrappedMatters: RewrappedPersonalMatter[] = await Promise.all(
+      decryptedMatters.map(async (item) => {
+        const rewrapped = await encryptPersonalMatterMeta(
+          item.payload,
+          newSplit.kek,
+          item.id,
+          userId,
+        );
+        return {
+          matter_id: item.id,
+          encrypted_matter_meta: encodeBase64Url(rewrapped),
+        };
+      }),
+    );
 
     return {
       currentAuthVerifierB64u: encodeBase64Url(oldSplit.authVerifier),
@@ -278,6 +350,7 @@ export async function preparePasswordChangeRotation(params: {
       newAuthVerifierB64u: encodeBase64Url(newSplit.authVerifier),
       newEncryptedPrivateKeyB64u: encodeBase64Url(newEncryptedPrivateKey),
       rewrappedLabels,
+      rewrappedMatters,
       rewrappedUserKeys,
       newKek: newSplit.kek,
       privateKeyPkcs8,

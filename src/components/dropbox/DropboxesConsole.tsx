@@ -49,6 +49,14 @@ import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import type { ActiveOrgOption } from "@/lib/orgs/validation";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { formatBytes } from "@/lib/transfers/format";
+import { TemplatesManager } from "@/components/templates/TemplatesManager";
+import { decryptAccessibleMatterLabels, formatMatterOptionLabel } from "@/lib/matters/client";
+import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
+import type { MatterListItem } from "@/lib/matters/validation";
+import {
+  clampTemplateDefaultsWithPolicy,
+  type RequestTemplateItem,
+} from "@/lib/templates/validation";
 import { ActiveDropboxesTab } from "@/components/dropbox/ActiveDropboxesTab";
 import { CreateDropboxCard } from "@/components/dropbox/CreateDropboxCard";
 import { InboundSubmissionsTab } from "@/components/dropbox/InboundSubmissionsTab";
@@ -64,6 +72,11 @@ interface DropboxesConsoleProps {
   initialDropboxes: DropboxSummaryItem[];
   initialInboundTransfers: InboundTransferSummaryItem[];
   activeOrganizations?: ActiveOrgOption[];
+  initialMatters?: MatterListItem[];
+  initialTemplates?: RequestTemplateItem[];
+  policiesSummary?: UserOrgPoliciesSummary;
+  initialTemplateId?: string | null;
+  initialMatterId?: string | null;
   accountKeys: {
     kdfSalt: string | null;
     encryptedPrivateKey: string;
@@ -76,13 +89,56 @@ export function DropboxesConsole({
   initialDropboxes,
   initialInboundTransfers,
   activeOrganizations = [],
+  initialMatters = [],
+  initialTemplates = [],
+  policiesSummary,
+  initialTemplateId = null,
+  initialMatterId = null,
   accountKeys,
   initialNowMs,
   planTier = "free",
 }: DropboxesConsoleProps) {
-  const [scopeOrgId, setScopeOrgId] = useState<string>("");
+  const matchedInitMatter = initialMatterId
+    ? initialMatters.find(
+        (m) => m.id === initialMatterId && m.status === "active",
+      ) ?? null
+    : null;
+  const matchedInitTemplate = initialTemplateId
+    ? initialTemplates.find((t) => t.id === initialTemplateId) ?? null
+    : null;
+  const initOrgId = matchedInitMatter
+    ? (matchedInitMatter.organization_id ?? "")
+    : (matchedInitTemplate?.organization_id ?? "");
+  const initClamped = matchedInitTemplate
+    ? clampTemplateDefaultsWithPolicy(
+        matchedInitTemplate,
+        initOrgId ? policiesSummary?.byOrgId[initOrgId] ?? null : null,
+      )
+    : null;
+
+  const [scopeOrgId, setScopeOrgId] = useState<string>(initOrgId);
+  const [selectedMatterId, setSelectedMatterId] = useState<string>(
+    matchedInitMatter?.id ?? "",
+  );
+  const [templates, setTemplates] =
+    useState<RequestTemplateItem[]>(initialTemplates);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    matchedInitTemplate?.id ?? "",
+  );
+  const [policyClampedNotice, setPolicyClampedNotice] = useState<string | null>(
+    initClamped?.clampedByPolicy
+      ? "Organization security policy tightened template expiration defaults."
+      : null,
+  );
+  const [decryptedMattersById, setDecryptedMattersById] = useState<
+    Record<string, import("@/lib/crypto").MatterMetadataPayload>
+  >({});
+
   const selectedOrg =
     activeOrganizations.find((org) => org.id === scopeOrgId) ?? null;
+  const activeOrgPolicy = scopeOrgId
+    ? policiesSummary?.byOrgId[scopeOrgId] ?? null
+    : null;
   const effectivePlanTier: PlanTier = selectedOrg
     ? selectedOrg.ownerPlanTier
     : planTier;
@@ -92,6 +148,7 @@ export function DropboxesConsole({
     isUnlocked: keysUnlocked,
     canUnlockWithPasskeyPrf,
     openUnlockModal,
+    getKek,
     getPrivateKey,
     unlockWithPassword,
     lockKeys,
@@ -107,16 +164,32 @@ export function DropboxesConsole({
   const [nowMs, setNowMs] = useState(initialNowMs);
 
   // Create dropbox form state
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(matchedInitTemplate?.name ?? "");
   const [maxSizeBytes, setMaxSizeBytes] = useState<number>(
     planTier === "free" ? 100 * 1024 * 1024 : 512 * 1024 * 1024,
   );
-  const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
-  const [quorumThreshold, setQuorumThreshold] = useState<number | null>(null);
-  const [ttlSeconds, setTtlSeconds] = useState<number>(
-    planTier === "free" ? 86400 : 604800,
+  const [maxSubmissions, setMaxSubmissions] = useState<number>(
+    initClamped?.maxSubmissions ?? 10,
   );
-  const [intakeDrafts, setIntakeDrafts] = useState<DropboxIntakeDraft[]>([]);
+  const [quorumThreshold, setQuorumThreshold] = useState<number | null>(
+    initClamped?.quorumThreshold ?? null,
+  );
+  const [ttlSeconds, setTtlSeconds] = useState<number>(
+    initClamped
+      ? Math.min(initClamped.ttlSeconds, limits.maxTtlSeconds)
+      : planTier === "free"
+        ? 86400
+        : 604800,
+  );
+  const [intakeDrafts, setIntakeDrafts] = useState<DropboxIntakeDraft[]>(
+    initClamped
+      ? initClamped.intakeSchema.map((f) => ({
+          label: f.label,
+          kind: f.kind,
+          required: f.required,
+        }))
+      : [],
+  );
   const [isCreating, setIsCreating] = useState(false);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
 
@@ -193,8 +266,73 @@ export function DropboxesConsole({
         buf.fill(0);
       }
       ceremonyKeysRef.current.clear();
+      return;
     }
-  }, [keysUnlocked]);
+
+    if (!userId || initialMatters.length === 0) return;
+    let cancelled = false;
+    const kek = getKek();
+    (async () => {
+      const next = await decryptAccessibleMatterLabels({
+        matters: initialMatters,
+        userId,
+        kek,
+        getPrivateKey,
+      });
+      if (!cancelled) {
+        setDecryptedMattersById(next);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [keysUnlocked, userId, initialMatters, getKek, getPrivateKey]);
+
+  const effectiveDecryptedMatters = keysUnlocked ? decryptedMattersById : {};
+
+  function applyDropboxTemplate(tpl: RequestTemplateItem | null) {
+    if (!tpl) {
+      setSelectedTemplateId("");
+      setPolicyClampedNotice(null);
+      return;
+    }
+    const nextOrgId = tpl.organization_id ?? scopeOrgId;
+    if (tpl.organization_id && tpl.organization_id !== scopeOrgId) {
+      setScopeOrgId(tpl.organization_id);
+      if (selectedMatterId) {
+        const curMatter = initialMatters.find((m) => m.id === selectedMatterId);
+        if (curMatter && (curMatter.organization_id ?? "") !== tpl.organization_id) {
+          setSelectedMatterId("");
+        }
+      }
+    }
+    const orgPolicy = nextOrgId ? policiesSummary?.byOrgId[nextOrgId] ?? null : null;
+    const clamped = clampTemplateDefaultsWithPolicy(tpl, orgPolicy);
+    const targetOrg = activeOrganizations.find((o) => o.id === nextOrgId) ?? null;
+    const targetPlanLimits = getPlanLimits(targetOrg ? targetOrg.ownerPlanTier : planTier);
+
+    setSelectedTemplateId(tpl.id);
+    if (!title.trim()) {
+      setTitle(tpl.name);
+    }
+    setTtlSeconds(Math.min(clamped.ttlSeconds, targetPlanLimits.maxTtlSeconds));
+    setMaxSubmissions(clamped.maxSubmissions ?? 10);
+    setQuorumThreshold(clamped.quorumThreshold ?? null);
+    setIntakeDrafts(
+      clamped.intakeSchema.map((f) => ({
+        label: f.label,
+        kind: f.kind,
+        required: f.required,
+      })),
+    );
+    setPolicyClampedNotice(
+      clamped.clampedByPolicy
+        ? "Organization security policy tightened expiration defaults from this template."
+        : null,
+    );
+    setActiveTab("active");
+  }
 
   async function handleCreateDropbox(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -233,6 +371,7 @@ export function DropboxesConsole({
         body: JSON.stringify({
           title: title.trim(),
           organization_id: scopeOrgId || null,
+          ...(selectedMatterId ? { matter_id: selectedMatterId } : {}),
           ...(scopeOrgId && quorumThreshold !== null
             ? { quorum_threshold: quorumThreshold }
             : {}),
@@ -950,6 +1089,23 @@ export function DropboxesConsole({
         />
       ),
     },
+    {
+      id: "templates",
+      label: "Templates",
+      badge: <Badge variant="neutral" size="sm">{templates.length}</Badge>,
+      content: (
+        <TemplatesManager
+          initialTemplates={templates}
+          organizations={activeOrganizations.map((o) => ({ id: o.id, name: o.name }))}
+          activeMatterId={selectedMatterId || undefined}
+          defaultTargetKind="dropbox"
+          onTemplatesChanged={(next) =>
+            setTemplates(next.filter((t) => t.target_kind === "dropbox"))
+          }
+          onUseTemplate={(tpl) => applyDropboxTemplate(tpl)}
+        />
+      ),
+    },
   ];
 
   return (
@@ -986,9 +1142,50 @@ export function DropboxesConsole({
         onScopeOrgChange={(nextOrgId) => {
           setScopeOrgId(nextOrgId);
           setQuorumThreshold(null);
+          if (selectedMatterId) {
+            const m = initialMatters.find((x) => x.id === selectedMatterId);
+            if (m && (m.organization_id ?? "") !== nextOrgId) {
+              setSelectedMatterId("");
+            }
+          }
+          const nextPolicy = nextOrgId
+            ? policiesSummary?.byOrgId[nextOrgId] ?? null
+            : null;
+          if (nextPolicy?.maxTtlSeconds && ttlSeconds > nextPolicy.maxTtlSeconds) {
+            setTtlSeconds(nextPolicy.maxTtlSeconds);
+            setPolicyClampedNotice(
+              "Organization security policy capped dropbox expiration lifetime.",
+            );
+          }
         }}
         activeOrganizations={activeOrganizations}
         selectedOrg={selectedOrg}
+        selectedMatterId={selectedMatterId}
+        onMatterChange={(nextMatterId) => {
+          setSelectedMatterId(nextMatterId);
+          const m = initialMatters.find((x) => x.id === nextMatterId);
+          if (m && (m.organization_id ?? "") !== scopeOrgId) {
+            setScopeOrgId(m.organization_id ?? "");
+            setQuorumThreshold(null);
+          }
+        }}
+        matterOptions={initialMatters
+          .filter(
+            (m) =>
+              m.status === "active" && (m.organization_id ?? "") === scopeOrgId,
+          )
+          .map((m) => ({
+            id: m.id,
+            label: formatMatterOptionLabel(m, effectiveDecryptedMatters),
+            matter: m,
+          }))}
+        templates={templates}
+        selectedTemplateId={selectedTemplateId}
+        onTemplateSelect={(id) =>
+          applyDropboxTemplate(templates.find((t) => t.id === id) ?? null)
+        }
+        policyClampedNotice={policyClampedNotice}
+        maxTtlPolicySeconds={activeOrgPolicy?.maxTtlSeconds ?? null}
         maxSizeBytes={maxSizeBytes}
         onMaxSizeBytesChange={setMaxSizeBytes}
         ttlSeconds={ttlSeconds}

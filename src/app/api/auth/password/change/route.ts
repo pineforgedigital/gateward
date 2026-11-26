@@ -46,6 +46,19 @@ const changePasswordSchema = z.object({
     )
     .max(500)
     .default([]),
+  rewrapped_matters: z
+    .array(
+      z.object({
+        matter_id: z.string().uuid(),
+        encrypted_matter_meta: base64UrlByteLength(
+          28,
+          8 * 1024,
+          "encrypted_matter_meta",
+        ),
+      }),
+    )
+    .max(500)
+    .default([]),
   rewrapped_user_keys: z
     .array(
       z.object({
@@ -62,6 +75,8 @@ const changePasswordSchema = z.object({
 });
 
 class LabelSyncConflictError extends Error {}
+
+class MatterSyncConflictError extends Error {}
 
 class KeySyncConflictError extends Error {}
 
@@ -99,10 +114,11 @@ export async function POST(request: Request): Promise<Response> {
     new_auth_verifier,
     new_encrypted_private_key,
     rewrapped_labels,
+    rewrapped_matters,
     rewrapped_user_keys,
   } = parsed.data;
 
-  // Reject duplicate transfer IDs and duplicate key versions up front
+  // Reject duplicate transfer IDs, matter IDs, and duplicate key versions up front
   const providedIds = new Set<string>();
   for (const item of rewrapped_labels) {
     if (providedIds.has(item.transfer_id)) {
@@ -112,6 +128,17 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     providedIds.add(item.transfer_id);
+  }
+
+  const providedMatterIds = new Set<string>();
+  for (const item of rewrapped_matters) {
+    if (providedMatterIds.has(item.matter_id)) {
+      return jsonNoStore(
+        { error: "Duplicate matter_id in rewrapped_matters." },
+        400,
+      );
+    }
+    providedMatterIds.add(item.matter_id);
   }
 
   const providedKeyVersions = new Map<number, string>();
@@ -181,6 +208,25 @@ export async function POST(request: Request): Promise<Response> {
       for (const row of lockedLabelsRes.rows) {
         if (!providedIds.has(row.id)) {
           throw new LabelSyncConflictError();
+        }
+      }
+
+      const lockedMattersRes = await client.query<{ id: string }>(
+        `SELECT id
+         FROM matters
+         WHERE creator_user_id = $1
+           AND organization_id IS NULL
+           AND status <> 'burned'
+           AND octet_length(encrypted_matter_meta) > 0
+         FOR UPDATE`,
+        [session.user.id],
+      );
+      if (lockedMattersRes.rows.length !== rewrapped_matters.length) {
+        throw new MatterSyncConflictError();
+      }
+      for (const row of lockedMattersRes.rows) {
+        if (!providedMatterIds.has(row.id)) {
+          throw new MatterSyncConflictError();
         }
       }
 
@@ -269,6 +315,22 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
+      for (const item of rewrapped_matters) {
+        await client.query(
+          `UPDATE matters
+           SET encrypted_matter_meta = $2,
+               updated_at = NOW()
+           WHERE id = $1
+             AND creator_user_id = $3
+             AND organization_id IS NULL`,
+          [
+            item.matter_id,
+            Buffer.from(decodeBase64Url(item.encrypted_matter_meta)),
+            session.user.id,
+          ],
+        );
+      }
+
       // Clear stale Passkey PRF vault blobs wrapped under the old rawKek.
       await client.query(
         `UPDATE passkeys
@@ -324,6 +386,16 @@ export async function POST(request: Request): Promise<Response> {
           error:
             "Identity key versions changed during password rotation. Reload and try again.",
           code: "KEY_SYNC_CONFLICT",
+        },
+        409,
+      );
+    }
+    if (error instanceof MatterSyncConflictError) {
+      return jsonNoStore(
+        {
+          error:
+            "Encrypted personal matters changed during password rotation. Reload and try again.",
+          code: "MATTER_SYNC_CONFLICT",
         },
         409,
       );

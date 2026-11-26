@@ -12,6 +12,7 @@ import {
   loadEffectiveTransferPolicyForUser,
   policyViolationResponse,
 } from "@/lib/orgs/policies";
+import { validateMatterAttachment } from "@/lib/matters/server";
 import { hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -80,6 +81,7 @@ export async function POST(request: Request): Promise<Response> {
     server_key_share,
     recipient_email,
     organization_id,
+    matter_id = null,
   } = parsed.data;
 
   const { burnAfterView: effectiveBurnAfterView, maxDownloads: effectiveMaxDownloads } =
@@ -114,6 +116,19 @@ export async function POST(request: Request): Promise<Response> {
         403,
       );
     }
+  }
+
+  let resolvedMatterId: string | null = null;
+  if (matter_id) {
+    const matterCheck = await validateMatterAttachment({
+      matterId: matter_id,
+      userId: session.user.id,
+      targetOrgId,
+    });
+    if (!matterCheck.ok) {
+      return jsonNoStore({ error: matterCheck.error }, matterCheck.status);
+    }
+    resolvedMatterId = matterCheck.matter.id;
   }
 
   const effectivePolicy = await loadEffectiveTransferPolicyForUser(
@@ -182,6 +197,7 @@ export async function POST(request: Request): Promise<Response> {
          max_downloads,
          available_at,
          storage_org_id,
+         matter_id,
          pin_salt,
          pin_verifier_hash,
          delivery_mode,
@@ -206,8 +222,9 @@ export async function POST(request: Request): Promise<Response> {
          $12,
          $13,
          $14,
+         $15,
          'pending',
-         NOW() + make_interval(secs => $15)
+         NOW() + make_interval(secs => $16)
        )
        RETURNING id, expires_at, available_at`,
       [
@@ -220,6 +237,7 @@ export async function POST(request: Request): Promise<Response> {
         effectiveMaxDownloads,
         effectiveAvailableAt,
         storageOrgId,
+        resolvedMatterId,
         pinSaltBuffer,
         pinVerifierHash,
         delivery_mode,

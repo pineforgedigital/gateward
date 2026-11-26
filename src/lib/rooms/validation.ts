@@ -70,6 +70,7 @@ export const createRoomSchema = z
   .object({
     room_id: roomIdSchema,
     organization_id: z.string().uuid().nullable().optional(),
+    matter_id: z.string().uuid().nullable().optional(),
     encrypted_room_meta: base64UrlByteLengthSchema(
       "encrypted_room_meta",
       AES_GCM_OVERHEAD_BYTES + 2,

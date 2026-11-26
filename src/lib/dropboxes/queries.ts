@@ -13,6 +13,7 @@ import { computeLiveTransferStatus } from "@/lib/transfers/status";
 interface DropboxRow {
   id: string;
   title: string;
+  matter_id: string | null;
   organization_id: string | null;
   organization_name: string | null;
   member_role: OrgRole | null;
@@ -74,6 +75,7 @@ export async function loadOwnerDropboxesWorkspace(
         `SELECT
            d.id,
            d.title,
+           d.matter_id,
            d.organization_id,
            o.name AS organization_name,
            om.role AS member_role,
@@ -163,6 +165,7 @@ export async function loadOwnerDropboxesWorkspace(
   const dropboxes: DropboxSummaryItem[] = dropboxesRes.rows.map((row) => ({
     id: row.id,
     title: row.title,
+    matterId: row.matter_id,
     organizationId: row.organization_id,
     organizationName: row.organization_name,
     memberRole: row.member_role,

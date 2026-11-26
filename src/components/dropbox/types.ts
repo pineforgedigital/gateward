@@ -14,7 +14,7 @@ export const TTL_OPTIONS = [
   { label: "7 days (Max)", seconds: 604800 },
 ] as const;
 
-export type DropboxTabId = "active" | "inbound" | "quorum";
+export type DropboxTabId = "active" | "inbound" | "quorum" | "templates";
 
 export interface DropboxIntakeDraft {
   label: string;

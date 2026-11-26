@@ -14,6 +14,7 @@ import {
   Drawer,
   FileCheckIcon,
   FingerprintIcon,
+  FolderLockIcon,
   InboxIcon,
   LayoutDashboardIcon,
   LockIcon,
@@ -55,6 +56,12 @@ const WORKSPACE_NAV_ITEMS: readonly NavItem[] = [
     label: "Send",
     exact: false,
     icon: (cls) => <SendIcon className={cls} />,
+  },
+  {
+    href: "/app/matters",
+    label: "Matters",
+    exact: false,
+    icon: (cls) => <FolderLockIcon className={cls} />,
   },
   {
     href: "/app/dropboxes",

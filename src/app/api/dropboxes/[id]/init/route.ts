@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 interface ActiveDropboxRow {
   id: string;
   owner_id: string;
+  matter_id: string | null;
   organization_id: string | null;
   org_owner_id: string | null;
   quorum_threshold: number | null;
@@ -72,6 +73,7 @@ export async function POST(
     `SELECT
        d.id,
        d.owner_id,
+       d.matter_id,
        d.organization_id,
        o.owner_id AS org_owner_id,
        d.quorum_threshold,
@@ -157,6 +159,7 @@ export async function POST(
          sender_id,
          recipient_id,
          dropbox_id,
+         matter_id,
          storage_org_id,
          direction,
          encrypted_metadata,
@@ -171,18 +174,20 @@ export async function POST(
          $1,
          $2,
          $3,
-         'inbound_dropbox',
          $4,
+         'inbound_dropbox',
          $5,
          $6,
+         $7,
          FALSE,
          'pending',
-         NOW() + make_interval(secs => $7)
+         NOW() + make_interval(secs => $8)
        )
        RETURNING id, expires_at`,
       [
         anchorRecipientId,
         dropbox.id,
+        dropbox.matter_id,
         storageOrgId,
         Buffer.alloc(0),
         chunk_count,
