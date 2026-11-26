@@ -6,42 +6,27 @@ export function PublicFooter() {
     <footer className="border-t border-border bg-surface text-xs text-muted">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-3 sm:col-span-2 lg:col-span-1">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg shadow-2xs">
-                <ShieldIcon className="h-3 w-3" />
-              </span>
-              <span className="font-display text-sm font-semibold tracking-tight text-fg">
-                Gateward
-              </span>
-            </div>
-            <p className="leading-relaxed text-muted">
-              Ephemeral zero-knowledge file, bundle, and secret transfers.
-              Built for client handoffs — never a permanent vault or HIPAA store.
-            </p>
-          </div>
-
           <div className="space-y-2.5">
             <p className="text-xs font-semibold text-fg">Product</p>
             <ul className="space-y-2">
               <li>
-                <Link href="/solutions" className="hover:text-fg">
-                  B2B Solutions
+                <Link href="/product/send" className="hover:text-fg">
+                  Send files &amp; secrets
                 </Link>
               </li>
               <li>
-                <Link href="/pricing" className="hover:text-fg">
-                  Pricing &amp; Plans
+                <Link href="/product/dropboxes" className="hover:text-fg">
+                  Client dropboxes
                 </Link>
               </li>
               <li>
-                <Link href="/signup" className="hover:text-fg">
-                  Create Account
+                <Link href="/product/rooms" className="hover:text-fg">
+                  Exchange rooms
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="hover:text-fg">
-                  Sign in
+                <Link href="/product/matters" className="hover:text-fg">
+                  Client matters
                 </Link>
               </li>
             </ul>
@@ -53,13 +38,46 @@ export function PublicFooter() {
             </p>
             <ul className="space-y-2">
               <li>
+                <Link href="/how-it-works" className="hover:text-fg">
+                  How it works
+                </Link>
+              </li>
+              <li>
                 <Link href="/security" className="hover:text-fg">
-                  Security &amp; Threat Model
+                  Security architecture
                 </Link>
               </li>
               <li>
                 <Link href="/verify" className="hover:text-fg">
-                  Cryptographic Inspector Lab
+                  Live Verify Lab
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold text-fg">
+              Solutions &amp; pricing
+            </p>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/solutions" className="hover:text-fg">
+                  Solutions
+                </Link>
+              </li>
+              <li>
+                <Link href="/pricing" className="hover:text-fg">
+                  Pricing &amp; plans
+                </Link>
+              </li>
+              <li>
+                <Link href="/signup" className="hover:text-fg">
+                  Get started free
+                </Link>
+              </li>
+              <li>
+                <Link href="/login" className="hover:text-fg">
+                  Sign in
                 </Link>
               </li>
             </ul>
@@ -82,11 +100,18 @@ export function PublicFooter() {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p>Gateward — A Pineforge Digital LLC product</p>
+        <div className="mt-10 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg shadow-2xs">
+              <ShieldIcon className="h-3 w-3" />
+            </span>
+            <p>Gateward — A Pineforge Digital LLC product</p>
+          </div>
           <p className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
             <ShieldIcon className="h-3.5 w-3.5 text-accent" />
-            <span>Native Web Crypto · Zero Server Plaintext</span>
+            <span>
+              Encrypted in your browser · Automatically deletes on schedule
+            </span>
           </p>
         </div>
       </div>

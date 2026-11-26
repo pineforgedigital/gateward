@@ -309,7 +309,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
         <div className="mt-4 overflow-x-auto rounded-md border border-border">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-border bg-surface-subtle font-mono text-[11px] text-muted uppercase">
+              <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
                 <th className="px-4 py-3 font-medium">Capability</th>
                 <th className="px-4 py-3 font-medium">Free</th>
                 <th className="px-4 py-3 font-medium">Pro</th>

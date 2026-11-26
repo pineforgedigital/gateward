@@ -1,0 +1,135 @@
+import type { Metadata } from "next";
+import {
+  FeatureSplit,
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import { DropboxMockup } from "@/components/public/marketing/ProductMockups";
+import { getCurrentSession } from "@/lib/auth/session";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Client Dropboxes & Smart Intake — Gateward",
+  description:
+    "Collect documents through zero-login branded upload links with checklist document slots, local QR phone scanning, team approvals, and custom domains.",
+  openGraph: {
+    title: "Client Dropboxes & Smart Intake — Gateward",
+    description:
+      "Guided file requests that clients finish in seconds without creating an account.",
+    type: "website",
+  },
+};
+
+const DROPBOX_FEATURES = [
+  {
+    title: "Checklist-style named file slots",
+    description:
+      "Spell out exactly what you need — W-2s, Photo ID, Operating Agreement — so clients drop each file into the right slot and watch live status.",
+  },
+  {
+    title: "Review & request replacements cleanly",
+    description:
+      "Approve crisp documents in one click or ask for a clearer scan with a short guidance note. Clients can re-upload a fixed scan without hitting submission caps.",
+  },
+  {
+    title: "Local QR phone-to-browser scanning",
+    description:
+      "Clients on a desktop click Scan with phone, point their phone camera at a locally rendered QR code, snap pages, straighten crops, and upload directly.",
+  },
+  {
+    title: "Multi-person team approval",
+    description:
+      "For sensitive financial or legal submissions, require 2-of-N or M-of-N team members to approve an unlock request before any single person can decrypt.",
+  },
+  {
+    title: "Branded firm portals & custom domains",
+    description:
+      "Put your firm name, logo, and accent color on public upload pages, host a clean directory at /p/your-firm, or bind your own verified custom hostname.",
+  },
+  {
+    title: "Zero-knowledge intake questions",
+    description:
+      "Pair file uploads with custom intake questions encrypted end-to-end inside your browser so answers stay unreadable to Gateward.",
+  },
+] as const;
+
+export default async function ProductDropboxesPage() {
+  const session = await getCurrentSession();
+
+  return (
+    <div>
+      <MarketingHero
+        eyebrow="Product · Client File Requests"
+        title="Collect exact client documents without asking anyone to log in."
+        description="Send a guided upload checklist branded for your firm. Clients attach files or scan paper pages with their phone camera — locked directly to your account keys."
+        primaryCta={{
+          href: session ? "/app/dropboxes" : "/signup",
+          label: session ? "Create a dropbox" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/how-it-works",
+          label: "How Gateward works",
+        }}
+        visual={<DropboxMockup />}
+      />
+
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Smart client intake"
+        title="Guided checklists instead of messy email reply chains"
+        description="Replace vague 'please send everything back' emails with clear document slots, instant phone scanning, and real-time completion tracking."
+      >
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {DROPBOX_FEATURES.map((feat) => (
+            <div
+              key={feat.title}
+              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
+            >
+              <h3 className="font-display text-base font-semibold text-fg">
+                {feat.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                {feat.description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </MarketingSection>
+
+      <MarketingSection tone="white">
+        <FeatureSplit
+          eyebrow="Zero-knowledge collection"
+          title="Encrypted straight to your account or team keys"
+          description="Client browsers lock each uploaded document directly to you — or across authorized team partners — so Gateward can never open an uploaded file, read an intake answer, or inspect an original filename."
+          bullets={[
+            "No external QR image APIs — phone QR codes render 100% locally in the browser",
+            "Reused request templates stamp out standard tax, onboarding, or diligence checklists",
+            "Invite individual clients cleanly from Bulk Dispatch when collecting dozens of packets",
+            "Automatic expiration timers ensure old uploads never linger past 7 days",
+          ]}
+          visual={<DropboxMockup />}
+          cta={{ href: "/solutions", label: "See CPA, agency & legal workflows" }}
+        />
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Collect your next client package without portal passwords"
+        description="Launch a checklist dropbox in under 30 seconds and invite clients via link or email."
+        primaryCta={{
+          href: session ? "/app/dropboxes" : "/signup",
+          label: session ? "Open Dropboxes" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/how-it-works",
+          label: "See how it works",
+        }}
+        tertiaryCta={{
+          href: "/product/rooms",
+          label: "Next: Exchange rooms",
+        }}
+      />
+    </div>
+  );
+}

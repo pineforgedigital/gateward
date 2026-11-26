@@ -2814,9 +2814,14 @@ async function main() {
       "[13/29] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
-    // 14. Public Growth Site (/, /verify, /solutions) & Passkey PRF Vault APIs
+    // 14. Public Growth Site (/, /how-it-works, /product/*, /verify, /solutions, /sitemap.xml) & Passkey PRF Vault APIs
     for (const [pubPath, marker] of [
       ["/", "Split-Key Email"],
+      ["/how-it-works", "What Gateward never sees"],
+      ["/product/send", "In-browser image redaction"],
+      ["/product/dropboxes", "Checklist-style named file slots"],
+      ["/product/rooms", "Two-way back-and-forth without logins"],
+      ["/product/matters", "Private encrypted matter folders"],
       ["/verify", "Cryptographic Inspector Lab"],
       ["/solutions", "CPA & Tax Advisory Firms"],
     ]) {
@@ -2839,6 +2844,21 @@ async function main() {
         `${pubPath} must not emit inline style attributes`,
       );
     }
+
+    const sitemapRes = await fetch(`${BASE_URL}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200, "/sitemap.xml expected 200");
+    const sitemapXml = await sitemapRes.text();
+    assert.ok(
+      sitemapXml.includes("/how-it-works") &&
+        sitemapXml.includes("/product/send") &&
+        sitemapXml.includes("/product/matters"),
+      "/sitemap.xml missing M20B public routes",
+    );
+    assert.equal(
+      sitemapXml.includes("localhost"),
+      false,
+      "/sitemap.xml must never emit localhost URLs",
+    );
 
     const pkOptionsRes = await alice.req("/api/auth/passkeys/register/options", {
       method: "POST",

@@ -1,0 +1,135 @@
+import type { Metadata } from "next";
+import {
+  FeatureSplit,
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import { MattersMockup } from "@/components/public/marketing/ProductMockups";
+import { getCurrentSession } from "@/lib/auth/session";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Client Matters, Policies & Compliance Packs — Gateward",
+  description:
+    "Organize transfers, dropboxes, and rooms under private encrypted client folders with reusable templates, org security rules, Close & Burn, and auditor compliance packs.",
+  openGraph: {
+    title: "Client Matters, Policies & Compliance Packs — Gateward",
+    description:
+      "Privacy-first organization for client engagements, policy guardrails, and offline-verifiable compliance proof.",
+    type: "website",
+  },
+};
+
+const MATTER_CAPABILITIES = [
+  {
+    title: "Private encrypted matter folders",
+    description:
+      "Give every tax return, M&A deal, or legal engagement a clean folder. Client names and reference codes are encrypted under your account and team keys.",
+  },
+  {
+    title: "Reusable request templates",
+    description:
+      "Save standardized presets — retention windows, passcode rules, intake questions, and document checklist slots — so staff launch consistent requests in one click.",
+  },
+  {
+    title: "Organization security policy guardrails",
+    description:
+      "Enforce mandatory passcodes, delete-after-viewing mode, watermark previews, email verification codes, and maximum retention limits across your entire team.",
+  },
+  {
+    title: "One-click Close & Burn",
+    description:
+      "When an engagement wraps up, close the matter and permanently purge every linked transfer, active file request, and exchange room in a single verified step.",
+  },
+  {
+    title: "Offline Auditor Compliance Packs",
+    description:
+      "Export a self-contained JSON bundle combining hash-chained transfer events, governance policy logs, signed delivery receipts, and multi-signer attestations.",
+  },
+  {
+    title: "Cmd+K workspace command palette",
+    description:
+      "Jump straight into any decrypted matter folder, template, or workspace view from anywhere in the app without hunting through menus.",
+  },
+] as const;
+
+export default async function ProductMattersPage() {
+  const session = await getCurrentSession();
+
+  return (
+    <div>
+      <MarketingHero
+        eyebrow="Product · Governance & Organization"
+        title="Organize every client engagement — without exposing client names."
+        description="Group deliveries, intake dropboxes, and exchange rooms under private encrypted Matter folders, enforce team-wide security policies, and prove cleanup with offline compliance packs."
+        primaryCta={{
+          href: session ? "/app/matters" : "/signup",
+          label: session ? "Open Matters" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/how-it-works",
+          label: "How Gateward works",
+        }}
+        visual={<MattersMockup />}
+      />
+
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Built for firms & teams"
+        title="Control without surveillance"
+        description="Organization admins set firm-wide rules and export verifiable compliance records while every matter title, filename, and secret stays unreadable to Gateward."
+      >
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {MATTER_CAPABILITIES.map((cap) => (
+            <div
+              key={cap.title}
+              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
+            >
+              <h3 className="font-display text-base font-semibold text-fg">
+                {cap.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                {cap.description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </MarketingSection>
+
+      <MarketingSection tone="white">
+        <FeatureSplit
+          eyebrow="End-of-engagement certainty"
+          title="Close, burn, and verify every record offline"
+          description="Auditors and compliance leads do not need live server access or plaintext visibility to confirm your retention rules were followed. Drop any exported Compliance Pack JSON into Live Verify Lab to verify every signature and hash chain locally."
+          bullets={[
+            "Matter labels and notes decrypt only inside unlocked browser memory",
+            "Templates automatically clamp to stricter organization security policies",
+            "Close & Burn idempotently shreds every linked transfer, dropbox, and room",
+            "Auditor Compliance Packs verify genesis-to-tip SHA-256 chains and Ed25519 receipts",
+          ]}
+          visual={<MattersMockup />}
+          cta={{ href: "/verify", label: "Try Compliance Pack verification" }}
+        />
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Bring repeatable, verifiable privacy to your client engagements"
+        description="Start free or set up a Team workspace with organization policies, custom domains, and compliance packs."
+        primaryCta={{
+          href: session ? "/app/matters" : "/signup",
+          label: session ? "Open Client Matters" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/how-it-works",
+          label: "See how it works",
+        }}
+        tertiaryCta={{
+          href: "/pricing",
+          label: "Compare plans",
+        }}
+      />
+    </div>
+  );
+}
