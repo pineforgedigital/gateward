@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { AlertBanner, Button, Modal } from "@/components/ui";
 import { formatBytes } from "@/lib/transfers/format";
+import { isRedactableImageFile } from "@/lib/privacy/redact-image";
+import { ImageRedactionModal } from "@/components/shared/ImageRedactionModal";
 
 interface StagedPage {
   id: string;
@@ -31,6 +33,8 @@ export function DocumentCaptureModal({
 }: DocumentCaptureModalProps) {
   const [pages, setPages] = useState<StagedPage[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [redactingPageId, setRedactingPageId] = useState<string | null>(null);
+  const [redactedIds, setRedactedIds] = useState<ReadonlyArray<string>>([]);
   const pagesRef = useRef<StagedPage[]>([]);
 
   useEffect(() => {
@@ -54,6 +58,8 @@ export function DocumentCaptureModal({
       }
     }
     setPages([]);
+    setRedactingPageId(null);
+    setRedactedIds([]);
     setErrorMsg(null);
     onClose();
   }
@@ -120,6 +126,30 @@ export function DocumentCaptureModal({
   }
 
   const totalBytes = pages.reduce((sum, p) => sum + p.file.size, 0);
+  const activeRedactionPage =
+    redactingPageId !== null
+      ? (pages.find((p) => p.id === redactingPageId) ?? null)
+      : null;
+
+  function applyPageRedaction(pageId: string, redactedFile: File, boxCount: number) {
+    setPages((prev) =>
+      prev.map((page) => {
+        if (page.id !== pageId) return page;
+        if (page.previewUrl) {
+          URL.revokeObjectURL(page.previewUrl);
+        }
+        return {
+          ...page,
+          file: redactedFile,
+          previewUrl: URL.createObjectURL(redactedFile),
+        };
+      }),
+    );
+    if (boxCount >= 0) {
+      setRedactedIds((prev) => (prev.includes(pageId) ? prev : [...prev, pageId]));
+    }
+    setRedactingPageId(null);
+  }
 
   return (
     <Modal
@@ -196,13 +226,30 @@ export function DocumentCaptureModal({
                 )}
 
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="truncate text-xs font-medium text-fg">
-                    Page {index + 1} · {page.file.name}
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-xs font-medium text-fg">
+                      Page {index + 1} · {page.file.name}
+                    </p>
+                    {redactedIds.includes(page.id) && (
+                      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                        Redacted
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[11px] text-muted">
                     {formatBytes(page.file.size)}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {isRedactableImageFile(page.file) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setRedactingPageId(page.id)}
+                      >
+                        Redact
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
@@ -236,6 +283,17 @@ export function DocumentCaptureModal({
           </div>
         )}
       </div>
+      <ImageRedactionModal
+        file={activeRedactionPage?.file ?? null}
+        onClose={() => setRedactingPageId(null)}
+        onApply={(redactedFile, boxCount) => {
+          if (activeRedactionPage) {
+            applyPageRedaction(activeRedactionPage.id, redactedFile, boxCount);
+          } else {
+            setRedactingPageId(null);
+          }
+        }}
+      />
     </Modal>
   );
 }

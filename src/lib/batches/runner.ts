@@ -92,6 +92,7 @@ export interface BulkTransferDispatchConfig {
   readonly maxDownloads: number | null;
   readonly sharedPin: string;
   readonly requireAttestation: boolean;
+  readonly watermarkPreview?: boolean;
   readonly reminderOffsetHours: ReminderOffsetHours | null;
   readonly reminderUseRecipientEmail: boolean;
   readonly reminderFixedEmail: string;
@@ -204,6 +205,7 @@ export async function dispatchBulkTransferRow(
           ? { pin_salt: pinSaltB64, pin_auth_verifier: pinAuthVerifierB64 }
           : {}),
         require_attestation: config.requireAttestation,
+        ...(config.watermarkPreview ? { watermark_preview: true } : {}),
         ...(config.reminderOffsetHours && reminderEmail
           ? {
               reminder_offset_hours: config.reminderOffsetHours,

@@ -2,16 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCountdownPill } from "@/components/shared/ClipboardCountdownPill";
+import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
 import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear";
 import { AlertBanner, Badge, Button, CloseIcon } from "@/components/ui";
 import { acquireBodyScrollLock } from "@/components/ui/scroll-lock";
 import { type BundleFileEntry, extractFileSlices } from "@/lib/crypto";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
+import { bakeImagePreviewWatermark } from "@/lib/privacy/watermark";
 import { formatBytes } from "@/lib/transfers/format";
 
 interface FilePreviewModalProps {
   file: BundleFileEntry | null;
   decryptedChunks: readonly Uint8Array<ArrayBuffer>[] | null;
+  watermarkLabel?: string | null;
   onClose: () => void;
   onDownload: (entry: BundleFileEntry) => void;
 }
@@ -19,6 +22,7 @@ interface FilePreviewModalProps {
 export function FilePreviewModal({
   file,
   decryptedChunks,
+  watermarkLabel = null,
   onClose,
   onDownload,
 }: FilePreviewModalProps) {
@@ -86,24 +90,53 @@ export function FilePreviewModal({
   }, [file, decryptedChunks]);
 
   useEffect(() => {
-    if (!previewData?.blob) {
+    const sourceBlob = previewData?.blob;
+    if (!sourceBlob || !previewData) {
       queueMicrotask(() => setBlobUrl(null));
       return;
     }
 
-    const createdUrl = URL.createObjectURL(previewData.blob);
-    queueMicrotask(() => setBlobUrl(createdUrl));
+    let cancelled = false;
+    let activeCreatedUrl: string | null = null;
 
     const handlePageHide = () => {
-      URL.revokeObjectURL(createdUrl);
+      if (activeCreatedUrl) {
+        URL.revokeObjectURL(activeCreatedUrl);
+        activeCreatedUrl = null;
+      }
     };
     window.addEventListener("pagehide", handlePageHide);
 
+    (async () => {
+      let targetBlob = sourceBlob;
+      if (watermarkLabel && previewData.classification.kind === "image") {
+        targetBlob = await bakeImagePreviewWatermark(
+          sourceBlob,
+          previewData.classification.canonicalMimeType,
+          watermarkLabel,
+        );
+      }
+      if (cancelled) return;
+      const url = URL.createObjectURL(targetBlob);
+      activeCreatedUrl = url;
+      setBlobUrl(url);
+    })().catch(() => {
+      if (!cancelled) {
+        const fallbackUrl = URL.createObjectURL(sourceBlob);
+        activeCreatedUrl = fallbackUrl;
+        setBlobUrl(fallbackUrl);
+      }
+    });
+
     return () => {
+      cancelled = true;
       window.removeEventListener("pagehide", handlePageHide);
-      URL.revokeObjectURL(createdUrl);
+      if (activeCreatedUrl) {
+        URL.revokeObjectURL(activeCreatedUrl);
+        activeCreatedUrl = null;
+      }
     };
-  }, [previewData]);
+  }, [previewData, watermarkLabel]);
 
   const isOpen = Boolean(file && decryptedChunks && previewData);
 
@@ -233,25 +266,28 @@ export function FilePreviewModal({
                 <AlertBanner variant="danger">{clipboard.errorMessage}</AlertBanner>
               )}
 
-              <div className="overflow-auto rounded-md border border-border bg-surface-subtle p-3 font-mono text-xs">
-                <ol className="space-y-0.5">
-                  {previewData.lines.map((line, idx) => (
-                    <li key={idx} className="flex gap-4">
-                      <span className="w-10 shrink-0 select-none text-right text-muted">
-                        {idx + 1}
-                      </span>
-                      <code
-                        className={`text-fg ${
-                          wrapLines
-                            ? "break-all whitespace-pre-wrap"
-                            : "whitespace-pre"
-                        }`}
-                      >
-                        {line.length > 0 ? line : " "}
-                      </code>
-                    </li>
-                  ))}
-                </ol>
+              <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+                <div className="relative z-0 max-h-[65vh] overflow-auto p-3 font-mono text-xs">
+                  <ol className="space-y-0.5">
+                    {previewData.lines.map((line, idx) => (
+                      <li key={idx} className="flex gap-4">
+                        <span className="w-10 shrink-0 select-none text-right text-muted">
+                          {idx + 1}
+                        </span>
+                        <code
+                          className={`text-fg ${
+                            wrapLines
+                              ? "break-all whitespace-pre-wrap"
+                              : "whitespace-pre"
+                          }`}
+                        >
+                          {line.length > 0 ? line : " "}
+                        </code>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+                {watermarkLabel && <WatermarkSvgOverlay label={watermarkLabel} />}
               </div>
             </div>
           )}
@@ -273,11 +309,14 @@ export function FilePreviewModal({
                 Verified %PDF- signature rendered inside isolated CSP
                 frame-src blob: sandbox.
               </p>
-              <iframe
-                src={blobUrl}
-                title={file.name}
-                className="h-[68vh] w-full rounded-md border border-border bg-surface-subtle"
-              />
+              <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+                <iframe
+                  src={blobUrl}
+                  title={file.name}
+                  className="relative z-0 h-[68vh] w-full bg-surface-subtle"
+                />
+                {watermarkLabel && <WatermarkSvgOverlay label={watermarkLabel} />}
+              </div>
             </div>
           )}
 

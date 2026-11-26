@@ -106,6 +106,7 @@ export async function POST(request: Request): Promise<Response> {
     matter_id = null,
     batch_id = null,
     require_attestation = false,
+    watermark_preview = false,
     reminder_email = null,
     reminder_offset_hours = null,
   } = parsed.data;
@@ -183,6 +184,7 @@ export async function POST(request: Request): Promise<Response> {
     maxDownloads: effectiveMaxDownloads,
     ttlSeconds: ttl_seconds,
     recipientEmail: recipient_email ?? null,
+    watermarkPreview: watermark_preview,
   });
   if (!policyCheck.ok) {
     return policyViolationResponse(policyCheck.violation);
@@ -320,6 +322,7 @@ export async function POST(request: Request): Promise<Response> {
            server_key_share,
            recipient_email_hash,
            require_attestation,
+           watermark_preview,
            reminder_email,
            reminder_offset_hours,
            status,
@@ -346,8 +349,9 @@ export async function POST(request: Request): Promise<Response> {
            $17,
            $18,
            $19,
+           $20,
            'pending',
-           NOW() + make_interval(secs => $20)
+           NOW() + make_interval(secs => $21)
          )
          RETURNING id, expires_at, available_at`,
         [
@@ -368,6 +372,7 @@ export async function POST(request: Request): Promise<Response> {
           serverKeyShareBuffer,
           recipientEmailHash,
           require_attestation,
+          watermark_preview,
           reminderConfig.email,
           reminderConfig.offsetHours,
           ttl_seconds,

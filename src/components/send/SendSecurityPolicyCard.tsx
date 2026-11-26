@@ -31,6 +31,8 @@ interface SendSecurityPolicyCardProps {
   pinEnabled: boolean;
   pinInput: string;
   requireAttestation: boolean;
+  watermarkPreview?: boolean;
+  policyEnforcesWatermark?: boolean;
   reminderOffsetHours: "" | "6" | "24";
   reminderEmail: string;
   isSubmitting: boolean;
@@ -42,6 +44,7 @@ interface SendSecurityPolicyCardProps {
   onPinEnabledChange: (enabled: boolean) => void;
   onPinInputChange: (value: string) => void;
   onRequireAttestationChange: (enabled: boolean) => void;
+  onWatermarkPreviewChange?: (enabled: boolean) => void;
   onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
   onReminderEmailChange: (value: string) => void;
 }
@@ -61,6 +64,8 @@ export function SendSecurityPolicyCard({
   pinEnabled,
   pinInput,
   requireAttestation,
+  watermarkPreview = false,
+  policyEnforcesWatermark = false,
   reminderOffsetHours,
   reminderEmail,
   isSubmitting,
@@ -72,6 +77,7 @@ export function SendSecurityPolicyCard({
   onPinEnabledChange,
   onPinInputChange,
   onRequireAttestationChange,
+  onWatermarkPreviewChange,
   onReminderOffsetHoursChange,
   onReminderEmailChange,
 }: SendSecurityPolicyCardProps) {
@@ -309,6 +315,23 @@ export function SendSecurityPolicyCard({
             label="Require recipient attestation (Ed25519)"
             description="Prompts the recipient after decryption to sign a server-timestamped SHA-256 receipt of the unlocked files."
           />
+
+          {onWatermarkPreviewChange && (
+            <div className="border-t border-border pt-4">
+              <Switch
+                id="transfer-watermark-switch"
+                checked={policyEnforcesWatermark || watermarkPreview}
+                disabled={isSubmitting || policyEnforcesWatermark}
+                onCheckedChange={onWatermarkPreviewChange}
+                label="Watermark in-browser RAM previews"
+                description={
+                  policyEnforcesWatermark
+                    ? "Required by organization security policy."
+                    : "Applies a diagonal non-secret trace overlay across text, image, and PDF previews inside RAM."
+                }
+              />
+            </div>
+          )}
 
           <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
             <Select

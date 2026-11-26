@@ -97,6 +97,7 @@ export const initTransferSchema = z
     matter_id: z.string().uuid().nullable().optional(),
     batch_id: z.string().uuid().nullable().optional(),
     require_attestation: z.boolean().default(false),
+    watermark_preview: z.boolean().default(false),
     reminder_email: z.string().trim().max(320).nullable().optional(),
     reminder_offset_hours: z.number().int().nullable().optional(),
   })

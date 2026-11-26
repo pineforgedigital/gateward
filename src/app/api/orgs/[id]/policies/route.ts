@@ -94,6 +94,7 @@ export async function PATCH(
     require_pin,
     require_split_key_email,
     force_burn_after_view,
+    enforce_watermark_preview,
     max_ttl_seconds,
     allowed_recipient_domains,
   } = parsed.data;
@@ -126,6 +127,7 @@ export async function PATCH(
         require_pin: boolean;
         require_split_key_email: boolean;
         force_burn_after_view: boolean;
+        enforce_watermark_preview: boolean;
         max_ttl_seconds: number | null;
         allowed_recipient_domains: string[];
         updated_by: string | null;
@@ -136,16 +138,18 @@ export async function PATCH(
            require_pin,
            require_split_key_email,
            force_burn_after_view,
+           enforce_watermark_preview,
            max_ttl_seconds,
            allowed_recipient_domains,
            updated_by,
            updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6::text[], $7, NOW())
+         VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8, NOW())
          ON CONFLICT (organization_id) DO UPDATE SET
            require_pin = EXCLUDED.require_pin,
            require_split_key_email = EXCLUDED.require_split_key_email,
            force_burn_after_view = EXCLUDED.force_burn_after_view,
+           enforce_watermark_preview = EXCLUDED.enforce_watermark_preview,
            max_ttl_seconds = EXCLUDED.max_ttl_seconds,
            allowed_recipient_domains = EXCLUDED.allowed_recipient_domains,
            updated_by = EXCLUDED.updated_by,
@@ -155,6 +159,7 @@ export async function PATCH(
            require_pin,
            require_split_key_email,
            force_burn_after_view,
+           enforce_watermark_preview,
            max_ttl_seconds,
            allowed_recipient_domains,
            updated_by,
@@ -164,6 +169,7 @@ export async function PATCH(
           require_pin,
           require_split_key_email,
           force_burn_after_view,
+          enforce_watermark_preview,
           max_ttl_seconds,
           allowed_recipient_domains,
           session.user.id,
@@ -181,6 +187,7 @@ export async function PATCH(
           require_pin,
           require_split_key_email,
           force_burn_after_view,
+          enforce_watermark_preview,
           max_ttl_seconds,
           allowed_domain_count: allowed_recipient_domains.length,
         },
@@ -192,6 +199,7 @@ export async function PATCH(
         requirePin: saved.require_pin,
         requireSplitKeyEmail: saved.require_split_key_email,
         forceBurnAfterView: saved.force_burn_after_view,
+        enforceWatermarkPreview: saved.enforce_watermark_preview,
         maxTtlSeconds: saved.max_ttl_seconds,
         allowedRecipientDomains: saved.allowed_recipient_domains ?? [],
         updatedBy: saved.updated_by,

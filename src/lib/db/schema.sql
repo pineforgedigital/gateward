@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   email_sent_at TIMESTAMPTZ,                 -- Prevents duplicate Split-Key handoff emails
   encrypted_sender_label BYTEA,              -- Optional KEK-encrypted private label/note/tags (AES-256-GCM)
   require_attestation BOOLEAN NOT NULL DEFAULT FALSE,
+  watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
   reminder_email TEXT,
   reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
   reminder_sent_at TIMESTAMPTZ,
@@ -400,6 +401,7 @@ CREATE TABLE IF NOT EXISTS org_policies (
   require_pin BOOLEAN NOT NULL DEFAULT FALSE,
   require_split_key_email BOOLEAN NOT NULL DEFAULT FALSE,
   force_burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
+  enforce_watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
   max_ttl_seconds INT CHECK (
     max_ttl_seconds IS NULL OR (max_ttl_seconds >= 300 AND max_ttl_seconds <= 604800)
   ),
@@ -712,6 +714,7 @@ CREATE TABLE IF NOT EXISTS request_templates (
   require_pin BOOLEAN NOT NULL DEFAULT FALSE,
   burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
   require_attestation BOOLEAN NOT NULL DEFAULT FALSE,
+  watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
   max_downloads INT CHECK (
     max_downloads IS NULL OR (max_downloads >= 1 AND max_downloads <= 25)
   ),

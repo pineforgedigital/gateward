@@ -108,6 +108,7 @@ export function TemplatesManager({
   const [requirePin, setRequirePin] = useState(false);
   const [burnAfterView, setBurnAfterView] = useState(false);
   const [requireAttestation, setRequireAttestation] = useState(false);
+  const [watermarkPreview, setWatermarkPreview] = useState(false);
   const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
   const [intakeDrafts, setIntakeDrafts] = useState<DropboxIntakeDraft[]>([]);
   const [checklistDrafts, setChecklistDrafts] = useState<ChecklistSlotDraft[]>(
@@ -175,6 +176,8 @@ export function TemplatesManager({
           burn_after_view: targetKind === "transfer" ? burnAfterView : false,
           require_attestation:
             targetKind === "transfer" ? requireAttestation : false,
+          watermark_preview:
+            targetKind === "transfer" ? watermarkPreview : false,
           ...(targetKind === "transfer" && burnAfterView
             ? { max_downloads: 1 }
             : {}),
@@ -212,6 +215,7 @@ export function TemplatesManager({
       setName("");
       setIntakeDrafts([]);
       setChecklistDrafts([]);
+      setWatermarkPreview(false);
       setShowCreateForm(false);
     } catch (err) {
       setErrorMsg(
@@ -461,6 +465,11 @@ export function TemplatesManager({
                       checked={requireAttestation}
                       onChange={(e) => setRequireAttestation(e.target.checked)}
                     />
+                    <Checkbox
+                      label="Watermark RAM previews"
+                      checked={watermarkPreview}
+                      onChange={(e) => setWatermarkPreview(e.target.checked)}
+                    />
                   </>
                 )}
               </div>
@@ -634,6 +643,7 @@ export function TemplatesManager({
                         <span>TTL {formatTtlShort(tpl.default_ttl_seconds)}</span>
                         {tpl.require_pin && <span>· PIN</span>}
                         {tpl.burn_after_view && <span>· Burn After View</span>}
+                        {tpl.watermark_preview && <span>· Watermarked preview</span>}
                         {tpl.intake_schema && tpl.intake_schema.length > 0 && (
                           <span>· {tpl.intake_schema.length} intake prompts</span>
                         )}

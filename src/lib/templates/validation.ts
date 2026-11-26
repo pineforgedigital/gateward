@@ -46,6 +46,7 @@ export const createTemplateSchema = z
     require_pin: z.boolean().default(false),
     burn_after_view: z.boolean().default(false),
     require_attestation: z.boolean().default(false),
+    watermark_preview: z.boolean().default(false),
     max_downloads: z
       .number()
       .int()
@@ -134,6 +135,7 @@ export const updateTemplateSchema = z
     require_pin: z.boolean().optional(),
     burn_after_view: z.boolean().optional(),
     require_attestation: z.boolean().optional(),
+    watermark_preview: z.boolean().optional(),
     max_downloads: z
       .number()
       .int()
@@ -175,6 +177,7 @@ export interface RequestTemplateItem {
   readonly require_pin: boolean;
   readonly burn_after_view: boolean;
   readonly require_attestation: boolean;
+  readonly watermark_preview?: boolean;
   readonly max_downloads: number | null;
   readonly max_submissions: number | null;
   readonly quorum_threshold: number | null;
@@ -189,6 +192,7 @@ export interface ClampedTemplateDefaults {
   readonly requirePin: boolean;
   readonly burnAfterView: boolean;
   readonly requireAttestation: boolean;
+  readonly watermarkPreview: boolean;
   readonly maxDownloads: number | null;
   readonly maxSubmissions: number | null;
   readonly quorumThreshold: number | null;
@@ -208,6 +212,7 @@ export function clampTemplateDefaultsWithPolicy(
     | "require_pin"
     | "burn_after_view"
     | "require_attestation"
+    | "watermark_preview"
     | "max_downloads"
     | "max_submissions"
     | "quorum_threshold"
@@ -219,6 +224,7 @@ export function clampTemplateDefaultsWithPolicy(
   let ttlSeconds = template.default_ttl_seconds;
   let requirePin = template.require_pin;
   let burnAfterView = template.burn_after_view;
+  let watermarkPreview = Boolean(template.watermark_preview);
   let maxDownloads = template.max_downloads;
   let clampedByPolicy = false;
 
@@ -230,6 +236,10 @@ export function clampTemplateDefaultsWithPolicy(
     if (policy.forceBurnAfterView && !burnAfterView) {
       burnAfterView = true;
       maxDownloads = 1;
+      clampedByPolicy = true;
+    }
+    if (policy.enforceWatermarkPreview && !watermarkPreview) {
+      watermarkPreview = true;
       clampedByPolicy = true;
     }
     if (
@@ -246,6 +256,7 @@ export function clampTemplateDefaultsWithPolicy(
     requirePin,
     burnAfterView,
     requireAttestation: template.require_attestation,
+    watermarkPreview,
     maxDownloads,
     maxSubmissions: template.max_submissions,
     quorumThreshold: template.quorum_threshold,

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { PiiPreflightBanner } from "@/components/send/PiiPreflightBanner";
 import { BulkBatchHistoryPanel } from "@/components/send/bulk/BulkBatchHistoryPanel";
 import { BulkRecipientTable } from "@/components/send/bulk/BulkRecipientTable";
 import {
@@ -31,6 +32,12 @@ import {
   runWithConcurrency,
   type BulkRowProgress,
 } from "@/lib/batches/runner";
+import {
+  maskPiiInText,
+  type PiiFilesScanSummary,
+  scanFilesForPii,
+  scanTextForPii,
+} from "@/lib/privacy/pii-scanner";
 import type { BatchMode, BatchSummaryItem } from "@/lib/batches/validation";
 import {
   encodeBase64Url,
@@ -161,6 +168,9 @@ export function BulkDispatchTab({
   );
   const [sharedPin, setSharedPin] = useState("");
   const [requireAttestation, setRequireAttestation] = useState(false);
+  const [watermarkPreview, setWatermarkPreview] = useState(false);
+  const [filePiiSummary, setFilePiiSummary] = useState<PiiFilesScanSummary | null>(null);
+  const [dismissedPiiSig, setDismissedPiiSig] = useState<string | null>(null);
   const [reminderOffsetHours, setReminderOffsetHours] = useState<"" | "6" | "24">("");
   const [reminderUseRecipientEmail, setReminderUseRecipientEmail] = useState(true);
   const [reminderFixedEmail, setReminderFixedEmail] = useState("");
@@ -206,6 +216,38 @@ export function BulkDispatchTab({
   );
   const selectedPreset =
     EXPIRATION_PRESETS.find((p) => p.id === presetId) ?? EXPIRATION_PRESETS[0]!;
+
+  const secretPiiSummary = useMemo(
+    () =>
+      payloadMode === "secret" && sharedSecretText.length > 0
+        ? scanTextForPii(sharedSecretText)
+        : null,
+    [payloadMode, sharedSecretText],
+  );
+
+  useEffect(() => {
+    if (payloadMode !== "file" || selectedFiles.length === 0) return undefined;
+    let cancelled = false;
+    void scanFilesForPii(selectedFiles).then((summary) => {
+      if (!cancelled) {
+        setFilePiiSummary(summary);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [payloadMode, selectedFiles]);
+
+  const activeFilePiiSummary =
+    payloadMode === "file" && selectedFiles.length > 0 ? filePiiSummary : null;
+  const activePiiSummary =
+    payloadMode === "secret" ? secretPiiSummary : activeFilePiiSummary;
+  const activePiiSignature =
+    activePiiSummary && activePiiSummary.totalCount > 0
+      ? payloadMode === "secret"
+        ? `bulk-secret:${activePiiSummary.totalCount}:${sharedSecretText.length}:${Object.values(activePiiSummary.byCategory).join(",")}`
+        : `bulk-files:${activePiiSummary.totalCount}:${selectedFiles.map((f) => `${f.name}:${f.size}`).join("|")}`
+      : null;
 
   const fetchBatches = useCallback(async () => {
     setBatchesLoading(true);
@@ -341,6 +383,7 @@ export function BulkDispatchTab({
       setMaxDownloads(clamped.burnAfterView ? 1 : clamped.maxDownloads);
       setPinEnabled(clamped.requirePin);
       setRequireAttestation(clamped.requireAttestation);
+      setWatermarkPreview(clamped.watermarkPreview);
     } else {
       setDropboxMaxSubmissions(
         Math.max(clamped.maxSubmissions ?? 10, clamped.checklistSlots.length || 1),
@@ -420,6 +463,9 @@ export function BulkDispatchTab({
                   : maxDownloads,
               sharedPin: sharedPin.trim(),
               requireAttestation,
+              watermarkPreview: Boolean(
+                activePolicy?.enforceWatermarkPreview || watermarkPreview,
+              ),
               reminderOffsetHours:
                 reminderOffsetHours === "6"
                   ? 6
@@ -859,6 +905,39 @@ export function BulkDispatchTab({
                 />
               )}
 
+              {activePiiSummary &&
+                activePiiSummary.hasFindings &&
+                activePiiSignature &&
+                dismissedPiiSig !== activePiiSignature && (
+                  <PiiPreflightBanner
+                    totalCount={activePiiSummary.totalCount}
+                    byCategory={activePiiSummary.byCategory}
+                    fileFindings={
+                      payloadMode === "file" && activeFilePiiSummary
+                        ? activeFilePiiSummary.fileFindings
+                        : []
+                    }
+                    canMaskText={payloadMode === "secret"}
+                    needsSecurityHardening={
+                      !activeEffectivePinRequired ||
+                      (!selectedPreset.burnAfterView &&
+                        !activePolicy?.forceBurnAfterView)
+                    }
+                    onHardenSecurity={() => {
+                      setPinEnabled(true);
+                      setPresetId("burn");
+                      setMaxDownloads(1);
+                      setReminderOffsetHours("");
+                    }}
+                    onMaskText={() => {
+                      const { maskedText } = maskPiiInText(sharedSecretText);
+                      setSharedSecretText(maskedText);
+                      setDismissedPiiSig(null);
+                    }}
+                    onDismiss={() => setDismissedPiiSig(activePiiSignature)}
+                  />
+                )}
+
               {/* Transfer Security Controls */}
               <div className="grid gap-4 rounded-xl border border-border bg-surface-subtle p-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Select
@@ -948,6 +1027,22 @@ export function BulkDispatchTab({
                   checked={requireAttestation}
                   disabled={isRunning}
                   onCheckedChange={setRequireAttestation}
+                />
+                <Switch
+                  id="bulk-watermark-preview-switch"
+                  label="Watermark browser previews"
+                  description={
+                    activePolicy?.enforceWatermarkPreview
+                      ? "Enforced by your active organization security policy."
+                      : "Stamp revealed text, PDF, and image previews in browser memory with a timestamped deterrent."
+                  }
+                  checked={Boolean(
+                    activePolicy?.enforceWatermarkPreview || watermarkPreview,
+                  )}
+                  disabled={
+                    isRunning || Boolean(activePolicy?.enforceWatermarkPreview)
+                  }
+                  onCheckedChange={setWatermarkPreview}
                 />
 
                 <Select

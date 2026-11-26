@@ -12,6 +12,7 @@ interface InfoRow {
   max_downloads: number | null;
   download_count: number;
   available_at: Date | null;
+  watermark_preview: boolean;
   delivery_mode: "magic_link" | "split_key_email";
   pin_salt: Buffer | null;
   pin_required: boolean;
@@ -37,6 +38,7 @@ export async function GET(
        max_downloads,
        download_count,
        available_at,
+       watermark_preview,
        delivery_mode,
        pin_salt,
        (pin_verifier_hash IS NOT NULL AND pin_salt IS NOT NULL) AS pin_required
@@ -71,6 +73,7 @@ export async function GET(
     downloads_remaining: downloadsRemaining,
     embargoed,
     available_at: row.available_at ? row.available_at.toISOString() : null,
+    watermark_preview: row.watermark_preview,
     delivery_mode: row.delivery_mode,
     pin_required: row.pin_required,
     pin_salt: row.pin_salt ? encodeBase64Url(new Uint8Array(row.pin_salt)) : null,

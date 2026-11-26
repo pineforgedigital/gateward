@@ -56,6 +56,8 @@ type RevealViewState =
       burnAfterView: boolean;
       maxDownloads: number | null;
       downloadsRemaining: number | null;
+      watermarkPreview: boolean;
+      revealedAtIso: string;
     }
   | {
       kind: "revealed_files";
@@ -69,6 +71,8 @@ type RevealViewState =
       burnAfterView: boolean;
       maxDownloads: number | null;
       downloadsRemaining: number | null;
+      watermarkPreview: boolean;
+      revealedAtIso: string;
     }
   | { kind: "error"; message: string };
 
@@ -89,6 +93,7 @@ interface RevealApiResponse {
   require_attestation?: boolean;
   attest_token?: string;
   attestation_submitted?: boolean;
+  watermark_preview?: boolean;
   expires_at: string;
   download_urls: string[];
 }
@@ -103,6 +108,7 @@ interface RevealTransferClientProps {
   initialDeliveryMode: "magic_link" | "split_key_email";
   initialPinRequired: boolean;
   initialPinSalt: string | null;
+  initialWatermarkPreview?: boolean;
 }
 
 export function RevealTransferClient({
@@ -115,6 +121,7 @@ export function RevealTransferClient({
   initialDeliveryMode,
   initialPinRequired,
   initialPinSalt,
+  initialWatermarkPreview = false,
 }: RevealTransferClientProps) {
   const hasInitializedRef = useRef(false);
   const mtkRef = useRef<Uint8Array | null>(null);
@@ -524,6 +531,10 @@ export function RevealTransferClient({
           burnAfterView: revealData.burn_after_view,
           maxDownloads,
           downloadsRemaining,
+          watermarkPreview: Boolean(
+            revealData.watermark_preview ?? initialWatermarkPreview,
+          ),
+          revealedAtIso: new Date().toISOString(),
         });
         return;
       }
@@ -616,6 +627,10 @@ export function RevealTransferClient({
           burnAfterView: revealData.burn_after_view,
           maxDownloads,
           downloadsRemaining,
+          watermarkPreview: Boolean(
+            revealData.watermark_preview ?? initialWatermarkPreview,
+          ),
+          revealedAtIso: new Date().toISOString(),
         });
       } else {
         if (decryptedChunksRef.current.length > 0) {
@@ -653,6 +668,10 @@ export function RevealTransferClient({
           burnAfterView: revealData.burn_after_view,
           maxDownloads,
           downloadsRemaining,
+          watermarkPreview: Boolean(
+            revealData.watermark_preview ?? initialWatermarkPreview,
+          ),
+          revealedAtIso: new Date().toISOString(),
         });
       }
     } catch (error) {
@@ -835,6 +854,8 @@ export function RevealTransferClient({
         burnAfterView={state.burnAfterView}
         maxDownloads={state.maxDownloads}
         downloadsRemaining={state.downloadsRemaining}
+        watermarkPreview={state.watermarkPreview}
+        revealedAtIso={state.revealedAtIso}
         ackConfig={ackConfig}
         attestConfig={attestConfig}
       />
@@ -853,6 +874,8 @@ export function RevealTransferClient({
         burnAfterView={state.burnAfterView}
         maxDownloads={state.maxDownloads}
         downloadsRemaining={state.downloadsRemaining}
+        watermarkPreview={state.watermarkPreview}
+        revealedAtIso={state.revealedAtIso}
         ackConfig={ackConfig}
         attestConfig={attestConfig}
         onDownloadEntry={handleDownloadEntry}

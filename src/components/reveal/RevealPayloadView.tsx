@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
+import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
+import { formatPreviewWatermarkLabel } from "@/lib/privacy/watermark";
 import {
   RevealAckCard,
   type RevealAckConfig,
@@ -77,6 +79,8 @@ interface RevealSecretViewProps {
   burnAfterView: boolean;
   maxDownloads: number | null;
   downloadsRemaining: number | null;
+  watermarkPreview?: boolean;
+  revealedAtIso?: string;
   ackConfig: RevealAckConfig | null;
   attestConfig?: RevealAttestationConfig | null;
 }
@@ -88,11 +92,16 @@ export function RevealSecretView({
   burnAfterView,
   maxDownloads,
   downloadsRemaining,
+  watermarkPreview = false,
+  revealedAtIso,
   ackConfig,
   attestConfig = null,
 }: RevealSecretViewProps) {
   const [showSecret, setShowSecret] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const watermarkLabel = watermarkPreview
+    ? formatPreviewWatermarkLabel(transferId, revealedAtIso)
+    : null;
 
   return (
     <Card padding="lg">
@@ -139,11 +148,16 @@ export function RevealSecretView({
 
         {copyError && <AlertBanner variant="danger">{copyError}</AlertBanner>}
 
-        <pre className="max-h-96 overflow-auto rounded-md border border-border bg-surface-subtle p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg">
-          {showSecret
-            ? secretText
-            : "•".repeat(Math.min(Math.max(secretText.length, 16), 48))}
-        </pre>
+        <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+          <pre className="relative z-0 max-h-96 overflow-auto p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg">
+            {showSecret
+              ? secretText
+              : "•".repeat(Math.min(Math.max(secretText.length, 16), 48))}
+          </pre>
+          {showSecret && watermarkLabel && (
+            <WatermarkSvgOverlay label={watermarkLabel} />
+          )}
+        </div>
       </div>
 
       {ackConfig && (
@@ -166,6 +180,8 @@ interface RevealFilesViewProps {
   burnAfterView: boolean;
   maxDownloads: number | null;
   downloadsRemaining: number | null;
+  watermarkPreview?: boolean;
+  revealedAtIso?: string;
   ackConfig: RevealAckConfig | null;
   attestConfig?: RevealAttestationConfig | null;
   onDownloadEntry: (entry: BundleFileEntry) => void;
@@ -183,6 +199,8 @@ export function RevealFilesView({
   burnAfterView,
   maxDownloads,
   downloadsRemaining,
+  watermarkPreview = false,
+  revealedAtIso,
   ackConfig,
   attestConfig = null,
   onDownloadEntry,
@@ -192,6 +210,9 @@ export function RevealFilesView({
   const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
     null,
   );
+  const watermarkLabel = watermarkPreview
+    ? formatPreviewWatermarkLabel(transferId, revealedAtIso)
+    : null;
 
   return (
     <Card padding="lg">
@@ -297,6 +318,7 @@ export function RevealFilesView({
       <FilePreviewModal
         file={chunks !== null ? previewEntry : null}
         decryptedChunks={chunks}
+        watermarkLabel={watermarkLabel}
         onClose={() => setPreviewEntry(null)}
         onDownload={onDownloadEntry}
       />

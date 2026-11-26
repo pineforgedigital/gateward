@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { PiiPreflightBanner } from "@/components/send/PiiPreflightBanner";
 import { SendCompletedCard } from "@/components/send/SendCompletedCard";
 import { SendPayloadComposer } from "@/components/send/SendPayloadComposer";
 import { SendSecurityPolicyCard } from "@/components/send/SendSecurityPolicyCard";
@@ -60,6 +61,12 @@ import {
   type RequestTemplateItem,
 } from "@/lib/templates/validation";
 import { formatBytes } from "@/lib/transfers/format";
+import {
+  maskPiiInText,
+  type PiiFilesScanSummary,
+  scanFilesForPii,
+  scanTextForPii,
+} from "@/lib/privacy/pii-scanner";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 export type { AcceptedContactTarget };
@@ -209,6 +216,11 @@ export function SendTransferForm({
   const [requireAttestation, setRequireAttestation] = useState<boolean>(
     Boolean(initClamped?.requireAttestation),
   );
+  const [watermarkPreview, setWatermarkPreview] = useState<boolean>(
+    Boolean(initClamped?.watermarkPreview || initPolicy?.enforceWatermarkPreview),
+  );
+  const [filePiiSummary, setFilePiiSummary] = useState<PiiFilesScanSummary | null>(null);
+  const [dismissedPiiSig, setDismissedPiiSig] = useState<string | null>(null);
   const [reminderOffsetHours, setReminderOffsetHours] = useState<
     "" | "6" | "24"
   >("");
@@ -263,6 +275,7 @@ export function SendTransferForm({
     setMaxDownloads(clamped.burnAfterView ? 1 : clamped.maxDownloads);
     setPinEnabled(clamped.requirePin);
     setRequireAttestation(clamped.requireAttestation);
+    setWatermarkPreview(clamped.watermarkPreview);
     if (
       reminderOffsetHours &&
       clamped.ttlSeconds <= Number(reminderOffsetHours) * 3600
@@ -279,6 +292,48 @@ export function SendTransferForm({
         : null,
     );
   }
+
+  const activeTransferOrgId = selectedMatter?.organization_id ?? null;
+  const activeSendPolicy =
+    (activeTransferOrgId
+      ? policiesSummary?.byOrgId[activeTransferOrgId]
+      : policiesSummary?.personalPolicy) ?? null;
+  const policyEnforcesWatermark = Boolean(
+    activeSendPolicy?.enforceWatermarkPreview,
+  );
+  const effectiveWatermarkPreview = policyEnforcesWatermark || watermarkPreview;
+
+  const secretPiiSummary = useMemo(
+    () =>
+      mode === "secret" && secretText.length > 0
+        ? scanTextForPii(secretText)
+        : null,
+    [mode, secretText],
+  );
+
+  useEffect(() => {
+    if (mode !== "file" || selectedFiles.length === 0) return undefined;
+    let cancelled = false;
+    void scanFilesForPii(selectedFiles).then((summary) => {
+      if (!cancelled) {
+        setFilePiiSummary(summary);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, selectedFiles]);
+
+  const activeFilePiiSummary =
+    mode === "file" && selectedFiles.length > 0 ? filePiiSummary : null;
+  const activePiiSummary =
+    mode === "secret" ? secretPiiSummary : activeFilePiiSummary;
+  const activePiiSignature =
+    activePiiSummary && activePiiSummary.totalCount > 0
+      ? mode === "secret"
+        ? `secret:${activePiiSummary.totalCount}:${secretText.length}:${Object.values(activePiiSummary.byCategory).join(",")}`
+        : `files:${activePiiSummary.totalCount}:${selectedFiles.map((f) => `${f.name}:${f.size}`).join("|")}`
+      : null;
 
   const [showLabelSection, setShowLabelSection] = useState(false);
   const [privateLabel, setPrivateLabel] = useState("");
@@ -792,6 +847,7 @@ export function SendTransferForm({
               }
             : {}),
           require_attestation: requireAttestation,
+          ...(effectiveWatermarkPreview ? { watermark_preview: true } : {}),
           ...(reminderOffsetHours !== "" && reminderEmail.trim()
             ? {
                 reminder_offset_hours: Number(reminderOffsetHours),
@@ -1219,6 +1275,36 @@ export function SendTransferForm({
             onOpenUnlockModal={openUnlockModal}
           />
 
+          {activePiiSummary &&
+            activePiiSummary.hasFindings &&
+            activePiiSignature &&
+            dismissedPiiSig !== activePiiSignature && (
+              <PiiPreflightBanner
+                totalCount={activePiiSummary.totalCount}
+                byCategory={activePiiSummary.byCategory}
+                fileFindings={
+                  mode === "file" && activeFilePiiSummary
+                    ? activeFilePiiSummary.fileFindings
+                    : []
+                }
+                canMaskText={mode === "secret"}
+                needsSecurityHardening={!pinEnabled || !selectedPreset.burnAfterView}
+                onHardenSecurity={() => {
+                  setPinEnabled(true);
+                  setPresetId("burn");
+                  setMaxDownloads(1);
+                  setReminderOffsetHours("");
+                  setReminderEmail("");
+                }}
+                onMaskText={() => {
+                  const { maskedText } = maskPiiInText(secretText);
+                  setSecretText(maskedText);
+                  setDismissedPiiSig(null);
+                }}
+                onDismiss={() => setDismissedPiiSig(activePiiSignature)}
+              />
+            )}
+
           <div className="border-t border-border pt-6">
             <SendSecurityPolicyCard
               deliveryChannel={deliveryChannel}
@@ -1235,6 +1321,8 @@ export function SendTransferForm({
               pinEnabled={pinEnabled}
               pinInput={pinInput}
               requireAttestation={requireAttestation}
+              watermarkPreview={watermarkPreview}
+              policyEnforcesWatermark={policyEnforcesWatermark}
               reminderOffsetHours={reminderOffsetHours}
               reminderEmail={reminderEmail}
               isSubmitting={isSubmitting}
@@ -1283,6 +1371,7 @@ export function SendTransferForm({
               }}
               onPinInputChange={setPinInput}
               onRequireAttestationChange={setRequireAttestation}
+              onWatermarkPreviewChange={setWatermarkPreview}
               onReminderOffsetHoursChange={setReminderOffsetHours}
               onReminderEmailChange={setReminderEmail}
             />

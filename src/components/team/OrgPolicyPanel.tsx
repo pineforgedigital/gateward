@@ -15,6 +15,7 @@ export function OrgPolicyPanel({
   const [requirePin, setRequirePin] = useState(false);
   const [requireSplitKeyEmail, setRequireSplitKeyEmail] = useState(false);
   const [forceBurnAfterView, setForceBurnAfterView] = useState(false);
+  const [enforceWatermarkPreview, setEnforceWatermarkPreview] = useState(false);
   const [maxTtlHours, setMaxTtlHours] = useState<string>("");
   const [domainsInput, setDomainsInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -35,6 +36,7 @@ export function OrgPolicyPanel({
         setRequirePin(data.policy.requirePin);
         setRequireSplitKeyEmail(data.policy.requireSplitKeyEmail);
         setForceBurnAfterView(data.policy.forceBurnAfterView);
+        setEnforceWatermarkPreview(Boolean(data.policy.enforceWatermarkPreview));
         setMaxTtlHours(
           data.policy.maxTtlSeconds !== null
             ? String(Math.round(data.policy.maxTtlSeconds / 3600))
@@ -77,6 +79,7 @@ export function OrgPolicyPanel({
           require_pin: requirePin,
           require_split_key_email: requireSplitKeyEmail,
           force_burn_after_view: forceBurnAfterView,
+          enforce_watermark_preview: enforceWatermarkPreview,
           max_ttl_seconds: maxTtlSeconds,
           allowed_recipient_domains: allowedDomains,
         }),
@@ -146,6 +149,12 @@ export function OrgPolicyPanel({
           disabled={!canEdit}
           checked={forceBurnAfterView}
           onChange={(e) => setForceBurnAfterView(e.target.checked)}
+        />
+        <Checkbox
+          label="Enforce watermarked RAM previews"
+          disabled={!canEdit}
+          checked={enforceWatermarkPreview}
+          onChange={(e) => setEnforceWatermarkPreview(e.target.checked)}
         />
       </div>
 

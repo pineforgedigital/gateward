@@ -9435,6 +9435,300 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 28. M18 Privacy Tools: Watermarked Previews, Template Defaults & Org Policy Enforcement
+    // =========================================================================
+    {
+      const m18Suffix = `${suffix}-m18`;
+      const m18OwnerJar = new ClientJar("198.51.100.252");
+      const m18OwnerBundle = await createAccountBundle(
+        `e2e-m18-owner-${m18Suffix}@example.com`,
+        "M18OwnerPass!2026#",
+      );
+      const m18SignupRes = await m18OwnerJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.252")),
+        },
+        body: JSON.stringify({
+          email: m18OwnerBundle.email,
+          kdf_salt: b64uEncode(m18OwnerBundle.kdfSalt),
+          auth_verifier: b64uEncode(m18OwnerBundle.authVerifier),
+          public_key: b64uEncode(m18OwnerBundle.publicKey),
+          encrypted_private_key: b64uEncode(m18OwnerBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m18OwnerBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m18SignupRes.status, 201);
+      m18OwnerBundle.id = m18SignupRes.json.user.id;
+      createdUserIds.push(m18OwnerBundle.id);
+
+      assert.equal(
+        (
+          await m18OwnerJar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      // Create org for policy test
+      const m18OrgRes = await m18OwnerJar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: `M18 Privacy Firm ${m18Suffix}` }),
+      });
+      assert.equal(m18OrgRes.status, 201);
+      const m18OrgId = m18OrgRes.json.organization.id;
+      createdOrgIds.push(m18OrgId);
+
+      // 1) Request template defaults: watermark_preview: true
+      const m18TplRes = await m18OwnerJar.req("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Watermarked Tax Return",
+          organization_id: m18OrgId,
+          target_kind: "transfer",
+          default_ttl_seconds: 86400,
+          burn_after_view: false,
+          require_pin: false,
+          require_attestation: false,
+          watermark_preview: true,
+        }),
+      });
+      assert.equal(m18TplRes.status, 201);
+      assert.equal(m18TplRes.json.template.watermark_preview, true);
+
+      const m18TplListRes = await m18OwnerJar.req("/api/templates");
+      assert.equal(m18TplListRes.status, 200);
+      const createdTpl = m18TplListRes.json.templates.find(
+        (t) => t.id === m18TplRes.json.template.id,
+      );
+      assert.ok(createdTpl);
+      assert.equal(createdTpl.watermark_preview, true);
+
+      // 2) Backward compatibility: omitting watermark_preview defaults to false
+      const defaultPayload = textEncoder.encode("m18-default-no-watermark");
+      const defInit = await m18OwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: defaultPayload.byteLength,
+          ttl_seconds: 3600,
+          burn_after_view: true,
+          delivery_mode: "magic_link",
+        }),
+      });
+      assert.equal(defInit.status, 201);
+      const defId = defInit.json.transfer_uuid;
+      createdTransferIds.push(defId);
+
+      const defMtk = webcrypto.getRandomValues(new Uint8Array(32));
+      const defKeys = await deriveTransferKeys(defMtk, defId);
+      const defMeta = await encryptAesGcm(
+        defKeys.metadataKey,
+        textEncoder.encode(
+          JSON.stringify({
+            version: 1,
+            kind: "secret",
+            mimeType: "text/plain; charset=utf-8",
+            originalSizeBytes: defaultPayload.byteLength,
+            chunkCount: 1,
+            chunkSizeBytes: 5 * 1024 * 1024,
+          }),
+        ),
+        textEncoder.encode(defId),
+      );
+      const defChunk = await encryptAesGcm(
+        defKeys.payloadKey,
+        defaultPayload,
+        buildChunkAad(defId, 0, true),
+      );
+      assert.equal(
+        (
+          await fetch(defInit.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: defChunk,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m18OwnerJar.req(`/api/transfers/${defId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ encrypted_metadata: b64uEncode(defMeta) }),
+          })
+        ).status,
+        200,
+      );
+
+      const defInfoRes = await fetch(`${BASE_URL}/api/transfers/${defId}/info`);
+      assert.equal(defInfoRes.status, 200);
+      const defInfoJson = await defInfoRes.json();
+      assert.equal(defInfoJson.watermark_preview, false);
+
+      // 3) Enable org policy enforce_watermark_preview = true
+      const m18PolPatch = await m18OwnerJar.req(
+        `/api/orgs/${m18OrgId}/policies`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            require_pin: false,
+            require_split_key_email: false,
+            force_burn_after_view: false,
+            enforce_watermark_preview: true,
+            max_ttl_seconds: null,
+            allowed_recipient_domains: [],
+          }),
+        },
+      );
+      assert.equal(m18PolPatch.status, 200);
+      assert.equal(m18PolPatch.json.policy.enforceWatermarkPreview, true);
+
+      const m18PolGet = await m18OwnerJar.req(`/api/orgs/${m18OrgId}/policies`);
+      assert.equal(m18PolGet.status, 200);
+      assert.equal(m18PolGet.json.policy.enforceWatermarkPreview, true);
+
+      // Creating transfer without watermark_preview under enforced org policy fails 403
+      const blockedInit = await m18OwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: m18OrgId,
+          chunk_count: 1,
+          total_size_bytes: 24,
+          ttl_seconds: 3600,
+          burn_after_view: false,
+          delivery_mode: "magic_link",
+        }),
+      });
+      assert.equal(blockedInit.status, 403);
+      assert.equal(blockedInit.json.code, "ORG_POLICY_VIOLATION");
+      assert.equal(blockedInit.json.rule, "enforce_watermark_preview");
+
+      // Creating transfer with watermark_preview: true succeeds and propagates through /info & /reveal
+      const wmPayload = textEncoder.encode("m18-watermarked-confidential-text");
+      const wmInit = await m18OwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: m18OrgId,
+          chunk_count: 1,
+          total_size_bytes: wmPayload.byteLength,
+          ttl_seconds: 3600,
+          burn_after_view: false,
+          watermark_preview: true,
+          delivery_mode: "magic_link",
+        }),
+      });
+      assert.equal(wmInit.status, 201);
+      const wmId = wmInit.json.transfer_uuid;
+      createdTransferIds.push(wmId);
+
+      const wmMtk = webcrypto.getRandomValues(new Uint8Array(32));
+      const wmKeys = await deriveTransferKeys(wmMtk, wmId);
+      const wmMeta = await encryptAesGcm(
+        wmKeys.metadataKey,
+        textEncoder.encode(
+          JSON.stringify({
+            version: 1,
+            kind: "secret",
+            mimeType: "text/plain; charset=utf-8",
+            originalSizeBytes: wmPayload.byteLength,
+            chunkCount: 1,
+            chunkSizeBytes: 5 * 1024 * 1024,
+          }),
+        ),
+        textEncoder.encode(wmId),
+      );
+      const wmChunk = await encryptAesGcm(
+        wmKeys.payloadKey,
+        wmPayload,
+        buildChunkAad(wmId, 0, true),
+      );
+      assert.equal(
+        (
+          await fetch(wmInit.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: wmChunk,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m18OwnerJar.req(`/api/transfers/${wmId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ encrypted_metadata: b64uEncode(wmMeta) }),
+          })
+        ).status,
+        200,
+      );
+
+      const wmInfoRes = await fetch(`${BASE_URL}/api/transfers/${wmId}/info`);
+      assert.equal(wmInfoRes.status, 200);
+      const wmInfoJson = await wmInfoRes.json();
+      assert.equal(wmInfoJson.watermark_preview, true);
+
+      const wmRevealRes = await fetch(`${BASE_URL}/api/transfers/${wmId}/reveal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      assert.equal(wmRevealRes.status, 200);
+      const wmRevealJson = await wmRevealRes.json();
+      assert.equal(wmRevealJson.watermark_preview, true);
+
+      const downloadedWmChunk = new Uint8Array(
+        await (await fetch(wmRevealJson.download_urls[0])).arrayBuffer(),
+      );
+      const decryptedWmBytes = await decryptAesGcm(
+        wmKeys.payloadKey,
+        downloadedWmChunk,
+        buildChunkAad(wmId, 0, true),
+      );
+      assert.equal(
+        new TextDecoder().decode(decryptedWmBytes),
+        "m18-watermarked-confidential-text",
+      );
+
+      // Reset policy omitting enforce_watermark_preview to verify schema default compatibility
+      const m18PolReset = await m18OwnerJar.req(
+        `/api/orgs/${m18OrgId}/policies`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            require_pin: false,
+            require_split_key_email: false,
+            force_burn_after_view: false,
+            max_ttl_seconds: null,
+            allowed_recipient_domains: [],
+          }),
+        },
+      );
+      assert.equal(m18PolReset.status, 200);
+      assert.equal(m18PolReset.json.policy.enforceWatermarkPreview, false);
+
+      console.log(
+        "[28/28] M18 Privacy Tools (Watermarked Previews, Template Defaults, Org Policy Enforcement & Backward Compatibility) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {

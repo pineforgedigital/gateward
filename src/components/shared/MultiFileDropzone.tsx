@@ -4,6 +4,11 @@ import { useRef, useState } from "react";
 import { Button, DownloadIcon } from "@/components/ui";
 import { calculateChunkCount, MAX_BUNDLE_FILES } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
+import {
+  isRedactableImageFile,
+  stripImageExif,
+} from "@/lib/privacy/redact-image";
+import { ImageRedactionModal } from "@/components/shared/ImageRedactionModal";
 
 interface MultiFileDropzoneProps {
   files: File[];
@@ -28,6 +33,54 @@ export function MultiFileDropzone({
 }: MultiFileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [redactingIndex, setRedactingIndex] = useState<number | null>(null);
+  const [strippingIndex, setStrippingIndex] = useState<number | null>(null);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const [privacyBadges, setPrivacyBadges] = useState<
+    ReadonlyArray<{ file: File; label: string }>
+  >([]);
+
+  const badgeForFile = (file: File): string | null =>
+    privacyBadges.find((entry) => entry.file === file)?.label ?? null;
+
+  const replaceFileWithBadge = (
+    idx: number,
+    updatedFile: File,
+    badgeLabel: string,
+  ) => {
+    const target = files[idx];
+    if (!target) return;
+    const nextFiles = files.map((f, i) => (i === idx ? updatedFile : f));
+    setPrivacyBadges((prev) => [
+      ...prev.filter(
+        (entry) => nextFiles.includes(entry.file) && entry.file !== updatedFile,
+      ),
+      { file: updatedFile, label: badgeLabel },
+    ]);
+    setPrivacyError(null);
+    onValidationError?.(null);
+    onChange(nextFiles);
+  };
+
+  const handleStripExif = async (idx: number) => {
+    const target = files[idx];
+    if (!target || disabled || strippingIndex !== null) return;
+    setPrivacyError(null);
+    setStrippingIndex(idx);
+    try {
+      const cleaned = await stripImageExif(target);
+      replaceFileWithBadge(idx, cleaned, "EXIF stripped");
+    } catch (err) {
+      setPrivacyError(
+        err instanceof Error ? err.message : "Could not strip EXIF metadata.",
+      );
+    } finally {
+      setStrippingIndex(null);
+    }
+  };
+
+  const activeRedactionFile =
+    redactingIndex !== null ? (files[redactingIndex] ?? null) : null;
 
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   const plannedChunks =
@@ -147,30 +200,93 @@ export function MultiFileDropzone({
             </button>
           </div>
           <ul className="max-h-48 divide-y divide-border overflow-y-auto">
-            {files.map((file, idx) => (
-              <li
-                key={`${file.name}-${file.size}-${idx}`}
-                className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-mono text-fg">{file.name}</p>
-                  <p className="font-mono text-[11px] text-muted">
-                    {formatBytes(file.size)}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={disabled}
-                  onClick={() => handleRemoveAt(idx)}
-                  className="hover:border-danger/40 hover:text-danger-fg"
+            {files.map((file, idx) => {
+              const redactable = isRedactableImageFile(file);
+              const badge = badgeForFile(file);
+              const isStripping = strippingIndex === idx;
+              return (
+                <li
+                  key={`${file.name}-${file.size}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
                 >
-                  Remove
-                </Button>
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-mono text-fg">{file.name}</p>
+                      {badge && (
+                        <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                          {badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-mono text-[11px] text-muted">
+                      {formatBytes(file.size)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {redactable && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={disabled || isStripping}
+                          onClick={() => {
+                            setPrivacyError(null);
+                            setRedactingIndex(idx);
+                          }}
+                        >
+                          Redact
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={disabled || strippingIndex !== null}
+                          onClick={() => {
+                            void handleStripExif(idx);
+                          }}
+                        >
+                          {isStripping ? "Stripping..." : "Strip EXIF"}
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled || isStripping}
+                      onClick={() => handleRemoveAt(idx)}
+                      className="hover:border-danger/40 hover:text-danger-fg"
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
+          {privacyError && (
+            <p
+              role="alert"
+              className="border-t border-border bg-rose-50 px-3.5 py-2 text-xs text-rose-700"
+            >
+              {privacyError}
+            </p>
+          )}
+          <ImageRedactionModal
+            file={activeRedactionFile}
+            onClose={() => setRedactingIndex(null)}
+            onApply={(redactedFile, boxCount) => {
+              if (redactingIndex !== null) {
+                replaceFileWithBadge(
+                  redactingIndex,
+                  redactedFile,
+                  boxCount > 0 ? "Redacted · EXIF stripped" : "EXIF stripped",
+                );
+              }
+              setRedactingIndex(null);
+            }}
+          />
         </div>
       )}
     </div>

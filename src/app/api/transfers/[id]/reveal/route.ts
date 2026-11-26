@@ -46,6 +46,7 @@ interface LockedTransferRow {
   server_key_share: Buffer | null;
   ack_submitted: boolean;
   require_attestation: boolean;
+  watermark_preview: boolean;
   attestation_submitted: boolean;
 }
 
@@ -155,6 +156,7 @@ export async function POST(
            WHERE ta.transfer_id = t.id
          ) AS ack_submitted,
          t.require_attestation,
+         t.watermark_preview,
          EXISTS (
            SELECT 1
            FROM transfer_attestations tat
@@ -530,6 +532,7 @@ export async function POST(
       }
       : {}),
     require_attestation: outcome.row.require_attestation,
+    watermark_preview: outcome.row.watermark_preview,
     attestation_submitted: outcome.row.attestation_submitted,
     ...(outcome.row.require_attestation && !outcome.row.attestation_submitted
       ? { attest_token: createAttestToken(outcome.row.id) }

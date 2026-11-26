@@ -7,6 +7,7 @@ export interface OrgSecurityPolicy {
   readonly requirePin: boolean;
   readonly requireSplitKeyEmail: boolean;
   readonly forceBurnAfterView: boolean;
+  readonly enforceWatermarkPreview?: boolean;
   readonly maxTtlSeconds: number | null;
   readonly allowedRecipientDomains: string[];
   readonly updatedBy: string | null;
@@ -18,6 +19,7 @@ export interface EffectiveOrgPolicy {
   readonly requirePin: boolean;
   readonly requireSplitKeyEmail: boolean;
   readonly forceBurnAfterView: boolean;
+  readonly enforceWatermarkPreview?: boolean;
   readonly maxTtlSeconds: number | null;
   // `null` = unrestricted; `[]` = disjoint intersection blocking all domains.
   readonly allowedRecipientDomains: string[] | null;
@@ -27,6 +29,7 @@ export type PolicyRuleName =
   | "require_pin"
   | "require_split_key_email"
   | "force_burn_after_view"
+  | "enforce_watermark_preview"
   | "max_ttl_seconds"
   | "allowed_recipient_domains";
 
@@ -48,6 +51,7 @@ export const updateOrgPolicySchema = z.object({
   require_pin: z.boolean(),
   require_split_key_email: z.boolean(),
   force_burn_after_view: z.boolean(),
+  enforce_watermark_preview: z.boolean().optional().default(false),
   max_ttl_seconds: z
     .number()
     .int()
@@ -77,6 +81,7 @@ interface OrgPolicyDbRow {
   require_pin: boolean;
   require_split_key_email: boolean;
   force_burn_after_view: boolean;
+  enforce_watermark_preview: boolean;
   max_ttl_seconds: number | null;
   allowed_recipient_domains: string[] | null;
   updated_by: string | null;
@@ -89,6 +94,7 @@ export function createDefaultOrgPolicy(organizationId: string): OrgSecurityPolic
     requirePin: false,
     requireSplitKeyEmail: false,
     forceBurnAfterView: false,
+    enforceWatermarkPreview: false,
     maxTtlSeconds: null,
     allowedRecipientDomains: [],
     updatedBy: null,
@@ -102,6 +108,7 @@ function mapPolicyRow(row: OrgPolicyDbRow): OrgSecurityPolicy {
     requirePin: row.require_pin,
     requireSplitKeyEmail: row.require_split_key_email,
     forceBurnAfterView: row.force_burn_after_view,
+    enforceWatermarkPreview: row.enforce_watermark_preview,
     maxTtlSeconds: row.max_ttl_seconds,
     allowedRecipientDomains: row.allowed_recipient_domains ?? [],
     updatedBy: row.updated_by,
@@ -122,6 +129,7 @@ export function mergeEffectiveOrgPolicies(
       requirePin: false,
       requireSplitKeyEmail: false,
       forceBurnAfterView: false,
+      enforceWatermarkPreview: false,
       maxTtlSeconds: null,
       allowedRecipientDomains: null,
     };
@@ -130,6 +138,7 @@ export function mergeEffectiveOrgPolicies(
   let requirePin = false;
   let requireSplitKeyEmail = false;
   let forceBurnAfterView = false;
+  let enforceWatermarkPreview = false;
   let maxTtlSeconds: number | null = null;
   let allowedDomains: string[] | null = null;
 
@@ -137,6 +146,7 @@ export function mergeEffectiveOrgPolicies(
     if (policy.requirePin) requirePin = true;
     if (policy.requireSplitKeyEmail) requireSplitKeyEmail = true;
     if (policy.forceBurnAfterView) forceBurnAfterView = true;
+    if (policy.enforceWatermarkPreview) enforceWatermarkPreview = true;
 
     if (policy.maxTtlSeconds !== null) {
       maxTtlSeconds =
@@ -163,6 +173,7 @@ export function mergeEffectiveOrgPolicies(
     requirePin,
     requireSplitKeyEmail,
     forceBurnAfterView,
+    enforceWatermarkPreview,
     maxTtlSeconds,
     allowedRecipientDomains: allowedDomains,
   };
@@ -217,6 +228,7 @@ export function evaluateTransferAgainstPolicy(
     maxDownloads?: number | null;
     ttlSeconds: number;
     recipientEmail?: string | null;
+    watermarkPreview?: boolean;
   },
 ): PolicyEvaluationResult {
   const orgRef =
@@ -260,6 +272,18 @@ export function evaluateTransferAgainstPolicy(
         organizationId: orgRef,
         error:
           "Organization security policy requires Burn After Viewing on outbound transfers.",
+      },
+    };
+  }
+
+  if (policy.enforceWatermarkPreview && !input.watermarkPreview) {
+    return {
+      ok: false,
+      violation: {
+        rule: "enforce_watermark_preview",
+        organizationId: orgRef,
+        error:
+          "Organization security policy requires watermarked RAM previews on outbound transfers.",
       },
     };
   }
@@ -380,6 +404,7 @@ export async function getOrgPolicy(
        require_pin,
        require_split_key_email,
        force_burn_after_view,
+       enforce_watermark_preview,
        max_ttl_seconds,
        allowed_recipient_domains,
        updated_by,
@@ -413,6 +438,7 @@ export async function loadEffectiveTransferPolicyForUser(
        op.require_pin,
        op.require_split_key_email,
        op.force_burn_after_view,
+       op.enforce_watermark_preview,
        op.max_ttl_seconds,
        op.allowed_recipient_domains,
        op.updated_by,
