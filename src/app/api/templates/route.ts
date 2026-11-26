@@ -1,7 +1,10 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
-import { parseStoredIntakeSchema } from "@/lib/dropboxes/validation";
+import {
+  parseStoredChecklistSlots,
+  parseStoredIntakeSchema,
+} from "@/lib/dropboxes/validation";
 import {
   checkTemplateCreateEntitlement,
   planUpgradeRequiredResponse,
@@ -34,6 +37,7 @@ interface TemplateRow {
   max_submissions: number | null;
   quorum_threshold: number | null;
   intake_schema_json: unknown;
+  checklist_slots_json: unknown;
   created_at: Date;
   updated_at: Date;
 }
@@ -55,6 +59,7 @@ function serializeTemplate(row: TemplateRow): RequestTemplateItem {
     max_submissions: row.max_submissions,
     quorum_threshold: row.quorum_threshold,
     intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
+    checklist_slots: parseStoredChecklistSlots(row.checklist_slots_json),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -91,6 +96,7 @@ export async function GET(request: Request): Promise<Response> {
        rt.max_submissions,
        rt.quorum_threshold,
        rt.intake_schema_json,
+       rt.checklist_slots_json,
        rt.created_at,
        rt.updated_at
      FROM request_templates rt
@@ -158,6 +164,7 @@ export async function POST(request: Request): Promise<Response> {
     max_submissions = null,
     quorum_threshold = null,
     intake_schema,
+    checklist_slots,
   } = parsed.data;
 
   const countRes = await query<{ count: number }>(
@@ -203,6 +210,10 @@ export async function POST(request: Request): Promise<Response> {
     intake_schema && intake_schema.length > 0
       ? JSON.stringify(intake_schema)
       : null;
+  const checklistJson =
+    checklist_slots && checklist_slots.length > 0 && target_kind === "dropbox"
+      ? JSON.stringify(checklist_slots)
+      : null;
   const ipHash = hashClientIp(request);
 
   const created = await withTransaction(async (client) => {
@@ -220,9 +231,10 @@ export async function POST(request: Request): Promise<Response> {
          max_downloads,
          max_submissions,
          quorum_threshold,
-         intake_schema_json
+         intake_schema_json,
+         checklist_slots_json
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb)
        RETURNING
          id,
          creator_user_id,
@@ -238,6 +250,7 @@ export async function POST(request: Request): Promise<Response> {
          max_submissions,
          quorum_threshold,
          intake_schema_json,
+         checklist_slots_json,
          created_at,
          updated_at`,
       [
@@ -254,6 +267,7 @@ export async function POST(request: Request): Promise<Response> {
         max_submissions,
         quorum_threshold,
         intakeJson,
+        checklistJson,
       ],
     );
     const inserted = res.rows[0]!;

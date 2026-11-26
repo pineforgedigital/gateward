@@ -6,7 +6,10 @@ import {
 } from "@/components/dropbox/PublicDropboxUploader";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
-import { parseStoredIntakeSchema } from "@/lib/dropboxes/validation";
+import {
+  type ChecklistSlotStatus,
+  parseStoredIntakeSchema,
+} from "@/lib/dropboxes/validation";
 import {
   CUSTOM_HOSTNAME_HEADER,
   CUSTOM_ORG_ID_HEADER,
@@ -26,6 +29,8 @@ interface PublicDropboxRow {
   organization_id: string | null;
   quorum_threshold: number | null;
   max_size_bytes: string;
+  max_submissions: number;
+  submission_count: number;
   intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
@@ -46,10 +51,13 @@ interface TeamRecipientRow {
 
 export default async function PublicDropboxPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ slot?: string }>;
 }) {
   const { id } = await params;
+  const resolvedSearchParams = await searchParams;
   const hdrs = await headers();
   const nonce = hdrs.get("x-nonce") ?? undefined;
   const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
@@ -66,6 +74,8 @@ export default async function PublicDropboxPage({
          d.organization_id,
          d.quorum_threshold,
          d.max_size_bytes,
+         d.max_submissions,
+         d.submission_count,
          d.intake_schema_json,
          d.expires_at,
          u.public_key AS owner_public_key,
@@ -90,7 +100,15 @@ export default async function PublicDropboxPage({
        WHERE d.id = $1
          AND d.status = 'active'
          AND d.expires_at > NOW()
-         AND d.submission_count < d.max_submissions
+         AND (
+           d.submission_count < d.max_submissions
+           OR EXISTS (
+             SELECT 1
+             FROM dropbox_checklist_slots s
+             WHERE s.dropbox_id = d.id
+               AND s.status = 'replacement_requested'
+           )
+         )
        LIMIT 1`,
       [id],
     );
@@ -98,6 +116,41 @@ export default async function PublicDropboxPage({
     const row = result.rows[0];
     if (row && (!customOrgId || row.organization_id === customOrgId)) {
       const intakeSchema = parseStoredIntakeSchema(row.intake_schema_json);
+      const slotsRes = await query<{
+        id: string;
+        slot_key: string;
+        label: string;
+        description: string | null;
+        required: boolean;
+        sort_order: number;
+        status: ChecklistSlotStatus;
+        review_note: string | null;
+      }>(
+        `SELECT
+           id,
+           slot_key,
+           label,
+           description,
+           required,
+           sort_order,
+           status,
+           review_note
+         FROM dropbox_checklist_slots
+         WHERE dropbox_id = $1
+         ORDER BY sort_order ASC, created_at ASC`,
+        [row.id],
+      );
+      const checklistSlots = slotsRes.rows.map((s) => ({
+        id: s.id,
+        slotKey: s.slot_key,
+        label: s.label,
+        description: s.description,
+        required: s.required,
+        sortOrder: s.sort_order,
+        status: s.status,
+        reviewNote: s.status === "replacement_requested" ? s.review_note : null,
+      }));
+      const acceptsNewSubmissions = row.submission_count < row.max_submissions;
       if (row.organization_id) {
         const recipientsRes = await query<TeamRecipientRow>(
           `SELECT
@@ -137,7 +190,9 @@ export default async function PublicDropboxPage({
             organizationName: branding.orgName ?? row.team_org_name,
             quorumThreshold: row.quorum_threshold,
             maxSizeBytes: Number(row.max_size_bytes),
+            acceptsNewSubmissions,
             intakeSchema,
+            checklistSlots,
             expiresAt: row.expires_at.toISOString(),
             ownerPublicKey: null,
             ownerKeyVersion: null,
@@ -156,7 +211,9 @@ export default async function PublicDropboxPage({
           organizationName: null,
           quorumThreshold: null,
           maxSizeBytes: Number(row.max_size_bytes),
+          acceptsNewSubmissions,
           intakeSchema,
+          checklistSlots,
           expiresAt: row.expires_at.toISOString(),
           ownerPublicKey: encodeBase64Url(
             new Uint8Array(row.owner_public_key),
@@ -185,7 +242,10 @@ export default async function PublicDropboxPage({
       badgeLabel="INBOUND DROPBOX"
       customHostname={customHostname}
     >
-      <PublicDropboxUploader dropbox={dropbox} />
+      <PublicDropboxUploader
+        dropbox={dropbox}
+        initialSlotKey={resolvedSearchParams.slot ?? null}
+      />
     </PortalShell>
   );
 }

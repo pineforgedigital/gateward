@@ -9116,6 +9116,325 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 27. M17 Smart Client Intake: Checklist-Style Named File Slots, Slot Locking, Replacement Flow & Non-Secret Public Endpoint
+    // =========================================================================
+    {
+      const m17Suffix = `${suffix}-m17`;
+      const m17OwnerJar = new ClientJar("198.51.100.254");
+      const m17OwnerBundle = await createAccountBundle(
+        `e2e-m17-owner-${m17Suffix}@example.com`,
+        "M17OwnerPass!2026#",
+      );
+      const m17SignupRes = await m17OwnerJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.254")),
+        },
+        body: JSON.stringify({
+          email: m17OwnerBundle.email,
+          kdf_salt: b64uEncode(m17OwnerBundle.kdfSalt),
+          auth_verifier: b64uEncode(m17OwnerBundle.authVerifier),
+          public_key: b64uEncode(m17OwnerBundle.publicKey),
+          encrypted_private_key: b64uEncode(m17OwnerBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m17OwnerBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m17SignupRes.status, 201);
+      m17OwnerBundle.id = m17SignupRes.json.user.id;
+      createdUserIds.push(m17OwnerBundle.id);
+
+      assert.equal(
+        (
+          await m17OwnerJar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      // Create dropbox with max_submissions = 2 and 2 checklist slots
+      const m17BoxRes = await m17OwnerJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M17 Tax Checklist Intake",
+          max_size_bytes: 50 * 1024 * 1024,
+          max_submissions: 2,
+          ttl_seconds: 86400,
+          checklist_slots: [
+            {
+              slot_key: "w2_form",
+              label: "W-2 Income Statement",
+              description: "Upload PDF or clear photo",
+              required: true,
+            },
+            {
+              slot_key: "signed_letter",
+              label: "Signed Engagement Letter",
+              description: "Signed final page required",
+              required: true,
+            },
+          ],
+        }),
+      });
+      assert.equal(m17BoxRes.status, 201);
+      const m17DropboxId = m17BoxRes.json.dropbox.id;
+      createdDropboxIds.push(m17DropboxId);
+      assert.equal(m17BoxRes.json.dropbox.checklistSlots.length, 2);
+
+      // Public metadata exposes slots as 'pending' and never exposes latest_transfer_id or filenames
+      const pubInitial = await fetch(
+        `${BASE_URL}/api/dropboxes/${m17DropboxId}/public`,
+      );
+      assert.equal(pubInitial.status, 200);
+      const pubInitJson = await pubInitial.json();
+      assert.equal(pubInitJson.accepts_new_submissions, true);
+      assert.equal(pubInitJson.checklist_slots.length, 2);
+      const slot1 = pubInitJson.checklist_slots[0];
+      const slot2 = pubInitJson.checklist_slots[1];
+      assert.equal(slot1.slot_key, "w2_form");
+      assert.equal(slot1.status, "pending");
+      assert.equal(slot1.latest_transfer_id, undefined);
+      assert.equal(slot2.slot_key, "signed_letter");
+      assert.equal(slot2.status, "pending");
+
+      // Staff cannot review a pending slot before any upload exists
+      const reviewPendingRes = await m17OwnerJar.req(
+        `/api/dropboxes/${m17DropboxId}/slots/${slot1.id}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decision: "approved" }),
+        },
+      );
+      assert.equal(reviewPendingRes.status, 409);
+
+      // Guardrail #3: bogus checklist_slot_id rejected on /init
+      const bogusSlotInit = await fetch(
+        `${BASE_URL}/api/dropboxes/${m17DropboxId}/init`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "198.51.100.255",
+            ...(await solvePowHeaders("dropbox_init", "198.51.100.255")),
+          },
+          body: JSON.stringify({
+            chunk_count: 1,
+            total_size_bytes: 32,
+            checklist_slot_id: webcrypto.randomUUID(),
+          }),
+        },
+      );
+      assert.equal(bogusSlotInit.status, 400);
+
+      async function uploadToChecklistSlot(slotId, secretContent, fakeFilename) {
+        const plainBytes = textEncoder.encode(secretContent);
+        const initRes = await fetch(
+          `${BASE_URL}/api/dropboxes/${m17DropboxId}/init`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-forwarded-for": "198.51.100.255",
+              ...(await solvePowHeaders("dropbox_init", "198.51.100.255")),
+            },
+            body: JSON.stringify({
+              chunk_count: 1,
+              total_size_bytes: plainBytes.byteLength,
+              checklist_slot_id: slotId,
+            }),
+          },
+        );
+        const initJson = await initRes.json();
+        if (initRes.status !== 201) {
+          return { status: initRes.status, json: initJson };
+        }
+        const tid = initJson.transfer_uuid;
+        createdTransferIds.push(tid);
+
+        const mtk = webcrypto.getRandomValues(new Uint8Array(32));
+        const keys = await deriveTransferKeys(mtk, tid);
+        const wrapped = await wrapMtkForRecipient(
+          mtk,
+          m17OwnerBundle.publicKey,
+          tid,
+        );
+        const encMeta = await encryptAesGcm(
+          keys.metadataKey,
+          textEncoder.encode(
+            JSON.stringify({
+              version: 1,
+              kind: "file",
+              filename: fakeFilename,
+              mimeType: "application/pdf",
+              originalSizeBytes: plainBytes.byteLength,
+              chunkCount: 1,
+              chunkSizeBytes: 5 * 1024 * 1024,
+            }),
+          ),
+          textEncoder.encode(tid),
+        );
+        const encChunk = await encryptAesGcm(
+          keys.payloadKey,
+          plainBytes,
+          buildChunkAad(tid, 0, true),
+        );
+        assert.equal(
+          (
+            await fetch(initJson.upload_urls[0], {
+              method: "PUT",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: encChunk,
+            })
+          ).status,
+          200,
+        );
+        const compRes = await fetch(
+          `${BASE_URL}/api/dropboxes/${m17DropboxId}/complete`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              transfer_uuid: tid,
+              ephemeral_public_key: b64uEncode(wrapped.ephemeralPublicKey),
+              wrapped_mtk: b64uEncode(wrapped.wrappedMtk),
+              recipient_key_version: 1,
+              encrypted_metadata: b64uEncode(encMeta),
+            }),
+          },
+        );
+        const compJson = await compRes.json();
+        return { status: compRes.status, tid, json: compJson };
+      }
+
+      // Upload both slots (reaching max_submissions = 2)
+      const up1 = await uploadToChecklistSlot(
+        slot1.id,
+        "M17-W2-Payload",
+        "secret_w2_john_doe_2026.pdf",
+      );
+      assert.equal(up1.status, 200);
+      const up2 = await uploadToChecklistSlot(
+        slot2.id,
+        "M17-Engagement-Blurry",
+        "blurry_engagement.pdf",
+      );
+      assert.equal(up2.status, 200);
+
+      // Staff approves slot 1 & requests replacement on slot 2
+      const approve1Res = await m17OwnerJar.req(
+        `/api/dropboxes/${m17DropboxId}/slots/${slot1.id}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decision: "approved" }),
+        },
+      );
+      assert.equal(approve1Res.status, 200);
+      assert.equal(approve1Res.json.slot.status, "approved");
+
+      const replace2Res = await m17OwnerJar.req(
+        `/api/dropboxes/${m17DropboxId}/slots/${slot2.id}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision: "replacement_requested",
+            review_note: "Page 2 was blurry",
+          }),
+        },
+      );
+      assert.equal(replace2Res.status, 200);
+      assert.equal(replace2Res.json.slot.status, "replacement_requested");
+      assert.equal(replace2Res.json.slot.reviewNote, "Page 2 was blurry");
+
+      // Guardrail #1: public endpoint still returns 200 despite submission_count === max_submissions (2),
+      // reflecting approved vs replacement_requested and leaking zero filenames or transfer UUIDs
+      const pubAfterReview = await fetch(
+        `${BASE_URL}/api/dropboxes/${m17DropboxId}/public`,
+      );
+      assert.equal(pubAfterReview.status, 200);
+      const pubReviewText = await pubAfterReview.text();
+      assert.equal(pubReviewText.includes("secret_w2_john_doe_2026.pdf"), false);
+      assert.equal(pubReviewText.includes("blurry_engagement.pdf"), false);
+      assert.equal(pubReviewText.includes(up1.tid), false);
+      assert.equal(pubReviewText.includes(up2.tid), false);
+      const pubReviewJson = JSON.parse(pubReviewText);
+      assert.equal(pubReviewJson.accepts_new_submissions, false);
+      assert.equal(pubReviewJson.checklist_slots[0].status, "approved");
+      assert.equal(pubReviewJson.checklist_slots[0].review_note, null);
+      assert.equal(
+        pubReviewJson.checklist_slots[1].status,
+        "replacement_requested",
+      );
+      assert.equal(
+        pubReviewJson.checklist_slots[1].review_note,
+        "Page 2 was blurry",
+      );
+
+      // Re-uploading to approved slot 1 must return 409 SLOT_ALREADY_APPROVED
+      const blockedApproved = await uploadToChecklistSlot(
+        slot1.id,
+        "OverwriteAttempt",
+        "overwrite.pdf",
+      );
+      assert.equal(blockedApproved.status, 409);
+      assert.equal(blockedApproved.json.code, "SLOT_ALREADY_APPROVED");
+
+      // Guardrail #1: Re-uploading to replacement_requested slot 2 succeeds without overflowing max_submissions
+      const up2Replacement = await uploadToChecklistSlot(
+        slot2.id,
+        "M17-Engagement-Clear-V2",
+        "clear_engagement_v2.pdf",
+      );
+      assert.equal(up2Replacement.status, 200);
+
+      const dbSubCheck = await pool.query(
+        `SELECT submission_count, max_submissions FROM dropboxes WHERE id = $1`,
+        [m17DropboxId],
+      );
+      assert.equal(dbSubCheck.rows[0].submission_count, 2);
+      assert.equal(dbSubCheck.rows[0].max_submissions, 2);
+
+      // Verify slot 2 transitioned back to submitted and cleared review_note in owner API
+      const ownerBoxesRes = await m17OwnerJar.req("/api/dropboxes");
+      assert.equal(ownerBoxesRes.status, 200);
+      const m17Box = ownerBoxesRes.json.dropboxes.find(
+        (d) => d.id === m17DropboxId,
+      );
+      assert.ok(m17Box);
+      assert.equal(m17Box.checklistSlots[1].status, "submitted");
+      assert.equal(m17Box.checklistSlots[1].reviewNote, null);
+      assert.equal(m17Box.checklistSlots[1].latestTransferId, up2Replacement.tid);
+
+      // Governance audit chain includes dropbox.slot_reviewed and verifies cleanly
+      const m17AuditRes = await m17OwnerJar.req(
+        `/api/audit/governance?scope=user&verify=1`,
+      );
+      assert.equal(m17AuditRes.status, 200);
+      await assertGovernanceChainValid(
+        m17AuditRes.json.events,
+        "user",
+        m17OwnerBundle.id,
+      );
+      const m17EventTypes = new Set(
+        m17AuditRes.json.events.map((e) => e.event_type),
+      );
+      assert.ok(m17EventTypes.has("dropbox.slot_reviewed"));
+
+      console.log(
+        "[27/27] M17 Smart Client Intake (Checklist Slots, Slot Approval & Locking, Replacement Without max_submissions Lockout, Zero Public Leak & Gov Audit) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {

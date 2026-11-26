@@ -18,7 +18,10 @@ import {
   generateServerKeyShare,
   type TransferMetadata,
 } from "@/lib/crypto";
-import type { DropboxIntakeField } from "@/lib/dropboxes/validation";
+import type {
+  ChecklistSlotDefinition,
+  DropboxIntakeField,
+} from "@/lib/dropboxes/validation";
 import type { ReminderOffsetHours } from "@/lib/reminders";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
@@ -357,6 +360,7 @@ export interface BulkDropboxInviteConfig {
   readonly ttlSeconds: number;
   readonly quorumThreshold: number | null;
   readonly intakeSchema: readonly DropboxIntakeField[];
+  readonly checklistSlots?: readonly ChecklistSlotDefinition[];
   readonly customNote: string;
   readonly onRowProgress: (update: BulkRowProgress) => void;
 }
@@ -387,6 +391,9 @@ export async function dispatchBulkDropboxInviteRow(
           ttl_seconds: config.ttlSeconds,
           ...(config.intakeSchema.length > 0
             ? { intake_schema: config.intakeSchema }
+            : {}),
+          ...(config.checklistSlots && config.checklistSlots.length > 0
+            ? { checklist_slots: config.checklistSlots }
             : {}),
         }),
       });

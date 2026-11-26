@@ -137,6 +137,16 @@ export async function PATCH(
     );
     sets.push(`intake_schema_json = $${values.length}::jsonb`);
   }
+  if (d.checklist_slots !== undefined) {
+    values.push(
+      authz.row.target_kind === "dropbox" &&
+        d.checklist_slots &&
+        d.checklist_slots.length > 0
+        ? JSON.stringify(d.checklist_slots)
+        : null,
+    );
+    sets.push(`checklist_slots_json = $${values.length}::jsonb`);
+  }
 
   const res = await query<{ updated_at: Date }>(
     `UPDATE request_templates

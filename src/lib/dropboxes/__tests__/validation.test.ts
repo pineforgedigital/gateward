@@ -5,6 +5,7 @@ import {
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
 import {
+  checklistSlotsArraySchema,
   computeLiveDropboxStatus,
   createDropboxSchema,
   DEFAULT_DROPBOX_MAX_SIZE_BYTES,
@@ -12,7 +13,10 @@ import {
   dropboxCompleteSchema,
   dropboxInitSchema,
   dropboxIntakeSchema,
+  MAX_CHECKLIST_SLOTS,
+  parseStoredChecklistSlots,
   parseStoredIntakeSchema,
+  reviewChecklistSlotSchema,
 } from "@/lib/dropboxes/validation";
 import {
   DEFAULT_TTL_SECONDS,
@@ -135,6 +139,90 @@ describe("Dropbox validation schemas & status", () => {
       dropboxIntakeSchema.safeParse([
         { key: "bad key!", label: "Label", kind: "text", required: false },
       ]).success,
+    ).toBe(false);
+  });
+
+  it("validates checklist slots cap, unique keys, max_submissions enforcement, and review notes", () => {
+    const validSlots = [
+      {
+        slot_key: "w2_form",
+        label: "W-2 Income Statement",
+        description: "Upload PDF or photo",
+        required: true,
+      },
+      {
+        slot_key: "signed_letter",
+        label: "Signed Engagement Letter",
+        required: false,
+      },
+    ];
+
+    expect(
+      createDropboxSchema.safeParse({
+        title: "Tax Checklist",
+        max_submissions: 2,
+        checklist_slots: validSlots,
+      }).success,
+    ).toBe(true);
+
+    // max_submissions smaller than checklist_slots length is rejected
+    expect(
+      createDropboxSchema.safeParse({
+        title: "Tax Checklist Too Small",
+        max_submissions: 1,
+        checklist_slots: validSlots,
+      }).success,
+    ).toBe(false);
+
+    // Duplicate slot_key rejected
+    expect(
+      checklistSlotsArraySchema.safeParse([
+        { slot_key: "same_key", label: "First", required: true },
+        { slot_key: "same_key", label: "Second", required: true },
+      ]).success,
+    ).toBe(false);
+
+    // Over MAX_CHECKLIST_SLOTS (20) rejected
+    const tooManySlots = Array.from(
+      { length: MAX_CHECKLIST_SLOTS + 1 },
+      (_, i) => ({
+        slot_key: `slot_${i}`,
+        label: `Slot ${i}`,
+        required: true,
+      }),
+    );
+    expect(checklistSlotsArraySchema.safeParse(tooManySlots).success).toBe(
+      false,
+    );
+
+    expect(parseStoredChecklistSlots(validSlots)).toEqual([
+      {
+        slot_key: "w2_form",
+        label: "W-2 Income Statement",
+        description: "Upload PDF or photo",
+        required: true,
+      },
+      {
+        slot_key: "signed_letter",
+        label: "Signed Engagement Letter",
+        required: false,
+      },
+    ]);
+    expect(parseStoredChecklistSlots([])).toBeNull();
+
+    expect(
+      reviewChecklistSlotSchema.safeParse({
+        decision: "replacement_requested",
+        review_note: "Page 2 corner was blurry.",
+      }).success,
+    ).toBe(true);
+
+    // Control characters rejected in review_note
+    expect(
+      reviewChecklistSlotSchema.safeParse({
+        decision: "replacement_requested",
+        review_note: "Bad\u0007Note",
+      }).success,
     ).toBe(false);
   });
 });

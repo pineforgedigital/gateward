@@ -6,6 +6,7 @@ import {
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import {
+  type ChecklistSlotStatus,
   dropboxCompleteSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
@@ -26,6 +27,8 @@ import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 export const dynamic = "force-dynamic";
 
 class DropboxUnavailableError extends Error {}
+
+class SlotAlreadyApprovedError extends Error {}
 
 class EnvelopeValidationError extends Error {}
 
@@ -77,8 +80,9 @@ export async function POST(
     total_size_bytes: string;
     storage_org_id: string | null;
     organization_id: string | null;
+    checklist_slot_id: string | null;
   }>(
-    `SELECT t.chunk_count, t.total_size_bytes, t.storage_org_id, d.organization_id
+    `SELECT t.chunk_count, t.total_size_bytes, t.storage_org_id, d.organization_id, t.checklist_slot_id
      FROM transfers t
      JOIN dropboxes d ON d.id = t.dropbox_id
      WHERE t.id = $1
@@ -88,7 +92,19 @@ export async function POST(
        AND t.expires_at > NOW()
        AND d.status = 'active'
        AND d.expires_at > NOW()
-       AND d.submission_count < d.max_submissions
+       AND (
+         d.submission_count < d.max_submissions
+         OR (
+           t.checklist_slot_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1
+             FROM dropbox_checklist_slots s
+             WHERE s.id = t.checklist_slot_id
+               AND s.dropbox_id = d.id
+               AND s.status = 'replacement_requested'
+           )
+         )
+       )
      LIMIT 1`,
     [transfer_uuid, dropboxId],
   );
@@ -121,24 +137,61 @@ export async function POST(
 
   try {
     const completed = await withTransaction(async (client) => {
+      let lockedSlotStatus: ChecklistSlotStatus | null = null;
+      if (pendingTransfer.checklist_slot_id) {
+        const slotLock = await client.query<{
+          id: string;
+          status: ChecklistSlotStatus;
+        }>(
+          `SELECT id, status
+           FROM dropbox_checklist_slots
+           WHERE id = $1
+             AND dropbox_id = $2
+           FOR UPDATE`,
+          [pendingTransfer.checklist_slot_id, dropboxId],
+        );
+        const slotRow = slotLock.rows[0];
+        if (!slotRow) {
+          throw new DropboxUnavailableError();
+        }
+        if (slotRow.status === "approved") {
+          throw new SlotAlreadyApprovedError(
+            "This document slot has already been approved.",
+          );
+        }
+        lockedSlotStatus = slotRow.status;
+      }
+
+      const isReplacementUpload = lockedSlotStatus === "replacement_requested";
       const dropboxUpdate = await client.query<{
         id: string;
         owner_id: string;
         organization_id: string | null;
         quorum_threshold: number | null;
       }>(
-        `UPDATE dropboxes
-         SET submission_count = submission_count + 1,
-             reminder_email = NULL,
-             reminder_scrubbed_at = CASE
-               WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
-               ELSE reminder_scrubbed_at
-             END
-         WHERE id = $1
-           AND status = 'active'
-           AND expires_at > NOW()
-           AND submission_count < max_submissions
-         RETURNING id, owner_id, organization_id, quorum_threshold`,
+        isReplacementUpload
+          ? `UPDATE dropboxes
+             SET reminder_email = NULL,
+                 reminder_scrubbed_at = CASE
+                   WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
+                   ELSE reminder_scrubbed_at
+                 END
+             WHERE id = $1
+               AND status = 'active'
+               AND expires_at > NOW()
+             RETURNING id, owner_id, organization_id, quorum_threshold`
+          : `UPDATE dropboxes
+             SET submission_count = submission_count + 1,
+                 reminder_email = NULL,
+                 reminder_scrubbed_at = CASE
+                   WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
+                   ELSE reminder_scrubbed_at
+                 END
+             WHERE id = $1
+               AND status = 'active'
+               AND expires_at > NOW()
+               AND submission_count < max_submissions
+             RETURNING id, owner_id, organization_id, quorum_threshold`,
         [dropboxId],
       );
 
@@ -284,6 +337,20 @@ export async function POST(
         }
 
         await persistVerifiedChunks(client, row.id, verification.chunks);
+        if (pendingTransfer.checklist_slot_id) {
+          await client.query(
+            `UPDATE dropbox_checklist_slots
+             SET status = 'submitted',
+                 latest_transfer_id = $2,
+                 review_note = NULL,
+                 reviewed_by_user_id = NULL,
+                 reviewed_at = NULL,
+                 updated_at = NOW()
+             WHERE id = $1
+               AND dropbox_id = $3`,
+            [pendingTransfer.checklist_slot_id, row.id, dropboxId],
+          );
+        }
         await insertAuditEvent(client, {
           transferId: row.id,
           eventType: "created",
@@ -355,6 +422,20 @@ export async function POST(
       }
 
       await persistVerifiedChunks(client, row.id, verification.chunks);
+      if (pendingTransfer.checklist_slot_id) {
+        await client.query(
+          `UPDATE dropbox_checklist_slots
+           SET status = 'submitted',
+               latest_transfer_id = $2,
+               review_note = NULL,
+               reviewed_by_user_id = NULL,
+               reviewed_at = NULL,
+               updated_at = NOW()
+           WHERE id = $1
+             AND dropbox_id = $3`,
+          [pendingTransfer.checklist_slot_id, row.id, dropboxId],
+        );
+      }
       await insertAuditEvent(client, {
         transferId: row.id,
         eventType: "created",
@@ -384,6 +465,12 @@ export async function POST(
       expires_at: completed.expires_at.toISOString(),
     });
   } catch (error) {
+    if (error instanceof SlotAlreadyApprovedError) {
+      return jsonNoStore(
+        { error: error.message, code: "SLOT_ALREADY_APPROVED" },
+        409,
+      );
+    }
     if (error instanceof EnvelopeValidationError) {
       return jsonNoStore({ error: error.message }, 400);
     }

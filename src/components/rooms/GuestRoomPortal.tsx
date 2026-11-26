@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
+import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
 import {
   AlertBanner,
   Badge,
@@ -99,6 +101,9 @@ export function GuestRoomPortal({
   const [progress, setProgress] = useState<TransferProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [gone, setGone] = useState(!available);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [showCaptureModal, setShowCaptureModal] = useState(false);
+  const [qrUrl, setQrUrl] = useState("");
 
   const unlockRoom = useCallback(
     async (keyBytes: Uint8Array<ArrayBuffer>, pinValue?: string) => {
@@ -330,108 +335,115 @@ export function GuestRoomPortal({
     }
   }
 
-  async function handleUploadFile() {
-    if (!fragmentKey || !roomToken || !selectedFile || isBusy) return;
-    setIsBusy(true);
-    setErrorMsg(null);
-    const chunkCount = calculateChunkCount(selectedFile.size, CHUNK_SIZE_BYTES);
+  async function uploadSingleFileToRoom(targetFile: File) {
+    if (!fragmentKey || !roomToken) return;
+    const chunkCount = calculateChunkCount(targetFile.size, CHUNK_SIZE_BYTES);
     setProgress({
       label: `Initializing encrypted room file upload (${chunkCount} chunks)...`,
       indeterminate: true,
     });
 
-    try {
-      const itemId = crypto.randomUUID();
-      const initRes = await fetch(`/api/rooms/${roomId}/items/init`, {
+    const itemId = crypto.randomUUID();
+    const initRes = await fetch(`/api/rooms/${roomId}/items/init`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Gateward-Room-Token": roomToken,
+      },
+      body: JSON.stringify({
+        item_id: itemId,
+        chunk_count: chunkCount,
+        total_size_bytes: targetFile.size,
+      }),
+    });
+    if (initRes.status === 410) {
+      setGone(true);
+      return;
+    }
+    if (!initRes.ok) {
+      const err = (await initRes.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(err?.error ?? "Failed to initialize file upload.");
+    }
+    const initData = (await initRes.json()) as { upload_urls: string[] };
+    const subkeys = await deriveRoomItemKeys(
+      fragmentKey,
+      roomId,
+      itemId,
+      pinKey,
+    );
+
+    await uploadEncryptedChunksParallel({
+      source: fromBlob(targetFile),
+      payloadKey: subkeys.itemPayloadKey,
+      transferUuid: itemId,
+      chunkCount,
+      uploadUrls: initData.upload_urls,
+      onProgress: ({ completedChunks, totalChunks }) => {
+        setProgress({
+          label: `Encrypting & uploading ${targetFile.name} (${completedChunks}/${totalChunks})...`,
+          value: completedChunks,
+          max: totalChunks,
+        });
+      },
+    });
+
+    const safeName = sanitizeBundleFilename(targetFile.name);
+    const encMeta = await encryptRoomItemMetadata(
+      {
+        version: 1,
+        kind: "file",
+        filename: safeName,
+        mimeType: targetFile.type || "application/octet-stream",
+        originalSizeBytes: targetFile.size,
+        chunkCount,
+        chunkSizeBytes: CHUNK_SIZE_BYTES,
+      },
+      subkeys.itemMetaKey,
+      roomId,
+      itemId,
+    );
+
+    const compRes = await fetch(
+      `/api/rooms/${roomId}/items/${itemId}/complete`,
+      {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Gateward-Room-Token": roomToken,
         },
-        body: JSON.stringify({
-          item_id: itemId,
-          chunk_count: chunkCount,
-          total_size_bytes: selectedFile.size,
-        }),
-      });
-      if (initRes.status === 410) {
-        setGone(true);
-        return;
-      }
-      if (!initRes.ok) {
-        const err = (await initRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Failed to initialize file upload.");
-      }
-      const initData = (await initRes.json()) as { upload_urls: string[] };
-      const subkeys = await deriveRoomItemKeys(
-        fragmentKey,
-        roomId,
-        itemId,
-        pinKey,
-      );
+        body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
+      },
+    );
+    if (!compRes.ok) {
+      const err = (await compRes.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(err?.error ?? "Failed to finalize file upload.");
+    }
+    const compData = (await compRes.json()) as { item: RawServerItem };
+    setItems((prev) => [
+      ...prev,
+      {
+        id: compData.item.id,
+        seq: compData.item.seq,
+        authorRole: compData.item.author_role,
+        kind: "file",
+        filename: safeName,
+        originalSizeBytes: targetFile.size,
+      },
+    ]);
+  }
 
-      await uploadEncryptedChunksParallel({
-        source: fromBlob(selectedFile),
-        payloadKey: subkeys.itemPayloadKey,
-        transferUuid: itemId,
-        chunkCount,
-        uploadUrls: initData.upload_urls,
-        onProgress: ({ completedChunks, totalChunks }) => {
-          setProgress({
-            label: `Encrypting & uploading ${selectedFile.name} (${completedChunks}/${totalChunks})...`,
-            value: completedChunks,
-            max: totalChunks,
-          });
-        },
-      });
-
-      const safeName = sanitizeBundleFilename(selectedFile.name);
-      const encMeta = await encryptRoomItemMetadata(
-        {
-          version: 1,
-          kind: "file",
-          filename: safeName,
-          mimeType: selectedFile.type || "application/octet-stream",
-          originalSizeBytes: selectedFile.size,
-          chunkCount,
-          chunkSizeBytes: CHUNK_SIZE_BYTES,
-        },
-        subkeys.itemMetaKey,
-        roomId,
-        itemId,
-      );
-
-      const compRes = await fetch(
-        `/api/rooms/${roomId}/items/${itemId}/complete`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Gateward-Room-Token": roomToken,
-          },
-          body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
-        },
-      );
-      if (!compRes.ok) {
-        const err = (await compRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Failed to finalize file upload.");
+  async function handleUploadFiles(filesToSend: readonly File[]) {
+    if (!fragmentKey || !roomToken || filesToSend.length === 0 || isBusy) return;
+    setIsBusy(true);
+    setErrorMsg(null);
+    try {
+      for (const f of filesToSend) {
+        await uploadSingleFileToRoom(f);
       }
-      const compData = (await compRes.json()) as { item: RawServerItem };
-      setItems((prev) => [
-        ...prev,
-        {
-          id: compData.item.id,
-          seq: compData.item.seq,
-          authorRole: compData.item.author_role,
-          kind: "file",
-          filename: safeName,
-          originalSizeBytes: selectedFile.size,
-        },
-      ]);
       setSelectedFile(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "File upload failed.");
@@ -439,6 +451,11 @@ export function GuestRoomPortal({
       setProgress(null);
       setIsBusy(false);
     }
+  }
+
+  async function handleUploadFile() {
+    if (!selectedFile) return;
+    await handleUploadFiles([selectedFile]);
   }
 
   async function handleDownloadFile(item: GuestItemView) {
@@ -650,11 +667,26 @@ export function GuestRoomPortal({
             </p>
           )}
         </div>
-        <div className="text-right font-mono text-[11px] text-muted">
-          <p className="uppercase">Expires</p>
-          <p className="mt-0.5 text-fg-secondary">
-            {new Date(expiresAtIso).toLocaleString()}
-          </p>
+        <div className="flex flex-col items-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                setQrUrl(window.location.href);
+                setShowQrModal(true);
+              }
+            }}
+          >
+            Scan with phone
+          </Button>
+          <div className="text-right font-mono text-[11px] text-muted">
+            <p className="uppercase">Expires</p>
+            <p className="mt-0.5 text-fg-secondary">
+              {new Date(expiresAtIso).toLocaleString()}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -778,16 +810,46 @@ export function GuestRoomPortal({
             className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-fg"
           />
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="md"
-          disabled={isBusy || !selectedFile}
-          onClick={() => void handleUploadFile()}
-        >
-          Encrypt &amp; Upload File
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            disabled={isBusy}
+            onClick={() => setShowCaptureModal(true)}
+          >
+            Take photo / scan pages
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            disabled={isBusy || !selectedFile}
+            onClick={() => void handleUploadFile()}
+          >
+            Encrypt &amp; Upload File
+          </Button>
+        </div>
       </div>
+
+      <PhoneScanQrModal
+        isOpen={showQrModal}
+        onClose={() => setShowQrModal(false)}
+        title="Open this Exchange Room on your phone"
+        description="Scan to jump straight into this encrypted room on your phone camera and scan pages directly."
+        targetUrl={qrUrl}
+        hasSecretFragment
+      />
+
+      <DocumentCaptureModal
+        isOpen={showCaptureModal}
+        onClose={() => setShowCaptureModal(false)}
+        maxBytes={100 * 1024 * 1024}
+        title="Scan pages directly into Exchange Room"
+        onConfirmFiles={(captured) => {
+          void handleUploadFiles(captured);
+        }}
+      />
     </Card>
   );
 }

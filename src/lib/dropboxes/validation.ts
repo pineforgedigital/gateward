@@ -23,6 +23,44 @@ export const MAX_DROPBOX_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB (Team t
 export const DEFAULT_DROPBOX_MAX_SUBMISSIONS = 10;
 export const MAX_DROPBOX_SUBMISSIONS = 100;
 
+export const MAX_CHECKLIST_SLOTS = 20;
+export const MAX_CHECKLIST_SLOT_KEY_CHARS = 40;
+export const MAX_CHECKLIST_SLOT_LABEL_CHARS = 80;
+export const MAX_CHECKLIST_SLOT_DESC_CHARS = 200;
+export const MAX_REVIEW_NOTE_CHARS = 240;
+
+export const CHECKLIST_SLOT_STATUSES = [
+  "pending",
+  "submitted",
+  "approved",
+  "replacement_requested",
+] as const;
+export type ChecklistSlotStatus = (typeof CHECKLIST_SLOT_STATUSES)[number];
+
+export interface ChecklistSlotDefinition {
+  slot_key: string;
+  label: string;
+  description?: string;
+  required: boolean;
+}
+
+export interface DropboxChecklistSlotPublic {
+  id: string;
+  slotKey: string;
+  label: string;
+  description: string | null;
+  required: boolean;
+  sortOrder: number;
+  status: ChecklistSlotStatus;
+  reviewNote: string | null;
+}
+
+export interface DropboxChecklistSlotOwner extends DropboxChecklistSlotPublic {
+  latestTransferId: string | null;
+  reviewedAt: string | null;
+  updatedAt: string;
+}
+
 export interface DropboxIntakeField {
   key: string;
   label: string;
@@ -50,6 +88,7 @@ export interface DropboxSummaryItem {
   maxSubmissions: number;
   submissionCount: number;
   intakeSchema: DropboxIntakeField[] | null;
+  checklistSlots?: DropboxChecklistSlotOwner[];
   status: string;
   liveStatus: LiveDropboxStatus;
   expiresAt: string;
@@ -60,6 +99,9 @@ export interface InboundTransferSummaryItem {
   id: string;
   dropboxId: string | null;
   dropboxTitle: string | null;
+  checklistSlotId?: string | null;
+  checklistSlotLabel?: string | null;
+  checklistSlotStatus?: ChecklistSlotStatus | null;
   organizationId: string | null;
   organizationName: string | null;
   quorumThreshold: number | null;
@@ -163,6 +205,106 @@ export function parseStoredIntakeSchema(
   return parsed.data;
 }
 
+const NO_CONTROL_CHARS_REGEX = /^[^\u0000-\u001F\u007F]*$/;
+
+export const checklistSlotDefinitionSchema = z.object({
+  slot_key: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(
+      /^[a-z0-9_]{1,40}$/,
+      `Slot key must be 1-${MAX_CHECKLIST_SLOT_KEY_CHARS} lowercase alphanumeric/underscore characters.`,
+    ),
+  label: z
+    .string()
+    .trim()
+    .min(1, "Document slot label is required.")
+    .max(
+      MAX_CHECKLIST_SLOT_LABEL_CHARS,
+      `Document slot label must be ${MAX_CHECKLIST_SLOT_LABEL_CHARS} characters or fewer.`,
+    )
+    .regex(
+      NO_CONTROL_CHARS_REGEX,
+      "Document slot label contains invalid control characters.",
+    ),
+  description: z
+    .string()
+    .trim()
+    .max(
+      MAX_CHECKLIST_SLOT_DESC_CHARS,
+      `Document slot description must be ${MAX_CHECKLIST_SLOT_DESC_CHARS} characters or fewer.`,
+    )
+    .regex(
+      NO_CONTROL_CHARS_REGEX,
+      "Document slot description contains invalid control characters.",
+    )
+    .optional(),
+  required: z.boolean().default(true),
+});
+
+export const checklistSlotsArraySchema = z
+  .array(checklistSlotDefinitionSchema)
+  .max(
+    MAX_CHECKLIST_SLOTS,
+    `At most ${MAX_CHECKLIST_SLOTS} checklist slots are allowed per dropbox.`,
+  )
+  .superRefine((slots, ctx) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < slots.length; i++) {
+      const k = slots[i]!.slot_key;
+      if (seen.has(k)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [i, "slot_key"],
+          message: `Duplicate checklist slot key: ${k}`,
+        });
+        return;
+      }
+      seen.add(k);
+    }
+  });
+
+/**
+ * Safely parses JSONB checklist slot definitions read from Postgres.
+ */
+export function parseStoredChecklistSlots(
+  raw: unknown,
+): ChecklistSlotDefinition[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return null;
+  }
+  const parsed = checklistSlotsArraySchema.safeParse(raw);
+  if (!parsed.success || parsed.data.length === 0) {
+    return null;
+  }
+  return parsed.data.map((slot) => ({
+    slot_key: slot.slot_key,
+    label: slot.label,
+    ...(slot.description && slot.description.length > 0
+      ? { description: slot.description }
+      : {}),
+    required: slot.required,
+  }));
+}
+
+export const reviewChecklistSlotSchema = z.object({
+  decision: z.enum(["approved", "replacement_requested"]),
+  review_note: z
+    .string()
+    .trim()
+    .max(
+      MAX_REVIEW_NOTE_CHARS,
+      `Review note must be ${MAX_REVIEW_NOTE_CHARS} characters or fewer.`,
+    )
+    .regex(
+      NO_CONTROL_CHARS_REGEX,
+      "Review note contains invalid control characters.",
+    )
+    .nullable()
+    .optional(),
+});
+
 export const createDropboxSchema = z
   .object({
     title: z
@@ -196,6 +338,7 @@ export const createDropboxSchema = z
       .max(MAX_TTL_SECONDS)
       .default(MAX_TTL_SECONDS),
     intake_schema: dropboxIntakeSchema.nullable().optional(),
+    checklist_slots: checklistSlotsArraySchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (
@@ -216,6 +359,16 @@ export const createDropboxSchema = z
         message: "Only organization dropboxes can be listed on the Firm Portal.",
       });
     }
+    if (
+      data.checklist_slots &&
+      data.checklist_slots.length > data.max_submissions
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["max_submissions"],
+        message: `max_submissions (${data.max_submissions}) must be at least the number of checklist slots (${data.checklist_slots.length}).`,
+      });
+    }
   });
 
 export const dropboxInitSchema = z
@@ -228,6 +381,11 @@ export const dropboxInitSchema = z
       .min(MIN_TTL_SECONDS)
       .max(MAX_TTL_SECONDS)
       .default(DEFAULT_TTL_SECONDS),
+    checklist_slot_id: z
+      .string()
+      .uuid("Invalid checklist slot identifier.")
+      .nullable()
+      .optional(),
   })
   .superRefine((data, ctx) => {
     const expectedChunks = calculateChunkCount(data.total_size_bytes);

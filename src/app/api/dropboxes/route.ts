@@ -2,8 +2,10 @@ import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
 import {
+  type ChecklistSlotStatus,
   computeLiveDropboxStatus,
   createDropboxSchema,
+  type DropboxChecklistSlotOwner,
   parseStoredIntakeSchema,
 } from "@/lib/dropboxes/validation";
 import {
@@ -114,6 +116,7 @@ export async function POST(request: Request): Promise<Response> {
     max_submissions,
     ttl_seconds,
     intake_schema,
+    checklist_slots,
   } = parsed.data;
 
   const reminderConfig = validateReminderConfig({
@@ -267,9 +270,14 @@ export async function POST(request: Request): Promise<Response> {
 
   const effectiveListedOnPortal = Boolean(orgId && listed_on_portal);
 
-  let row: CreatedDropboxRow | undefined;
+  let createdData:
+    | {
+        row: CreatedDropboxRow;
+        checklistSlots: DropboxChecklistSlotOwner[];
+      }
+    | undefined;
   try {
-    row = await withTransaction(async (client) => {
+    createdData = await withTransaction(async (client) => {
       let resolvedBatchId: string | null = null;
       if (batch_id) {
         const batchRes = await client.query<{
@@ -396,7 +404,78 @@ export async function POST(request: Request): Promise<Response> {
           ttl_seconds,
         ],
       );
-      return result.rows[0];
+      const insertedRow = result.rows[0];
+      if (!insertedRow) {
+        return undefined;
+      }
+
+      const insertedSlots: DropboxChecklistSlotOwner[] = [];
+      if (checklist_slots && checklist_slots.length > 0) {
+        for (let idx = 0; idx < checklist_slots.length; idx++) {
+          const slot = checklist_slots[idx]!;
+          const slotRes = await client.query<{
+            id: string;
+            slot_key: string;
+            label: string;
+            description: string | null;
+            required: boolean;
+            sort_order: number;
+            status: ChecklistSlotStatus;
+            latest_transfer_id: string | null;
+            review_note: string | null;
+            reviewed_at: Date | null;
+            updated_at: Date;
+          }>(
+            `INSERT INTO dropbox_checklist_slots (
+               dropbox_id,
+               slot_key,
+               label,
+               description,
+               required,
+               sort_order
+             )
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING
+               id,
+               slot_key,
+               label,
+               description,
+               required,
+               sort_order,
+               status,
+               latest_transfer_id,
+               review_note,
+               reviewed_at,
+               updated_at`,
+            [
+              insertedRow.id,
+              slot.slot_key,
+              slot.label,
+              slot.description?.trim() ? slot.description.trim() : null,
+              slot.required,
+              idx,
+            ],
+          );
+          const s = slotRes.rows[0];
+          if (s) {
+            insertedSlots.push({
+              id: s.id,
+              slotKey: s.slot_key,
+              label: s.label,
+              description: s.description,
+              required: s.required,
+              sortOrder: s.sort_order,
+              status: s.status,
+              reviewNote: s.review_note,
+              latestTransferId: s.latest_transfer_id,
+              reviewedAt: s.reviewed_at ? s.reviewed_at.toISOString() : null,
+              updatedAt: s.updated_at.toISOString(),
+            });
+          }
+        }
+      }
+
+      return { row: insertedRow, checklistSlots: insertedSlots };
     });
   } catch (err) {
     if (err instanceof DropboxBatchError) {
@@ -404,6 +483,8 @@ export async function POST(request: Request): Promise<Response> {
     }
     throw err;
   }
+  const row = createdData?.row;
+  const createdChecklistSlots = createdData?.checklistSlots ?? [];
   if (!row) {
     return jsonNoStore({ error: "Failed to create dropbox." }, 500);
   }
@@ -433,6 +514,9 @@ export async function POST(request: Request): Promise<Response> {
         maxSubmissions: row.max_submissions,
         submissionCount: row.submission_count,
         intakeSchema: parseStoredIntakeSchema(row.intake_schema_json),
+        ...(createdChecklistSlots.length > 0
+          ? { checklistSlots: createdChecklistSlots }
+          : {}),
         status: row.status,
         liveStatus: computeLiveDropboxStatus({
           status: row.status,

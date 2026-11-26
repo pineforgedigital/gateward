@@ -1,6 +1,9 @@
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
-import { parseStoredIntakeSchema } from "@/lib/dropboxes/validation";
+import {
+  parseStoredChecklistSlots,
+  parseStoredIntakeSchema,
+} from "@/lib/dropboxes/validation";
 import type { MatterListItem } from "@/lib/matters/validation";
 import {
   type EffectiveOrgPolicy,
@@ -161,6 +164,7 @@ interface TemplateWorkspaceRow {
   max_submissions: number | null;
   quorum_threshold: number | null;
   intake_schema_json: unknown;
+  checklist_slots_json: unknown;
   created_at: Date;
   updated_at: Date;
 }
@@ -275,6 +279,7 @@ export async function listAccessibleTemplatesForUser(
        rt.max_submissions,
        rt.quorum_threshold,
        rt.intake_schema_json,
+       rt.checklist_slots_json,
        rt.created_at,
        rt.updated_at
      FROM request_templates rt
@@ -314,6 +319,7 @@ export async function listAccessibleTemplatesForUser(
     max_submissions: row.max_submissions,
     quorum_threshold: row.quorum_threshold,
     intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
+    checklist_slots: parseStoredChecklistSlots(row.checklist_slots_json),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   }));

@@ -38,6 +38,7 @@ import {
   TRANSFER_LABEL_MAX_CHARS,
 } from "@/lib/crypto";
 import {
+  type ChecklistSlotDefinition,
   DEFAULT_DROPBOX_MAX_SIZE_BYTES,
   type DropboxIntakeField,
   type DropboxSummaryItem,
@@ -178,6 +179,7 @@ export function BulkDispatchTab({
   const [dropboxTtlDays, setDropboxTtlDays] = useState(7);
   const [dropboxQuorum, setDropboxQuorum] = useState<string>("");
   const [dropboxIntakeSchema, setDropboxIntakeSchema] = useState<readonly DropboxIntakeField[]>([]);
+  const [dropboxChecklistSlots, setDropboxChecklistSlots] = useState<readonly ChecklistSlotDefinition[]>([]);
   const [customInviteNote, setCustomInviteNote] = useState("");
 
   // Dispatch execution & history state
@@ -340,7 +342,9 @@ export function BulkDispatchTab({
       setPinEnabled(clamped.requirePin);
       setRequireAttestation(clamped.requireAttestation);
     } else {
-      setDropboxMaxSubmissions(clamped.maxSubmissions ?? 10);
+      setDropboxMaxSubmissions(
+        Math.max(clamped.maxSubmissions ?? 10, clamped.checklistSlots.length || 1),
+      );
       setDropboxTtlDays(
         Math.max(1, Math.min(7, Math.round(clamped.ttlSeconds / 86400))),
       );
@@ -348,6 +352,7 @@ export function BulkDispatchTab({
         clamped.quorumThreshold ? String(clamped.quorumThreshold) : "",
       );
       setDropboxIntakeSchema(clamped.intakeSchema);
+      setDropboxChecklistSlots(clamped.checklistSlots);
     }
 
     setPolicyClampedNotice(
@@ -442,6 +447,7 @@ export function BulkDispatchTab({
               quorumThreshold:
                 selectedOrgId && dropboxQuorum ? Number(dropboxQuorum) : null,
               intakeSchema: dropboxIntakeSchema,
+              checklistSlots: dropboxChecklistSlots,
               customNote: customInviteNote.trim(),
               onRowProgress: updateRowProgress,
             });
@@ -587,8 +593,8 @@ export function BulkDispatchTab({
         ...(selectedOrgId ? { organization_id: selectedOrgId } : {}),
         ...(selectedMatterId ? { matter_id: selectedMatterId } : {}),
         ...(batchMode === "dropbox_invite" &&
-        dropboxStrategy === "shared" &&
-        sharedDropboxId
+          dropboxStrategy === "shared" &&
+          sharedDropboxId
           ? { target_dropbox_id: sharedDropboxId }
           : {}),
         ...(encryptedBatchLabelB64
@@ -606,8 +612,8 @@ export function BulkDispatchTab({
     if (!createRes.ok || !createJson?.batch) {
       setRunError(
         createJson?.message ??
-          createJson?.error ??
-          "Unable to create dispatch batch.",
+        createJson?.error ??
+        "Unable to create dispatch batch.",
       );
       return;
     }
@@ -662,11 +668,10 @@ export function BulkDispatchTab({
                 setSelectedTemplateId("");
                 setPolicyClampedNotice(null);
               }}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                batchMode === "transfer"
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
-                  : "text-muted hover:text-fg"
-              }`}
+              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${batchMode === "transfer"
+                ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                : "text-muted hover:text-fg"
+                }`}
             >
               Send files or secret
             </button>
@@ -680,11 +685,10 @@ export function BulkDispatchTab({
                 setSelectedTemplateId("");
                 setPolicyClampedNotice(null);
               }}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                batchMode === "dropbox_invite"
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
-                  : "text-muted hover:text-fg"
-              }`}
+              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${batchMode === "dropbox_invite"
+                ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                : "text-muted hover:text-fg"
+                }`}
             >
               Send dropbox invites
             </button>
@@ -768,7 +772,7 @@ export function BulkDispatchTab({
                 label="Private batch label (encrypted)"
                 labelAction={
                   !isUnlocked &&
-                  (canUnlockWithPassword || canUnlockWithPasskeyPrf) ? (
+                    (canUnlockWithPassword || canUnlockWithPasskeyPrf) ? (
                     <button
                       type="button"
                       onClick={openUnlockModal}
@@ -806,11 +810,10 @@ export function BulkDispatchTab({
                     type="button"
                     disabled={isRunning}
                     onClick={() => setPayloadMode("file")}
-                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
-                      payloadMode === "file"
-                        ? "bg-surface text-fg shadow-xs"
-                        : "text-muted hover:text-fg"
-                    }`}
+                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${payloadMode === "file"
+                      ? "bg-surface text-fg shadow-xs"
+                      : "text-muted hover:text-fg"
+                      }`}
                   >
                     File bundle
                   </button>
@@ -818,11 +821,10 @@ export function BulkDispatchTab({
                     type="button"
                     disabled={isRunning}
                     onClick={() => setPayloadMode("secret")}
-                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
-                      payloadMode === "secret"
-                        ? "bg-surface text-fg shadow-xs"
-                        : "text-muted hover:text-fg"
-                    }`}
+                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${payloadMode === "secret"
+                      ? "bg-surface text-fg shadow-xs"
+                      : "text-muted hover:text-fg"
+                      }`}
                   >
                     Text secret
                   </button>
@@ -897,7 +899,7 @@ export function BulkDispatchTab({
                   }
                   value={
                     selectedPreset.burnAfterView ||
-                    activePolicy?.forceBurnAfterView
+                      activePolicy?.forceBurnAfterView
                       ? "1"
                       : maxDownloads === null
                         ? ""
@@ -1003,11 +1005,10 @@ export function BulkDispatchTab({
                     type="button"
                     disabled={isRunning}
                     onClick={() => setDropboxStrategy("per_client")}
-                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
-                      dropboxStrategy === "per_client"
-                        ? "bg-elevated text-fg shadow-xs"
-                        : "text-muted hover:text-fg"
-                    }`}
+                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${dropboxStrategy === "per_client"
+                      ? "bg-elevated text-fg shadow-xs"
+                      : "text-muted hover:text-fg"
+                      }`}
                   >
                     New dropbox per client
                   </button>
@@ -1015,11 +1016,10 @@ export function BulkDispatchTab({
                     type="button"
                     disabled={isRunning}
                     onClick={() => setDropboxStrategy("shared")}
-                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
-                      dropboxStrategy === "shared"
-                        ? "bg-elevated text-fg shadow-xs"
-                        : "text-muted hover:text-fg"
-                    }`}
+                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${dropboxStrategy === "shared"
+                      ? "bg-elevated text-fg shadow-xs"
+                      : "text-muted hover:text-fg"
+                      }`}
                   >
                     Existing shared dropbox
                   </button>

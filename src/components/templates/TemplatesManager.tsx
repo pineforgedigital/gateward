@@ -20,7 +20,12 @@ import {
   Select,
 } from "@/components/ui";
 import { MAX_INTAKE_FIELDS } from "@/lib/crypto";
-import type { DropboxIntakeDraft } from "@/components/dropbox/types";
+import { ChecklistSlotsBuilder } from "@/components/dropbox/ChecklistSlotsBuilder";
+import {
+  type ChecklistSlotDraft,
+  type DropboxIntakeDraft,
+  normalizeChecklistDraftsToPayload,
+} from "@/components/dropbox/types";
 import { STARTER_TEMPLATE_PRESETS, type StarterTemplatePreset } from "@/lib/templates/presets";
 import {
   TEMPLATE_CATEGORIES,
@@ -105,6 +110,9 @@ export function TemplatesManager({
   const [requireAttestation, setRequireAttestation] = useState(false);
   const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
   const [intakeDrafts, setIntakeDrafts] = useState<DropboxIntakeDraft[]>([]);
+  const [checklistDrafts, setChecklistDrafts] = useState<ChecklistSlotDraft[]>(
+    [],
+  );
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
@@ -149,6 +157,11 @@ export function TemplatesManager({
               .filter((f) => f.label.length > 0)
           : [];
 
+      const normalizedChecklist =
+        targetKind === "dropbox"
+          ? normalizeChecklistDraftsToPayload(checklistDrafts)
+          : [];
+
       const res = await fetch("/api/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -165,9 +178,14 @@ export function TemplatesManager({
           ...(targetKind === "transfer" && burnAfterView
             ? { max_downloads: 1 }
             : {}),
-          ...(targetKind === "dropbox" ? { max_submissions: maxSubmissions } : {}),
+          ...(targetKind === "dropbox"
+            ? { max_submissions: Math.max(maxSubmissions, normalizedChecklist.length || 1) }
+            : {}),
           ...(targetKind === "dropbox" && normalizedIntake.length > 0
             ? { intake_schema: normalizedIntake }
+            : {}),
+          ...(targetKind === "dropbox" && normalizedChecklist.length > 0
+            ? { checklist_slots: normalizedChecklist }
             : {}),
         }),
       });
@@ -193,6 +211,7 @@ export function TemplatesManager({
       updateTemplates([payload.template, ...templates]);
       setName("");
       setIntakeDrafts([]);
+      setChecklistDrafts([]);
       setShowCreateForm(false);
     } catch (err) {
       setErrorMsg(
@@ -229,6 +248,9 @@ export function TemplatesManager({
             : {}),
           ...(preset.intake_schema.length > 0
             ? { intake_schema: preset.intake_schema }
+            : {}),
+          ...(preset.checklist_slots.length > 0
+            ? { checklist_slots: preset.checklist_slots }
             : {}),
         }),
       });
@@ -530,6 +552,36 @@ export function TemplatesManager({
                       </Button>
                     </div>
                   ))}
+
+                  <ChecklistSlotsBuilder
+                    slots={checklistDrafts}
+                    onAdd={() =>
+                      setChecklistDrafts((prev) => [
+                        ...prev,
+                        { label: "", description: "", required: true },
+                      ])
+                    }
+                    onUpdate={(idx, patch) =>
+                      setChecklistDrafts((prev) =>
+                        prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)),
+                      )
+                    }
+                    onMove={(idx, delta) =>
+                      setChecklistDrafts((prev) => {
+                        const target = idx + delta;
+                        if (target < 0 || target >= prev.length) return prev;
+                        const next = [...prev];
+                        const [moved] = next.splice(idx, 1);
+                        if (moved) next.splice(target, 0, moved);
+                        return next;
+                      })
+                    }
+                    onRemove={(idx) =>
+                      setChecklistDrafts((prev) =>
+                        prev.filter((_, i) => i !== idx),
+                      )
+                    }
+                  />
                 </div>
               )}
 
@@ -584,6 +636,9 @@ export function TemplatesManager({
                         {tpl.burn_after_view && <span>· Burn After View</span>}
                         {tpl.intake_schema && tpl.intake_schema.length > 0 && (
                           <span>· {tpl.intake_schema.length} intake prompts</span>
+                        )}
+                        {tpl.checklist_slots && tpl.checklist_slots.length > 0 && (
+                          <span>· {tpl.checklist_slots.length} checklist slots</span>
                         )}
                       </div>
                     </div>

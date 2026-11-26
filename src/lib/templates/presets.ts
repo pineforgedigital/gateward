@@ -1,4 +1,7 @@
-import type { DropboxIntakeField } from "@/lib/dropboxes/validation";
+import type {
+  ChecklistSlotDefinition,
+  DropboxIntakeField,
+} from "@/lib/dropboxes/validation";
 import type {
   TemplateCategory,
   TemplateTargetKind,
@@ -16,6 +19,7 @@ export interface StarterTemplatePreset {
   readonly max_downloads: number | null;
   readonly max_submissions: number | null;
   readonly intake_schema: readonly DropboxIntakeField[];
+  readonly checklist_slots: readonly ChecklistSlotDefinition[];
 }
 
 export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
@@ -23,7 +27,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     slug: "q4-tax-package",
     name: "Q4 Tax Package",
     description:
-      "7-day encrypted client dropbox requesting structured taxpayer entity details and W-2/K-1 uploads.",
+      "7-day encrypted client dropbox requesting structured taxpayer entity details and W-2/K-1 document slots.",
     category: "tax",
     target_kind: "dropbox",
     default_ttl_seconds: 604_800,
@@ -35,6 +39,26 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
       { key: "client_name", label: "Taxpayer or Entity Name", kind: "text", required: true },
       { key: "tax_year", label: "Tax Year", kind: "text", required: true },
       { key: "notes", label: "Additional Preparer Notes", kind: "textarea", required: false },
+    ],
+    checklist_slots: [
+      {
+        slot_key: "w2_1099_statements",
+        label: "W-2 / 1099 Income Statements",
+        description: "Upload PDFs or clear mobile scans of all wage and 1099 forms.",
+        required: true,
+      },
+      {
+        slot_key: "schedule_k1_packets",
+        label: "Schedule K-1 Packets",
+        description: "Partnership, S-Corp, or trust Schedule K-1 schedules if applicable.",
+        required: true,
+      },
+      {
+        slot_key: "signed_engagement_letter",
+        label: "Signed Engagement Letter",
+        description: "Countersigned tax engagement agreement for the current filing year.",
+        required: true,
+      },
     ],
   },
   {
@@ -50,12 +74,13 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     max_downloads: null,
     max_submissions: null,
     intake_schema: [],
+    checklist_slots: [],
   },
   {
     slug: "vendor-onboarding",
     name: "Vendor Onboarding Intake",
     description:
-      "7-day encrypted intake dropbox collecting W-9, banking, and security compliance packets.",
+      "7-day encrypted intake dropbox collecting W-9, Certificate of Insurance, and security compliance packets.",
     category: "vendor",
     target_kind: "dropbox",
     default_ttl_seconds: 604_800,
@@ -67,6 +92,26 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
       { key: "company_name", label: "Vendor Legal Name", kind: "text", required: true },
       { key: "billing_contact", label: "Billing Contact Email", kind: "text", required: true },
       { key: "compliance_scope", label: "SOC 2 / Insurance Notes", kind: "textarea", required: false },
+    ],
+    checklist_slots: [
+      {
+        slot_key: "irs_form_w9",
+        label: "Completed IRS Form W-9",
+        description: "Signed and dated current-year Form W-9.",
+        required: true,
+      },
+      {
+        slot_key: "certificate_of_insurance",
+        label: "Certificate of Insurance (COI)",
+        description: "Active general liability and cyber coverage certificate.",
+        required: true,
+      },
+      {
+        slot_key: "soc2_security_packet",
+        label: "SOC 2 Report or Security Questionnaire",
+        description: "Optional latest Type II report or vendor security attestation.",
+        required: false,
+      },
     ],
   },
   {
@@ -82,5 +127,6 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     max_downloads: 1,
     max_submissions: null,
     intake_schema: [],
+    checklist_slots: [],
   },
 ];

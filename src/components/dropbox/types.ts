@@ -1,4 +1,5 @@
 import type { BundleFileEntry, IntakeResponseEntry } from "@/lib/crypto";
+import type { ChecklistSlotDefinition } from "@/lib/dropboxes/validation";
 
 export const SIZE_OPTIONS = [
   { label: "50 MiB", bytes: 50 * 1024 * 1024 },
@@ -20,6 +21,50 @@ export interface DropboxIntakeDraft {
   label: string;
   kind: "text" | "textarea";
   required: boolean;
+}
+
+export interface ChecklistSlotDraft {
+  slotKey?: string;
+  label: string;
+  description: string;
+  required: boolean;
+}
+
+export function normalizeChecklistDraftsToPayload(
+  drafts: readonly ChecklistSlotDraft[],
+): ChecklistSlotDefinition[] {
+  const seenKeys = new Set<string>();
+  const result: ChecklistSlotDefinition[] = [];
+
+  for (let idx = 0; idx < drafts.length; idx++) {
+    const draft = drafts[idx]!;
+    const label = draft.label.trim();
+    if (!label) continue;
+
+    const baseKey =
+      draft.slotKey?.trim().toLowerCase() ||
+      label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 32) ||
+      `slot_${idx + 1}`;
+    let slotKey = baseKey.replace(/[^a-z0-9_]/g, "_").slice(0, 32) || `slot_${idx + 1}`;
+    if (seenKeys.has(slotKey)) {
+      slotKey = `${slotKey.slice(0, 34)}_${idx + 1}`;
+    }
+    seenKeys.add(slotKey);
+
+    const description = draft.description.trim();
+    result.push({
+      slot_key: slotKey,
+      label,
+      ...(description ? { description } : {}),
+      required: draft.required,
+    });
+  }
+
+  return result;
 }
 
 export interface CeremonyApprovalItem {

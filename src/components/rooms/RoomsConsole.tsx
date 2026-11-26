@@ -566,105 +566,112 @@ export function RoomsConsole({
     }
   }
 
-  async function handleUploadHostFile() {
-    if (!openedRoom || !selectedFile || isRoomBusy) return;
+  async function uploadSingleHostFile(targetFile: File) {
+    if (!openedRoom) return;
+    const itemId = crypto.randomUUID();
+    const chunkCount = calculateChunkCount(
+      targetFile.size,
+      CHUNK_SIZE_BYTES,
+    );
+    const initRes = await fetch(
+      `/api/rooms/${openedRoom.roomId}/items/init`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_id: itemId,
+          chunk_count: chunkCount,
+          total_size_bytes: targetFile.size,
+        }),
+      },
+    );
+    if (!initRes.ok) {
+      const err = (await initRes.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(
+        err?.error ?? "Failed to initialize file item upload.",
+      );
+    }
+    const initData = (await initRes.json()) as { upload_urls: string[] };
+    const subkeys = await deriveRoomItemKeys(
+      openedRoom.roomKey,
+      openedRoom.roomId,
+      itemId,
+      openedRoom.pinKey,
+    );
+
+    await uploadEncryptedChunksParallel({
+      source: fromBlob(targetFile),
+      payloadKey: subkeys.itemPayloadKey,
+      transferUuid: itemId,
+      chunkCount,
+      uploadUrls: initData.upload_urls,
+    });
+
+    const safeFilename = sanitizeBundleFilename(targetFile.name);
+    const encMeta = await encryptRoomItemMetadata(
+      {
+        version: 1,
+        kind: "file",
+        filename: safeFilename,
+        mimeType: targetFile.type || "application/octet-stream",
+        originalSizeBytes: targetFile.size,
+        chunkCount,
+        chunkSizeBytes: CHUNK_SIZE_BYTES,
+      },
+      subkeys.itemMetaKey,
+      openedRoom.roomId,
+      itemId,
+    );
+
+    const completeRes = await fetch(
+      `/api/rooms/${openedRoom.roomId}/items/${itemId}/complete`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
+      },
+    );
+    if (!completeRes.ok) {
+      const err = (await completeRes.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(err?.error ?? "Failed to finalize room file upload.");
+    }
+    const compData = (await completeRes.json()) as {
+      item: RawServerRoomItem;
+    };
+    setOpenedRoom((prev) =>
+      prev
+        ? {
+            ...prev,
+            items: [
+              ...prev.items,
+              {
+                id: compData.item.id,
+                seq: compData.item.seq,
+                authorRole: compData.item.author_role,
+                kind: "file",
+                createdAt: compData.item.created_at,
+                filename: safeFilename,
+                originalSizeBytes: targetFile.size,
+                chunkCount,
+              },
+            ],
+          }
+        : prev,
+    );
+  }
+
+  async function handleUploadHostFiles(filesToSend: readonly File[]) {
+    if (!openedRoom || filesToSend.length === 0 || isRoomBusy) return;
     setIsRoomBusy(true);
     setErrorMsg(null);
     try {
-      const itemId = crypto.randomUUID();
-      const chunkCount = calculateChunkCount(
-        selectedFile.size,
-        CHUNK_SIZE_BYTES,
-      );
-      const initRes = await fetch(
-        `/api/rooms/${openedRoom.roomId}/items/init`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            item_id: itemId,
-            chunk_count: chunkCount,
-            total_size_bytes: selectedFile.size,
-          }),
-        },
-      );
-      if (!initRes.ok) {
-        const err = (await initRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(
-          err?.error ?? "Failed to initialize file item upload.",
-        );
+      for (const f of filesToSend) {
+        await uploadSingleHostFile(f);
       }
-      const initData = (await initRes.json()) as { upload_urls: string[] };
-      const subkeys = await deriveRoomItemKeys(
-        openedRoom.roomKey,
-        openedRoom.roomId,
-        itemId,
-        openedRoom.pinKey,
-      );
-
-      await uploadEncryptedChunksParallel({
-        source: fromBlob(selectedFile),
-        payloadKey: subkeys.itemPayloadKey,
-        transferUuid: itemId,
-        chunkCount,
-        uploadUrls: initData.upload_urls,
-      });
-
-      const safeFilename = sanitizeBundleFilename(selectedFile.name);
-      const encMeta = await encryptRoomItemMetadata(
-        {
-          version: 1,
-          kind: "file",
-          filename: safeFilename,
-          mimeType: selectedFile.type || "application/octet-stream",
-          originalSizeBytes: selectedFile.size,
-          chunkCount,
-          chunkSizeBytes: CHUNK_SIZE_BYTES,
-        },
-        subkeys.itemMetaKey,
-        openedRoom.roomId,
-        itemId,
-      );
-
-      const completeRes = await fetch(
-        `/api/rooms/${openedRoom.roomId}/items/${itemId}/complete`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
-        },
-      );
-      if (!completeRes.ok) {
-        const err = (await completeRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Failed to finalize room file upload.");
-      }
-      const compData = (await completeRes.json()) as {
-        item: RawServerRoomItem;
-      };
-      setOpenedRoom((prev) =>
-        prev
-          ? {
-              ...prev,
-              items: [
-                ...prev.items,
-                {
-                  id: compData.item.id,
-                  seq: compData.item.seq,
-                  authorRole: compData.item.author_role,
-                  kind: "file",
-                  createdAt: compData.item.created_at,
-                  filename: safeFilename,
-                  originalSizeBytes: selectedFile.size,
-                  chunkCount,
-                },
-              ],
-            }
-          : prev,
-      );
       setSelectedFile(null);
       await refreshRooms();
     } catch (err) {
@@ -674,6 +681,11 @@ export function RoomsConsole({
     } finally {
       setIsRoomBusy(false);
     }
+  }
+
+  async function handleUploadHostFile() {
+    if (!selectedFile) return;
+    await handleUploadHostFiles([selectedFile]);
   }
 
   async function handleDownloadRoomFile(item: DecryptedRoomItemView) {
@@ -995,6 +1007,7 @@ export function RoomsConsole({
           isRoomBusy={isRoomBusy}
           onPostNote={(e) => void handlePostHostNote(e)}
           onUploadFile={() => void handleUploadHostFile()}
+          onUploadCapturedFiles={(files) => void handleUploadHostFiles(files)}
           onDownloadFile={(item) => void handleDownloadRoomFile(item)}
           onCloseWorkspace={closeWorkspace}
           onBurnRoom={(id) => void handleBurnRoom(id)}

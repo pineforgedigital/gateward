@@ -1,6 +1,7 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import {
   Badge,
   Button,
@@ -46,6 +47,7 @@ interface RoomWorkspacePanelProps {
   isRoomBusy: boolean;
   onPostNote: (e: FormEvent<HTMLFormElement>) => void;
   onUploadFile: () => void;
+  onUploadCapturedFiles?: (files: File[]) => void;
   onDownloadFile: (item: DecryptedRoomItemView) => void;
   onCloseWorkspace: () => void;
   onBurnRoom: (roomId: string) => void;
@@ -60,10 +62,12 @@ export function RoomWorkspacePanel({
   isRoomBusy,
   onPostNote,
   onUploadFile,
+  onUploadCapturedFiles,
   onDownloadFile,
   onCloseWorkspace,
   onBurnRoom,
 }: RoomWorkspacePanelProps) {
+  const [showCaptureModal, setShowCaptureModal] = useState(false);
   return (
     <Card className="border-accent/40">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
@@ -180,17 +184,40 @@ export function RoomWorkspacePanel({
             onChange={(e) => onSelectedFileChange(e.target.files?.[0] ?? null)}
             className="text-xs text-fg-secondary file:mr-3 file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg hover:file:border-accent/60"
           />
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={isRoomBusy || !selectedFile}
-            onClick={onUploadFile}
-          >
-            Encrypt &amp; Upload File
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onUploadCapturedFiles && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isRoomBusy}
+                onClick={() => setShowCaptureModal(true)}
+              >
+                Take photo / scan pages
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isRoomBusy || !selectedFile}
+              onClick={onUploadFile}
+            >
+              Encrypt &amp; Upload File
+            </Button>
+          </div>
         </div>
       </CardContent>
+
+      {onUploadCapturedFiles && (
+        <DocumentCaptureModal
+          isOpen={showCaptureModal}
+          onClose={() => setShowCaptureModal(false)}
+          maxBytes={100 * 1024 * 1024}
+          title="Scan pages directly into Exchange Room"
+          onConfirmFiles={(files) => onUploadCapturedFiles(files)}
+        />
+      )}
     </Card>
   );
 }

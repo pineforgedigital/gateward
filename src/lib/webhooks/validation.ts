@@ -6,6 +6,7 @@ export const WEBHOOK_EVENTS = [
   "transfer.burned",
   "transfer.pin_locked",
   "dropbox.submission_received",
+  "dropbox.slot_reviewed",
   "org.member_revoked",
   "room.created",
   "room.item_added",

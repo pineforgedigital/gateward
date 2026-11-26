@@ -1,6 +1,7 @@
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import {
+  type ChecklistSlotStatus,
   parseStoredIntakeSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
@@ -18,6 +19,8 @@ interface PublicDropboxRow {
   organization_id: string | null;
   quorum_threshold: number | null;
   max_size_bytes: string;
+  max_submissions: number;
+  submission_count: number;
   intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
@@ -28,6 +31,17 @@ interface PublicDropboxRow {
   team_org_name: string | null;
   team_brand_logo_url: string | null;
   team_brand_accent_hex: string | null;
+}
+
+interface PublicChecklistSlotRow {
+  id: string;
+  slot_key: string;
+  label: string;
+  description: string | null;
+  required: boolean;
+  sort_order: number;
+  status: ChecklistSlotStatus;
+  review_note: string | null;
 }
 
 interface TeamRecipientKeyRow {
@@ -59,6 +73,8 @@ export async function GET(
        d.organization_id,
        d.quorum_threshold,
        d.max_size_bytes,
+       d.max_submissions,
+       d.submission_count,
        d.intake_schema_json,
        d.expires_at,
        u.public_key AS owner_public_key,
@@ -83,7 +99,15 @@ export async function GET(
      WHERE d.id = $1
        AND d.status = 'active'
        AND d.expires_at > NOW()
-       AND d.submission_count < d.max_submissions
+       AND (
+         d.submission_count < d.max_submissions
+         OR EXISTS (
+           SELECT 1
+           FROM dropbox_checklist_slots s
+           WHERE s.dropbox_id = d.id
+             AND s.status = 'replacement_requested'
+         )
+       )
      LIMIT 1`,
     [id],
   );
@@ -92,6 +116,34 @@ export async function GET(
   if (!row || (customOrgId && row.organization_id !== customOrgId)) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
+
+  const slotsRes = await query<PublicChecklistSlotRow>(
+    `SELECT
+       id,
+       slot_key,
+       label,
+       description,
+       required,
+       sort_order,
+       status,
+       review_note
+     FROM dropbox_checklist_slots
+     WHERE dropbox_id = $1
+     ORDER BY sort_order ASC, created_at ASC`,
+    [row.id],
+  );
+  // Zero-knowledge guardrail: expose non-secret slot status & replacement reason only; never latest_transfer_id or filenames.
+  const checklistSlots = slotsRes.rows.map((s) => ({
+    id: s.id,
+    slot_key: s.slot_key,
+    label: s.label,
+    description: s.description,
+    required: s.required,
+    sort_order: s.sort_order,
+    status: s.status,
+    review_note: s.status === "replacement_requested" ? s.review_note : null,
+  }));
+  const acceptsNewSubmissions = row.submission_count < row.max_submissions;
 
   if (row.organization_id) {
     const recipientsRes = await query<TeamRecipientKeyRow>(
@@ -136,7 +188,9 @@ export async function GET(
       organization_name: branding.orgName ?? row.team_org_name,
       quorum_threshold: row.quorum_threshold,
       max_size_bytes: Number(row.max_size_bytes),
+      accepts_new_submissions: acceptsNewSubmissions,
       intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
+      checklist_slots: checklistSlots,
       expires_at: row.expires_at.toISOString(),
       owner_public_key: null,
       owner_key_version: null,
@@ -166,7 +220,9 @@ export async function GET(
     organization_name: null,
     quorum_threshold: null,
     max_size_bytes: Number(row.max_size_bytes),
+    accepts_new_submissions: acceptsNewSubmissions,
     intake_schema: parseStoredIntakeSchema(row.intake_schema_json),
+    checklist_slots: checklistSlots,
     expires_at: row.expires_at.toISOString(),
     owner_public_key: encodeBase64Url(new Uint8Array(row.owner_public_key)),
     owner_key_version: row.owner_key_version,

@@ -1,7 +1,9 @@
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import {
+  type ChecklistSlotStatus,
   computeLiveDropboxStatus,
+  type DropboxChecklistSlotOwner,
   type DropboxSummaryItem,
   type InboundTransferSummaryItem,
   parseStoredIntakeSchema,
@@ -33,6 +35,9 @@ interface InboundTransferRow {
   id: string;
   dropbox_id: string | null;
   dropbox_title: string | null;
+  checklist_slot_id: string | null;
+  checklist_slot_label: string | null;
+  checklist_slot_status: ChecklistSlotStatus | null;
   organization_id: string | null;
   organization_name: string | null;
   quorum_threshold: number | null;
@@ -115,6 +120,9 @@ export async function loadOwnerDropboxesWorkspace(
            t.id,
            t.dropbox_id,
            d.title AS dropbox_title,
+           t.checklist_slot_id,
+           dcs.label AS checklist_slot_label,
+           dcs.status AS checklist_slot_status,
            d.organization_id,
            o.name AS organization_name,
            d.quorum_threshold,
@@ -135,6 +143,7 @@ export async function loadOwnerDropboxesWorkspace(
            t.created_at
          FROM transfers t
          LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+         LEFT JOIN dropbox_checklist_slots dcs ON dcs.id = t.checklist_slot_id
          LEFT JOIN organizations o ON o.id = d.organization_id
          LEFT JOIN organization_members om
            ON om.organization_id = d.organization_id
@@ -162,6 +171,60 @@ export async function loadOwnerDropboxesWorkspace(
       loadUserActiveOrganizations(userId),
     ]);
 
+  const dropboxIds = dropboxesRes.rows.map((r) => r.id);
+  const slotsByDropboxId = new Map<string, DropboxChecklistSlotOwner[]>();
+  if (dropboxIds.length > 0) {
+    const slotsRes = await query<{
+      id: string;
+      dropbox_id: string;
+      slot_key: string;
+      label: string;
+      description: string | null;
+      required: boolean;
+      sort_order: number;
+      status: ChecklistSlotStatus;
+      latest_transfer_id: string | null;
+      review_note: string | null;
+      reviewed_at: Date | null;
+      updated_at: Date;
+    }>(
+      `SELECT
+         id,
+         dropbox_id,
+         slot_key,
+         label,
+         description,
+         required,
+         sort_order,
+         status,
+         latest_transfer_id,
+         review_note,
+         reviewed_at,
+         updated_at
+       FROM dropbox_checklist_slots
+       WHERE dropbox_id = ANY($1::uuid[])
+       ORDER BY sort_order ASC, created_at ASC`,
+      [dropboxIds],
+    );
+    for (const s of slotsRes.rows) {
+      const list = slotsByDropboxId.get(s.dropbox_id) ?? [];
+      list.push({
+        id: s.id,
+        slotKey: s.slot_key,
+        label: s.label,
+        description: s.description,
+        required: s.required,
+        sortOrder: s.sort_order,
+        status: s.status,
+        reviewNote: s.review_note,
+        latestTransferId: s.latest_transfer_id,
+        reviewedAt: s.reviewed_at ? s.reviewed_at.toISOString() : null,
+        updatedAt: s.updated_at.toISOString(),
+      });
+      slotsByDropboxId.set(s.dropbox_id, list);
+    }
+  }
+
   const now = new Date();
 
   const dropboxes: DropboxSummaryItem[] = dropboxesRes.rows.map((row) => ({
@@ -178,6 +241,7 @@ export async function loadOwnerDropboxesWorkspace(
     maxSubmissions: row.max_submissions,
     submissionCount: row.submission_count,
     intakeSchema: parseStoredIntakeSchema(row.intake_schema_json),
+    checklistSlots: slotsByDropboxId.get(row.id) ?? [],
     status: row.status,
     liveStatus: computeLiveDropboxStatus(
       { status: row.status, expiresAt: row.expires_at },
@@ -192,6 +256,9 @@ export async function loadOwnerDropboxesWorkspace(
       id: row.id,
       dropboxId: row.dropbox_id,
       dropboxTitle: row.dropbox_title,
+      checklistSlotId: row.checklist_slot_id,
+      checklistSlotLabel: row.checklist_slot_label,
+      checklistSlotStatus: row.checklist_slot_status,
       organizationId: row.organization_id,
       organizationName: row.organization_name,
       quorumThreshold: row.quorum_threshold,

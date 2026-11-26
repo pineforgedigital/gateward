@@ -26,6 +26,7 @@ export const RATE_LIMITS = {
   transferAck: { prefix: "transfer_ack", maxRequests: 10, windowSeconds: 300 },
   powChallengeIp: { prefix: "pow_challenge", maxRequests: 120, windowSeconds: 60 },
   dropboxPublic: { prefix: "dropbox_public", maxRequests: 120, windowSeconds: 60 },
+  dropboxSlotReview: { prefix: "dropbox_slot_review", maxRequests: 120, windowSeconds: 300 },
   roomInfo: { prefix: "room_info", maxRequests: 120, windowSeconds: 60 },
   roomAccess: { prefix: "room_access", maxRequests: 20, windowSeconds: 300 },
   roomWrite: { prefix: "room_write", maxRequests: 60, windowSeconds: 300 },

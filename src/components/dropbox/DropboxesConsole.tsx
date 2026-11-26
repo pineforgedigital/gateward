@@ -14,6 +14,7 @@ import {
   Input,
   KeyIcon,
   LockIcon,
+  Modal,
   ProgressBar,
   SectionHeader,
   StatusBadge,
@@ -41,6 +42,7 @@ import {
   zeroByteBuffers,
 } from "@/lib/crypto";
 import type {
+  ChecklistSlotStatus,
   DropboxIntakeField,
   DropboxSummaryItem,
   InboundTransferSummaryItem,
@@ -61,11 +63,13 @@ import { ActiveDropboxesTab } from "@/components/dropbox/ActiveDropboxesTab";
 import { CreateDropboxCard } from "@/components/dropbox/CreateDropboxCard";
 import { InboundSubmissionsTab } from "@/components/dropbox/InboundSubmissionsTab";
 import { QuorumCeremoniesTab } from "@/components/dropbox/QuorumCeremoniesTab";
-import type {
-  DecryptedDropboxBundle,
-  DropboxIntakeDraft,
-  DropboxTabId,
-  TransferCeremonyState,
+import {
+  normalizeChecklistDraftsToPayload,
+  type ChecklistSlotDraft,
+  type DecryptedDropboxBundle,
+  type DropboxIntakeDraft,
+  type DropboxTabId,
+  type TransferCeremonyState,
 } from "@/components/dropbox/types";
 
 interface DropboxesConsoleProps {
@@ -195,6 +199,23 @@ export function DropboxesConsole({
         }))
       : [],
   );
+  const [checklistDrafts, setChecklistDrafts] = useState<ChecklistSlotDraft[]>(
+    initClamped
+      ? initClamped.checklistSlots.map((s) => ({
+          slotKey: s.slot_key,
+          label: s.label,
+          description: s.description ?? "",
+          required: s.required,
+        }))
+      : [],
+  );
+  const [reviewBusySlotId, setReviewBusySlotId] = useState<string | null>(null);
+  const [replacementModalTarget, setReplacementModalTarget] = useState<{
+    dropboxId: string;
+    slotId: string;
+    slotLabel: string;
+  } | null>(null);
+  const [replacementNoteInput, setReplacementNoteInput] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
 
@@ -327,13 +348,23 @@ export function DropboxesConsole({
       setReminderOffsetHours("");
       setReminderEmail("");
     }
-    setMaxSubmissions(clamped.maxSubmissions ?? 10);
+    setMaxSubmissions(
+      Math.max(clamped.maxSubmissions ?? 10, clamped.checklistSlots.length || 1),
+    );
     setQuorumThreshold(clamped.quorumThreshold ?? null);
     setIntakeDrafts(
       clamped.intakeSchema.map((f) => ({
         label: f.label,
         kind: f.kind,
         required: f.required,
+      })),
+    );
+    setChecklistDrafts(
+      clamped.checklistSlots.map((s) => ({
+        slotKey: s.slot_key,
+        label: s.label,
+        description: s.description ?? "",
+        required: s.required,
       })),
     );
     setPolicyClampedNotice(
@@ -375,6 +406,9 @@ export function DropboxesConsole({
         })
         .filter((f) => f.label.length > 0);
 
+      const checklistSlotsPayload =
+        normalizeChecklistDraftsToPayload(checklistDrafts);
+
       const res = await fetch("/api/dropboxes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -393,10 +427,16 @@ export function DropboxesConsole({
               }
             : {}),
           max_size_bytes: maxSizeBytes,
-          max_submissions: maxSubmissions,
+          max_submissions: Math.max(
+            maxSubmissions,
+            checklistSlotsPayload.length || 1,
+          ),
           ttl_seconds: ttlSeconds,
           ...(intakeSchemaPayload.length > 0
             ? { intake_schema: intakeSchemaPayload }
+            : {}),
+          ...(checklistSlotsPayload.length > 0
+            ? { checklist_slots: checklistSlotsPayload }
             : {}),
         }),
       });
@@ -425,6 +465,7 @@ export function DropboxesConsole({
       setReminderOffsetHours("");
       setReminderEmail("");
       setIntakeDrafts([]);
+      setChecklistDrafts([]);
       setActiveTab("active");
     } catch (error) {
       setErrorMessage(
@@ -1072,6 +1113,84 @@ export function DropboxesConsole({
     }
   }
 
+  async function handleReviewChecklistSlot(
+    dropboxId: string,
+    slotId: string,
+    decision: "approved" | "replacement_requested",
+    reviewNote: string | null = null,
+  ) {
+    setReviewBusySlotId(slotId);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(
+        `/api/dropboxes/${dropboxId}/slots/${slotId}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision,
+            ...(reviewNote && reviewNote.trim()
+              ? { review_note: reviewNote.trim() }
+              : {}),
+          }),
+        },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+        slot?: {
+          id: string;
+          status: ChecklistSlotStatus;
+          reviewNote: string | null;
+          reviewedAt: string | null;
+          updatedAt: string;
+        };
+      } | null;
+
+      if (!res.ok || !payload?.slot) {
+        throw new Error(payload?.error ?? "Failed to update checklist slot status.");
+      }
+
+      const updated = payload.slot;
+      setDropboxes((prev) =>
+        prev.map((d) =>
+          d.id === dropboxId
+            ? {
+                ...d,
+                checklistSlots: (d.checklistSlots ?? []).map((s) =>
+                  s.id === slotId
+                    ? {
+                        ...s,
+                        status: updated.status,
+                        reviewNote: updated.reviewNote,
+                        reviewedAt: updated.reviewedAt,
+                        updatedAt: updated.updatedAt,
+                      }
+                    : s,
+                ),
+              }
+            : d,
+        ),
+      );
+      setInboundTransfers((prev) =>
+        prev.map((t) =>
+          t.checklistSlotId === slotId
+            ? { ...t, checklistSlotStatus: updated.status }
+            : t,
+        ),
+      );
+      setReplacementModalTarget(null);
+      setReplacementNoteInput("");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to review checklist slot.",
+      );
+    } finally {
+      setReviewBusySlotId(null);
+    }
+  }
+
   const quorumItems = inboundTransfers.filter(
     (item) =>
       item.quorumThreshold !== null &&
@@ -1089,10 +1208,18 @@ export function DropboxesConsole({
           dropboxes={dropboxes}
           origin={origin}
           nowMs={nowMs}
+          reviewBusySlotId={reviewBusySlotId}
           onCloseDropbox={(id) => void handleCloseDropbox(id)}
           onTogglePortalListing={(id, listed) =>
             void handleTogglePortalListing(id, listed)
           }
+          onApproveSlot={(dId, sId) =>
+            void handleReviewChecklistSlot(dId, sId, "approved")
+          }
+          onRequestReplacementSlot={(dId, sId, slotLabel) => {
+            setReplacementNoteInput("");
+            setReplacementModalTarget({ dropboxId: dId, slotId: sId, slotLabel });
+          }}
           onCopyError={setErrorMessage}
           onSwitchToInbound={() => setActiveTab("inbound")}
         />
@@ -1111,10 +1238,18 @@ export function DropboxesConsole({
           inboundTransfers={inboundTransfers}
           keysUnlocked={keysUnlocked}
           decryptingId={decryptingId}
+          reviewBusySlotId={reviewBusySlotId}
           nowMs={nowMs}
           onDecryptSubmission={(item) => void handleDecryptSubmission(item)}
           onOpenQuorumTab={handleOpenQuorumTab}
           onBurnSubmission={(id) => void handleBurnSubmission(id)}
+          onApproveSlot={(dId, sId) =>
+            void handleReviewChecklistSlot(dId, sId, "approved")
+          }
+          onRequestReplacementSlot={(dId, sId, slotLabel) => {
+            setReplacementNoteInput("");
+            setReplacementModalTarget({ dropboxId: dId, slotId: sId, slotLabel });
+          }}
         />
       ),
     },
@@ -1278,6 +1413,31 @@ export function DropboxesConsole({
         }
         onRemoveIntakeDraft={(idx) =>
           setIntakeDrafts((prev) => prev.filter((_, i) => i !== idx))
+        }
+        checklistDrafts={checklistDrafts}
+        onAddChecklistDraft={() =>
+          setChecklistDrafts((prev) => [
+            ...prev,
+            { label: "", description: "", required: true },
+          ])
+        }
+        onUpdateChecklistDraft={(idx, patch) =>
+          setChecklistDrafts((prev) =>
+            prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)),
+          )
+        }
+        onMoveChecklistDraft={(idx, delta) =>
+          setChecklistDrafts((prev) => {
+            const target = idx + delta;
+            if (target < 0 || target >= prev.length) return prev;
+            const next = [...prev];
+            const [moved] = next.splice(idx, 1);
+            if (moved) next.splice(target, 0, moved);
+            return next;
+          })
+        }
+        onRemoveChecklistDraft={(idx) =>
+          setChecklistDrafts((prev) => prev.filter((_, i) => i !== idx))
         }
         limits={limits}
         isCreating={isCreating}
@@ -1478,6 +1638,69 @@ export function DropboxesConsole({
         onChange={(nextId) => setActiveTab(nextId as DropboxTabId)}
         ariaLabel="Dropbox Console Sections"
       />
+
+      <Modal
+        isOpen={replacementModalTarget !== null}
+        onClose={() => {
+          if (!reviewBusySlotId) {
+            setReplacementModalTarget(null);
+            setReplacementNoteInput("");
+          }
+        }}
+        preventClose={Boolean(reviewBusySlotId)}
+        eyebrow="Checklist slot review"
+        title={
+          replacementModalTarget
+            ? `Request replacement for "${replacementModalTarget.slotLabel}"`
+            : "Request replacement"
+        }
+        description="This lets your client upload a clearer or updated document into this slot without consuming extra submission capacity."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={Boolean(reviewBusySlotId)}
+              onClick={() => {
+                setReplacementModalTarget(null);
+                setReplacementNoteInput("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              loading={Boolean(reviewBusySlotId)}
+              onClick={() => {
+                if (!replacementModalTarget) return;
+                void handleReviewChecklistSlot(
+                  replacementModalTarget.dropboxId,
+                  replacementModalTarget.slotId,
+                  "replacement_requested",
+                  replacementNoteInput,
+                );
+              }}
+            >
+              Request replacement
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <Input
+            id="replacement-review-note"
+            label="Optional short guidance note (240 chars max)"
+            maxLength={240}
+            value={replacementNoteInput}
+            onChange={(e) => setReplacementNoteInput(e.target.value)}
+            placeholder="e.g., Page 2 signature was cut off; please re-scan."
+          />
+          <p className="text-xs leading-relaxed text-muted">
+            This short note is displayed on the public upload link so your client knows what to fix. Keep it generic and do not include sensitive personal information.
+          </p>
+        </div>
+      </Modal>
     </div>
   );
 }

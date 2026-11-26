@@ -21,9 +21,11 @@ import type { PlanLimits } from "@/lib/entitlements/plans";
 import type { MatterListItem } from "@/lib/matters/validation";
 import type { ActiveOrgOption } from "@/lib/orgs/validation";
 import type { RequestTemplateItem } from "@/lib/templates/validation";
+import { ChecklistSlotsBuilder } from "@/components/dropbox/ChecklistSlotsBuilder";
 import {
   SIZE_OPTIONS,
   TTL_OPTIONS,
+  type ChecklistSlotDraft,
   type DropboxIntakeDraft,
 } from "@/components/dropbox/types";
 
@@ -66,6 +68,11 @@ interface CreateDropboxCardProps {
   onAddIntakeDraft: () => void;
   onUpdateIntakeDraft: (idx: number, patch: Partial<DropboxIntakeDraft>) => void;
   onRemoveIntakeDraft: (idx: number) => void;
+  checklistDrafts: ChecklistSlotDraft[];
+  onAddChecklistDraft: () => void;
+  onUpdateChecklistDraft: (idx: number, patch: Partial<ChecklistSlotDraft>) => void;
+  onMoveChecklistDraft: (idx: number, delta: -1 | 1) => void;
+  onRemoveChecklistDraft: (idx: number) => void;
   limits: PlanLimits;
   isCreating: boolean;
   upgradeNotice: string | null;
@@ -105,6 +112,11 @@ export function CreateDropboxCard({
   onAddIntakeDraft,
   onUpdateIntakeDraft,
   onRemoveIntakeDraft,
+  checklistDrafts,
+  onAddChecklistDraft,
+  onUpdateChecklistDraft,
+  onMoveChecklistDraft,
+  onRemoveChecklistDraft,
   limits,
   isCreating,
   upgradeNotice,
@@ -395,6 +407,16 @@ export function CreateDropboxCard({
                 </Button>
               </div>
             ))}
+          </div>
+
+          <div className="sm:col-span-4">
+            <ChecklistSlotsBuilder
+              slots={checklistDrafts}
+              onAdd={onAddChecklistDraft}
+              onUpdate={onUpdateChecklistDraft}
+              onMove={onMoveChecklistDraft}
+              onRemove={onRemoveChecklistDraft}
+            />
           </div>
 
           <div className="flex items-end sm:col-span-4 sm:justify-end">

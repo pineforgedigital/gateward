@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   sender_id UUID REFERENCES users(id) ON DELETE SET NULL,     -- NULL for accountless inbound dropbox uploads
   recipient_id UUID REFERENCES users(id) ON DELETE SET NULL,  -- Set for Inbound Dropboxes & Verified Contacts
   dropbox_id UUID REFERENCES dropboxes(id) ON DELETE SET NULL,
+  checklist_slot_id UUID,
   matter_id UUID,
   batch_id UUID,
   direction TEXT NOT NULL CHECK (direction IN ('outbound_link', 'inbound_dropbox', 'contact_drop')),
@@ -426,6 +427,7 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'webhook.created',
       'webhook.deleted',
       'dropbox.closed',
+      'dropbox.slot_reviewed',
       'session.revoked',
       'password.changed',
       'password.reset_email',
@@ -720,6 +722,7 @@ CREATE TABLE IF NOT EXISTS request_templates (
     quorum_threshold IS NULL OR (quorum_threshold >= 2 AND quorum_threshold <= 10)
   ),
   intake_schema_json JSONB,
+  checklist_slots_json JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -786,3 +789,43 @@ CREATE INDEX IF NOT EXISTS idx_transfers_batch_id
 CREATE INDEX IF NOT EXISTS idx_dropboxes_batch_id
   ON dropboxes(batch_id, created_at ASC)
   WHERE batch_id IS NOT NULL;
+
+-- 27. M17 Smart Client Intake Checklist Slots
+CREATE TABLE IF NOT EXISTS dropbox_checklist_slots (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dropbox_id UUID NOT NULL REFERENCES dropboxes(id) ON DELETE CASCADE,
+  slot_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  description TEXT,
+  required BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'submitted', 'approved', 'replacement_requested')),
+  latest_transfer_id UUID REFERENCES transfers(id) ON DELETE SET NULL,
+  review_note TEXT,
+  reviewed_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (dropbox_id, slot_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dropbox_checklist_slots_dropbox_order
+  ON dropbox_checklist_slots(dropbox_id, sort_order ASC);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'transfers'::regclass
+      AND conname = 'transfers_checklist_slot_id_fkey'
+  ) THEN
+    ALTER TABLE transfers
+      ADD CONSTRAINT transfers_checklist_slot_id_fkey
+      FOREIGN KEY (checklist_slot_id) REFERENCES dropbox_checklist_slots(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_transfers_checklist_slot_id
+  ON transfers(checklist_slot_id)
+  WHERE checklist_slot_id IS NOT NULL;

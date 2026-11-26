@@ -1,6 +1,7 @@
 import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import {
+  type ChecklistSlotStatus,
   dropboxInitSchema,
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
@@ -22,6 +23,8 @@ interface ActiveDropboxRow {
   quorum_threshold: number | null;
   owner_key_version: number;
   max_size_bytes: string;
+  max_submissions: number;
+  submission_count: number;
 }
 
 interface TeamRecipientRow {
@@ -86,13 +89,23 @@ export async function POST(
          ),
          1
        )::int AS owner_key_version,
-       d.max_size_bytes
+       d.max_size_bytes,
+       d.max_submissions,
+       d.submission_count
      FROM dropboxes d
      LEFT JOIN organizations o ON o.id = d.organization_id
      WHERE d.id = $1
        AND d.status = 'active'
        AND d.expires_at > NOW()
-       AND d.submission_count < d.max_submissions
+       AND (
+         d.submission_count < d.max_submissions
+         OR EXISTS (
+           SELECT 1
+           FROM dropbox_checklist_slots s
+           WHERE s.dropbox_id = d.id
+             AND s.status = 'replacement_requested'
+         )
+       )
      LIMIT 1`,
     [id],
   );
@@ -103,12 +116,57 @@ export async function POST(
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 
-  const { chunk_count, total_size_bytes, ttl_seconds } = parsed.data;
+  const {
+    chunk_count,
+    total_size_bytes,
+    ttl_seconds,
+    checklist_slot_id = null,
+  } = parsed.data;
   if (total_size_bytes > Number(dropbox.max_size_bytes)) {
     return jsonNoStore(
       { error: "File exceeds this dropbox's maximum size limit." },
       413,
     );
+  }
+
+  let resolvedSlotId: string | null = null;
+  if (checklist_slot_id) {
+    const slotRes = await query<{
+      id: string;
+      status: ChecklistSlotStatus;
+    }>(
+      `SELECT id, status
+       FROM dropbox_checklist_slots
+       WHERE id = $1
+         AND dropbox_id = $2
+       LIMIT 1`,
+      [checklist_slot_id, dropbox.id],
+    );
+    const slot = slotRes.rows[0];
+    if (!slot) {
+      return jsonNoStore(
+        { error: "Checklist slot does not belong to this dropbox." },
+        400,
+      );
+    }
+    if (slot.status === "approved") {
+      return jsonNoStore(
+        {
+          error: "This document slot has already been approved.",
+          code: "SLOT_ALREADY_APPROVED",
+        },
+        409,
+      );
+    }
+    if (
+      dropbox.submission_count >= dropbox.max_submissions &&
+      slot.status !== "replacement_requested"
+    ) {
+      return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
+    }
+    resolvedSlotId = slot.id;
+  } else if (dropbox.submission_count >= dropbox.max_submissions) {
+    return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 
   let teamRecipients:
@@ -159,6 +217,7 @@ export async function POST(
          sender_id,
          recipient_id,
          dropbox_id,
+         checklist_slot_id,
          matter_id,
          storage_org_id,
          direction,
@@ -175,18 +234,20 @@ export async function POST(
          $2,
          $3,
          $4,
-         'inbound_dropbox',
          $5,
+         'inbound_dropbox',
          $6,
          $7,
+         $8,
          FALSE,
          'pending',
-         NOW() + make_interval(secs => $8)
+         NOW() + make_interval(secs => $9)
        )
        RETURNING id, expires_at`,
       [
         anchorRecipientId,
         dropbox.id,
+        resolvedSlotId,
         dropbox.matter_id,
         storageOrgId,
         Buffer.alloc(0),

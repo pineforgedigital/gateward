@@ -16,20 +16,26 @@ interface InboundSubmissionsTabProps {
   inboundTransfers: InboundTransferSummaryItem[];
   keysUnlocked: boolean;
   decryptingId: string | null;
+  reviewBusySlotId?: string | null;
   nowMs: number;
   onDecryptSubmission: (item: InboundTransferSummaryItem) => void;
   onOpenQuorumTab: (transferId: string) => void;
   onBurnSubmission: (transferId: string) => void;
+  onApproveSlot?: (dropboxId: string, slotId: string) => void;
+  onRequestReplacementSlot?: (dropboxId: string, slotId: string, slotLabel: string) => void;
 }
 
 export function InboundSubmissionsTab({
   inboundTransfers,
   keysUnlocked,
   decryptingId,
+  reviewBusySlotId = null,
   nowMs,
   onDecryptSubmission,
   onOpenQuorumTab,
   onBurnSubmission,
+  onApproveSlot,
+  onRequestReplacementSlot,
 }: InboundSubmissionsTabProps) {
   if (inboundTransfers.length === 0) {
     return (
@@ -79,6 +85,24 @@ export function InboundSubmissionsTab({
                   {isQuorumItem && (
                     <Badge variant="warning">
                       {item.quorumThreshold}-of-N Quorum
+                    </Badge>
+                  )}
+                  {item.checklistSlotLabel && (
+                    <Badge
+                      variant={
+                        item.checklistSlotStatus === "approved"
+                          ? "success"
+                          : item.checklistSlotStatus === "replacement_requested"
+                            ? "warning"
+                            : "accent"
+                      }
+                    >
+                      Slot: {item.checklistSlotLabel}
+                      {item.checklistSlotStatus === "approved"
+                        ? " (Approved)"
+                        : item.checklistSlotStatus === "replacement_requested"
+                          ? " (Replacement requested)"
+                          : ""}
                     </Badge>
                   )}
                   <span className="font-mono text-xs text-muted">{item.id}</span>
@@ -134,6 +158,48 @@ export function InboundSubmissionsTab({
                         Revoke / Burn
                       </Button>
                     )}
+                    {item.dropboxId &&
+                      item.checklistSlotId &&
+                      item.canBurn &&
+                      (item.checklistSlotStatus === "submitted" ||
+                        item.checklistSlotStatus === "replacement_requested") && (
+                        <>
+                          {onApproveSlot && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              loading={reviewBusySlotId === item.checklistSlotId}
+                              disabled={reviewBusySlotId === item.checklistSlotId}
+                              onClick={() =>
+                                onApproveSlot(
+                                  item.dropboxId!,
+                                  item.checklistSlotId!,
+                                )
+                              }
+                            >
+                              Approve slot
+                            </Button>
+                          )}
+                          {onRequestReplacementSlot && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={reviewBusySlotId === item.checklistSlotId}
+                              onClick={() =>
+                                onRequestReplacementSlot(
+                                  item.dropboxId!,
+                                  item.checklistSlotId!,
+                                  item.checklistSlotLabel ?? "Document slot",
+                                )
+                              }
+                            >
+                              Request replacement
+                            </Button>
+                          )}
+                        </>
+                      )}
                   </>
                 )}
               </div>

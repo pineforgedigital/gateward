@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  type ChecklistSlotDefinition,
+  checklistSlotsArraySchema,
   type DropboxIntakeField,
   dropboxIntakeSchema,
 } from "@/lib/dropboxes/validation";
@@ -66,6 +68,7 @@ export const createTemplateSchema = z
       .nullable()
       .optional(),
     intake_schema: dropboxIntakeSchema.nullable().optional(),
+    checklist_slots: checklistSlotsArraySchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.burn_after_view && data.max_downloads && data.max_downloads > 1) {
@@ -98,6 +101,17 @@ export const createTemplateSchema = z
         code: "custom",
         path: ["intake_schema"],
         message: "Structured intake prompts apply only to Dropbox templates.",
+      });
+    }
+    if (
+      data.checklist_slots &&
+      data.checklist_slots.length > 0 &&
+      data.target_kind !== "dropbox"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["checklist_slots"],
+        message: "Checklist document slots apply only to Dropbox templates.",
       });
     }
   });
@@ -142,6 +156,7 @@ export const updateTemplateSchema = z
       .nullable()
       .optional(),
     intake_schema: dropboxIntakeSchema.nullable().optional(),
+    checklist_slots: checklistSlotsArraySchema.nullable().optional(),
   })
   .refine(
     (d) => Object.keys(d).length > 0,
@@ -164,6 +179,7 @@ export interface RequestTemplateItem {
   readonly max_submissions: number | null;
   readonly quorum_threshold: number | null;
   readonly intake_schema: DropboxIntakeField[] | null;
+  readonly checklist_slots?: ChecklistSlotDefinition[] | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -177,6 +193,7 @@ export interface ClampedTemplateDefaults {
   readonly maxSubmissions: number | null;
   readonly quorumThreshold: number | null;
   readonly intakeSchema: DropboxIntakeField[];
+  readonly checklistSlots: ChecklistSlotDefinition[];
   readonly clampedByPolicy: boolean;
 }
 
@@ -195,6 +212,7 @@ export function clampTemplateDefaultsWithPolicy(
     | "max_submissions"
     | "quorum_threshold"
     | "intake_schema"
+    | "checklist_slots"
   >,
   policy: EffectiveOrgPolicy | null,
 ): ClampedTemplateDefaults {
@@ -232,6 +250,7 @@ export function clampTemplateDefaultsWithPolicy(
     maxSubmissions: template.max_submissions,
     quorumThreshold: template.quorum_threshold,
     intakeSchema: template.intake_schema ?? [],
+    checklistSlots: template.checklist_slots ?? [],
     clampedByPolicy,
   };
 }
