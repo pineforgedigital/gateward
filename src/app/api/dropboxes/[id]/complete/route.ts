@@ -128,7 +128,12 @@ export async function POST(
         quorum_threshold: number | null;
       }>(
         `UPDATE dropboxes
-         SET submission_count = submission_count + 1
+         SET submission_count = submission_count + 1,
+             reminder_email = NULL,
+             reminder_scrubbed_at = CASE
+               WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
+               ELSE reminder_scrubbed_at
+             END
          WHERE id = $1
            AND status = 'active'
            AND expires_at > NOW()

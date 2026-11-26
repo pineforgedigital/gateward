@@ -4,8 +4,10 @@ import {
   buildReceiptSigningInput,
   computeReceiptKeyId,
   type RoomShreddingReceipt,
+  type SignedAttestationEnvelope,
   type SignedRoomReceiptEnvelope,
   type SignedTransferReceiptEnvelope,
+  type TransferAttestationReceipt,
   type TransferShreddingReceipt,
 } from "@/lib/receipts/verify";
 
@@ -149,6 +151,34 @@ export async function signRoomReceipt(
 ): Promise<SignedRoomReceiptEnvelope> {
   const loaded = await loadReceiptSigningKeyPair(env);
   const receipt: RoomShreddingReceipt = {
+    ...input,
+    key_id: loaded.keyId,
+  };
+  const signingInput = buildReceiptSigningInput(receipt);
+  const sigBuf = await globalThis.crypto.subtle.sign(
+    "Ed25519",
+    loaded.privateKey,
+    signingInput,
+  );
+  return {
+    receipt,
+    algorithm: "Ed25519",
+    key_id: loaded.keyId,
+    public_key: loaded.rawPublicKeyB64u,
+    signature: encodeBase64Url(new Uint8Array(sigBuf)),
+  };
+}
+
+/**
+ * Signs a canonical recipient attestation certificate (`gateward-attestation-v1`)
+ * with Gateward's server Ed25519 key.
+ */
+export async function signTransferAttestation(
+  input: Omit<TransferAttestationReceipt, "key_id">,
+  env: Record<string, string | undefined> = process.env,
+): Promise<SignedAttestationEnvelope> {
+  const loaded = await loadReceiptSigningKeyPair(env);
+  const receipt: TransferAttestationReceipt = {
     ...input,
     key_id: loaded.keyId,
   };

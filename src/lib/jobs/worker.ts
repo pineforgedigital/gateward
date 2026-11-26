@@ -31,6 +31,39 @@ export function computeJobBackoffSeconds(attempt: number): number {
   return Math.min(3600, 30 * 4 ** (normalizedAttempt - 1));
 }
 
+async function scrubDeadLetterReminderEmail(
+  payloadJson: unknown,
+): Promise<void> {
+  if (
+    typeof payloadJson !== "object" ||
+    payloadJson === null ||
+    Array.isArray(payloadJson)
+  ) {
+    return;
+  }
+  const obj = payloadJson as { target_kind?: unknown; target_id?: unknown };
+  if (typeof obj.target_id !== "string") return;
+  if (obj.target_kind === "transfer") {
+    await query(
+      `UPDATE transfers
+       SET reminder_email = NULL,
+           reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+       WHERE id = $1
+         AND reminder_email IS NOT NULL`,
+      [obj.target_id],
+    );
+  } else if (obj.target_kind === "dropbox") {
+    await query(
+      `UPDATE dropboxes
+       SET reminder_email = NULL,
+           reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+       WHERE id = $1
+         AND reminder_email IS NOT NULL`,
+      [obj.target_id],
+    );
+  }
+}
+
 /**
  * Redacts PII fields from email.send payloads before returning dead-letter diagnostics.
  */
@@ -89,61 +122,84 @@ export async function claimNextJobs(
     Math.max(1, Math.floor(limit)),
   );
 
-  return withTransaction(async (client) => {
-    await client.query(
-      `UPDATE background_jobs
-       SET status = CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'failed' END,
-           run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE NOW() END,
-           locked_at = NULL,
-           locked_by = NULL,
-           payload_json = CASE WHEN attempts >= max_attempts AND job_type = 'email.send' THEN '{}'::jsonb ELSE payload_json END,
-           last_error = COALESCE(last_error, 'Worker lock expired after 5 minutes.')
-       WHERE status = 'running'
-         AND locked_at <= NOW() - INTERVAL '5 minutes'`,
-    );
+  const { claimedRows, deadLetterReminderPayloads } = await withTransaction(
+    async (client) => {
+      const expiredLocksRes = await client.query<{
+        status: string;
+        job_type: string;
+        payload_json: unknown;
+      }>(
+        `UPDATE background_jobs
+         SET status = CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'failed' END,
+             run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE NOW() END,
+             locked_at = NULL,
+             locked_by = NULL,
+             payload_json = CASE WHEN attempts >= max_attempts AND job_type = 'email.send' THEN '{}'::jsonb ELSE payload_json END,
+             last_error = COALESCE(last_error, 'Worker lock expired after 5 minutes.')
+         WHERE status = 'running'
+           AND locked_at <= NOW() - INTERVAL '5 minutes'
+         RETURNING status, job_type, payload_json`,
+      );
 
-    const hasTypeFilter = Array.isArray(jobTypes) && jobTypes.length > 0;
-    const dueRes = hasTypeFilter
-      ? await client.query<ClaimedJobRow>(
-          `SELECT id, job_type, payload_json, attempts, max_attempts
-           FROM background_jobs
-           WHERE status IN ('pending', 'failed')
-             AND run_at <= NOW()
-             AND job_type = ANY($2::text[])
-           ORDER BY run_at ASC
-           LIMIT $1
-           FOR UPDATE SKIP LOCKED`,
-          [boundedLimit, [...jobTypes]],
-        )
-      : await client.query<ClaimedJobRow>(
-          `SELECT id, job_type, payload_json, attempts, max_attempts
-           FROM background_jobs
-           WHERE status IN ('pending', 'failed')
-             AND run_at <= NOW()
-           ORDER BY run_at ASC
-           LIMIT $1
-           FOR UPDATE SKIP LOCKED`,
-          [boundedLimit],
-        );
+      const expiredReminderPayloads = expiredLocksRes.rows
+        .filter((r) => r.status === "dead_letter" && r.job_type === "reminder.send")
+        .map((r) => r.payload_json);
 
-    if (dueRes.rows.length === 0) {
-      return [];
-    }
+      const hasTypeFilter = Array.isArray(jobTypes) && jobTypes.length > 0;
+      const dueRes = hasTypeFilter
+        ? await client.query<ClaimedJobRow>(
+            `SELECT id, job_type, payload_json, attempts, max_attempts
+             FROM background_jobs
+             WHERE status IN ('pending', 'failed')
+               AND run_at <= NOW()
+               AND job_type = ANY($2::text[])
+             ORDER BY run_at ASC
+             LIMIT $1
+             FOR UPDATE SKIP LOCKED`,
+            [boundedLimit, [...jobTypes]],
+          )
+        : await client.query<ClaimedJobRow>(
+            `SELECT id, job_type, payload_json, attempts, max_attempts
+             FROM background_jobs
+             WHERE status IN ('pending', 'failed')
+               AND run_at <= NOW()
+             ORDER BY run_at ASC
+             LIMIT $1
+             FOR UPDATE SKIP LOCKED`,
+            [boundedLimit],
+          );
 
-    const claimedIds = dueRes.rows.map((r) => r.id);
-    const updatedRes = await client.query<ClaimedJobRow>(
-      `UPDATE background_jobs
-       SET status = 'running',
-           locked_at = NOW(),
-           locked_by = $2,
-           attempts = attempts + 1
-       WHERE id = ANY($1::uuid[])
-       RETURNING id, job_type, payload_json, attempts, max_attempts`,
-      [claimedIds, workerId],
-    );
+      if (dueRes.rows.length === 0) {
+        return {
+          claimedRows: [] as ClaimedJobRow[],
+          deadLetterReminderPayloads: expiredReminderPayloads,
+        };
+      }
 
-    return updatedRes.rows;
-  });
+      const claimedIds = dueRes.rows.map((r) => r.id);
+      const updatedRes = await client.query<ClaimedJobRow>(
+        `UPDATE background_jobs
+         SET status = 'running',
+             locked_at = NOW(),
+             locked_by = $2,
+             attempts = attempts + 1
+         WHERE id = ANY($1::uuid[])
+         RETURNING id, job_type, payload_json, attempts, max_attempts`,
+        [claimedIds, workerId],
+      );
+
+      return {
+        claimedRows: updatedRes.rows,
+        deadLetterReminderPayloads: expiredReminderPayloads,
+      };
+    },
+  );
+
+  for (const expiredPayload of deadLetterReminderPayloads) {
+    await scrubDeadLetterReminderEmail(expiredPayload).catch(() => undefined);
+  }
+
+  return claimedRows;
 }
 
 /**
@@ -194,6 +250,11 @@ export async function processJobBatch(options?: {
            WHERE id = $1`,
           [job.id, errorMsg],
         );
+        if (job.job_type === "reminder.send") {
+          await scrubDeadLetterReminderEmail(job.payload_json).catch(
+            () => undefined,
+          );
+        }
       } else {
         failed += 1;
         const delaySec = computeJobBackoffSeconds(job.attempts);

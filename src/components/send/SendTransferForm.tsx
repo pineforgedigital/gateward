@@ -206,6 +206,13 @@ export function SendTransferForm({
     Boolean(initClamped?.requirePin || initPolicy?.requirePin),
   );
   const [pinInput, setPinInput] = useState("");
+  const [requireAttestation, setRequireAttestation] = useState<boolean>(
+    Boolean(initClamped?.requireAttestation),
+  );
+  const [reminderOffsetHours, setReminderOffsetHours] = useState<
+    "" | "6" | "24"
+  >("");
+  const [reminderEmail, setReminderEmail] = useState("");
 
   useEffect(() => {
     if (!isUnlocked || !userId || initialMatters.length === 0) return;
@@ -255,6 +262,14 @@ export function SendTransferForm({
     );
     setMaxDownloads(clamped.burnAfterView ? 1 : clamped.maxDownloads);
     setPinEnabled(clamped.requirePin);
+    setRequireAttestation(clamped.requireAttestation);
+    if (
+      reminderOffsetHours &&
+      clamped.ttlSeconds <= Number(reminderOffsetHours) * 3600
+    ) {
+      setReminderOffsetHours("");
+      setReminderEmail("");
+    }
     if (effectivePol?.requireSplitKeyEmail) {
       setDeliveryChannel("email");
     }
@@ -334,6 +349,9 @@ export function SendTransferForm({
   const canSubmit =
     !isSubmitting &&
     (!effectivePinEnabled || pinInput.length >= 6) &&
+    (reminderOffsetHours === "" ||
+      matchedContact !== null ||
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reminderEmail.trim())) &&
     (deliveryChannel !== "email" ||
       (normalizedEmail.length > 0 && isValidEmailInput)) &&
     ((mode === "secret" && secretText.length > 0) ||
@@ -773,6 +791,13 @@ export function SendTransferForm({
                 pin_auth_verifier: pinAuthVerifierB64,
               }
             : {}),
+          require_attestation: requireAttestation,
+          ...(reminderOffsetHours !== "" && reminderEmail.trim()
+            ? {
+                reminder_offset_hours: Number(reminderOffsetHours),
+                reminder_email: reminderEmail.trim(),
+              }
+            : {}),
         }),
       });
 
@@ -911,6 +936,9 @@ export function SendTransferForm({
       setSelectedFiles([]);
       setPinInput("");
       setPinEnabled(false);
+      setRequireAttestation(false);
+      setReminderOffsetHours("");
+      setReminderEmail("");
       setPrivateLabel("");
       setPrivateNote("");
       setPrivateTagsInput("");
@@ -1199,12 +1227,16 @@ export function SendTransferForm({
               acceptedContacts={acceptedContacts}
               matchedContact={matchedContact}
               presetId={presetId}
+              selectedTtlSeconds={selectedPreset.ttlSeconds}
               maxTtlSeconds={limits.maxTtlSeconds}
               planTier={planTier}
               maxDownloads={maxDownloads}
               availableAtLocal={availableAtLocal}
               pinEnabled={pinEnabled}
               pinInput={pinInput}
+              requireAttestation={requireAttestation}
+              reminderOffsetHours={reminderOffsetHours}
+              reminderEmail={reminderEmail}
               isSubmitting={isSubmitting}
               onDeliveryChannelChange={(channel) => {
                 setDeliveryChannel(channel);
@@ -1222,6 +1254,14 @@ export function SendTransferForm({
                 } else if (maxDownloads === 1) {
                   setMaxDownloads(null);
                 }
+                if (
+                  chosen &&
+                  reminderOffsetHours &&
+                  chosen.ttlSeconds <= Number(reminderOffsetHours) * 3600
+                ) {
+                  setReminderOffsetHours("");
+                  setReminderEmail("");
+                }
                 setUpgradeNotice(null);
               }}
               onMaxDownloadsChange={(parsed) => {
@@ -1230,6 +1270,10 @@ export function SendTransferForm({
                   setPresetId("burn");
                 } else if (presetId === "burn") {
                   setPresetId("24h");
+                  if (reminderOffsetHours === "24") {
+                    setReminderOffsetHours("");
+                    setReminderEmail("");
+                  }
                 }
               }}
               onAvailableAtChange={setAvailableAtLocal}
@@ -1238,6 +1282,9 @@ export function SendTransferForm({
                 if (!enabled) setPinInput("");
               }}
               onPinInputChange={setPinInput}
+              onRequireAttestationChange={setRequireAttestation}
+              onReminderOffsetHoursChange={setReminderOffsetHours}
+              onReminderEmailChange={setReminderEmail}
             />
           </div>
 

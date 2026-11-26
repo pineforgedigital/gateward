@@ -61,6 +61,7 @@ describe("Request Templates Validation & Org Policy Clamping", () => {
         default_ttl_seconds: 604_800,
         require_pin: false,
         burn_after_view: false,
+        require_attestation: false,
         max_downloads: 5,
         max_submissions: 10,
         quorum_threshold: null,

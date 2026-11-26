@@ -95,6 +95,9 @@ export const initTransferSchema = z
     recipient_email: recipientEmailSchema.optional(),
     organization_id: z.string().uuid().nullable().optional(),
     matter_id: z.string().uuid().nullable().optional(),
+    require_attestation: z.boolean().default(false),
+    reminder_email: z.string().trim().max(320).nullable().optional(),
+    reminder_offset_hours: z.number().int().nullable().optional(),
   })
   .superRefine((data, ctx) => {
     const expectedChunks = calculateChunkCount(data.total_size_bytes);

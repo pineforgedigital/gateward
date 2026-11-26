@@ -610,6 +610,55 @@ export function TransferDetailDrawer({
             </div>
           </dl>
 
+          {/* Cryptographic Client Attestation */}
+          {(item.requireAttestation || item.attestation) && (
+            <section className="rounded-md border border-border bg-surface-subtle p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[11px] font-medium text-muted uppercase">
+                  Cryptographic Client Attestation (Ed25519)
+                </p>
+                {item.attestation ? (
+                  <Badge variant="accent" size="sm">
+                    Attested
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" size="sm">
+                    Pending Recipient Attestation
+                  </Badge>
+                )}
+              </div>
+              {item.attestation ? (
+                <div className="mt-3 space-y-2 text-xs">
+                  <p className="font-mono text-[11px] break-all text-fg-secondary">
+                    SHA-256: <span className="text-fg">{item.attestation.payloadSha256Hex}</span>
+                  </p>
+                  {item.attestation.signerLabel && (
+                    <p className="text-fg-secondary">
+                      Signer: <span className="font-medium text-fg">{item.attestation.signerLabel}</span>
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="font-mono text-[11px] text-muted">
+                      {new Date(item.attestation.attestedAt).toLocaleString()}
+                    </span>
+                    <a
+                      href={`/api/transfers/${item.id}/attestation?download=1`}
+                      download={`gateward-attestation-${item.id}.json`}
+                      className={buttonStyles({ variant: "secondary", size: "sm" })}
+                    >
+                      <DownloadIcon className="h-3.5 w-3.5" />
+                      <span>Download Attestation JSON</span>
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-muted">
+                  Recipient will be prompted to confirm payload SHA-256 upon reveal.
+                </p>
+              )}
+            </section>
+          )}
+
           {/* Encrypted Recipient Acknowledgement */}
           {item.acknowledgement && (
             <section className="rounded-md border border-border bg-surface-subtle p-4">

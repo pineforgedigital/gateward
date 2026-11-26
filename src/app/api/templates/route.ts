@@ -29,6 +29,7 @@ interface TemplateRow {
   default_ttl_seconds: number;
   require_pin: boolean;
   burn_after_view: boolean;
+  require_attestation: boolean;
   max_downloads: number | null;
   max_submissions: number | null;
   quorum_threshold: number | null;
@@ -49,6 +50,7 @@ function serializeTemplate(row: TemplateRow): RequestTemplateItem {
     default_ttl_seconds: row.default_ttl_seconds,
     require_pin: row.require_pin,
     burn_after_view: row.burn_after_view,
+    require_attestation: row.require_attestation,
     max_downloads: row.max_downloads,
     max_submissions: row.max_submissions,
     quorum_threshold: row.quorum_threshold,
@@ -84,6 +86,7 @@ export async function GET(request: Request): Promise<Response> {
        rt.default_ttl_seconds,
        rt.require_pin,
        rt.burn_after_view,
+       rt.require_attestation,
        rt.max_downloads,
        rt.max_submissions,
        rt.quorum_threshold,
@@ -150,6 +153,7 @@ export async function POST(request: Request): Promise<Response> {
     default_ttl_seconds,
     require_pin,
     burn_after_view,
+    require_attestation,
     max_downloads = null,
     max_submissions = null,
     quorum_threshold = null,
@@ -212,12 +216,13 @@ export async function POST(request: Request): Promise<Response> {
          default_ttl_seconds,
          require_pin,
          burn_after_view,
+         require_attestation,
          max_downloads,
          max_submissions,
          quorum_threshold,
          intake_schema_json
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
        RETURNING
          id,
          creator_user_id,
@@ -228,6 +233,7 @@ export async function POST(request: Request): Promise<Response> {
          default_ttl_seconds,
          require_pin,
          burn_after_view,
+         require_attestation,
          max_downloads,
          max_submissions,
          quorum_threshold,
@@ -243,6 +249,7 @@ export async function POST(request: Request): Promise<Response> {
         default_ttl_seconds,
         require_pin,
         burn_after_view,
+        target_kind === "transfer" ? require_attestation : false,
         max_downloads,
         max_submissions,
         quorum_threshold,

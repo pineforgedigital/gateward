@@ -7128,7 +7128,7 @@ async function main() {
       }
 
       console.log(
-        "[22/24] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
+        "[22/25] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
       );
     }
 
@@ -7667,7 +7667,7 @@ async function main() {
       assert.equal(survivingCheck.rows[0].room_owner, userB.bundle.id);
 
       console.log(
-        "[23/24] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
+        "[23/25] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
       );
     }
 
@@ -8151,7 +8151,530 @@ async function main() {
       assert.equal(matterBurnedEvents.length, 1);
 
       console.log(
-        "[24/24] M14 Zero-Knowledge Client Matters, Request Templates, Inbound Matter Inheritance & Idempotent Close & Shred passed",
+        "[24/25] M14 Zero-Knowledge Client Matters, Request Templates, Inbound Matter Inheritance & Idempotent Close & Shred passed",
+      );
+    }
+
+    // =========================================================================
+    // 25. M15 Firm Portal (/p/[slug] & Custom Domain Root), Client Attestation & Expiry Reminders
+    // =========================================================================
+    {
+      const m15Suffix = `${suffix}-m15`;
+      const m15Jar = new ClientJar("198.51.100.250");
+      const m15Pass = "M15Pass!2026#Firm";
+      const m15Email = `e2e-m15-owner-${m15Suffix}@example.com`;
+      const m15Bundle = await createAccountBundle(m15Email, m15Pass);
+      const m15SignupRes = await m15Jar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.250")),
+        },
+        body: JSON.stringify({
+          email: m15Bundle.email,
+          kdf_salt: b64uEncode(m15Bundle.kdfSalt),
+          auth_verifier: b64uEncode(m15Bundle.authVerifier),
+          public_key: b64uEncode(m15Bundle.publicKey),
+          encrypted_private_key: b64uEncode(m15Bundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m15Bundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m15SignupRes.status, 201);
+      m15Bundle.id = m15SignupRes.json.user.id;
+      createdUserIds.push(m15Bundle.id);
+
+      assert.equal(
+        (
+          await m15Jar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      const m15OrgRes = await m15Jar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "M15 Sterling Advisory LLP" }),
+      });
+      assert.equal(m15OrgRes.status, 201);
+      const m15OrgId = m15OrgRes.json.organization.id;
+      createdOrgIds.push(m15OrgId);
+
+      // 25a. Branded Firm Portal (/p/[slug] & Custom Domain Root)
+      const reservedSlugRes = await m15Jar.req(`/api/orgs/${m15OrgId}/portal`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ portal_enabled: true, portal_slug: "_tenant" }),
+      });
+      assert.equal(reservedSlugRes.status, 400);
+
+      const m15Slug = `sterling-${Date.now()}`;
+      const portalOnRes = await m15Jar.req(`/api/orgs/${m15OrgId}/portal`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          portal_enabled: true,
+          portal_slug: m15Slug,
+          portal_headline: "Sterling Client Upload Desk",
+          portal_description: "Zero-knowledge encrypted exchange portal.",
+        }),
+      });
+      assert.equal(portalOnRes.status, 200);
+      assert.equal(portalOnRes.json.portal.portal_enabled, true);
+      assert.equal(portalOnRes.json.portal.portal_slug, m15Slug);
+
+      const m15Host = `portal-${Date.now()}.m15sterling.example`;
+      const m15DomAdd = await m15Jar.req(`/api/orgs/${m15OrgId}/domains`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: m15Host }),
+      });
+      assert.equal(m15DomAdd.status, 201);
+      const m15DomVerify = await m15Jar.req(
+        `/api/orgs/${m15OrgId}/domains/${m15DomAdd.json.domain.id}/verify`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dev_override_txt: m15DomAdd.json.domain.verificationToken,
+          }),
+        },
+      );
+      assert.equal(m15DomVerify.status, 200);
+
+      const listedBoxRes = await m15Jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M15 Listed Client Intake",
+          organization_id: m15OrgId,
+          listed_on_portal: true,
+          max_size_bytes: 10 * 1024 * 1024,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(listedBoxRes.status, 201);
+      assert.equal(listedBoxRes.json.dropbox.listedOnPortal, true);
+      createdDropboxIds.push(listedBoxRes.json.dropbox.id);
+
+      const unlistedBoxRes = await m15Jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M15 Private Unlisted Box",
+          organization_id: m15OrgId,
+          listed_on_portal: false,
+          max_size_bytes: 10 * 1024 * 1024,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(unlistedBoxRes.status, 201);
+      assert.equal(unlistedBoxRes.json.dropbox.listedOnPortal, false);
+      createdDropboxIds.push(unlistedBoxRes.json.dropbox.id);
+
+      const publicPortalRes = await fetch(`${BASE_URL}/p/${m15Slug}`);
+      assert.equal(publicPortalRes.status, 200);
+      const publicPortalHtml = await publicPortalRes.text();
+      assert.ok(publicPortalHtml.includes("M15 Sterling Advisory LLP"));
+      assert.ok(publicPortalHtml.includes("Sterling Client Upload Desk"));
+      assert.ok(publicPortalHtml.includes("M15 Listed Client Intake"));
+      assert.equal(publicPortalHtml.includes("M15 Private Unlisted Box"), false);
+      assert.equal(publicPortalHtml.includes(m15Email), false);
+
+      const httpGetCustomHost = (reqPath, hostHeader) =>
+        new Promise((resolve, reject) => {
+          const req = http.request(
+            {
+              hostname: "127.0.0.1",
+              port: PORT,
+              path: reqPath,
+              method: "GET",
+              headers: { Host: hostHeader },
+            },
+            (res) => {
+              const chunks = [];
+              res.on("data", (d) => chunks.push(d));
+              res.on("end", () =>
+                resolve({
+                  status: res.statusCode,
+                  body: Buffer.concat(chunks).toString("utf8"),
+                }),
+              );
+            },
+          );
+          req.on("error", reject);
+          req.end();
+        });
+
+      const customRootRes = await httpGetCustomHost("/", m15Host);
+      assert.equal(customRootRes.status, 200);
+      assert.ok(customRootRes.body.includes("M15 Listed Client Intake"));
+      assert.ok(customRootRes.body.includes(m15Host));
+      assert.equal(customRootRes.body.includes("M15 Private Unlisted Box"), false);
+      assert.equal(customRootRes.body.includes(m15Email), false);
+
+      const portalOffRes = await m15Jar.req(`/api/orgs/${m15OrgId}/portal`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ portal_enabled: false }),
+      });
+      assert.equal(portalOffRes.status, 200);
+
+      const disabledSlugRes = await fetch(`${BASE_URL}/p/${m15Slug}`);
+      assert.equal(disabledSlugRes.status, 404);
+
+      const holdingRootRes = await httpGetCustomHost("/", m15Host);
+      assert.equal(holdingRootRes.status, 200);
+      assert.ok(
+        holdingRootRes.body.includes(
+          "This private transfer portal uses direct encrypted invitations.",
+        ),
+      );
+      assert.equal(holdingRootRes.body.includes("M15 Listed Client Intake"), false);
+
+      // 25b. Cryptographic Client Attestation on Burn-After-Viewing Transfer
+      const attestPlain = textEncoder.encode("M15 confidential audit packet");
+      const attestInitRes = await m15Jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: attestPlain.byteLength,
+          ttl_seconds: 86400,
+          burn_after_view: true,
+          require_attestation: true,
+          organization_id: m15OrgId,
+        }),
+      });
+      assert.equal(attestInitRes.status, 201);
+      const m15AttestTxId = attestInitRes.json.transfer_uuid;
+      createdTransferIds.push(m15AttestTxId);
+
+      assert.equal(
+        (
+          await fetch(attestInitRes.json.upload_urls[0], {
+            method: "PUT",
+            body: new Uint8Array(attestPlain.byteLength + 28),
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m15Jar.req(`/api/transfers/${m15AttestTxId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              encrypted_metadata: b64uEncode(new Uint8Array(32)),
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      const m15RevealJar = new ClientJar("198.51.100.251");
+      const attestRevealRes = await m15RevealJar.req(
+        `/api/transfers/${m15AttestTxId}/reveal`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        },
+      );
+      assert.equal(attestRevealRes.status, 200);
+      assert.equal(attestRevealRes.json.require_attestation, true);
+      assert.equal(attestRevealRes.json.attestation_submitted, false);
+      assert.ok(attestRevealRes.json.attest_token);
+
+      const digestHex = Buffer.from(
+        await subtle.digest("SHA-256", attestPlain),
+      ).toString("hex");
+      const attestPost1 = await m15RevealJar.req(
+        `/api/transfers/${m15AttestTxId}/attest`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            attest_token: attestRevealRes.json.attest_token,
+            payload_sha256_hex: digestHex,
+            signer_label: "M15 External Reviewer",
+          }),
+        },
+      );
+      assert.equal(attestPost1.status, 201);
+      assert.equal(attestPost1.json.already_attested, false);
+      assert.equal(attestPost1.json.attestation.algorithm, "Ed25519");
+      assert.equal(
+        attestPost1.json.attestation.receipt.payload_sha256_hex,
+        digestHex,
+      );
+
+      // Idempotent repeat attest call returns the stored signed receipt
+      const attestPost2 = await m15RevealJar.req(
+        `/api/transfers/${m15AttestTxId}/attest`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            attest_token: attestRevealRes.json.attest_token,
+            payload_sha256_hex: digestHex,
+            signer_label: "Ignored Duplicate Label",
+          }),
+        },
+      );
+      assert.equal(attestPost2.status, 200);
+      assert.equal(attestPost2.json.already_attested, true);
+      assert.equal(
+        attestPost2.json.attestation.signature,
+        attestPost1.json.attestation.signature,
+      );
+
+      const attestFetchRes = await m15Jar.req(
+        `/api/transfers/${m15AttestTxId}/attestation`,
+      );
+      assert.equal(attestFetchRes.status, 200);
+      assert.equal(
+        attestFetchRes.json.signature,
+        attestPost1.json.attestation.signature,
+      );
+
+      // Offline Ed25519 signature verification & tamper rejection
+      const sortJson = (val) => {
+        if (Array.isArray(val)) return val.map(sortJson);
+        if (val && typeof val === "object") {
+          const out = {};
+          for (const k of Object.keys(val).sort()) {
+            if (val[k] !== undefined) out[k] = sortJson(val[k]);
+          }
+          return out;
+        }
+        return val;
+      };
+      const edPub = await subtle.importKey(
+        "raw",
+        b64uDecode(attestFetchRes.json.public_key),
+        { name: "Ed25519" },
+        false,
+        ["verify"],
+      );
+      const validAttestSig = await subtle.verify(
+        "Ed25519",
+        edPub,
+        b64uDecode(attestFetchRes.json.signature),
+        textEncoder.encode(
+          `${attestFetchRes.json.receipt.version}\n${JSON.stringify(sortJson(attestFetchRes.json.receipt))}`,
+        ),
+      );
+      assert.equal(validAttestSig, true);
+
+      const tamperedAttest = structuredClone(attestFetchRes.json.receipt);
+      tamperedAttest.payload_sha256_hex = "0".repeat(64);
+      const badAttestSig = await subtle.verify(
+        "Ed25519",
+        edPub,
+        b64uDecode(attestFetchRes.json.signature),
+        textEncoder.encode(
+          `${tamperedAttest.version}\n${JSON.stringify(sortJson(tamperedAttest))}`,
+        ),
+      );
+      assert.equal(badAttestSig, false);
+
+      // 25c. Automated Expiry Reminders (zero PII in background_jobs + Mailpit + scrubbing)
+      await clearMailpitMessages();
+      const m15RemEmail = `e2e-m15-reminder-${m15Suffix}@example.com`;
+      const remInitRes = await m15Jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 32,
+          ttl_seconds: 86400,
+          organization_id: m15OrgId,
+          reminder_offset_hours: 6,
+          reminder_email: m15RemEmail,
+        }),
+      });
+      assert.equal(remInitRes.status, 201);
+      const m15RemTxId = remInitRes.json.transfer_uuid;
+      createdTransferIds.push(m15RemTxId);
+
+      assert.equal(
+        (
+          await fetch(remInitRes.json.upload_urls[0], {
+            method: "PUT",
+            body: new Uint8Array(32 + 28),
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m15Jar.req(`/api/transfers/${m15RemTxId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              encrypted_metadata: b64uEncode(new Uint8Array(32)),
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      const remJobDb = await pool.query(
+        `SELECT id, payload_json
+         FROM background_jobs
+         WHERE job_type = 'reminder.send'
+           AND payload_json->>'target_id' = $1
+         LIMIT 1`,
+        [m15RemTxId],
+      );
+      assert.equal(remJobDb.rows.length, 1);
+      const remJobRow = remJobDb.rows[0];
+      createdJobIds.push(remJobRow.id);
+      assert.deepEqual(
+        Object.keys(remJobRow.payload_json).sort(),
+        ["target_id", "target_kind"],
+      );
+      assert.equal(JSON.stringify(remJobRow.payload_json).includes(m15RemEmail), false);
+
+      await pool.query(
+        `UPDATE background_jobs
+         SET run_at = NOW() - INTERVAL '1 minute'
+         WHERE id = $1`,
+        [remJobRow.id],
+      );
+
+      const remRunRes = await fetch(`${BASE_URL}/api/internal/jobs/run`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${CRON_SECRET}`,
+        },
+        body: JSON.stringify({ job_types: ["reminder.send"] }),
+      });
+      assert.equal(remRunRes.status, 200);
+      const remRunJson = await remRunRes.json();
+      assert.ok(remRunJson.completed >= 1);
+
+      const remMail = await waitForMailpitMessage(m15RemEmail, "Reminder");
+      const remBodyText = `${remMail.HTML ?? ""}\n${remMail.Text ?? ""}`;
+      assert.ok(remBodyText.includes(`/d/${m15RemTxId}`));
+      assert.equal(remBodyText.includes(`#${m15RemTxId}`), false);
+
+      const remTxDb = await pool.query(
+        `SELECT reminder_email, reminder_sent_at, reminder_scrubbed_at
+         FROM transfers
+         WHERE id = $1`,
+        [m15RemTxId],
+      );
+      assert.equal(remTxDb.rows[0].reminder_email, null);
+      assert.ok(remTxDb.rows[0].reminder_sent_at);
+      assert.ok(remTxDb.rows[0].reminder_scrubbed_at);
+
+      // Reveal before reminder runs must immediately scrub reminder_email without emailing
+      const m15ScrubEmail = `e2e-m15-scrub-${m15Suffix}@example.com`;
+      const scrubInitRes = await m15Jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 32,
+          ttl_seconds: 86400,
+          organization_id: m15OrgId,
+          reminder_offset_hours: 6,
+          reminder_email: m15ScrubEmail,
+        }),
+      });
+      assert.equal(scrubInitRes.status, 201);
+      const m15ScrubTxId = scrubInitRes.json.transfer_uuid;
+      createdTransferIds.push(m15ScrubTxId);
+      assert.equal(
+        (
+          await fetch(scrubInitRes.json.upload_urls[0], {
+            method: "PUT",
+            body: new Uint8Array(32 + 28),
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m15Jar.req(`/api/transfers/${m15ScrubTxId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              encrypted_metadata: b64uEncode(new Uint8Array(32)),
+            }),
+          })
+        ).status,
+        200,
+      );
+      const scrubJobDb = await pool.query(
+        `SELECT id FROM background_jobs
+         WHERE job_type = 'reminder.send'
+           AND payload_json->>'target_id' = $1
+         LIMIT 1`,
+        [m15ScrubTxId],
+      );
+      if (scrubJobDb.rows[0]?.id) {
+        createdJobIds.push(scrubJobDb.rows[0].id);
+      }
+
+      const scrubReveal = await m15RevealJar.req(
+        `/api/transfers/${m15ScrubTxId}/reveal`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        },
+      );
+      assert.equal(scrubReveal.status, 200);
+      const scrubbedRow = await pool.query(
+        `SELECT reminder_email, reminder_sent_at, reminder_scrubbed_at
+         FROM transfers WHERE id = $1`,
+        [m15ScrubTxId],
+      );
+      assert.equal(scrubbedRow.rows[0].reminder_email, null);
+      assert.equal(scrubbedRow.rows[0].reminder_sent_at, null);
+      assert.ok(scrubbedRow.rows[0].reminder_scrubbed_at);
+
+      const m15OrgAuditRes = await m15Jar.req(
+        `/api/audit/governance?scope=org&org_id=${m15OrgId}&verify=1`,
+      );
+      assert.equal(m15OrgAuditRes.status, 200);
+      await assertGovernanceChainValid(
+        m15OrgAuditRes.json.events,
+        "org",
+        m15OrgId,
+      );
+      const m15OrgEventTypes = new Set(
+        m15OrgAuditRes.json.events.map((e) => e.event_type),
+      );
+      assert.ok(m15OrgEventTypes.has("portal.updated"));
+
+      const m15UserAuditRes = await m15Jar.req(
+        `/api/audit/governance?scope=user&verify=1`,
+      );
+      assert.equal(m15UserAuditRes.status, 200);
+      await assertGovernanceChainValid(
+        m15UserAuditRes.json.events,
+        "user",
+        m15Bundle.id,
+      );
+      const m15UserEventTypes = new Set(
+        m15UserAuditRes.json.events.map((e) => e.event_type),
+      );
+      assert.ok(m15UserEventTypes.has("transfer.attested"));
+      assert.ok(m15UserEventTypes.has("reminder.sent"));
+
+      console.log(
+        "[25/25] M15 Branded Firm Portal (/p/[slug] & Custom Domain Root), Cryptographic Attestation & Automated Expiry Reminders passed",
       );
     }
 

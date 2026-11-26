@@ -53,10 +53,17 @@ CREATE TABLE IF NOT EXISTS organizations (
   owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   brand_logo_url TEXT,
   brand_accent_hex TEXT,
+  portal_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  portal_slug TEXT,
+  portal_headline TEXT,
+  portal_description TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_organizations_owner ON organizations(owner_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_organizations_portal_slug
+  ON organizations(portal_slug)
+  WHERE portal_slug IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS organization_members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -85,6 +92,11 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   intake_schema_json JSONB,                  -- Optional structured intake prompt definitions (max 10 fields)
   quorum_threshold INT CHECK (quorum_threshold IS NULL OR (quorum_threshold >= 2 AND quorum_threshold <= 10)),
   matter_id UUID,
+  listed_on_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  reminder_email TEXT,
+  reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
+  reminder_sent_at TIMESTAMPTZ,
+  reminder_scrubbed_at TIMESTAMPTZ,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -93,6 +105,14 @@ CREATE TABLE IF NOT EXISTS dropboxes (
 CREATE INDEX IF NOT EXISTS idx_dropboxes_org
   ON dropboxes(organization_id, created_at DESC)
   WHERE organization_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_dropboxes_portal_listed
+  ON dropboxes(organization_id, created_at DESC)
+  WHERE listed_on_portal = TRUE AND status = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_dropboxes_reminder_due
+  ON dropboxes(expires_at ASC)
+  WHERE reminder_email IS NOT NULL AND reminder_sent_at IS NULL;
 
 -- 4. Encrypted Transfers (Outbound Magic Links, Inbound Dropboxes & Verified Contact Drops)
 CREATE TABLE IF NOT EXISTS transfers (
@@ -121,6 +141,11 @@ CREATE TABLE IF NOT EXISTS transfers (
   recipient_email_hash TEXT,                 -- Transfer-scoped salted HMAC-SHA-256 of normalized recipient email
   email_sent_at TIMESTAMPTZ,                 -- Prevents duplicate Split-Key handoff emails
   encrypted_sender_label BYTEA,              -- Optional KEK-encrypted private label/note/tags (AES-256-GCM)
+  require_attestation BOOLEAN NOT NULL DEFAULT FALSE,
+  reminder_email TEXT,
+  reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
+  reminder_sent_at TIMESTAMPTZ,
+  reminder_scrubbed_at TIMESTAMPTZ,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'burned')),
   expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 7 days
   burn_grace_until TIMESTAMPTZ,              -- Grace window protecting active multi-GiB Burn-After-View streams
@@ -140,6 +165,7 @@ CREATE TABLE IF NOT EXISTS transfer_chunks (
 CREATE INDEX IF NOT EXISTS idx_transfers_sender ON transfers(sender_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfers_recipient ON transfers(recipient_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfers_reaper ON transfers(status, expires_at) WHERE storage_purged_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_transfers_reminder_due ON transfers(expires_at ASC) WHERE reminder_email IS NOT NULL AND reminder_sent_at IS NULL;
 
 -- Per-Member X25519-Wrapped MTKs or Shamir Quorum Shares for Team Dropbox Submissions
 CREATE TABLE IF NOT EXISTS transfer_key_envelopes (
@@ -189,6 +215,21 @@ CREATE TABLE IF NOT EXISTS transfer_acknowledgements (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Signed Ed25519 Transfer Attestations (`gateward-attestation-v1`)
+CREATE TABLE IF NOT EXISTS transfer_attestations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID NOT NULL UNIQUE REFERENCES transfers(id) ON DELETE CASCADE,
+  payload_sha256_hex CHAR(64) NOT NULL,
+  statement_text TEXT NOT NULL,
+  signer_label TEXT,
+  attested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  receipt_json JSONB NOT NULL,
+  signature_b64u TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 5. Verified Contacts (Account-to-Account X25519 Pairing)
 CREATE TABLE IF NOT EXISTS contacts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -208,7 +249,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
   transfer_id UUID REFERENCES transfers(id) ON DELETE SET NULL,
   actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   event_type TEXT NOT NULL CHECK (event_type IN (
-    'created', 'revealed', 'downloaded', 'failed_pin', 'burned_manual', 'burned_auto', 'expired_purged'
+    'created', 'revealed', 'downloaded', 'failed_pin', 'burned_manual', 'burned_auto', 'expired_purged', 'attested'
   )),
   ip_hash TEXT NOT NULL,                     -- HMAC-SHA-256(ip, rotating_pepper) — never raw IP
   prev_event_hash TEXT NOT NULL,             -- GENESIS ('0' * 64) or previous event_hash in chain_user_id chain
@@ -402,7 +443,10 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'matter.created',
       'matter.burned',
       'template.created',
-      'template.deleted'
+      'template.deleted',
+      'portal.updated',
+      'transfer.attested',
+      'reminder.sent'
     )
   ),
   target_id TEXT,
@@ -661,6 +705,7 @@ CREATE TABLE IF NOT EXISTS request_templates (
   ),
   require_pin BOOLEAN NOT NULL DEFAULT FALSE,
   burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
+  require_attestation BOOLEAN NOT NULL DEFAULT FALSE,
   max_downloads INT CHECK (
     max_downloads IS NULL OR (max_downloads >= 1 AND max_downloads <= 25)
   ),

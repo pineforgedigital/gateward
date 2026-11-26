@@ -39,6 +39,9 @@ export const GOVERNANCE_EVENT_TYPES = [
   "matter.burned",
   "template.created",
   "template.deleted",
+  "portal.updated",
+  "transfer.attested",
+  "reminder.sent",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

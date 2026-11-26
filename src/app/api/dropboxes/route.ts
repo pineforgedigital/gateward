@@ -19,6 +19,10 @@ import {
 } from "@/lib/orgs/policies";
 import { validateMatterAttachment } from "@/lib/matters/server";
 import type { OrgRole } from "@/lib/orgs/validation";
+import {
+  enqueueExpiryReminderJob,
+  validateReminderConfig,
+} from "@/lib/reminders";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +33,7 @@ interface CreatedDropboxRow {
   matter_id: string | null;
   organization_id: string | null;
   quorum_threshold: number | null;
+  listed_on_portal: boolean;
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
@@ -92,11 +97,29 @@ export async function POST(request: Request): Promise<Response> {
     organization_id,
     matter_id = null,
     quorum_threshold,
+    listed_on_portal = false,
+    reminder_email = null,
+    reminder_offset_hours = null,
     max_size_bytes,
     max_submissions,
     ttl_seconds,
     intake_schema,
   } = parsed.data;
+
+  const reminderConfig = validateReminderConfig({
+    reminderEmail: reminder_email,
+    reminderOffsetHours: reminder_offset_hours,
+    ttlSeconds: ttl_seconds,
+  });
+  if (!reminderConfig.ok) {
+    return jsonNoStore(
+      {
+        error: reminderConfig.error,
+        code: "INVALID_REMINDER_CONFIG",
+      },
+      400,
+    );
+  }
 
   const normalizedIntakeJson =
     intake_schema && intake_schema.length > 0
@@ -136,6 +159,20 @@ export async function POST(request: Request): Promise<Response> {
     if (!orgRow || !orgRow.member_role) {
       return jsonNoStore(
         { error: "Active organization membership is required to create a team dropbox." },
+        403,
+      );
+    }
+
+    if (
+      listed_on_portal &&
+      orgRow.member_role !== "owner" &&
+      orgRow.member_role !== "admin"
+    ) {
+      return jsonNoStore(
+        {
+          error:
+            "Only organization owners or admins can list a dropbox on the Firm Portal.",
+        },
         403,
       );
     }
@@ -218,16 +255,21 @@ export async function POST(request: Request): Promise<Response> {
     resolvedMatterId = matterCheck.matter.id;
   }
 
+  const effectiveListedOnPortal = Boolean(orgId && listed_on_portal);
+
   const result = await query<CreatedDropboxRow>(
     `INSERT INTO dropboxes (
        owner_id,
        organization_id,
        matter_id,
        quorum_threshold,
+       listed_on_portal,
        title,
        max_size_bytes,
        max_submissions,
        intake_schema_json,
+       reminder_email,
+       reminder_offset_hours,
        status,
        expires_at
      )
@@ -239,9 +281,12 @@ export async function POST(request: Request): Promise<Response> {
        $5,
        $6,
        $7,
-       $8::jsonb,
+       $8,
+       $9::jsonb,
+       $10,
+       $11,
        'active',
-       NOW() + make_interval(secs => $9)
+       NOW() + make_interval(secs => $12)
      )
      RETURNING
        id,
@@ -249,6 +294,7 @@ export async function POST(request: Request): Promise<Response> {
        matter_id,
        organization_id,
        quorum_threshold,
+       listed_on_portal,
        max_size_bytes,
        max_submissions,
        submission_count,
@@ -261,10 +307,13 @@ export async function POST(request: Request): Promise<Response> {
       orgId,
       resolvedMatterId,
       normalizedQuorumThreshold,
+      effectiveListedOnPortal,
       title,
       max_size_bytes,
       max_submissions,
       normalizedIntakeJson,
+      reminderConfig.email,
+      reminderConfig.offsetHours,
       ttl_seconds,
     ],
   );
@@ -272,6 +321,15 @@ export async function POST(request: Request): Promise<Response> {
   const row = result.rows[0];
   if (!row) {
     return jsonNoStore({ error: "Failed to create dropbox." }, 500);
+  }
+
+  if (reminderConfig.enabled) {
+    await enqueueExpiryReminderJob({
+      targetKind: "dropbox",
+      targetId: row.id,
+      expiresAt: row.expires_at,
+      offsetHours: reminderConfig.offsetHours,
+    }).catch(() => undefined);
   }
 
   return jsonNoStore(
@@ -283,6 +341,7 @@ export async function POST(request: Request): Promise<Response> {
         organizationId: row.organization_id,
         organizationName,
         memberRole,
+        listedOnPortal: row.listed_on_portal,
         activeRecipientCount,
         quorumThreshold: row.quorum_threshold,
         maxSizeBytes: Number(row.max_size_bytes),

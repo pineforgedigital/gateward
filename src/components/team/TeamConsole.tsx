@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { OrgDomainsPanel } from "@/components/team/OrgDomainsPanel";
 import { OrgPolicyPanel } from "@/components/team/OrgPolicyPanel";
+import { OrgPortalPanel } from "@/components/team/OrgPortalPanel";
 import { OrgStoragePanel } from "@/components/team/OrgStoragePanel";
 import {
   AlertBanner,
@@ -907,6 +908,23 @@ export function TeamConsole({
                   <OrgDomainsPanel
                     organizationId={org.id}
                     canEdit={canManage}
+                  />
+                ),
+              },
+              {
+                id: "portal",
+                label: "Firm Portal",
+                content: (
+                  <OrgPortalPanel
+                    organization={org}
+                    canEdit={canManage}
+                    onSaved={(patch) =>
+                      setOrganizations((prev) =>
+                        prev.map((item) =>
+                          item.id === org.id ? { ...item, ...patch } : item,
+                        ),
+                      )
+                    }
                   />
                 ),
               },

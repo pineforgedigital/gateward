@@ -70,6 +70,12 @@ export {
 } from "./labels";
 
 export {
+  computeBlobSha256Hex,
+  computeBundleAttestationSha256Hex,
+  computeBytesSha256Hex,
+} from "./attestation";
+
+export {
   buildChunkAad,
   calculateChunkCount,
   type ChunkByteSource,

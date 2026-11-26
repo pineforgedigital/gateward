@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { type RevealAckConfig } from "@/components/reveal/RevealAckCard";
+import { type RevealAttestationConfig } from "@/components/reveal/RevealAttestationCard";
 import { RevealEmbargoCard } from "@/components/reveal/RevealEmbargoCard";
 import { RevealGateCard } from "@/components/reveal/RevealGateCard";
 import {
@@ -12,6 +13,8 @@ import { AlertBanner, Badge, Card, ProgressBar } from "@/components/ui";
 import {
   type BundleFileEntry,
   collectDecryptedBytes,
+  computeBundleAttestationSha256Hex,
+  computeBytesSha256Hex,
   decodeBase64Url,
   decodeMasterTransferKey,
   decryptChunks,
@@ -83,6 +86,9 @@ interface RevealApiResponse {
   sender_public_key?: string;
   ack_token?: string;
   ack_submitted?: boolean;
+  require_attestation?: boolean;
+  attest_token?: string;
+  attestation_submitted?: boolean;
   expires_at: string;
   download_urls: string[];
 }
@@ -133,6 +139,8 @@ export function RevealTransferClient({
   );
   const [embargoNowMs, setEmbargoNowMs] = useState(() => Date.now());
   const [ackConfig, setAckConfig] = useState<RevealAckConfig | null>(null);
+  const [attestConfig, setAttestConfig] =
+    useState<RevealAttestationConfig | null>(null);
 
   useEffect(() => {
     if (hasInitializedRef.current) {
@@ -493,6 +501,17 @@ export function RevealTransferClient({
           metadata,
           "gateward-decrypted-file",
         );
+        if (revealData.require_attestation && revealData.attest_token) {
+          const digestHex = await computeBundleAttestationSha256Hex({
+            files,
+            opfsFile: opfsResult.file,
+          });
+          setAttestConfig({
+            attestToken: revealData.attest_token,
+            payloadSha256Hex: digestHex,
+            alreadySubmitted: Boolean(revealData.attestation_submitted),
+          });
+        }
         setState({
           kind: "revealed_files",
           storage: "opfs",
@@ -575,10 +594,21 @@ export function RevealTransferClient({
           })(),
         );
         zeroByteBuffers(decryptedParts);
+        const secretDigestHex =
+          revealData.require_attestation && revealData.attest_token
+            ? await computeBytesSha256Hex(combined)
+            : null;
         const secretText = new TextDecoder("utf-8", { fatal: true }).decode(
           combined,
         );
         combined.fill(0);
+        if (secretDigestHex && revealData.attest_token) {
+          setAttestConfig({
+            attestToken: revealData.attest_token,
+            payloadSha256Hex: secretDigestHex,
+            alreadySubmitted: Boolean(revealData.attestation_submitted),
+          });
+        }
         setState({
           kind: "revealed_secret",
           secretText,
@@ -596,6 +626,17 @@ export function RevealTransferClient({
           metadata,
           "gateward-decrypted-file",
         );
+        if (revealData.require_attestation && revealData.attest_token) {
+          const digestHex = await computeBundleAttestationSha256Hex({
+            files,
+            chunks: decryptedParts,
+          });
+          setAttestConfig({
+            attestToken: revealData.attest_token,
+            payloadSha256Hex: digestHex,
+            alreadySubmitted: Boolean(revealData.attestation_submitted),
+          });
+        }
 
         setState({
           kind: "revealed_files",
@@ -795,6 +836,7 @@ export function RevealTransferClient({
         maxDownloads={state.maxDownloads}
         downloadsRemaining={state.downloadsRemaining}
         ackConfig={ackConfig}
+        attestConfig={attestConfig}
       />
     );
   }
@@ -812,6 +854,7 @@ export function RevealTransferClient({
         maxDownloads={state.maxDownloads}
         downloadsRemaining={state.downloadsRemaining}
         ackConfig={ackConfig}
+        attestConfig={attestConfig}
         onDownloadEntry={handleDownloadEntry}
         onDownloadAll={handleDownloadAllEntries}
         onWipeTempStorage={() => void handleWipeTempStorage()}

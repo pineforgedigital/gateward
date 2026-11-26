@@ -132,6 +132,10 @@ export async function POST(request: Request): Promise<Response> {
         myRole: "owner" as const,
         brandLogoUrl: null,
         brandAccentHex: null,
+        portalEnabled: false,
+        portalSlug: null,
+        portalHeadline: null,
+        portalDescription: null,
         createdAt: org.created_at.toISOString(),
         members: [
           {

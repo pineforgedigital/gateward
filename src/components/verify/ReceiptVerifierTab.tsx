@@ -59,9 +59,10 @@ export function ReceiptVerifierTab() {
         <p className="mt-1 text-xs text-fg-secondary">
           Import or paste a downloaded{" "}
           <span className="font-mono text-fg">gateward-receipt-*.json</span>{" "}
-          transfer or Exchange Room shredding certificate to verify
-          Gateward&apos;s Ed25519 signature strictly inside your browser using
-          native Web Crypto.
+          shredding receipt or{" "}
+          <span className="font-mono text-fg">gateward-attestation-*.json</span>{" "}
+          client approval certificate to verify Gateward&apos;s Ed25519 signature
+          strictly inside your browser using native Web Crypto.
         </p>
       </div>
 
@@ -102,7 +103,8 @@ export function ReceiptVerifierTab() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="font-mono text-[11px] text-muted">
-          Supports gateward-receipt-v1 &amp; gateward-room-receipt-v1 (Ed25519)
+          Supports gateward-receipt-v1, gateward-room-receipt-v1 &amp;
+          gateward-attestation-v1 (Ed25519)
         </span>
         <Button
           type="button"
@@ -132,7 +134,9 @@ export function ReceiptVerifierTab() {
               <Badge variant={receiptResult.valid ? "accent" : "danger"} size="sm">
                 {receiptResult.receiptType === "room"
                   ? "Exchange Room"
-                  : "Transfer"}
+                  : receiptResult.receiptType === "attestation"
+                    ? "Attestation"
+                    : "Transfer"}
               </Badge>
             ) : undefined
           }
@@ -141,7 +145,9 @@ export function ReceiptVerifierTab() {
             {receiptResult.valid
               ? receiptResult.roomId
                 ? `Verified room_id: ${receiptResult.roomId}`
-                : `Verified transfer_id: ${receiptResult.transferId ?? "n/a"}`
+                : receiptResult.receiptType === "attestation"
+                  ? `Verified transfer_id: ${receiptResult.transferId ?? "n/a"} · sha256: ${receiptResult.payloadSha256Hex ?? "n/a"}`
+                  : `Verified transfer_id: ${receiptResult.transferId ?? "n/a"}`
               : receiptResult.reason}
           </span>
         </AlertBanner>

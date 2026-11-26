@@ -168,7 +168,12 @@ export async function POST(
 
       const closedDropboxesRes = await client.query<{ id: string }>(
         `UPDATE dropboxes
-         SET status = 'closed'
+         SET status = 'closed',
+             reminder_email = NULL,
+             reminder_scrubbed_at = CASE
+               WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
+               ELSE reminder_scrubbed_at
+             END
          WHERE matter_id = $1
            AND status = 'active'
          RETURNING id`,
@@ -184,6 +189,11 @@ export async function POST(
          SET status = 'burned',
              server_key_share = NULL,
              encrypted_sender_label = NULL,
+             reminder_email = NULL,
+             reminder_scrubbed_at = CASE
+               WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
+               ELSE reminder_scrubbed_at
+             END,
              storage_purged_at = NOW(),
              burn_grace_until = NULL
          WHERE (

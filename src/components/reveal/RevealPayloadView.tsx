@@ -7,6 +7,10 @@ import {
   type RevealAckConfig,
 } from "@/components/reveal/RevealAckCard";
 import {
+  RevealAttestationCard,
+  type RevealAttestationConfig,
+} from "@/components/reveal/RevealAttestationCard";
+import {
   AlertBanner,
   Badge,
   Button,
@@ -74,6 +78,7 @@ interface RevealSecretViewProps {
   maxDownloads: number | null;
   downloadsRemaining: number | null;
   ackConfig: RevealAckConfig | null;
+  attestConfig?: RevealAttestationConfig | null;
 }
 
 export function RevealSecretView({
@@ -84,6 +89,7 @@ export function RevealSecretView({
   maxDownloads,
   downloadsRemaining,
   ackConfig,
+  attestConfig = null,
 }: RevealSecretViewProps) {
   const [showSecret, setShowSecret] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -143,6 +149,9 @@ export function RevealSecretView({
       {ackConfig && (
         <RevealAckCard transferId={transferId} ackConfig={ackConfig} />
       )}
+      {attestConfig && (
+        <RevealAttestationCard transferId={transferId} config={attestConfig} />
+      )}
     </Card>
   );
 }
@@ -158,6 +167,7 @@ interface RevealFilesViewProps {
   maxDownloads: number | null;
   downloadsRemaining: number | null;
   ackConfig: RevealAckConfig | null;
+  attestConfig?: RevealAttestationConfig | null;
   onDownloadEntry: (entry: BundleFileEntry) => void;
   onDownloadAll: () => void;
   onWipeTempStorage: () => void;
@@ -174,6 +184,7 @@ export function RevealFilesView({
   maxDownloads,
   downloadsRemaining,
   ackConfig,
+  attestConfig = null,
   onDownloadEntry,
   onDownloadAll,
   onWipeTempStorage,
@@ -292,6 +303,9 @@ export function RevealFilesView({
 
       {ackConfig && (
         <RevealAckCard transferId={transferId} ackConfig={ackConfig} />
+      )}
+      {attestConfig && (
+        <RevealAttestationCard transferId={transferId} config={attestConfig} />
       )}
     </Card>
   );

@@ -19,6 +19,10 @@ interface OrgRow {
   my_role: OrgRole;
   brand_logo_url: string | null;
   brand_accent_hex: string | null;
+  portal_enabled: boolean;
+  portal_slug: string | null;
+  portal_headline: string | null;
+  portal_description: string | null;
   created_at: Date;
 }
 
@@ -75,6 +79,10 @@ export async function loadUserOrganizationsWorkspace(
          om.role AS my_role,
          o.brand_logo_url,
          o.brand_accent_hex,
+         o.portal_enabled,
+         o.portal_slug,
+         o.portal_headline,
+         o.portal_description,
          o.created_at
        FROM organization_members om
        JOIN organizations o ON o.id = om.organization_id
@@ -169,6 +177,10 @@ export async function loadUserOrganizationsWorkspace(
       myRole: row.my_role,
       brandLogoUrl: branding.brandLogoUrl,
       brandAccentHex: branding.brandAccentHex,
+      portalEnabled: row.portal_enabled,
+      portalSlug: row.portal_slug,
+      portalHeadline: row.portal_headline,
+      portalDescription: row.portal_description,
       createdAt: row.created_at.toISOString(),
       members,
     };

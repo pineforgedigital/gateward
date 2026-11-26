@@ -102,6 +102,7 @@ export function TemplatesManager({
   const [ttlSeconds, setTtlSeconds] = useState(86_400);
   const [requirePin, setRequirePin] = useState(false);
   const [burnAfterView, setBurnAfterView] = useState(false);
+  const [requireAttestation, setRequireAttestation] = useState(false);
   const [maxSubmissions, setMaxSubmissions] = useState<number>(10);
   const [intakeDrafts, setIntakeDrafts] = useState<DropboxIntakeDraft[]>([]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -159,6 +160,8 @@ export function TemplatesManager({
           default_ttl_seconds: ttlSeconds,
           require_pin: requirePin,
           burn_after_view: targetKind === "transfer" ? burnAfterView : false,
+          require_attestation:
+            targetKind === "transfer" ? requireAttestation : false,
           ...(targetKind === "transfer" && burnAfterView
             ? { max_downloads: 1 }
             : {}),
@@ -425,11 +428,18 @@ export function TemplatesManager({
                   />
                 )}
                 {targetKind === "transfer" && (
-                  <Checkbox
-                    label="Burn After Viewing (1 download max)"
-                    checked={burnAfterView}
-                    onChange={(e) => setBurnAfterView(e.target.checked)}
-                  />
+                  <>
+                    <Checkbox
+                      label="Burn After Viewing (1 download max)"
+                      checked={burnAfterView}
+                      onChange={(e) => setBurnAfterView(e.target.checked)}
+                    />
+                    <Checkbox
+                      label="Require recipient attestation (Ed25519)"
+                      checked={requireAttestation}
+                      onChange={(e) => setRequireAttestation(e.target.checked)}
+                    />
+                  </>
                 )}
               </div>
 

@@ -13,6 +13,7 @@ import {
   policyViolationResponse,
 } from "@/lib/orgs/policies";
 import { validateMatterAttachment } from "@/lib/matters/server";
+import { validateReminderConfig } from "@/lib/reminders";
 import { hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -82,10 +83,28 @@ export async function POST(request: Request): Promise<Response> {
     recipient_email,
     organization_id,
     matter_id = null,
+    require_attestation = false,
+    reminder_email = null,
+    reminder_offset_hours = null,
   } = parsed.data;
 
   const { burnAfterView: effectiveBurnAfterView, maxDownloads: effectiveMaxDownloads } =
     normalizeDownloadBudget(burn_after_view, max_downloads);
+
+  const reminderConfig = validateReminderConfig({
+    reminderEmail: reminder_email,
+    reminderOffsetHours: reminder_offset_hours,
+    ttlSeconds: ttl_seconds,
+  });
+  if (!reminderConfig.ok) {
+    return jsonNoStore(
+      {
+        error: reminderConfig.error,
+        code: "INVALID_REMINDER_CONFIG",
+      },
+      400,
+    );
+  }
 
   const availableCheck = validateAvailableAtWindow(available_at, ttl_seconds);
   if (!availableCheck.ok) {
@@ -203,6 +222,9 @@ export async function POST(request: Request): Promise<Response> {
          delivery_mode,
          server_key_share,
          recipient_email_hash,
+         require_attestation,
+         reminder_email,
+         reminder_offset_hours,
          status,
          expires_at
        )
@@ -223,8 +245,11 @@ export async function POST(request: Request): Promise<Response> {
          $13,
          $14,
          $15,
+         $16,
+         $17,
+         $18,
          'pending',
-         NOW() + make_interval(secs => $16)
+         NOW() + make_interval(secs => $19)
        )
        RETURNING id, expires_at, available_at`,
       [
@@ -243,6 +268,9 @@ export async function POST(request: Request): Promise<Response> {
         delivery_mode,
         serverKeyShareBuffer,
         recipientEmailHash,
+        require_attestation,
+        reminderConfig.email,
+        reminderConfig.offsetHours,
         ttl_seconds,
       ],
     );

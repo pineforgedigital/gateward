@@ -23,12 +23,16 @@ interface SendSecurityPolicyCardProps {
   acceptedContacts: AcceptedContactTarget[];
   matchedContact: AcceptedContactTarget | null;
   presetId: ExpirationPresetId;
+  selectedTtlSeconds: number;
   maxTtlSeconds: number;
   planTier: PlanTier;
   maxDownloads: number | null;
   availableAtLocal: string;
   pinEnabled: boolean;
   pinInput: string;
+  requireAttestation: boolean;
+  reminderOffsetHours: "" | "6" | "24";
+  reminderEmail: string;
   isSubmitting: boolean;
   onDeliveryChannelChange: (channel: DeliveryChannel) => void;
   onRecipientEmailChange: (value: string) => void;
@@ -37,6 +41,9 @@ interface SendSecurityPolicyCardProps {
   onAvailableAtChange: (value: string) => void;
   onPinEnabledChange: (enabled: boolean) => void;
   onPinInputChange: (value: string) => void;
+  onRequireAttestationChange: (enabled: boolean) => void;
+  onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
+  onReminderEmailChange: (value: string) => void;
 }
 
 export function SendSecurityPolicyCard({
@@ -46,12 +53,16 @@ export function SendSecurityPolicyCard({
   acceptedContacts,
   matchedContact,
   presetId,
+  selectedTtlSeconds,
   maxTtlSeconds,
   planTier,
   maxDownloads,
   availableAtLocal,
   pinEnabled,
   pinInput,
+  requireAttestation,
+  reminderOffsetHours,
+  reminderEmail,
   isSubmitting,
   onDeliveryChannelChange,
   onRecipientEmailChange,
@@ -60,6 +71,9 @@ export function SendSecurityPolicyCard({
   onAvailableAtChange,
   onPinEnabledChange,
   onPinInputChange,
+  onRequireAttestationChange,
+  onReminderOffsetHoursChange,
+  onReminderEmailChange,
 }: SendSecurityPolicyCardProps) {
   return (
     <div className="space-y-5">
@@ -282,6 +296,57 @@ export function SendSecurityPolicyCard({
               />
             </div>
           )}
+        </Card>
+      )}
+
+      {matchedContact === null && (
+        <Card variant="subtle" padding="sm" className="space-y-4">
+          <Switch
+            id="transfer-attestation-switch"
+            checked={requireAttestation}
+            disabled={isSubmitting}
+            onCheckedChange={onRequireAttestationChange}
+            label="Require recipient attestation (Ed25519)"
+            description="Prompts the recipient after decryption to sign a server-timestamped SHA-256 receipt of the unlocked files."
+          />
+
+          <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+            <Select
+              id="transfer-reminder-offset"
+              label="Expiry & unviewed reminder (optional)"
+              disabled={isSubmitting || selectedTtlSeconds <= 6 * 3600}
+              value={reminderOffsetHours}
+              onChange={(e) => {
+                const val = e.target.value as "" | "6" | "24";
+                onReminderOffsetHoursChange(val);
+                if (!val) {
+                  onReminderEmailChange("");
+                }
+              }}
+            >
+              <option value="">Off</option>
+              <option value="6" disabled={selectedTtlSeconds <= 6 * 3600}>
+                6 hours before expiry (if unviewed)
+              </option>
+              <option value="24" disabled={selectedTtlSeconds <= 24 * 3600}>
+                24 hours before expiry (if unviewed)
+              </option>
+            </Select>
+
+            {reminderOffsetHours !== "" && (
+              <Input
+                id="transfer-reminder-email"
+                type="email"
+                label="Reminder email address"
+                autoComplete="email"
+                disabled={isSubmitting}
+                value={reminderEmail}
+                onChange={(e) => onReminderEmailChange(e.target.value)}
+                placeholder="recipient@example.com"
+                hint="Scrubbed automatically once sent or when decrypted."
+              />
+            )}
+          </div>
         </Card>
       )}
     </div>

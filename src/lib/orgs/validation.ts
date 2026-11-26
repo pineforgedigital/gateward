@@ -34,6 +34,10 @@ export interface OrganizationSummary {
   myRole: OrgRole;
   brandLogoUrl: string | null;
   brandAccentHex: string | null;
+  portalEnabled: boolean;
+  portalSlug: string | null;
+  portalHeadline: string | null;
+  portalDescription: string | null;
   createdAt: string;
   members: OrgMemberItem[];
 }

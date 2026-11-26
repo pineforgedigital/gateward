@@ -30,7 +30,12 @@ export async function POST(
       organization_id: string | null;
     }>(
       `UPDATE dropboxes d
-       SET status = 'closed'
+       SET status = 'closed',
+           reminder_email = NULL,
+           reminder_scrubbed_at = CASE
+             WHEN d.reminder_email IS NOT NULL THEN COALESCE(d.reminder_scrubbed_at, NOW())
+             ELSE d.reminder_scrubbed_at
+           END
        WHERE d.id = $1
          AND (
            (d.organization_id IS NULL AND d.owner_id = $2)

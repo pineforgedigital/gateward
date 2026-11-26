@@ -56,6 +56,12 @@ interface CreateDropboxCardProps {
   onMaxSubmissionsChange: (count: number) => void;
   quorumThreshold: number | null;
   onQuorumThresholdChange: (threshold: number | null) => void;
+  listedOnPortal: boolean;
+  onListedOnPortalChange: (listed: boolean) => void;
+  reminderOffsetHours: "" | "6" | "24";
+  onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
+  reminderEmail: string;
+  onReminderEmailChange: (value: string) => void;
   intakeDrafts: DropboxIntakeDraft[];
   onAddIntakeDraft: () => void;
   onUpdateIntakeDraft: (idx: number, patch: Partial<DropboxIntakeDraft>) => void;
@@ -89,6 +95,12 @@ export function CreateDropboxCard({
   onMaxSubmissionsChange,
   quorumThreshold,
   onQuorumThresholdChange,
+  listedOnPortal,
+  onListedOnPortalChange,
+  reminderOffsetHours,
+  onReminderOffsetHoursChange,
+  reminderEmail,
+  onReminderEmailChange,
   intakeDrafts,
   onAddIntakeDraft,
   onUpdateIntakeDraft,
@@ -269,6 +281,55 @@ export function CreateDropboxCard({
             </Select>
           )}
 
+          {selectedOrg &&
+            (selectedOrg.role === "owner" || selectedOrg.role === "admin") && (
+              <div className="sm:col-span-4 rounded-md border border-border bg-canvas px-3.5 py-2.5">
+                <Checkbox
+                  id="dropbox-listed-on-portal"
+                  label="List this dropbox on the public Firm Portal (/p/[slug])"
+                  checked={listedOnPortal}
+                  onChange={(e) => onListedOnPortalChange(e.target.checked)}
+                />
+              </div>
+            )}
+
+          <div className="grid gap-4 sm:col-span-4 sm:grid-cols-2 rounded-md border border-border bg-canvas p-3.5">
+            <Select
+              id="dropbox-reminder-offset"
+              label="Expiry & unsubmitted reminder (optional)"
+              disabled={ttlSeconds <= 6 * 3600}
+              value={reminderOffsetHours}
+              onChange={(e) => {
+                const val = e.target.value as "" | "6" | "24";
+                onReminderOffsetHoursChange(val);
+                if (!val) {
+                  onReminderEmailChange("");
+                }
+              }}
+            >
+              <option value="">Off</option>
+              <option value="6" disabled={ttlSeconds <= 6 * 3600}>
+                6 hours before expiry (if 0 submissions)
+              </option>
+              <option value="24" disabled={ttlSeconds <= 24 * 3600}>
+                24 hours before expiry (if 0 submissions)
+              </option>
+            </Select>
+
+            {reminderOffsetHours !== "" && (
+              <Input
+                id="dropbox-reminder-email"
+                type="email"
+                label="Reminder email address"
+                autoComplete="email"
+                value={reminderEmail}
+                onChange={(e) => onReminderEmailChange(e.target.value)}
+                placeholder="client@example.com"
+                hint="Scrubbed automatically once sent or when submitted."
+              />
+            )}
+          </div>
+
           <div className="sm:col-span-4 space-y-2.5 rounded-md border border-border bg-canvas p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs text-muted uppercase">
@@ -341,7 +402,11 @@ export function CreateDropboxCard({
               type="submit"
               variant="primary"
               loading={isCreating}
-              disabled={!title.trim()}
+              disabled={
+                !title.trim() ||
+                (reminderOffsetHours !== "" &&
+                  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reminderEmail.trim()))
+              }
             >
               {isCreating ? "Creating..." : "Create Dropbox Link"}
             </Button>

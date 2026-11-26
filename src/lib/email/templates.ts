@@ -658,3 +658,77 @@ export function renderRoomItemNotificationEmail(
     text,
   };
 }
+
+/**
+ * Sends a zero-knowledge expiry reminder for an unviewed transfer or empty dropbox.
+ * Never includes filenames, secret contents, or `#fragment` decryption keys.
+ */
+export function renderExpiryReminderEmail(params: {
+  to: string;
+  targetKind: "transfer" | "dropbox";
+  targetUrl: string;
+  expiresAtIso: string;
+  orgName?: string | null;
+  brandAccentHex?: string | null;
+}): EmailMessage {
+  const safeUrl = assertSafeHttpUrl(params.targetUrl);
+  const expiryText = formatExpiryUtc(params.expiresAtIso);
+  const isTransfer = params.targetKind === "transfer";
+  const subject = isTransfer
+    ? "Gateward — Reminder: Unviewed encrypted transfer expiring soon"
+    : "Gateward — Reminder: Client dropbox request expiring soon";
+  const heading = isTransfer
+    ? "Encrypted transfer awaiting pickup"
+    : "Client dropbox awaiting upload";
+  const intro = isTransfer
+    ? "An encrypted transfer sent to you has not been opened yet and is approaching automatic deletion."
+    : "An encrypted client upload request linked to this email has not received a submission yet and is approaching automatic closure.";
+  const ctaLabel = isTransfer ? "Open Transfer Landing Page" : "Open Upload Dropbox";
+  const safeAccent =
+    sanitizeBrandAccentHex(params.brandAccentHex) ?? DEFAULT_BRAND_ACCENT;
+
+  const html = wrapDarkEmailLayout({
+    orgName: params.orgName ?? null,
+    brandAccentHex: params.brandAccentHex ?? null,
+    eyebrow: "Automated Expiry Reminder",
+    heading,
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        ${escapeHtml(intro)}
+      </p>
+      <p style="margin:0 0 18px 0;font-size:13px;color:#A1A1AA;">
+        Scheduled expiration: <strong style="color:#FFFFFF;">${escapeHtml(expiryText)}</strong>
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="border-radius:6px;background-color:${safeAccent};">
+            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              ${escapeHtml(ctaLabel)}
+            </a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:18px 0 0 0;font-size:12px;line-height:1.5;color:#A1A1AA;">
+        Zero-knowledge notice: Gateward cannot see filenames, contents, or your browser decryption key (#fragment), so this reminder intentionally contains no payload details.
+      </p>`,
+    footerNote:
+      "This reminder email address has been permanently scrubbed from Gateward storage.",
+  });
+
+  const text = [
+    `Gateward: ${heading}`,
+    "",
+    intro,
+    `Scheduled expiration: ${expiryText}`,
+    `${ctaLabel}: ${safeUrl}`,
+    "",
+    "Zero-knowledge notice: Your decryption key (#fragment) is never stored by Gateward.",
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject,
+    html,
+    text,
+  };
+}

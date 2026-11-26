@@ -113,6 +113,10 @@ export async function PATCH(
     values.push(d.burn_after_view);
     sets.push(`burn_after_view = $${values.length}`);
   }
+  if (d.require_attestation !== undefined) {
+    values.push(authz.row.target_kind === "transfer" ? d.require_attestation : false);
+    sets.push(`require_attestation = $${values.length}`);
+  }
   if (d.max_downloads !== undefined) {
     values.push(d.max_downloads);
     sets.push(`max_downloads = $${values.length}`);

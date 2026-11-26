@@ -18,6 +18,7 @@ interface ActiveDropboxesTabProps {
   origin: string;
   nowMs: number;
   onCloseDropbox: (dropboxId: string) => void;
+  onTogglePortalListing: (dropboxId: string, listed: boolean) => void;
   onCopyError: (msg: string) => void;
   onSwitchToInbound: () => void;
 }
@@ -27,6 +28,7 @@ export function ActiveDropboxesTab({
   origin,
   nowMs,
   onCloseDropbox,
+  onTogglePortalListing,
   onCopyError,
   onSwitchToInbound,
 }: ActiveDropboxesTabProps) {
@@ -80,6 +82,9 @@ export function ActiveDropboxesTab({
                       {d.quorumThreshold}-of-N Quorum
                     </Badge>
                   )}
+                  {d.listedOnPortal && (
+                    <Badge variant="success">Portal Listed</Badge>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted">
@@ -115,6 +120,20 @@ export function ActiveDropboxesTab({
                     View Submissions
                   </Button>
                 )}
+                {isOpen &&
+                  d.organizationId &&
+                  (d.memberRole === "owner" || d.memberRole === "admin") && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        onTogglePortalListing(d.id, !d.listedOnPortal)
+                      }
+                    >
+                      {d.listedOnPortal ? "Unlist Portal" : "List on Portal"}
+                    </Button>
+                  )}
                 {isOpen &&
                   (!d.organizationId ||
                     d.memberRole === "owner" ||

@@ -1,6 +1,10 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
+import {
+  enqueueExpiryReminderJob,
+  type ReminderOffsetHours,
+} from "@/lib/reminders";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   persistVerifiedChunks,
@@ -28,6 +32,8 @@ interface CompleteRow {
   id: string;
   expires_at: Date;
   burn_after_view: boolean;
+  reminder_email: string | null;
+  reminder_offset_hours: number | null;
 }
 
 export async function POST(
@@ -116,7 +122,7 @@ export async function POST(
          AND sender_id = $3
          AND status = 'pending'
          AND expires_at > NOW()
-       RETURNING id, expires_at, burn_after_view`,
+       RETURNING id, expires_at, burn_after_view, reminder_email, reminder_offset_hours`,
       [id, encryptedMetadata, session.user.id, encryptedSenderLabel],
     );
 
@@ -148,6 +154,19 @@ export async function POST(
 
   if (!completed) {
     return unavailableResponse();
+  }
+
+  if (
+    completed.reminder_email &&
+    (completed.reminder_offset_hours === 6 ||
+      completed.reminder_offset_hours === 24)
+  ) {
+    await enqueueExpiryReminderJob({
+      targetKind: "transfer",
+      targetId: completed.id,
+      expiresAt: completed.expires_at,
+      offsetHours: completed.reminder_offset_hours as ReminderOffsetHours,
+    }).catch(() => undefined);
   }
 
   return jsonNoStore({

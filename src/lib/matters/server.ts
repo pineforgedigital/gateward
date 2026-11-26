@@ -156,6 +156,7 @@ interface TemplateWorkspaceRow {
   default_ttl_seconds: number;
   require_pin: boolean;
   burn_after_view: boolean;
+  require_attestation: boolean;
   max_downloads: number | null;
   max_submissions: number | null;
   quorum_threshold: number | null;
@@ -269,6 +270,7 @@ export async function listAccessibleTemplatesForUser(
        rt.default_ttl_seconds,
        rt.require_pin,
        rt.burn_after_view,
+       rt.require_attestation,
        rt.max_downloads,
        rt.max_submissions,
        rt.quorum_threshold,
@@ -307,6 +309,7 @@ export async function listAccessibleTemplatesForUser(
     default_ttl_seconds: row.default_ttl_seconds,
     require_pin: row.require_pin,
     burn_after_view: row.burn_after_view,
+    require_attestation: row.require_attestation,
     max_downloads: row.max_downloads,
     max_submissions: row.max_submissions,
     quorum_threshold: row.quorum_threshold,

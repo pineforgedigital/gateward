@@ -15,6 +15,12 @@ export interface EncryptedAcknowledgementItem {
   createdAt: string;
 }
 
+export interface TransferAttestationSummary {
+  payloadSha256Hex: string;
+  signerLabel: string | null;
+  attestedAt: string;
+}
+
 export interface DashboardTransferItem {
   id: string;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
@@ -34,6 +40,8 @@ export interface DashboardTransferItem {
   storagePurgedAt: string | null;
   createdAt: string;
   acknowledgement: EncryptedAcknowledgementItem | null;
+  requireAttestation?: boolean;
+  attestation?: TransferAttestationSummary | null;
 }
 
 export const transferListQuerySchema = z.object({

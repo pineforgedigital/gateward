@@ -1,6 +1,8 @@
+import { headers } from "next/headers";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { PublicHeader } from "@/components/public/PublicHeader";
 import { getCurrentSession } from "@/lib/auth/session";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +11,11 @@ export default async function PublicLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const hdrs = await headers();
+  if (hdrs.get(CUSTOM_ORG_ID_HEADER)) {
+    return <>{children}</>;
+  }
+
   const session = await getCurrentSession();
 
   return (

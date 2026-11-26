@@ -31,6 +31,7 @@ interface TransferReceiptRow {
   mode: string;
   status: string;
   created_at: Date;
+  attested: boolean;
 }
 
 interface RoomReceiptRow {
@@ -79,11 +80,20 @@ export default async function AuditLogPage() {
       [session.user.id],
     ),
     query<TransferReceiptRow>(
-      `SELECT id, mode, status, created_at
-       FROM transfers
-       WHERE sender_id = $1
-          OR recipient_id = $1
-       ORDER BY created_at DESC
+      `SELECT
+         t.id,
+         t.mode,
+         t.status,
+         t.created_at,
+         EXISTS (
+           SELECT 1
+           FROM transfer_attestations tat
+           WHERE tat.transfer_id = t.id
+         ) AS attested
+       FROM transfers t
+       WHERE t.sender_id = $1
+          OR t.recipient_id = $1
+       ORDER BY t.created_at DESC
        LIMIT 25`,
       [session.user.id],
     ),
@@ -142,6 +152,14 @@ export default async function AuditLogPage() {
       subtitle: `Transfer (${t.mode}) · ${t.status}`,
       createdAt: t.created_at.toISOString(),
     })),
+    ...transfersRes.rows
+      .filter((t) => t.attested)
+      .map((t) => ({
+        kind: "attestation" as const,
+        id: t.id,
+        subtitle: `Attestation (${t.mode}) · gateward-attestation-v1`,
+        createdAt: t.created_at.toISOString(),
+      })),
     ...roomsRes.rows.map((r) => ({
       kind: "room" as const,
       id: r.id,

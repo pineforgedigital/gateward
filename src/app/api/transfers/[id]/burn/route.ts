@@ -126,7 +126,9 @@ export async function POST(
       `UPDATE transfers
        SET storage_purged_at = COALESCE(storage_purged_at, NOW()),
            burn_grace_until = NULL,
-           server_key_share = NULL
+           server_key_share = NULL,
+           reminder_email = NULL,
+           reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
        WHERE id = $1
        RETURNING storage_purged_at`,
       [row.id],

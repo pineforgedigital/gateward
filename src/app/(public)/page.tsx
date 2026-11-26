@@ -1,4 +1,8 @@
+import { headers } from "next/headers";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PortalShell } from "@/components/branding/PortalShell";
+import { FirmPortalHome } from "@/components/portal/FirmPortalHome";
 import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
 import {
   BuildingIcon,
@@ -16,6 +20,12 @@ import {
   ShieldIcon,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
+import {
+  CUSTOM_HOSTNAME_HEADER,
+  CUSTOM_ORG_ID_HEADER,
+} from "@/lib/orgs/domains";
+import { loadPublicFirmPortalByOrgId } from "@/lib/orgs/portal";
+import { buildBrandAccentCss } from "@/lib/settings/branding";
 
 export const dynamic = "force-dynamic";
 
@@ -116,6 +126,30 @@ function renderStripIcon(
 }
 
 export default async function HomePage() {
+  const hdrs = await headers();
+  const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
+  if (customOrgId) {
+    const portal = await loadPublicFirmPortalByOrgId(customOrgId);
+    if (!portal) {
+      notFound();
+    }
+    const nonce = hdrs.get("x-nonce") ?? undefined;
+    const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
+    const accentCss = buildBrandAccentCss(portal.branding.brandAccentHex);
+
+    return (
+      <PortalShell
+        branding={portal.branding}
+        brandAccentCss={accentCss}
+        nonce={nonce}
+        badgeLabel="Firm Portal"
+        customHostname={customHostname ?? portal.verifiedHostname}
+      >
+        <FirmPortalHome portal={portal} holdingMode={!portal.portalEnabled} />
+      </PortalShell>
+    );
+  }
+
   const session = await getCurrentSession();
 
   return (

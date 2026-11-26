@@ -17,6 +17,7 @@ interface DropboxRow {
   organization_id: string | null;
   organization_name: string | null;
   member_role: OrgRole | null;
+  listed_on_portal: boolean;
   active_recipient_count: number | null;
   quorum_threshold: number | null;
   max_size_bytes: string;
@@ -79,6 +80,7 @@ export async function loadOwnerDropboxesWorkspace(
            d.organization_id,
            o.name AS organization_name,
            om.role AS member_role,
+           d.listed_on_portal,
            CASE
              WHEN d.organization_id IS NULL THEN NULL
              ELSE (
@@ -169,6 +171,7 @@ export async function loadOwnerDropboxesWorkspace(
     organizationId: row.organization_id,
     organizationName: row.organization_name,
     memberRole: row.member_role,
+    listedOnPortal: row.listed_on_portal,
     activeRecipientCount: row.active_recipient_count,
     quorumThreshold: row.quorum_threshold,
     maxSizeBytes: Number(row.max_size_bytes),

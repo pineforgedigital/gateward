@@ -59,7 +59,7 @@ export interface AuditOrgOption {
 }
 
 export interface ReceiptResourceItem {
-  kind: "transfer" | "room";
+  kind: "transfer" | "room" | "attestation";
   id: string;
   subtitle: string;
   createdAt: string;
@@ -94,6 +94,7 @@ const EVENT_TYPE_OPTIONS = [
   "created",
   "revealed",
   "downloaded",
+  "attested",
   "failed_pin",
   "burned_manual",
   "burned_auto",
@@ -474,7 +475,9 @@ export function AuditLogConsole({
       const endpoint =
         item.kind === "room"
           ? `/api/rooms/${item.id}/receipt`
-          : `/api/transfers/${item.id}/receipt`;
+          : item.kind === "attestation"
+            ? `/api/transfers/${item.id}/attestation`
+            : `/api/transfers/${item.id}/receipt`;
       const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) {
         const err = (await res.json().catch(() => null)) as {
@@ -485,8 +488,12 @@ export function AuditLogConsole({
         );
       }
       const jsonText = await res.text();
+      const filename =
+        item.kind === "attestation"
+          ? `gateward-attestation-${item.id}.json`
+          : `gateward-${item.kind}-receipt-${item.id}.json`;
       triggerBlobDownload(
-        `gateward-${item.kind}-receipt-${item.id}.json`,
+        filename,
         jsonText,
         "application/json;charset=utf-8",
       );
@@ -936,7 +943,13 @@ export function AuditLogConsole({
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
-                          variant={item.kind === "room" ? "info" : "accent"}
+                          variant={
+                            item.kind === "room"
+                              ? "info"
+                              : item.kind === "attestation"
+                                ? "warning"
+                                : "accent"
+                          }
                           size="sm"
                         >
                           {item.kind}

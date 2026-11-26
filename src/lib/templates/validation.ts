@@ -43,6 +43,7 @@ export const createTemplateSchema = z
       .default(DEFAULT_TTL_SECONDS),
     require_pin: z.boolean().default(false),
     burn_after_view: z.boolean().default(false),
+    require_attestation: z.boolean().default(false),
     max_downloads: z
       .number()
       .int()
@@ -118,6 +119,7 @@ export const updateTemplateSchema = z
       .optional(),
     require_pin: z.boolean().optional(),
     burn_after_view: z.boolean().optional(),
+    require_attestation: z.boolean().optional(),
     max_downloads: z
       .number()
       .int()
@@ -157,6 +159,7 @@ export interface RequestTemplateItem {
   readonly default_ttl_seconds: number;
   readonly require_pin: boolean;
   readonly burn_after_view: boolean;
+  readonly require_attestation: boolean;
   readonly max_downloads: number | null;
   readonly max_submissions: number | null;
   readonly quorum_threshold: number | null;
@@ -169,6 +172,7 @@ export interface ClampedTemplateDefaults {
   readonly ttlSeconds: number;
   readonly requirePin: boolean;
   readonly burnAfterView: boolean;
+  readonly requireAttestation: boolean;
   readonly maxDownloads: number | null;
   readonly maxSubmissions: number | null;
   readonly quorumThreshold: number | null;
@@ -186,6 +190,7 @@ export function clampTemplateDefaultsWithPolicy(
     | "default_ttl_seconds"
     | "require_pin"
     | "burn_after_view"
+    | "require_attestation"
     | "max_downloads"
     | "max_submissions"
     | "quorum_threshold"
@@ -222,6 +227,7 @@ export function clampTemplateDefaultsWithPolicy(
     ttlSeconds,
     requirePin,
     burnAfterView,
+    requireAttestation: template.require_attestation,
     maxDownloads,
     maxSubmissions: template.max_submissions,
     quorumThreshold: template.quorum_threshold,

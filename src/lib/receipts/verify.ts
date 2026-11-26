@@ -3,6 +3,9 @@ import { decodeBase64Url } from "@/lib/crypto";
 
 export const RECEIPT_VERSION = "gateward-receipt-v1";
 export const ROOM_RECEIPT_VERSION = "gateward-room-receipt-v1";
+export const ATTESTATION_RECEIPT_VERSION = "gateward-attestation-v1";
+export const STANDARD_ATTESTATION_STATEMENT =
+  "I confirm that I decrypted and reviewed the payload whose SHA-256 digest is recorded in this receipt.";
 
 export interface TransferShreddingReceipt {
   readonly version: typeof RECEIPT_VERSION;
@@ -35,7 +38,21 @@ export interface RoomShreddingReceipt {
   readonly key_id: string;
 }
 
-export type AnyShreddingReceipt = TransferShreddingReceipt | RoomShreddingReceipt;
+export interface TransferAttestationReceipt {
+  readonly version: typeof ATTESTATION_RECEIPT_VERSION;
+  readonly transfer_id: string;
+  readonly payload_sha256_hex: string;
+  readonly statement_text: string;
+  readonly signer_label: string | null;
+  readonly attested_at: string;
+  readonly issued_at: string;
+  readonly key_id: string;
+}
+
+export type AnyShreddingReceipt =
+  | TransferShreddingReceipt
+  | RoomShreddingReceipt
+  | TransferAttestationReceipt;
 
 export interface SignedTransferReceiptEnvelope {
   readonly receipt: TransferShreddingReceipt;
@@ -53,13 +70,23 @@ export interface SignedRoomReceiptEnvelope {
   readonly signature: string;
 }
 
+export interface SignedAttestationEnvelope {
+  readonly receipt: TransferAttestationReceipt;
+  readonly algorithm: "Ed25519";
+  readonly key_id: string;
+  readonly public_key: string;
+  readonly signature: string;
+}
+
 export interface ReceiptVerificationResult {
   readonly valid: boolean;
   readonly reason?: string;
   readonly keyId?: string;
   readonly transferId?: string;
   readonly roomId?: string;
-  readonly receiptType?: "transfer" | "room";
+  readonly payloadSha256Hex?: string;
+  readonly attestedAt?: string;
+  readonly receiptType?: "transfer" | "room" | "attestation";
 }
 
 const utf8Encoder = new TextEncoder();
@@ -128,17 +155,38 @@ export async function verifySignedReceipt(
     return { valid: false, reason: "Missing receipt payload object." };
   }
   const version = obj.receipt.version;
-  if (version !== RECEIPT_VERSION && version !== ROOM_RECEIPT_VERSION) {
+  if (
+    version !== RECEIPT_VERSION &&
+    version !== ROOM_RECEIPT_VERSION &&
+    version !== ATTESTATION_RECEIPT_VERSION
+  ) {
     return {
       valid: false,
-      reason: `Unsupported receipt version (expected ${RECEIPT_VERSION} or ${ROOM_RECEIPT_VERSION}).`,
+      reason: `Unsupported receipt version (expected ${RECEIPT_VERSION}, ${ROOM_RECEIPT_VERSION}, or ${ATTESTATION_RECEIPT_VERSION}).`,
     };
   }
-  const isRoom = version === ROOM_RECEIPT_VERSION;
+  const receiptType: "transfer" | "room" | "attestation" =
+    version === ROOM_RECEIPT_VERSION
+      ? "room"
+      : version === ATTESTATION_RECEIPT_VERSION
+        ? "attestation"
+        : "transfer";
   const targetTransferId =
-    !isRoom && "transfer_id" in obj.receipt ? obj.receipt.transfer_id : undefined;
+    receiptType !== "room" && "transfer_id" in obj.receipt
+      ? obj.receipt.transfer_id
+      : undefined;
   const targetRoomId =
-    isRoom && "room_id" in obj.receipt ? obj.receipt.room_id : undefined;
+    receiptType === "room" && "room_id" in obj.receipt
+      ? obj.receipt.room_id
+      : undefined;
+  const payloadSha256Hex =
+    receiptType === "attestation" && "payload_sha256_hex" in obj.receipt
+      ? obj.receipt.payload_sha256_hex
+      : undefined;
+  const attestedAt =
+    receiptType === "attestation" && "attested_at" in obj.receipt
+      ? obj.receipt.attested_at
+      : undefined;
 
   if (typeof obj.key_id !== "string" || obj.key_id !== obj.receipt.key_id) {
     return { valid: false, reason: "Envelope key_id does not match receipt.key_id." };
@@ -199,7 +247,9 @@ export async function verifySignedReceipt(
         keyId: obj.key_id,
         ...(targetTransferId ? { transferId: targetTransferId } : {}),
         ...(targetRoomId ? { roomId: targetRoomId } : {}),
-        receiptType: isRoom ? "room" : "transfer",
+        ...(payloadSha256Hex ? { payloadSha256Hex } : {}),
+        ...(attestedAt ? { attestedAt } : {}),
+        receiptType,
         reason: "Ed25519 signature verification failed (receipt contents or key tampered).",
       };
     }
@@ -209,7 +259,9 @@ export async function verifySignedReceipt(
       keyId: obj.key_id,
       ...(targetTransferId ? { transferId: targetTransferId } : {}),
       ...(targetRoomId ? { roomId: targetRoomId } : {}),
-      receiptType: isRoom ? "room" : "transfer",
+      ...(payloadSha256Hex ? { payloadSha256Hex } : {}),
+      ...(attestedAt ? { attestedAt } : {}),
+      receiptType,
     };
   } catch {
     return { valid: false, reason: "Ed25519 verification error." };

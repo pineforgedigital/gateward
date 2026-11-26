@@ -31,6 +31,10 @@ interface TransferRow {
   ack_ephemeral_public_key: Buffer | null;
   ack_encrypted_ack: Buffer | null;
   ack_created_at: Date | null;
+  require_attestation: boolean;
+  att_sha256_hex: string | null;
+  att_signer_label: string | null;
+  att_attested_at: Date | null;
 }
 
 export default async function DashboardPage() {
@@ -61,9 +65,14 @@ export default async function DashboardPage() {
          t.created_at,
          ta.ephemeral_public_key AS ack_ephemeral_public_key,
          ta.encrypted_ack AS ack_encrypted_ack,
-         ta.created_at AS ack_created_at
+         ta.created_at AS ack_created_at,
+         t.require_attestation,
+         tat.payload_sha256_hex AS att_sha256_hex,
+         tat.signer_label AS att_signer_label,
+         tat.attested_at AS att_attested_at
        FROM transfers t
        LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
+       LEFT JOIN transfer_attestations tat ON tat.transfer_id = t.id
        WHERE t.sender_id = $1
           OR t.recipient_id = $1
        ORDER BY t.created_at DESC
@@ -140,6 +149,15 @@ export default async function DashboardPage() {
           createdAt: row.ack_created_at!.toISOString(),
         }
         : null,
+      requireAttestation: row.require_attestation,
+      attestation:
+        row.att_sha256_hex && row.att_attested_at
+          ? {
+              payloadSha256Hex: row.att_sha256_hex,
+              signerLabel: row.att_signer_label,
+              attestedAt: row.att_attested_at.toISOString(),
+            }
+          : null,
     };
   });
 

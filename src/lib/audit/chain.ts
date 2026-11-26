@@ -13,7 +13,8 @@ export type AuditEventType =
   | "failed_pin"
   | "burned_manual"
   | "burned_auto"
-  | "expired_purged";
+  | "expired_purged"
+  | "attested";
 
 export interface AuditChainEntry {
   readonly seq: number;

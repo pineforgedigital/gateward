@@ -43,6 +43,7 @@ export interface DropboxSummaryItem {
   organizationId: string | null;
   organizationName: string | null;
   memberRole: OrgRole | null;
+  listedOnPortal: boolean;
   activeRecipientCount: number | null;
   quorumThreshold: number | null;
   maxSizeBytes: number;
@@ -172,6 +173,9 @@ export const createDropboxSchema = z
     organization_id: z.string().uuid().nullable().optional(),
     matter_id: z.string().uuid().nullable().optional(),
     quorum_threshold: z.number().int().min(2).max(10).nullable().optional(),
+    listed_on_portal: z.boolean().default(false),
+    reminder_email: z.string().trim().max(320).nullable().optional(),
+    reminder_offset_hours: z.number().int().nullable().optional(),
     max_size_bytes: z
       .number()
       .int()
@@ -202,6 +206,13 @@ export const createDropboxSchema = z
         code: "custom",
         path: ["quorum_threshold"],
         message: "quorum_threshold requires a team organization_id.",
+      });
+    }
+    if (data.listed_on_portal && !data.organization_id) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["listed_on_portal"],
+        message: "Only organization dropboxes can be listed on the Firm Portal.",
       });
     }
   });

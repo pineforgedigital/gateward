@@ -174,6 +174,11 @@ export function DropboxesConsole({
   const [quorumThreshold, setQuorumThreshold] = useState<number | null>(
     initClamped?.quorumThreshold ?? null,
   );
+  const [listedOnPortal, setListedOnPortal] = useState(false);
+  const [reminderOffsetHours, setReminderOffsetHours] = useState<
+    "" | "6" | "24"
+  >("");
+  const [reminderEmail, setReminderEmail] = useState("");
   const [ttlSeconds, setTtlSeconds] = useState<number>(
     initClamped
       ? Math.min(initClamped.ttlSeconds, limits.maxTtlSeconds)
@@ -316,7 +321,12 @@ export function DropboxesConsole({
     if (!title.trim()) {
       setTitle(tpl.name);
     }
-    setTtlSeconds(Math.min(clamped.ttlSeconds, targetPlanLimits.maxTtlSeconds));
+    const nextTtl = Math.min(clamped.ttlSeconds, targetPlanLimits.maxTtlSeconds);
+    setTtlSeconds(nextTtl);
+    if (reminderOffsetHours && nextTtl <= Number(reminderOffsetHours) * 3600) {
+      setReminderOffsetHours("");
+      setReminderEmail("");
+    }
     setMaxSubmissions(clamped.maxSubmissions ?? 10);
     setQuorumThreshold(clamped.quorumThreshold ?? null);
     setIntakeDrafts(
@@ -375,6 +385,13 @@ export function DropboxesConsole({
           ...(scopeOrgId && quorumThreshold !== null
             ? { quorum_threshold: quorumThreshold }
             : {}),
+          ...(scopeOrgId && listedOnPortal ? { listed_on_portal: true } : {}),
+          ...(reminderOffsetHours !== "" && reminderEmail.trim()
+            ? {
+                reminder_offset_hours: Number(reminderOffsetHours),
+                reminder_email: reminderEmail.trim(),
+              }
+            : {}),
           max_size_bytes: maxSizeBytes,
           max_submissions: maxSubmissions,
           ttl_seconds: ttlSeconds,
@@ -404,6 +421,9 @@ export function DropboxesConsole({
       setDropboxes((prev) => [payload.dropbox!, ...prev]);
       setTitle("");
       setQuorumThreshold(null);
+      setListedOnPortal(false);
+      setReminderOffsetHours("");
+      setReminderEmail("");
       setIntakeDrafts([]);
       setActiveTab("active");
     } catch (error) {
@@ -412,6 +432,37 @@ export function DropboxesConsole({
       );
     } finally {
       setIsCreating(false);
+    }
+  }
+
+  async function handleTogglePortalListing(dropboxId: string, listed: boolean) {
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`/api/dropboxes/${dropboxId}/portal-listing`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ listed_on_portal: listed }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          err?.error ?? "Failed to update Firm Portal listing visibility.",
+        );
+      }
+
+      setDropboxes((prev) =>
+        prev.map((d) =>
+          d.id === dropboxId ? { ...d, listedOnPortal: listed } : d,
+        ),
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to update Firm Portal listing visibility.",
+      );
     }
   }
 
@@ -1039,6 +1090,9 @@ export function DropboxesConsole({
           origin={origin}
           nowMs={nowMs}
           onCloseDropbox={(id) => void handleCloseDropbox(id)}
+          onTogglePortalListing={(id, listed) =>
+            void handleTogglePortalListing(id, listed)
+          }
           onCopyError={setErrorMessage}
           onSwitchToInbound={() => setActiveTab("inbound")}
         />
@@ -1142,6 +1196,7 @@ export function DropboxesConsole({
         onScopeOrgChange={(nextOrgId) => {
           setScopeOrgId(nextOrgId);
           setQuorumThreshold(null);
+          setListedOnPortal(false);
           if (selectedMatterId) {
             const m = initialMatters.find((x) => x.id === selectedMatterId);
             if (m && (m.organization_id ?? "") !== nextOrgId) {
@@ -1189,11 +1244,26 @@ export function DropboxesConsole({
         maxSizeBytes={maxSizeBytes}
         onMaxSizeBytesChange={setMaxSizeBytes}
         ttlSeconds={ttlSeconds}
-        onTtlSecondsChange={setTtlSeconds}
+        onTtlSecondsChange={(nextTtl) => {
+          setTtlSeconds(nextTtl);
+          if (
+            reminderOffsetHours &&
+            nextTtl <= Number(reminderOffsetHours) * 3600
+          ) {
+            setReminderOffsetHours("");
+            setReminderEmail("");
+          }
+        }}
         maxSubmissions={maxSubmissions}
         onMaxSubmissionsChange={setMaxSubmissions}
         quorumThreshold={quorumThreshold}
         onQuorumThresholdChange={setQuorumThreshold}
+        listedOnPortal={listedOnPortal}
+        onListedOnPortalChange={setListedOnPortal}
+        reminderOffsetHours={reminderOffsetHours}
+        onReminderOffsetHoursChange={setReminderOffsetHours}
+        reminderEmail={reminderEmail}
+        onReminderEmailChange={setReminderEmail}
         intakeDrafts={intakeDrafts}
         onAddIntakeDraft={() =>
           setIntakeDrafts((prev) => [

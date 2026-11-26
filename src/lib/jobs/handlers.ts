@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { sendEmail } from "@/lib/email/mailer";
+import { renderExpiryReminderEmail } from "@/lib/email/templates";
+import {
+  isDropboxReminderEligible,
+  isTransferReminderEligible,
+  scrubReminderEmailOnTarget,
+} from "@/lib/reminders";
 import { hashIp } from "@/lib/security/ip-hash";
 import { assertSafeWebhookTarget } from "@/lib/security/ssrf";
 import {
@@ -9,6 +16,7 @@ import {
   deleteRoomPrefixObjects,
   deleteTransferPrefixObjects,
 } from "@/lib/storage/s3";
+import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 import { decryptWebhookSecret } from "@/lib/webhooks/secret-crypto";
 import {
   computeWebhookRetryDelaySeconds,
@@ -20,6 +28,7 @@ export const SUPPORTED_JOB_TYPES = [
   "reaper.sweep",
   "webhooks.dispatch",
   "email.send",
+  "reminder.send",
 ] as const;
 
 export type SupportedJobType = (typeof SUPPORTED_JOB_TYPES)[number];
@@ -323,6 +332,72 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
     }
   }
 
+  // Scrub reminder email PII from expired, consumed, or canceled targets.
+  await query(
+    `UPDATE transfers
+     SET reminder_email = NULL,
+         reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+     WHERE reminder_email IS NOT NULL
+       AND (status <> 'active' OR download_count > 0 OR expires_at <= NOW())`,
+  );
+  await query(
+    `UPDATE dropboxes
+     SET reminder_email = NULL,
+         reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+     WHERE reminder_email IS NOT NULL
+       AND (status <> 'active' OR submission_count > 0 OR expires_at <= NOW())`,
+  );
+
+  // Safety-net enqueue for overdue active reminders missing an active queue item.
+  await query(
+    `INSERT INTO background_jobs (job_type, payload_json, run_at)
+     SELECT
+       'reminder.send',
+       jsonb_build_object('target_kind', 'transfer', 'target_id', t.id::text),
+       NOW()
+     FROM transfers t
+     WHERE t.reminder_email IS NOT NULL
+       AND t.reminder_sent_at IS NULL
+       AND t.reminder_offset_hours IS NOT NULL
+       AND t.status = 'active'
+       AND t.download_count = 0
+       AND t.expires_at > NOW()
+       AND t.expires_at - make_interval(hours => t.reminder_offset_hours) <= NOW()
+       AND NOT EXISTS (
+         SELECT 1
+         FROM background_jobs bj
+         WHERE bj.job_type = 'reminder.send'
+           AND bj.payload_json->>'target_kind' = 'transfer'
+           AND bj.payload_json->>'target_id' = t.id::text
+           AND bj.status IN ('pending', 'running', 'failed')
+       )
+     LIMIT 50`,
+  );
+  await query(
+    `INSERT INTO background_jobs (job_type, payload_json, run_at)
+     SELECT
+       'reminder.send',
+       jsonb_build_object('target_kind', 'dropbox', 'target_id', d.id::text),
+       NOW()
+     FROM dropboxes d
+     WHERE d.reminder_email IS NOT NULL
+       AND d.reminder_sent_at IS NULL
+       AND d.reminder_offset_hours IS NOT NULL
+       AND d.status = 'active'
+       AND d.submission_count = 0
+       AND d.expires_at > NOW()
+       AND d.expires_at - make_interval(hours => d.reminder_offset_hours) <= NOW()
+       AND NOT EXISTS (
+         SELECT 1
+         FROM background_jobs bj
+         WHERE bj.job_type = 'reminder.send'
+           AND bj.payload_json->>'target_kind' = 'dropbox'
+           AND bj.payload_json->>'target_id' = d.id::text
+           AND bj.status IN ('pending', 'running', 'failed')
+       )
+     LIMIT 50`,
+  );
+
   return {
     ok: true,
     purged_count: purgedCount,
@@ -502,6 +577,262 @@ export async function runEmailSendJob(payload: unknown): Promise<void> {
   }
 }
 
+const reminderSendPayloadSchema = z.object({
+  target_kind: z.enum(["transfer", "dropbox"]),
+  target_id: z.string().uuid(),
+});
+
+async function resolveReminderBaseOrigin(
+  organizationId: string | null,
+): Promise<string> {
+  const defaultOrigin =
+    process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") ||
+    "http://localhost:3000";
+  if (!organizationId) {
+    return defaultOrigin;
+  }
+
+  const domainRes = await query<{ hostname: string }>(
+    `SELECT hostname
+     FROM org_custom_domains
+     WHERE organization_id = $1
+       AND status = 'verified'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [organizationId],
+  );
+  const customHost = domainRes.rows[0]?.hostname;
+  if (!customHost) {
+    return defaultOrigin;
+  }
+  return `https://${customHost}`;
+}
+
+/**
+ * Executes a zero-knowledge expiry reminder job.
+ * Preserves `reminder_email` across SMTP failures so retries work,
+ * and scrubs `reminder_email = NULL` only once sent or verified ineligible.
+ */
+export async function runReminderSendJob(payload: unknown): Promise<void> {
+  const parsed = reminderSendPayloadSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error("Invalid reminder.send job payload.");
+  }
+
+  const { target_kind: targetKind, target_id: targetId } = parsed.data;
+
+  if (targetKind === "transfer") {
+    const res = await query<{
+      id: string;
+      sender_id: string | null;
+      status: string;
+      download_count: number;
+      expires_at: Date;
+      reminder_email: string | null;
+      reminder_sent_at: Date | null;
+      org_id: string | null;
+      org_name: string | null;
+      brand_accent_hex: string | null;
+    }>(
+      `SELECT
+         t.id,
+         t.sender_id,
+         t.status,
+         t.download_count,
+         t.expires_at,
+         t.reminder_email,
+         t.reminder_sent_at,
+         COALESCE(m.organization_id, t.storage_org_id) AS org_id,
+         o.name AS org_name,
+         o.brand_accent_hex
+       FROM transfers t
+       LEFT JOIN matters m ON m.id = t.matter_id
+       LEFT JOIN organizations o
+         ON o.id = COALESCE(m.organization_id, t.storage_org_id)
+       WHERE t.id = $1
+       LIMIT 1`,
+      [targetId],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      return;
+    }
+
+    const eligible = isTransferReminderEligible({
+      status: row.status,
+      downloadCount: row.download_count,
+      expiresAt: row.expires_at,
+      reminderEmail: row.reminder_email,
+      reminderSentAt: row.reminder_sent_at,
+    });
+    if (!eligible || !row.reminder_email) {
+      await scrubReminderEmailOnTarget("transfer", row.id);
+      return;
+    }
+
+    const origin = await resolveReminderBaseOrigin(row.org_id);
+    const targetUrl = `${origin}/d/${row.id}`;
+    const emailMsg = renderExpiryReminderEmail({
+      to: row.reminder_email,
+      targetKind: "transfer",
+      targetUrl,
+      expiresAtIso: row.expires_at.toISOString(),
+      orgName: row.org_name,
+      brandAccentHex: row.brand_accent_hex,
+    });
+
+    try {
+      await sendEmail(emailMsg);
+    } catch {
+      throw new Error("SMTP reminder email delivery failed.");
+    }
+
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE transfers
+         SET reminder_email = NULL,
+             reminder_sent_at = NOW(),
+             reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+         WHERE id = $1
+           AND reminder_email IS NOT NULL`,
+        [row.id],
+      );
+
+      if (row.org_id) {
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "org",
+          scopeId: row.org_id,
+          actorUserId: null,
+          eventType: "reminder.sent",
+          targetId: row.id,
+          metadata: { target_kind: "transfer" },
+          ipHash: "system",
+        });
+      } else if (row.sender_id) {
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "user",
+          scopeId: row.sender_id,
+          actorUserId: null,
+          eventType: "reminder.sent",
+          targetId: row.id,
+          metadata: { target_kind: "transfer" },
+          ipHash: "system",
+        });
+      }
+
+      await enqueueWebhookEvent(client, {
+        userId: row.sender_id,
+        organizationId: row.org_id,
+        eventType: "reminder.sent",
+        data: {
+          target_kind: "transfer",
+          target_id: row.id,
+          organization_id: row.org_id,
+          expires_at: row.expires_at.toISOString(),
+        },
+      });
+    });
+    return;
+  }
+
+  const res = await query<{
+    id: string;
+    owner_id: string;
+    organization_id: string | null;
+    status: string;
+    submission_count: number;
+    expires_at: Date;
+    reminder_email: string | null;
+    reminder_sent_at: Date | null;
+    org_name: string | null;
+    brand_accent_hex: string | null;
+  }>(
+    `SELECT
+       d.id,
+       d.owner_id,
+       d.organization_id,
+       d.status,
+       d.submission_count,
+       d.expires_at,
+       d.reminder_email,
+       d.reminder_sent_at,
+       o.name AS org_name,
+       o.brand_accent_hex
+     FROM dropboxes d
+     LEFT JOIN organizations o ON o.id = d.organization_id
+     WHERE d.id = $1
+     LIMIT 1`,
+    [targetId],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    return;
+  }
+
+  const eligible = isDropboxReminderEligible({
+    status: row.status,
+    submissionCount: row.submission_count,
+    expiresAt: row.expires_at,
+    reminderEmail: row.reminder_email,
+    reminderSentAt: row.reminder_sent_at,
+  });
+  if (!eligible || !row.reminder_email) {
+    await scrubReminderEmailOnTarget("dropbox", row.id);
+    return;
+  }
+
+  const origin = await resolveReminderBaseOrigin(row.organization_id);
+  const targetUrl = `${origin}/u/${row.id}`;
+  const emailMsg = renderExpiryReminderEmail({
+    to: row.reminder_email,
+    targetKind: "dropbox",
+    targetUrl,
+    expiresAtIso: row.expires_at.toISOString(),
+    orgName: row.org_name,
+    brandAccentHex: row.brand_accent_hex,
+  });
+
+  try {
+    await sendEmail(emailMsg);
+  } catch {
+    throw new Error("SMTP reminder email delivery failed.");
+  }
+
+  await withTransaction(async (client) => {
+    await client.query(
+      `UPDATE dropboxes
+       SET reminder_email = NULL,
+           reminder_sent_at = NOW(),
+           reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+       WHERE id = $1
+         AND reminder_email IS NOT NULL`,
+      [row.id],
+    );
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: row.organization_id ? "org" : "user",
+      scopeId: row.organization_id ?? row.owner_id,
+      actorUserId: null,
+      eventType: "reminder.sent",
+      targetId: row.id,
+      metadata: { target_kind: "dropbox" },
+      ipHash: "system",
+    });
+
+    await enqueueWebhookEvent(client, {
+      userId: row.organization_id ? null : row.owner_id,
+      organizationId: row.organization_id,
+      eventType: "reminder.sent",
+      data: {
+        target_kind: "dropbox",
+        target_id: row.id,
+        organization_id: row.organization_id,
+        expires_at: row.expires_at.toISOString(),
+      },
+    });
+  });
+}
+
 export async function dispatchBackgroundJobHandler(
   jobType: string,
   payload: unknown,
@@ -515,6 +846,9 @@ export async function dispatchBackgroundJobHandler(
       return;
     case "email.send":
       await runEmailSendJob(payload);
+      return;
+    case "reminder.send":
+      await runReminderSendJob(payload);
       return;
     default:
       throw new Error(`Unsupported background job type: ${jobType}`);

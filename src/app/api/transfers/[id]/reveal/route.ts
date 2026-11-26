@@ -10,6 +10,7 @@ import {
 } from "@/lib/storage/s3";
 import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
 import { createAckToken } from "@/lib/transfers/ack-token";
+import { createAttestToken } from "@/lib/transfers/attest-token";
 import { dispatchTransferViewedNotification } from "@/lib/email/notifications";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
@@ -44,6 +45,8 @@ interface LockedTransferRow {
   delivery_mode: "magic_link" | "split_key_email";
   server_key_share: Buffer | null;
   ack_submitted: boolean;
+  require_attestation: boolean;
+  attestation_submitted: boolean;
 }
 
 interface LockedOtpRow {
@@ -65,7 +68,9 @@ async function purgeExpiredTransfer(
         `UPDATE transfers
          SET storage_purged_at = NOW(),
              burn_grace_until = NULL,
-             server_key_share = NULL
+             server_key_share = NULL,
+             reminder_email = NULL,
+             reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
          WHERE id = $1
            AND storage_purged_at IS NULL
          RETURNING id`,
@@ -148,7 +153,13 @@ export async function POST(
            SELECT 1
            FROM transfer_acknowledgements ta
            WHERE ta.transfer_id = t.id
-         ) AS ack_submitted
+         ) AS ack_submitted,
+         t.require_attestation,
+         EXISTS (
+           SELECT 1
+           FROM transfer_attestations tat
+           WHERE tat.transfer_id = t.id
+         ) AS attestation_submitted
        FROM transfers t
        LEFT JOIN users sender_u ON sender_u.id = t.sender_id
        LEFT JOIN dropboxes d ON d.id = t.dropbox_id
@@ -166,7 +177,9 @@ export async function POST(
       await client.query(
         `UPDATE transfers
          SET status = 'expired',
-             server_key_share = NULL
+             server_key_share = NULL,
+             reminder_email = NULL,
+             reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
          WHERE id = $1`,
         [row.id],
       );
@@ -265,7 +278,9 @@ export async function POST(
             `UPDATE transfers
              SET failed_pin_attempts = $2,
                  status = 'burned',
-                 server_key_share = NULL
+                 server_key_share = NULL,
+                 reminder_email = NULL,
+                 reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
              WHERE id = $1`,
             [row.id, nextAttempts],
           );
@@ -339,6 +354,8 @@ export async function POST(
        SET download_count = $2::int,
            status = CASE WHEN $3::boolean THEN 'burned' ELSE status END,
            server_key_share = CASE WHEN $3::boolean THEN NULL ELSE server_key_share END,
+           reminder_email = NULL,
+           reminder_scrubbed_at = CASE WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW()) ELSE reminder_scrubbed_at END,
            burn_grace_until = CASE
              WHEN $3::boolean THEN NOW() + make_interval(secs => $4::int)
              ELSE burn_grace_until
@@ -511,6 +528,11 @@ export async function POST(
         ack_token: createAckToken(outcome.row.id),
         ack_submitted: outcome.row.ack_submitted,
       }
+      : {}),
+    require_attestation: outcome.row.require_attestation,
+    attestation_submitted: outcome.row.attestation_submitted,
+    ...(outcome.row.require_attestation && !outcome.row.attestation_submitted
+      ? { attest_token: createAttestToken(outcome.row.id) }
       : {}),
     download_urls: downloadUrls,
   });
