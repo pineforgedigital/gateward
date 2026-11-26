@@ -732,3 +732,71 @@ export function renderExpiryReminderEmail(params: {
     text,
   };
 }
+
+/**
+ * Renders an email inviting a client to submit encrypted files into an active Gateward Dropbox.
+ * Never embeds keys or sensitive file contents.
+ */
+export function renderDropboxInviteEmail(params: {
+  to: string;
+  dropboxUrl: string;
+  dropboxTitle: string;
+  senderEmail: string;
+  orgName?: string | null;
+  brandAccentHex?: string | null;
+  expiresAtIso: string;
+  customNote?: string | null;
+}): EmailMessage {
+  const safeUrl = assertSafeHttpUrl(params.dropboxUrl);
+  const expiryText = formatExpiryUtc(params.expiresAtIso);
+  const safeAccent =
+    sanitizeBrandAccentHex(params.brandAccentHex) ?? DEFAULT_BRAND_ACCENT;
+  const senderDisplay = escapeHtml(params.senderEmail);
+  const titleDisplay = escapeHtml(params.dropboxTitle);
+  const noteBlock = params.customNote?.trim()
+    ? `<p style="margin:0 0 16px 0;padding:12px;border-left:3px solid ${safeAccent};background-color:#18181B;font-size:13px;line-height:1.5;color:#E4E4E7;">${escapeHtml(params.customNote.trim())}</p>`
+    : "";
+
+  const html = wrapDarkEmailLayout({
+    orgName: params.orgName ?? null,
+    brandAccentHex: params.brandAccentHex ?? null,
+    eyebrow: "Encrypted Upload Request",
+    heading: `Requested files: ${titleDisplay}`,
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        <strong style="color:#FAFAFA;">${senderDisplay}</strong> requested documents via an end-to-end encrypted Gateward dropbox. No account registration is required.
+      </p>
+      ${noteBlock}
+      <p style="margin:0 0 18px 0;font-size:13px;color:#A1A1AA;">
+        Upload window expires: <strong style="color:#FFFFFF;">${escapeHtml(expiryText)}</strong>
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="border-radius:6px;background-color:${safeAccent};">
+            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              Open Encrypted Upload Link
+            </a>
+          </td>
+        </tr>
+      </table>`,
+    footerNote:
+      "Every file you select is encrypted inside your browser before transmission.",
+  });
+
+  const textLines = [
+    `Gateward: Encrypted upload request (${params.dropboxTitle})`,
+    "",
+    `${params.senderEmail} invited you to upload files via Gateward without creating an account.`,
+    ...(params.customNote?.trim() ? ["", params.customNote.trim()] : []),
+    "",
+    `Expires: ${expiryText}`,
+    `Open upload link: ${safeUrl}`,
+  ];
+
+  return {
+    to: params.to,
+    subject: `Gateward — Secure file upload request: ${params.dropboxTitle}`,
+    html,
+    text: textLines.join("\n"),
+  };
+}

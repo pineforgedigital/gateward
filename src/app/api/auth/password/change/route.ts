@@ -59,6 +59,19 @@ const changePasswordSchema = z.object({
     )
     .max(500)
     .default([]),
+  rewrapped_batches: z
+    .array(
+      z.object({
+        batch_id: z.string().uuid(),
+        encrypted_batch_label: base64UrlByteLength(
+          28,
+          8 * 1024,
+          "encrypted_batch_label",
+        ),
+      }),
+    )
+    .max(500)
+    .default([]),
   rewrapped_user_keys: z
     .array(
       z.object({
@@ -77,6 +90,8 @@ const changePasswordSchema = z.object({
 class LabelSyncConflictError extends Error {}
 
 class MatterSyncConflictError extends Error {}
+
+class BatchSyncConflictError extends Error {}
 
 class KeySyncConflictError extends Error {}
 
@@ -115,6 +130,7 @@ export async function POST(request: Request): Promise<Response> {
     new_encrypted_private_key,
     rewrapped_labels,
     rewrapped_matters,
+    rewrapped_batches,
     rewrapped_user_keys,
   } = parsed.data;
 
@@ -139,6 +155,17 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     providedMatterIds.add(item.matter_id);
+  }
+
+  const providedBatchIds = new Set<string>();
+  for (const item of rewrapped_batches) {
+    if (providedBatchIds.has(item.batch_id)) {
+      return jsonNoStore(
+        { error: "Duplicate batch_id in rewrapped_batches." },
+        400,
+      );
+    }
+    providedBatchIds.add(item.batch_id);
   }
 
   const providedKeyVersions = new Map<number, string>();
@@ -227,6 +254,23 @@ export async function POST(request: Request): Promise<Response> {
       for (const row of lockedMattersRes.rows) {
         if (!providedMatterIds.has(row.id)) {
           throw new MatterSyncConflictError();
+        }
+      }
+
+      const lockedBatchesRes = await client.query<{ id: string }>(
+        `SELECT id
+         FROM dispatch_batches
+         WHERE creator_user_id = $1
+           AND encrypted_batch_label IS NOT NULL
+         FOR UPDATE`,
+        [session.user.id],
+      );
+      if (lockedBatchesRes.rows.length !== rewrapped_batches.length) {
+        throw new BatchSyncConflictError();
+      }
+      for (const row of lockedBatchesRes.rows) {
+        if (!providedBatchIds.has(row.id)) {
+          throw new BatchSyncConflictError();
         }
       }
 
@@ -331,6 +375,20 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
+      for (const item of rewrapped_batches) {
+        await client.query(
+          `UPDATE dispatch_batches
+           SET encrypted_batch_label = $2
+           WHERE id = $1
+             AND creator_user_id = $3`,
+          [
+            item.batch_id,
+            Buffer.from(decodeBase64Url(item.encrypted_batch_label)),
+            session.user.id,
+          ],
+        );
+      }
+
       // Clear stale Passkey PRF vault blobs wrapped under the old rawKek.
       await client.query(
         `UPDATE passkeys
@@ -396,6 +454,16 @@ export async function POST(request: Request): Promise<Response> {
           error:
             "Encrypted personal matters changed during password rotation. Reload and try again.",
           code: "MATTER_SYNC_CONFLICT",
+        },
+        409,
+      );
+    }
+    if (error instanceof BatchSyncConflictError) {
+      return jsonNoStore(
+        {
+          error:
+            "Encrypted dispatch batch labels changed during password rotation. Reload and try again.",
+          code: "BATCH_SYNC_CONFLICT",
         },
         409,
       );

@@ -26,13 +26,18 @@ interface PersonalMatterRow {
   encrypted_matter_meta: Buffer;
 }
 
+interface LabeledBatchRow {
+  id: string;
+  encrypted_batch_label: Buffer;
+}
+
 export async function GET(): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
 
-  const [userRes, labelsRes, keysRes, mattersRes] = await Promise.all([
+  const [userRes, labelsRes, keysRes, mattersRes, batchesRes] = await Promise.all([
     query<PasswordSlotRow>(
       `SELECT kdf_salt, encrypted_private_key
        FROM users
@@ -69,6 +74,14 @@ export async function GET(): Promise<Response> {
        ORDER BY created_at DESC`,
       [session.user.id],
     ),
+    query<LabeledBatchRow>(
+      `SELECT id, encrypted_batch_label
+       FROM dispatch_batches
+       WHERE creator_user_id = $1
+         AND encrypted_batch_label IS NOT NULL
+       ORDER BY created_at DESC`,
+      [session.user.id],
+    ),
   ]);
 
   const user = userRes.rows[0];
@@ -91,6 +104,12 @@ export async function GET(): Promise<Response> {
       id: row.id,
       encrypted_matter_meta: encodeBase64Url(
         new Uint8Array(row.encrypted_matter_meta),
+      ),
+    })),
+    labeled_batches: batchesRes.rows.map((row) => ({
+      id: row.id,
+      encrypted_batch_label: encodeBase64Url(
+        new Uint8Array(row.encrypted_batch_label),
       ),
     })),
     user_keys: keysRes.rows.map((row) => ({

@@ -13,6 +13,7 @@ export const TRANSFER_NOTE_MAX_CHARS = 500;
 export const TRANSFER_MAX_TAGS = 5;
 export const TRANSFER_TAG_MAX_CHARS = 32;
 export const TRANSFER_LABEL_AAD_PREFIX = "gateward-v1-transfer-label";
+export const BATCH_LABEL_AAD_PREFIX = "gateward-v1-batch-label";
 
 export interface TransferLabelPayload {
   version: 1;
@@ -186,6 +187,81 @@ export async function decryptTransferLabel(
     throw new GatewardCryptoError(
       "INVALID_METADATA",
       "Decrypted transfer label is not valid UTF-8 JSON.",
+    );
+  }
+
+  return normalizeLabelPayload(parsed as TransferLabelPayload);
+}
+
+/**
+ * Builds AES-256-GCM AAD binding an encrypted batch label to both batch UUID
+ * and creator user ID so ciphertexts cannot be swapped across rows or accounts.
+ */
+export function buildBatchLabelAad(
+  batchUuid: string,
+  ownerUserId: string,
+): Uint8Array<ArrayBuffer> {
+  assertTransferUuid(batchUuid);
+  if (typeof ownerUserId !== "string" || ownerUserId.trim().length === 0) {
+    throw new GatewardCryptoError(
+      "INVALID_KEY",
+      "ownerUserId must be a non-empty string.",
+    );
+  }
+  return toBufferSource(
+    textEncoder.encode(`${BATCH_LABEL_AAD_PREFIX}|${batchUuid}|${ownerUserId}`),
+  );
+}
+
+/**
+ * Encrypts a private bulk dispatch batch label with the creator's non-extractable KEK.
+ */
+export async function encryptBatchLabel(
+  payload: TransferLabelPayload,
+  kek: CryptoKey,
+  batchUuid: string,
+  ownerUserId: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const normalized = normalizeLabelPayload(payload);
+  const aad = buildBatchLabelAad(batchUuid, ownerUserId);
+  const plaintext = textEncoder.encode(JSON.stringify(normalized));
+  return encryptAesGcm(kek, plaintext, aad);
+}
+
+/**
+ * Decrypts and validates a KEK-encrypted private batch label blob.
+ */
+export async function decryptBatchLabel(
+  ciphertextBlob: Uint8Array,
+  kek: CryptoKey,
+  batchUuid: string,
+  ownerUserId: string,
+): Promise<TransferLabelPayload> {
+  const aad = buildBatchLabelAad(batchUuid, ownerUserId);
+  let plaintext: Uint8Array<ArrayBuffer>;
+  try {
+    plaintext = await decryptAesGcm(
+      kek,
+      ciphertextBlob,
+      aad,
+      "INVALID_METADATA",
+      "Batch label",
+    );
+  } catch (error) {
+    if (error instanceof GatewardCryptoError) throw error;
+    throw new GatewardCryptoError(
+      "INVALID_METADATA",
+      "Failed to decrypt batch label with the current vault key.",
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(textDecoder.decode(plaintext));
+  } catch {
+    throw new GatewardCryptoError(
+      "INVALID_METADATA",
+      "Decrypted batch label is not valid UTF-8 JSON.",
     );
   }
 

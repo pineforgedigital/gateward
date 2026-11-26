@@ -168,6 +168,46 @@ export function mergeEffectiveOrgPolicies(
   };
 }
 
+export function evaluateRecipientDomainAgainstPolicy(
+  policy: EffectiveOrgPolicy,
+  recipientEmail: string,
+): PolicyEvaluationResult {
+  if (policy.allowedRecipientDomains === null) {
+    return { ok: true };
+  }
+
+  const orgRef =
+    policy.organizationIds.length === 1 ? policy.organizationIds[0]! : null;
+
+  if (policy.allowedRecipientDomains.length === 0) {
+    return {
+      ok: false,
+      violation: {
+        rule: "allowed_recipient_domains",
+        organizationId: orgRef,
+        error:
+          "Conflicting organization domain allowlists leave no permitted recipient domains.",
+      },
+    };
+  }
+
+  const atIdx = recipientEmail.lastIndexOf("@");
+  const domain =
+    atIdx !== -1 ? recipientEmail.slice(atIdx + 1).toLowerCase() : "";
+  if (!domain || !policy.allowedRecipientDomains.includes(domain)) {
+    return {
+      ok: false,
+      violation: {
+        rule: "allowed_recipient_domains",
+        organizationId: orgRef,
+        error: `Recipient domain '${domain || "unknown"}' is not permitted by organization security policy.`,
+      },
+    };
+  }
+
+  return { ok: true };
+}
+
 export function evaluateTransferAgainstPolicy(
   policy: EffectiveOrgPolicy,
   input: {
@@ -263,18 +303,12 @@ export function evaluateTransferAgainstPolicy(
       };
     }
 
-    const atIdx = input.recipientEmail.lastIndexOf("@");
-    const domain =
-      atIdx !== -1 ? input.recipientEmail.slice(atIdx + 1).toLowerCase() : "";
-    if (!domain || !policy.allowedRecipientDomains.includes(domain)) {
-      return {
-        ok: false,
-        violation: {
-          rule: "allowed_recipient_domains",
-          organizationId: orgRef,
-          error: `Recipient domain '${domain || "unknown"}' is not permitted by organization security policy.`,
-        },
-      };
+    const domainCheck = evaluateRecipientDomainAgainstPolicy(
+      policy,
+      input.recipientEmail,
+    );
+    if (!domainCheck.ok) {
+      return domainCheck;
     }
   }
 

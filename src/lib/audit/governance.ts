@@ -42,6 +42,8 @@ export const GOVERNANCE_EVENT_TYPES = [
   "portal.updated",
   "transfer.attested",
   "reminder.sent",
+  "batch.created",
+  "batch.revoked",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

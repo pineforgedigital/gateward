@@ -1,5 +1,5 @@
 import { resolveAuthContext } from "@/lib/auth/context";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
 import {
   computeLiveDropboxStatus,
@@ -26,6 +26,15 @@ import {
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
+
+class DropboxBatchError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 interface CreatedDropboxRow {
   id: string;
@@ -96,6 +105,7 @@ export async function POST(request: Request): Promise<Response> {
     title,
     organization_id,
     matter_id = null,
+    batch_id = null,
     quorum_threshold,
     listed_on_portal = false,
     reminder_email = null,
@@ -257,68 +267,143 @@ export async function POST(request: Request): Promise<Response> {
 
   const effectiveListedOnPortal = Boolean(orgId && listed_on_portal);
 
-  const result = await query<CreatedDropboxRow>(
-    `INSERT INTO dropboxes (
-       owner_id,
-       organization_id,
-       matter_id,
-       quorum_threshold,
-       listed_on_portal,
-       title,
-       max_size_bytes,
-       max_submissions,
-       intake_schema_json,
-       reminder_email,
-       reminder_offset_hours,
-       status,
-       expires_at
-     )
-     VALUES (
-       $1,
-       $2,
-       $3,
-       $4,
-       $5,
-       $6,
-       $7,
-       $8,
-       $9::jsonb,
-       $10,
-       $11,
-       'active',
-       NOW() + make_interval(secs => $12)
-     )
-     RETURNING
-       id,
-       title,
-       matter_id,
-       organization_id,
-       quorum_threshold,
-       listed_on_portal,
-       max_size_bytes,
-       max_submissions,
-       submission_count,
-       intake_schema_json,
-       status,
-       expires_at,
-       created_at`,
-    [
-      session.user.id,
-      orgId,
-      resolvedMatterId,
-      normalizedQuorumThreshold,
-      effectiveListedOnPortal,
-      title,
-      max_size_bytes,
-      max_submissions,
-      normalizedIntakeJson,
-      reminderConfig.email,
-      reminderConfig.offsetHours,
-      ttl_seconds,
-    ],
-  );
+  let row: CreatedDropboxRow | undefined;
+  try {
+    row = await withTransaction(async (client) => {
+      let resolvedBatchId: string | null = null;
+      if (batch_id) {
+        const batchRes = await client.query<{
+          id: string;
+          creator_user_id: string;
+          organization_id: string | null;
+          matter_id: string | null;
+          mode: string;
+          status: string;
+          recipient_count: number;
+          existing_count: number;
+        }>(
+          `SELECT
+             b.id,
+             b.creator_user_id,
+             b.organization_id,
+             b.matter_id,
+             b.mode,
+             b.status,
+             b.recipient_count,
+             (SELECT COUNT(*)::int FROM dropboxes d2 WHERE d2.batch_id = b.id) AS existing_count
+           FROM dispatch_batches b
+           WHERE b.id = $1
+           FOR UPDATE OF b`,
+          [batch_id],
+        );
+        const batch = batchRes.rows[0];
+        if (!batch || batch.creator_user_id !== session.user.id) {
+          throw new DropboxBatchError(404, "Dispatch batch not found.");
+        }
+        if (batch.mode !== "dropbox_invite") {
+          throw new DropboxBatchError(
+            400,
+            "Dispatch batch mode does not accept per-client dropboxes.",
+          );
+        }
+        if (batch.status !== "active") {
+          throw new DropboxBatchError(
+            409,
+            "Dispatch batch has already been revoked.",
+          );
+        }
+        if ((batch.organization_id ?? null) !== (orgId ?? null)) {
+          throw new DropboxBatchError(
+            400,
+            "Dropbox organization scope does not match dispatch batch scope.",
+          );
+        }
+        if ((batch.matter_id ?? null) !== (resolvedMatterId ?? null)) {
+          throw new DropboxBatchError(
+            400,
+            "Dropbox matter_id does not match dispatch batch matter.",
+          );
+        }
+        if (batch.existing_count >= batch.recipient_count) {
+          throw new DropboxBatchError(
+            409,
+            "Dispatch batch dropbox capacity has been reached.",
+          );
+        }
+        resolvedBatchId = batch.id;
+      }
 
-  const row = result.rows[0];
+      const result = await client.query<CreatedDropboxRow>(
+        `INSERT INTO dropboxes (
+           owner_id,
+           organization_id,
+           matter_id,
+           batch_id,
+           quorum_threshold,
+           listed_on_portal,
+           title,
+           max_size_bytes,
+           max_submissions,
+           intake_schema_json,
+           reminder_email,
+           reminder_offset_hours,
+           status,
+           expires_at
+         )
+         VALUES (
+           $1,
+           $2,
+           $3,
+           $4,
+           $5,
+           $6,
+           $7,
+           $8,
+           $9,
+           $10::jsonb,
+           $11,
+           $12,
+           'active',
+           NOW() + make_interval(secs => $13)
+         )
+         RETURNING
+           id,
+           title,
+           matter_id,
+           organization_id,
+           quorum_threshold,
+           listed_on_portal,
+           max_size_bytes,
+           max_submissions,
+           submission_count,
+           intake_schema_json,
+           status,
+           expires_at,
+           created_at`,
+        [
+          session.user.id,
+          orgId,
+          resolvedMatterId,
+          resolvedBatchId,
+          normalizedQuorumThreshold,
+          effectiveListedOnPortal,
+          title,
+          max_size_bytes,
+          max_submissions,
+          normalizedIntakeJson,
+          reminderConfig.email,
+          reminderConfig.offsetHours,
+          ttl_seconds,
+        ],
+      );
+      return result.rows[0];
+    });
+  } catch (err) {
+    if (err instanceof DropboxBatchError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
+    throw err;
+  }
   if (!row) {
     return jsonNoStore({ error: "Failed to create dropbox." }, 500);
   }

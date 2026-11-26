@@ -34,6 +34,10 @@ export const RATE_LIMITS = {
   passwordResetComplete: { prefix: "pw_reset_done", maxRequests: 10, windowSeconds: 900 },
   emailChangeRequest: { prefix: "email_change_req", maxRequests: 5, windowSeconds: 3600 },
   accountDelete: { prefix: "acct_delete", maxRequests: 5, windowSeconds: 3600 },
+  batchCreate: { prefix: "batch_create", maxRequests: 10, windowSeconds: 3600 },
+  batchTransferInit: { prefix: "batch_tx_init", maxRequests: 150, windowSeconds: 3600 },
+  batchSendEmail: { prefix: "batch_send_email", maxRequests: 150, windowSeconds: 3600 },
+  batchDropboxInvite: { prefix: "batch_box_invite", maxRequests: 150, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

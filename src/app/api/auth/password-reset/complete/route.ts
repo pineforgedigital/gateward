@@ -169,6 +169,14 @@ export async function POST(request: Request): Promise<Response> {
       [userId, Buffer.alloc(0)],
     );
 
+    await client.query(
+      `UPDATE dispatch_batches
+       SET encrypted_batch_label = NULL
+       WHERE creator_user_id = $1
+         AND encrypted_batch_label IS NOT NULL`,
+      [userId],
+    );
+
     const clearedPrfRes = await client.query<{ id: string }>(
       `UPDATE passkeys
        SET prf_salt = NULL,

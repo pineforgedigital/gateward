@@ -180,6 +180,15 @@ export async function POST(
         [matterId],
       );
 
+      await client.query(
+        `UPDATE dispatch_batches
+         SET status = 'revoked',
+             revoked_at = COALESCE(revoked_at, NOW())
+         WHERE matter_id = $1
+           AND status = 'active'`,
+        [matterId],
+      );
+
       // Shred all linked transfers (direct matter_id OR uploaded into a dropbox under this matter).
       const burnedTransfersRes = await client.query<{
         id: string;

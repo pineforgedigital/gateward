@@ -30,6 +30,7 @@ import {
   encodeBase64Url,
   generateIdentityKeyPair,
   generateRecoveryKey,
+  type LabeledBatchInput,
   type LabeledTransferInput,
   type PersonalMatterInput,
   preparePasswordChangeRotation,
@@ -255,6 +256,7 @@ export function AccountSecurityPanel({
         encrypted_private_key: string;
         labeled_transfers: LabeledTransferInput[];
         personal_matters?: PersonalMatterInput[];
+        labeled_batches?: LabeledBatchInput[];
         user_keys?: VersionedUserKeyInput[];
       };
       if (!labelsData.kdf_salt) {
@@ -269,6 +271,7 @@ export function AccountSecurityPanel({
         currentEncryptedPrivateKeyB64: labelsData.encrypted_private_key,
         labeledTransfers: labelsData.labeled_transfers,
         personalMatters: labelsData.personal_matters ?? [],
+        labeledBatches: labelsData.labeled_batches ?? [],
         userKeys: labelsData.user_keys ?? [],
       });
 
@@ -282,6 +285,7 @@ export function AccountSecurityPanel({
           new_encrypted_private_key: rotated.newEncryptedPrivateKeyB64u,
           rewrapped_labels: rotated.rewrappedLabels,
           rewrapped_matters: rotated.rewrappedMatters,
+          rewrapped_batches: rotated.rewrappedBatches,
           rewrapped_user_keys: rotated.rewrappedUserKeys,
         }),
       });
@@ -384,6 +388,7 @@ export function AccountSecurityPanel({
         server_ephemeral_public_key?: string;
         labeled_transfers?: LabeledTransferInput[];
         personal_matters?: PersonalMatterInput[];
+        labeled_batches?: LabeledBatchInput[];
         user_keys?: VersionedUserKeyInput[];
       } | null;
       if (
@@ -410,6 +415,7 @@ export function AccountSecurityPanel({
         newPassword: prfNewPassword,
         labeledTransfers: initData.labeled_transfers ?? [],
         personalMatters: initData.personal_matters ?? [],
+        labeledBatches: initData.labeled_batches ?? [],
         userKeys: initData.user_keys ?? [],
       });
 
@@ -426,6 +432,7 @@ export function AccountSecurityPanel({
             new_encrypted_private_key: rotated.newEncryptedPrivateKeyB64u,
             rewrapped_labels: rotated.rewrappedLabels,
             rewrapped_matters: rotated.rewrappedMatters,
+            rewrapped_batches: rotated.rewrappedBatches,
             rewrapped_user_keys: rotated.rewrappedUserKeys,
           }),
         },

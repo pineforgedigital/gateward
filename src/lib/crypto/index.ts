@@ -59,8 +59,12 @@ export {
 } from "./ack";
 
 export {
+  BATCH_LABEL_AAD_PREFIX,
+  buildBatchLabelAad,
   buildTransferLabelAad,
+  decryptBatchLabel,
   decryptTransferLabel,
+  encryptBatchLabel,
   encryptTransferLabel,
   TRANSFER_LABEL_MAX_CHARS,
   TRANSFER_MAX_TAGS,
@@ -132,12 +136,14 @@ export {
 } from "./account";
 
 export {
+  type LabeledBatchInput,
   type LabeledTransferInput,
   type PersonalMatterInput,
   type PreparedPasswordRotation,
   type PreparedUnlockedPasswordRotation,
   preparePasswordChangeRotation,
   preparePasswordRotationFromUnlockedVault,
+  type RewrappedBatchLabel,
   type RewrappedPersonalMatter,
   type RewrappedTransferLabel,
   type RewrappedUserKey,

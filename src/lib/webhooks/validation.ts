@@ -15,6 +15,8 @@ export const WEBHOOK_EVENTS = [
   "portal.updated",
   "transfer.attested",
   "reminder.sent",
+  "batch.created",
+  "batch.revoked",
 ] as const;
 
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];

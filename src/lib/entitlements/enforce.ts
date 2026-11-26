@@ -14,7 +14,8 @@ export type EntitlementDenialCode =
   | "CUSTOM_BRANDING_REQUIRED"
   | "AUDIT_EXPORT_REQUIRED"
   | "TEAM_PLAN_REQUIRED"
-  | "TEAM_SEAT_LIMIT_EXCEEDED";
+  | "TEAM_SEAT_LIMIT_EXCEEDED"
+  | "MAX_BATCH_RECIPIENTS";
 
 export interface EntitlementViolation {
   readonly code: EntitlementDenialCode;
@@ -93,6 +94,47 @@ export function checkTransferInitEntitlement(
       currentTier: tier,
       limit: limits.maxActiveTransfers,
       currentUsage: params.currentActiveTransfers,
+    };
+  }
+
+  return null;
+}
+
+export function checkBatchCreateEntitlement(
+  tier: PlanTier,
+  params: {
+    recipientCount: number;
+    currentActiveTransfers: number;
+    mode: "transfer" | "dropbox_invite";
+  },
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+
+  if (params.recipientCount > limits.maxBatchRecipients) {
+    const req: PlanTier = params.recipientCount <= 25 ? "pro" : "team";
+    return {
+      code: "MAX_BATCH_RECIPIENTS",
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxBatchRecipients} recipients per bulk dispatch. Upgrade to ${getPlanLimits(req).displayName} for larger batches.`,
+      requiredTier: req,
+      currentTier: tier,
+      limit: limits.maxBatchRecipients,
+      currentUsage: params.recipientCount,
+    };
+  }
+
+  if (
+    params.mode === "transfer" &&
+    limits.maxActiveTransfers !== null &&
+    params.currentActiveTransfers + params.recipientCount >
+      limits.maxActiveTransfers
+  ) {
+    return {
+      code: "MAX_ACTIVE_TRANSFERS",
+      message: `Your ${limits.displayName} plan allows at most ${limits.maxActiveTransfers} active outbound transfers (${params.currentActiveTransfers} active + ${params.recipientCount} requested). Upgrade to Pro for unlimited active transfers.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxActiveTransfers,
+      currentUsage: params.currentActiveTransfers + params.recipientCount,
     };
   }
 

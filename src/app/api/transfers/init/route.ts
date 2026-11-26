@@ -29,6 +29,16 @@ import {
 
 export const dynamic = "force-dynamic";
 
+class BatchInitError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
 interface InitRow {
   id: string;
   expires_at: Date;
@@ -42,18 +52,29 @@ export async function POST(request: Request): Promise<Response> {
   }
   const session = authResult.auth;
 
-  const limited = await enforceUserRateLimit(
-    session.user.id,
-    RATE_LIMITS.transferInit,
-  );
-  if (limited) return limited;
-
   let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
     return jsonNoStore({ error: "Invalid JSON request body." }, 400);
   }
+
+  const candidateBatchId =
+    typeof rawBody === "object" &&
+    rawBody !== null &&
+    !Array.isArray(rawBody) &&
+    "batch_id" in rawBody &&
+    typeof (rawBody as { batch_id?: unknown }).batch_id === "string"
+      ? (rawBody as { batch_id: string }).batch_id
+      : null;
+
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    candidateBatchId && /^[0-9a-f-]{36}$/i.test(candidateBatchId)
+      ? RATE_LIMITS.batchTransferInit
+      : RATE_LIMITS.transferInit,
+  );
+  if (limited) return limited;
 
   const parsed = initTransferSchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -83,6 +104,7 @@ export async function POST(request: Request): Promise<Response> {
     recipient_email,
     organization_id,
     matter_id = null,
+    batch_id = null,
     require_attestation = false,
     reminder_email = null,
     reminder_offset_hours = null,
@@ -203,79 +225,165 @@ export async function POST(request: Request): Promise<Response> {
 
   const storageOrgId = await getEnabledByosOrgId(targetOrgId);
 
-  const created = await withTransaction(async (client) => {
-    const result = await client.query<InitRow>(
-      `INSERT INTO transfers (
-         id,
-         sender_id,
-         direction,
-         encrypted_metadata,
-         chunk_count,
-         total_size_bytes,
-         burn_after_view,
-         max_downloads,
-         available_at,
-         storage_org_id,
-         matter_id,
-         pin_salt,
-         pin_verifier_hash,
-         delivery_mode,
-         server_key_share,
-         recipient_email_hash,
-         require_attestation,
-         reminder_email,
-         reminder_offset_hours,
-         status,
-         expires_at
-       )
-       VALUES (
-         $1,
-         $2,
-         'outbound_link',
-         $3,
-         $4,
-         $5,
-         $6,
-         $7,
-         $8,
-         $9,
-         $10,
-         $11,
-         $12,
-         $13,
-         $14,
-         $15,
-         $16,
-         $17,
-         $18,
-         'pending',
-         NOW() + make_interval(secs => $19)
-       )
-       RETURNING id, expires_at, available_at`,
-      [
-        transferId,
-        session.user.id,
-        Buffer.alloc(0),
-        chunk_count,
-        total_size_bytes,
-        effectiveBurnAfterView,
-        effectiveMaxDownloads,
-        effectiveAvailableAt,
-        storageOrgId,
-        resolvedMatterId,
-        pinSaltBuffer,
-        pinVerifierHash,
-        delivery_mode,
-        serverKeyShareBuffer,
-        recipientEmailHash,
-        require_attestation,
-        reminderConfig.email,
-        reminderConfig.offsetHours,
-        ttl_seconds,
-      ],
-    );
-    return result.rows[0];
-  });
+  let created: InitRow | undefined;
+  try {
+    created = await withTransaction(async (client) => {
+      let resolvedBatchId: string | null = null;
+      if (batch_id) {
+        const batchRes = await client.query<{
+          id: string;
+          creator_user_id: string;
+          organization_id: string | null;
+          matter_id: string | null;
+          mode: string;
+          status: string;
+          recipient_count: number;
+          dispatched_count: number;
+        }>(
+          `SELECT
+             id,
+             creator_user_id,
+             organization_id,
+             matter_id,
+             mode,
+             status,
+             recipient_count,
+             dispatched_count
+           FROM dispatch_batches
+           WHERE id = $1
+           FOR UPDATE`,
+          [batch_id],
+        );
+        const batch = batchRes.rows[0];
+        if (!batch || batch.creator_user_id !== session.user.id) {
+          throw new BatchInitError(404, "Dispatch batch not found.");
+        }
+        if (batch.mode !== "transfer") {
+          throw new BatchInitError(
+            400,
+            "Dispatch batch mode does not accept encrypted transfers.",
+          );
+        }
+        if (batch.status !== "active") {
+          throw new BatchInitError(
+            409,
+            "Dispatch batch has been revoked.",
+            "BATCH_REVOKED",
+          );
+        }
+        if ((batch.organization_id ?? null) !== (targetOrgId ?? null)) {
+          throw new BatchInitError(
+            400,
+            "Transfer organization scope does not match dispatch batch scope.",
+          );
+        }
+        if ((batch.matter_id ?? null) !== (resolvedMatterId ?? null)) {
+          throw new BatchInitError(
+            400,
+            "Transfer matter_id does not match dispatch batch matter.",
+          );
+        }
+        if (batch.dispatched_count >= batch.recipient_count) {
+          throw new BatchInitError(
+            409,
+            "Dispatch batch recipient capacity has been reached.",
+            "BATCH_CAPACITY_REACHED",
+          );
+        }
+
+        await client.query(
+          `UPDATE dispatch_batches
+           SET dispatched_count = dispatched_count + 1
+           WHERE id = $1`,
+          [batch.id],
+        );
+        resolvedBatchId = batch.id;
+      }
+
+      const result = await client.query<InitRow>(
+        `INSERT INTO transfers (
+           id,
+           sender_id,
+           direction,
+           encrypted_metadata,
+           chunk_count,
+           total_size_bytes,
+           burn_after_view,
+           max_downloads,
+           available_at,
+           storage_org_id,
+           matter_id,
+           batch_id,
+           pin_salt,
+           pin_verifier_hash,
+           delivery_mode,
+           server_key_share,
+           recipient_email_hash,
+           require_attestation,
+           reminder_email,
+           reminder_offset_hours,
+           status,
+           expires_at
+         )
+         VALUES (
+           $1,
+           $2,
+           'outbound_link',
+           $3,
+           $4,
+           $5,
+           $6,
+           $7,
+           $8,
+           $9,
+           $10,
+           $11,
+           $12,
+           $13,
+           $14,
+           $15,
+           $16,
+           $17,
+           $18,
+           $19,
+           'pending',
+           NOW() + make_interval(secs => $20)
+         )
+         RETURNING id, expires_at, available_at`,
+        [
+          transferId,
+          session.user.id,
+          Buffer.alloc(0),
+          chunk_count,
+          total_size_bytes,
+          effectiveBurnAfterView,
+          effectiveMaxDownloads,
+          effectiveAvailableAt,
+          storageOrgId,
+          resolvedMatterId,
+          resolvedBatchId,
+          pinSaltBuffer,
+          pinVerifierHash,
+          delivery_mode,
+          serverKeyShareBuffer,
+          recipientEmailHash,
+          require_attestation,
+          reminderConfig.email,
+          reminderConfig.offsetHours,
+          ttl_seconds,
+        ],
+      );
+      return result.rows[0];
+    });
+  } catch (err) {
+    if (err instanceof BatchInitError) {
+      return jsonNoStore(
+        { error: err.message, ...(err.code ? { code: err.code } : {}) },
+        err.status,
+      );
+    }
+    throw err;
+  }
 
   if (!created) {
     return jsonNoStore({ error: "Failed to initialize transfer." }, 500);

@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   intake_schema_json JSONB,                  -- Optional structured intake prompt definitions (max 10 fields)
   quorum_threshold INT CHECK (quorum_threshold IS NULL OR (quorum_threshold >= 2 AND quorum_threshold <= 10)),
   matter_id UUID,
+  batch_id UUID,
   listed_on_portal BOOLEAN NOT NULL DEFAULT FALSE,
   reminder_email TEXT,
   reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
@@ -121,6 +122,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   recipient_id UUID REFERENCES users(id) ON DELETE SET NULL,  -- Set for Inbound Dropboxes & Verified Contacts
   dropbox_id UUID REFERENCES dropboxes(id) ON DELETE SET NULL,
   matter_id UUID,
+  batch_id UUID,
   direction TEXT NOT NULL CHECK (direction IN ('outbound_link', 'inbound_dropbox', 'contact_drop')),
   encrypted_metadata BYTEA NOT NULL,         -- AES-256-GCM (IV || ciphertext || tag)
   ephemeral_public_key BYTEA,                -- X25519 ephPub (32 bytes; required for dropbox/contact drops)
@@ -446,7 +448,9 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'template.deleted',
       'portal.updated',
       'transfer.attested',
-      'reminder.sent'
+      'reminder.sent',
+      'batch.created',
+      'batch.revoked'
     )
   ),
   target_id TEXT,
@@ -747,3 +751,38 @@ CREATE TABLE IF NOT EXISTS room_item_chunks (
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (item_id, chunk_index)
 );
+
+-- 26. M16 Bulk Client Dispatch
+CREATE TABLE IF NOT EXISTS dispatch_batches (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  creator_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
+  matter_id UUID REFERENCES matters(id) ON DELETE SET NULL,
+  target_dropbox_id UUID REFERENCES dropboxes(id) ON DELETE SET NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('transfer', 'dropbox_invite')),
+  encrypted_batch_label BYTEA,
+  recipient_count INT NOT NULL CHECK (recipient_count >= 1 AND recipient_count <= 50),
+  dispatched_count INT NOT NULL DEFAULT 0 CHECK (dispatched_count >= 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_dispatch_batches_creator
+  ON dispatch_batches(creator_user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_dispatch_batches_org
+  ON dispatch_batches(organization_id, created_at DESC)
+  WHERE organization_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_dispatch_batches_matter
+  ON dispatch_batches(matter_id)
+  WHERE matter_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_transfers_batch_id
+  ON transfers(batch_id, created_at ASC)
+  WHERE batch_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_dropboxes_batch_id
+  ON dropboxes(batch_id, created_at ASC)
+  WHERE batch_id IS NOT NULL;

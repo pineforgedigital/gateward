@@ -2,6 +2,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderSplitKeyHandoffEmail } from "@/lib/email/templates";
+import {
+  evaluateRecipientDomainAgainstPolicy,
+  loadEffectiveTransferPolicyForUser,
+  policyViolationResponse,
+} from "@/lib/orgs/policies";
 import { verifyRecipientEmailHash } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -42,16 +47,32 @@ export async function POST(
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
 
-  const limited = await enforceUserRateLimit(
-    session.user.id,
-    RATE_LIMITS.sendEmail,
-  );
-  if (limited) return limited;
-
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return jsonNoStore({ error: "Invalid transfer identifier." }, 400);
   }
+
+  const scopeHintRes = await query<{
+    batch_id: string | null;
+    org_id: string | null;
+  }>(
+    `SELECT
+       t.batch_id,
+       COALESCE(m.organization_id, t.storage_org_id) AS org_id
+     FROM transfers t
+     LEFT JOIN matters m ON m.id = t.matter_id
+     WHERE t.id = $1
+       AND t.sender_id = $2
+     LIMIT 1`,
+    [id, session.user.id],
+  );
+  const scopeHint = scopeHintRes.rows[0];
+
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    scopeHint?.batch_id ? RATE_LIMITS.batchSendEmail : RATE_LIMITS.sendEmail,
+  );
+  if (limited) return limited;
 
   let rawBody: unknown;
   try {
@@ -73,6 +94,20 @@ export async function POST(
   }
 
   const { recipient_email, key_a } = parsed.data;
+
+  if (scopeHint) {
+    const effectivePolicy = await loadEffectiveTransferPolicyForUser(
+      session.user.id,
+      scopeHint.org_id,
+    );
+    const domainCheck = evaluateRecipientDomainAgainstPolicy(
+      effectivePolicy,
+      recipient_email,
+    );
+    if (!domainCheck.ok) {
+      return policyViolationResponse(domainCheck.violation);
+    }
+  }
 
   const claim = await withTransaction(async (client) => {
     const res = await client.query<ClaimedEmailTransferRow>(

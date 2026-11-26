@@ -236,6 +236,17 @@ export async function POST(request: Request): Promise<Response> {
         [session.user.id],
       );
 
+      await client.query(
+        `UPDATE dispatch_batches db
+         SET creator_user_id = o.owner_id,
+             encrypted_batch_label = NULL
+         FROM organizations o
+         WHERE db.organization_id = o.id
+           AND db.creator_user_id = $1
+           AND db.organization_id IS NOT NULL`,
+        [session.user.id],
+      );
+
       // Burn & shred personal transfers strictly (never org-scoped transfers).
       const purgedPersonalIdsRes = await client.query<{ id: string }>(
         `UPDATE transfers t

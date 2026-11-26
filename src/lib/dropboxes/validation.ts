@@ -172,6 +172,7 @@ export const createDropboxSchema = z
       .max(120, "Title must be 120 characters or fewer."),
     organization_id: z.string().uuid().nullable().optional(),
     matter_id: z.string().uuid().nullable().optional(),
+    batch_id: z.string().uuid().nullable().optional(),
     quorum_threshold: z.number().int().min(2).max(10).nullable().optional(),
     listed_on_portal: z.boolean().default(false),
     reminder_email: z.string().trim().max(320).nullable().optional(),

@@ -8,7 +8,12 @@ import {
 } from "./account";
 import { GatewardCryptoError } from "./constants";
 import { decodeBase64Url, encodeBase64Url } from "./encoding";
-import { decryptTransferLabel, encryptTransferLabel } from "./labels";
+import {
+  decryptBatchLabel,
+  decryptTransferLabel,
+  encryptBatchLabel,
+  encryptTransferLabel,
+} from "./labels";
 import { decryptPersonalMatterMeta, encryptPersonalMatterMeta } from "./matters";
 
 export interface LabeledTransferInput {
@@ -37,6 +42,16 @@ export interface RewrappedPersonalMatter {
   readonly encrypted_matter_meta: string;
 }
 
+export interface LabeledBatchInput {
+  readonly id: string;
+  readonly encrypted_batch_label: string;
+}
+
+export interface RewrappedBatchLabel {
+  readonly batch_id: string;
+  readonly encrypted_batch_label: string;
+}
+
 export interface RewrappedUserKey {
   readonly version: number;
   readonly encrypted_private_key: string;
@@ -49,6 +64,7 @@ export interface PreparedPasswordRotation {
   readonly newEncryptedPrivateKeyB64u: string;
   readonly rewrappedLabels: readonly RewrappedTransferLabel[];
   readonly rewrappedMatters: readonly RewrappedPersonalMatter[];
+  readonly rewrappedBatches: readonly RewrappedBatchLabel[];
   readonly rewrappedUserKeys: readonly RewrappedUserKey[];
   readonly newKek: CryptoKey;
   readonly privateKeyPkcs8: Uint8Array<ArrayBuffer>;
@@ -61,6 +77,7 @@ export interface PreparedUnlockedPasswordRotation {
   readonly newEncryptedPrivateKeyB64u: string;
   readonly rewrappedLabels: readonly RewrappedTransferLabel[];
   readonly rewrappedMatters: readonly RewrappedPersonalMatter[];
+  readonly rewrappedBatches: readonly RewrappedBatchLabel[];
   readonly rewrappedUserKeys: readonly RewrappedUserKey[];
   readonly newKek: CryptoKey;
   readonly privateKeyPkcs8: Uint8Array<ArrayBuffer>;
@@ -79,6 +96,7 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
   newPassword: string;
   labeledTransfers: readonly LabeledTransferInput[];
   personalMatters?: readonly PersonalMatterInput[];
+  labeledBatches?: readonly LabeledBatchInput[];
   userKeys?: readonly VersionedUserKeyInput[];
   iterations?: number;
 }): Promise<PreparedUnlockedPasswordRotation> {
@@ -89,6 +107,7 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
     newPassword,
     labeledTransfers,
     personalMatters = [],
+    labeledBatches = [],
     userKeys = [],
     iterations = ACCOUNT_KDF_ITERATIONS,
   } = params;
@@ -117,7 +136,7 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
     }
   }
 
-  const [decryptedLabels, decryptedMatters] = await Promise.all([
+  const [decryptedLabels, decryptedMatters, decryptedBatches] = await Promise.all([
     Promise.all(
       labeledTransfers.map(async (item) => ({
         id: item.id,
@@ -134,6 +153,17 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
         id: item.id,
         payload: await decryptPersonalMatterMeta(
           decodeBase64Url(item.encrypted_matter_meta),
+          currentKek,
+          item.id,
+          userId,
+        ),
+      })),
+    ),
+    Promise.all(
+      labeledBatches.map(async (item) => ({
+        id: item.id,
+        payload: await decryptBatchLabel(
+          decodeBase64Url(item.encrypted_batch_label),
           currentKek,
           item.id,
           userId,
@@ -192,6 +222,20 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
         };
       }),
     );
+    const rewrappedBatches: RewrappedBatchLabel[] = await Promise.all(
+      decryptedBatches.map(async (item) => {
+        const rewrapped = await encryptBatchLabel(
+          item.payload,
+          newSplit.kek,
+          item.id,
+          userId,
+        );
+        return {
+          batch_id: item.id,
+          encrypted_batch_label: encodeBase64Url(rewrapped),
+        };
+      }),
+    );
 
     return {
       newKdfSaltB64u: encodeBase64Url(newSalt),
@@ -199,6 +243,7 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
       newEncryptedPrivateKeyB64u: encodeBase64Url(newEncryptedPrivateKey),
       rewrappedLabels,
       rewrappedMatters,
+      rewrappedBatches,
       rewrappedUserKeys,
       newKek: newSplit.kek,
       privateKeyPkcs8: activeCopy,
@@ -222,6 +267,7 @@ export async function preparePasswordChangeRotation(params: {
   currentEncryptedPrivateKeyB64: string;
   labeledTransfers: readonly LabeledTransferInput[];
   personalMatters?: readonly PersonalMatterInput[];
+  labeledBatches?: readonly LabeledBatchInput[];
   userKeys?: readonly VersionedUserKeyInput[];
   iterations?: number;
 }): Promise<PreparedPasswordRotation> {
@@ -233,6 +279,7 @@ export async function preparePasswordChangeRotation(params: {
     currentEncryptedPrivateKeyB64,
     labeledTransfers,
     personalMatters = [],
+    labeledBatches = [],
     userKeys = [],
     iterations = ACCOUNT_KDF_ITERATIONS,
   } = params;
@@ -268,7 +315,7 @@ export async function preparePasswordChangeRotation(params: {
     privateKeysByVersion.set(entry.version, unwrapped);
   }
 
-  const [decryptedLabels, decryptedMatters] = await Promise.all([
+  const [decryptedLabels, decryptedMatters, decryptedBatches] = await Promise.all([
     Promise.all(
       labeledTransfers.map(async (item) => ({
         id: item.id,
@@ -285,6 +332,17 @@ export async function preparePasswordChangeRotation(params: {
         id: item.id,
         payload: await decryptPersonalMatterMeta(
           decodeBase64Url(item.encrypted_matter_meta),
+          oldSplit.kek,
+          item.id,
+          userId,
+        ),
+      })),
+    ),
+    Promise.all(
+      labeledBatches.map(async (item) => ({
+        id: item.id,
+        payload: await decryptBatchLabel(
+          decodeBase64Url(item.encrypted_batch_label),
           oldSplit.kek,
           item.id,
           userId,
@@ -343,6 +401,20 @@ export async function preparePasswordChangeRotation(params: {
         };
       }),
     );
+    const rewrappedBatches: RewrappedBatchLabel[] = await Promise.all(
+      decryptedBatches.map(async (item) => {
+        const rewrapped = await encryptBatchLabel(
+          item.payload,
+          newSplit.kek,
+          item.id,
+          userId,
+        );
+        return {
+          batch_id: item.id,
+          encrypted_batch_label: encodeBase64Url(rewrapped),
+        };
+      }),
+    );
 
     return {
       currentAuthVerifierB64u: encodeBase64Url(oldSplit.authVerifier),
@@ -351,6 +423,7 @@ export async function preparePasswordChangeRotation(params: {
       newEncryptedPrivateKeyB64u: encodeBase64Url(newEncryptedPrivateKey),
       rewrappedLabels,
       rewrappedMatters,
+      rewrappedBatches,
       rewrappedUserKeys,
       newKek: newSplit.kek,
       privateKeyPkcs8,

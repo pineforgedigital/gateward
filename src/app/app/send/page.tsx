@@ -2,9 +2,11 @@ import {
   type AcceptedContactTarget,
   SendTransferForm,
 } from "@/components/send/SendTransferForm";
+import { SendWorkspace } from "@/components/send/SendWorkspace";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
 import {
   listAccessibleMattersForUser,
   listAccessibleTemplatesForUser,
@@ -25,7 +27,7 @@ interface ContactTargetRow {
 export default async function SendPage({
   searchParams,
 }: {
-  searchParams: Promise<{ template?: string; matter?: string }>;
+  searchParams: Promise<{ template?: string; matter?: string; tab?: string }>;
 }) {
   const session = await getCurrentSession();
   const resolvedParams = await searchParams;
@@ -40,7 +42,14 @@ export default async function SendPage({
     );
   }
 
-  const [contactsRes, matters, templates, orgOptions] = await Promise.all([
+  const [
+    contactsRes,
+    matters,
+    transferTemplates,
+    dropboxTemplates,
+    orgOptions,
+    dropboxWorkspace,
+  ] = await Promise.all([
     query<ContactTargetRow>(
       `SELECT
          c.contact_user_id,
@@ -65,7 +74,9 @@ export default async function SendPage({
     ),
     listAccessibleMattersForUser(session.user.id),
     listAccessibleTemplatesForUser(session.user.id, "transfer"),
+    listAccessibleTemplatesForUser(session.user.id, "dropbox"),
     loadActiveOrgOptionsWithRecipients(session.user.id),
+    loadOwnerDropboxesWorkspace(session.user.id),
   ]);
 
   acceptedContacts = contactsRes.rows.map((row) => ({
@@ -82,13 +93,17 @@ export default async function SendPage({
   );
 
   return (
-    <SendTransferForm
+    <SendWorkspace
       acceptedContacts={acceptedContacts}
       initialMatters={matters}
-      initialTemplates={templates}
+      transferTemplates={transferTemplates}
+      dropboxTemplates={dropboxTemplates}
+      initialDropboxes={dropboxWorkspace.dropboxes}
+      orgOptions={orgOptions}
       policiesSummary={policiesSummary}
       initialTemplateId={resolvedParams.template ?? null}
       initialMatterId={resolvedParams.matter ?? null}
+      initialTab={resolvedParams.tab === "bulk" ? "bulk" : "single"}
       planTier={session.user.planTier}
     />
   );

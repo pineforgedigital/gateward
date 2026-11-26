@@ -723,6 +723,7 @@ async function main() {
   const createdTransferIds = [];
   const createdDropboxIds = [];
   const createdOrgIds = [];
+  const createdBatchIds = [];
   const createdJobIds = [];
   const createdStripeEventIds = [];
   const createdRoomIds = [];
@@ -8678,6 +8679,443 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 26. M16 Bulk Client Dispatch: Plan Caps, Concurrent Locking, Independent Split-Key Dispatch, Revoke & Burn Remaining, Dropbox Invites & Policy Enforcement
+    // =========================================================================
+    {
+      await clearMailpitMessages();
+      const m16Suffix = `${suffix}-m16`;
+      const m16FreeJar = new ClientJar("198.51.100.251");
+      const m16FreeBundle = await createAccountBundle(
+        `e2e-m16-free-${m16Suffix}@example.com`,
+        "M16FreePass!2026#",
+      );
+      const m16FreeSignup = await m16FreeJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.251")),
+        },
+        body: JSON.stringify({
+          email: m16FreeBundle.email,
+          kdf_salt: b64uEncode(m16FreeBundle.kdfSalt),
+          auth_verifier: b64uEncode(m16FreeBundle.authVerifier),
+          public_key: b64uEncode(m16FreeBundle.publicKey),
+          encrypted_private_key: b64uEncode(m16FreeBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m16FreeBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m16FreeSignup.status, 201);
+      m16FreeBundle.id = m16FreeSignup.json.user.id;
+      createdUserIds.push(m16FreeBundle.id);
+
+      // Free tier cap is 5 recipients per batch
+      const freeOverCap = await m16FreeJar.req("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "transfer",
+          recipient_count: 6,
+        }),
+      });
+      assert.equal(freeOverCap.status, 403);
+      assert.equal(freeOverCap.json.error, "PLAN_UPGRADE_REQUIRED");
+      assert.equal(freeOverCap.json.code, "MAX_BATCH_RECIPIENTS");
+
+      // Team sender setup
+      const m16TeamJar = new ClientJar("198.51.100.252");
+      const m16TeamPass = "M16TeamPass!2026#";
+      const m16TeamBundle = await createAccountBundle(
+        `e2e-m16-team-${m16Suffix}@example.com`,
+        m16TeamPass,
+      );
+      const m16TeamSignup = await m16TeamJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.252")),
+        },
+        body: JSON.stringify({
+          email: m16TeamBundle.email,
+          kdf_salt: b64uEncode(m16TeamBundle.kdfSalt),
+          auth_verifier: b64uEncode(m16TeamBundle.authVerifier),
+          public_key: b64uEncode(m16TeamBundle.publicKey),
+          encrypted_private_key: b64uEncode(m16TeamBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m16TeamBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m16TeamSignup.status, 201);
+      m16TeamBundle.id = m16TeamSignup.json.user.id;
+      createdUserIds.push(m16TeamBundle.id);
+
+      assert.equal(
+        (
+          await m16TeamJar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      // Derive Team sender's KEK to encrypt private batch label
+      const { kek: m16TeamKek } = await deriveSplitPasswordKeys(
+        m16TeamPass,
+        m16TeamBundle.kdfSalt,
+      );
+      const batchUuid = webcrypto.randomUUID();
+      const encryptedBatchLabelBytes = await encryptAesGcm(
+        m16TeamKek,
+        textEncoder.encode(
+          JSON.stringify({ version: 1, label: "Q4 Bulk K-1 Wave", tags: [] }),
+        ),
+        textEncoder.encode(
+          `gateward-v1-batch-label|${batchUuid}|${m16TeamBundle.id}`,
+        ),
+      );
+
+      const batchCreateRes = await m16TeamJar.req("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: batchUuid,
+          mode: "transfer",
+          recipient_count: 3,
+          encrypted_batch_label: b64uEncode(encryptedBatchLabelBytes),
+        }),
+      });
+      assert.equal(batchCreateRes.status, 201);
+      assert.equal(batchCreateRes.json.batch.id, batchUuid);
+      createdBatchIds.push(batchUuid);
+
+      // Dispatch 3 independent Split-Key transfers concurrently
+      const recipientPayloads = [
+        { email: `client1-${m16Suffix}@example.com`, secret: "M16-Bulk-Secret-Row-1" },
+        { email: `client2-${m16Suffix}@example.com`, secret: "M16-Bulk-Secret-Row-2" },
+        { email: `client3-${m16Suffix}@example.com`, secret: "M16-Bulk-Secret-Row-3" },
+      ];
+
+      const dispatchedRows = await Promise.all(
+        recipientPayloads.map(async (item) => {
+          const keyA = webcrypto.getRandomValues(new Uint8Array(32));
+          const keyB = webcrypto.getRandomValues(new Uint8Array(32));
+          const payloadBytes = textEncoder.encode(item.secret);
+
+          const initRes = await m16TeamJar.req("/api/transfers/init", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              batch_id: batchUuid,
+              chunk_count: 1,
+              total_size_bytes: payloadBytes.byteLength,
+              ttl_seconds: 86400,
+              burn_after_view: false,
+              delivery_mode: "split_key_email",
+              server_key_share: b64uEncode(keyB),
+              recipient_email: item.email,
+            }),
+          });
+          assert.equal(initRes.status, 201);
+          const tid = initRes.json.transfer_uuid;
+          createdTransferIds.push(tid);
+
+          const keys = await deriveTransferKeys(keyA, tid, undefined, keyB);
+          const metaBlob = await encryptAesGcm(
+            keys.metadataKey,
+            textEncoder.encode(
+              JSON.stringify({
+                version: 1,
+                kind: "secret",
+                mimeType: "text/plain; charset=utf-8",
+                originalSizeBytes: payloadBytes.byteLength,
+                chunkCount: 1,
+                chunkSizeBytes: 5 * 1024 * 1024,
+              }),
+            ),
+            textEncoder.encode(tid),
+          );
+          const chunkBlob = await encryptAesGcm(
+            keys.payloadKey,
+            payloadBytes,
+            buildChunkAad(tid, 0, true),
+          );
+          assert.equal(
+            (
+              await fetch(initRes.json.upload_urls[0], {
+                method: "PUT",
+                headers: { "Content-Type": "application/octet-stream" },
+                body: chunkBlob,
+              })
+            ).status,
+            200,
+          );
+          assert.equal(
+            (
+              await m16TeamJar.req(`/api/transfers/${tid}/complete`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ encrypted_metadata: b64uEncode(metaBlob) }),
+              })
+            ).status,
+            200,
+          );
+          assert.equal(
+            (
+              await m16TeamJar.req(`/api/transfers/${tid}/send-email`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  recipient_email: item.email,
+                  key_a: b64uEncode(keyA),
+                }),
+              })
+            ).status,
+            200,
+          );
+          return { ...item, tid, keyA, keyB };
+        }),
+      );
+
+      // 4th attempt past recipient_count (3) must be rejected with 409 BATCH_CAPACITY_REACHED
+      const overCapInit = await m16TeamJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batch_id: batchUuid,
+          chunk_count: 1,
+          total_size_bytes: 16,
+          ttl_seconds: 86400,
+          burn_after_view: false,
+          delivery_mode: "split_key_email",
+          server_key_share: b64uEncode(webcrypto.getRandomValues(new Uint8Array(32))),
+          recipient_email: `extra-${m16Suffix}@example.com`,
+        }),
+      });
+      assert.equal(overCapInit.status, 409);
+      assert.equal(overCapInit.json.code, "BATCH_CAPACITY_REACHED");
+
+      // Check GET /api/batches & GET /api/batches/[id]
+      const listBatchesRes = await m16TeamJar.req("/api/batches");
+      assert.equal(listBatchesRes.status, 200);
+      const foundBatch = listBatchesRes.json.batches.find((b) => b.id === batchUuid);
+      assert.ok(foundBatch);
+      assert.equal(foundBatch.dispatchedCount, 3);
+      assert.equal(foundBatch.counts.active, 3);
+      assert.equal(
+        foundBatch.encryptedBatchLabel,
+        b64uEncode(encryptedBatchLabelBytes),
+      );
+
+      // Recipient #1 verifies OTP, reveals KeyB, and decrypts their independent payload
+      const row1 = dispatchedRows[0];
+      const row2 = dispatchedRows[1];
+      const row3 = dispatchedRows[2];
+      const handoff1 = await waitForMailpitMessage(row1.email, "Encrypted handoff");
+      const keyAMatch1 = String(handoff1.Text ?? "").match(
+        new RegExp(`/d/${row1.tid}#([A-Za-z0-9_-]+)`),
+      );
+      assert.ok(keyAMatch1 && keyAMatch1[1] === b64uEncode(row1.keyA));
+
+      const r1Jar = new ClientJar("198.51.100.253");
+      assert.equal(
+        (
+          await r1Jar.req(`/api/transfers/${row1.tid}/otp/request`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(await solvePowHeaders("otp_request", r1Jar.forwardedIp)),
+            },
+            body: JSON.stringify({ email: row1.email }),
+          })
+        ).status,
+        200,
+      );
+      const otpMail1 = await waitForMailpitMessage(row1.email, "verification code");
+      const otp1 = String(otpMail1.Text ?? "").match(/\b(\d{6})\b/)?.[1];
+      assert.ok(otp1);
+
+      const r1Reveal = await r1Jar.req(`/api/transfers/${row1.tid}/reveal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ otp_code: otp1 }),
+      });
+      assert.equal(r1Reveal.status, 200);
+      const r1Cipher = new Uint8Array(
+        await (await fetch(r1Reveal.json.download_urls[0])).arrayBuffer(),
+      );
+      const r1Keys = await deriveTransferKeys(
+        row1.keyA,
+        row1.tid,
+        undefined,
+        b64uDecode(r1Reveal.json.server_key_share),
+      );
+      const r1Plain = await decryptAesGcm(
+        r1Keys.payloadKey,
+        r1Cipher,
+        buildChunkAad(row1.tid, 0, true),
+      );
+      assert.equal(textDecoder.decode(r1Plain), row1.secret);
+
+      // Verify Recipient #2's MTK cannot decrypt Recipient #1's ciphertext
+      const wrongKeys = await deriveTransferKeys(
+        row2.keyA,
+        row1.tid,
+        undefined,
+        b64uDecode(r1Reveal.json.server_key_share),
+      );
+      await assert.rejects(() =>
+        decryptAesGcm(wrongKeys.payloadKey, r1Cipher, buildChunkAad(row1.tid, 0, true)),
+      );
+
+      // Sender revokes batch -> burns unviewed row2 & row3 while preserving viewed row1
+      const revokeRes = await m16TeamJar.req(`/api/batches/${batchUuid}/revoke`, {
+        method: "POST",
+      });
+      assert.equal(revokeRes.status, 200);
+      assert.equal(revokeRes.json.already_revoked, false);
+      assert.equal(revokeRes.json.burned_transfers, 2);
+
+      // Idempotent repeat revoke
+      const revokeRepeat = await m16TeamJar.req(`/api/batches/${batchUuid}/revoke`, {
+        method: "POST",
+      });
+      assert.equal(revokeRepeat.status, 200);
+      assert.equal(revokeRepeat.json.already_revoked, true);
+      assert.equal(revokeRepeat.json.burned_transfers, 0);
+
+      await assertS3Gone(s3, row2.tid);
+      await assertS3Gone(s3, row3.tid);
+
+      const batchDetailAfter = await m16TeamJar.req(`/api/batches/${batchUuid}`);
+      assert.equal(batchDetailAfter.status, 200);
+      assert.equal(batchDetailAfter.json.batch.status, "revoked");
+      assert.equal(batchDetailAfter.json.batch.counts.viewed, 1);
+      assert.equal(batchDetailAfter.json.batch.counts.burned, 2);
+
+      // Org Policy allowedRecipientDomains + dropbox_invite batch flow
+      const m16OrgRes = await m16TeamJar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "M16 Dispatch Advisory" }),
+      });
+      assert.equal(m16OrgRes.status, 201);
+      const m16OrgId = m16OrgRes.json.organization.id;
+      createdOrgIds.push(m16OrgId);
+
+      assert.equal(
+        (
+          await m16TeamJar.req(`/api/orgs/${m16OrgId}/policies`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              require_pin: false,
+              require_split_key_email: false,
+              force_burn_after_view: false,
+              max_ttl_seconds: 604800,
+              allowed_recipient_domains: ["allowed.test"],
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      const boxBatchId = webcrypto.randomUUID();
+      const boxBatchCreate = await m16TeamJar.req("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: boxBatchId,
+          mode: "dropbox_invite",
+          recipient_count: 2,
+          organization_id: m16OrgId,
+        }),
+      });
+      assert.equal(boxBatchCreate.status, 201);
+      createdBatchIds.push(boxBatchId);
+
+      const perClientBoxRes = await m16TeamJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batch_id: boxBatchId,
+          title: "Client Engagement Upload",
+          organization_id: m16OrgId,
+          max_size_bytes: 50 * 1024 * 1024,
+          max_submissions: 5,
+          ttl_seconds: 86400,
+        }),
+      });
+      assert.equal(perClientBoxRes.status, 201);
+      const perClientBoxId = perClientBoxRes.json.dropbox.id;
+      createdDropboxIds.push(perClientBoxId);
+
+      // Blocked domain must fail with 403 ORG_POLICY_VIOLATION
+      const blockedInvite = await m16TeamJar.req(`/api/batches/${boxBatchId}/invite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient_email: `client-${m16Suffix}@other.example`,
+          dropbox_id: perClientBoxId,
+          custom_note: "Blocked domain check",
+        }),
+      });
+      assert.equal(blockedInvite.status, 403);
+      assert.equal(blockedInvite.json.code, "ORG_POLICY_VIOLATION");
+
+      // Permitted domain succeeds & dispatches email
+      const permittedInviteEmail = `client-${m16Suffix}@allowed.test`;
+      const allowedInvite = await m16TeamJar.req(`/api/batches/${boxBatchId}/invite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient_email: permittedInviteEmail,
+          dropbox_id: perClientBoxId,
+          custom_note: "Please upload signed engagement letter.",
+        }),
+      });
+      assert.equal(allowedInvite.status, 200);
+      assert.equal(allowedInvite.json.sent, true);
+
+      const inviteMail = await waitForMailpitMessage(
+        permittedInviteEmail,
+        "Client Engagement Upload",
+      );
+      assert.ok(String(inviteMail.Text ?? "").includes(`/u/${perClientBoxId}`));
+
+      // Revoking dropbox_invite batch closes its created per-client dropbox
+      const revokeBoxBatch = await m16TeamJar.req(`/api/batches/${boxBatchId}/revoke`, {
+        method: "POST",
+      });
+      assert.equal(revokeBoxBatch.status, 200);
+      assert.equal(revokeBoxBatch.json.closed_dropboxes, 1);
+
+      const m16UserAuditRes = await m16TeamJar.req(
+        `/api/audit/governance?scope=user&verify=1`,
+      );
+      assert.equal(m16UserAuditRes.status, 200);
+      await assertGovernanceChainValid(
+        m16UserAuditRes.json.events,
+        "user",
+        m16TeamBundle.id,
+      );
+      const m16UserEventTypes = new Set(
+        m16UserAuditRes.json.events.map((e) => e.event_type),
+      );
+      assert.ok(m16UserEventTypes.has("batch.created"));
+      assert.ok(m16UserEventTypes.has("batch.revoked"));
+
+      console.log(
+        "[26/26] M16 Bulk Client Dispatch (Plan Caps, Concurrent Locking, Independent Split-Key Dispatch, Revoke & Burn Remaining, Dropbox Invites & Policy Enforcement) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {
@@ -8726,6 +9164,12 @@ async function main() {
         await pool.query(`DELETE FROM dropboxes WHERE id = ANY($1::uuid[])`, [
           createdDropboxIds,
         ]);
+      }
+      if (createdBatchIds.length > 0) {
+        await pool.query(
+          `DELETE FROM dispatch_batches WHERE id = ANY($1::uuid[])`,
+          [createdBatchIds],
+        );
       }
       if (createdRoomIds.length > 0) {
         await pool.query(`DELETE FROM exchange_rooms WHERE id = ANY($1::uuid[])`, [

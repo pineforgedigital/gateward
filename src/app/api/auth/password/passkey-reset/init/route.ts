@@ -31,6 +31,11 @@ interface PersonalMatterRow {
   encrypted_matter_meta: Buffer;
 }
 
+interface LabeledBatchRow {
+  id: string;
+  encrypted_batch_label: Buffer;
+}
+
 export async function POST(): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
@@ -43,7 +48,7 @@ export async function POST(): Promise<Response> {
   );
   if (limited) return limited;
 
-  const [userRes, labelsRes, keysRes, mattersRes] = await Promise.all([
+  const [userRes, labelsRes, keysRes, mattersRes, batchesRes] = await Promise.all([
     query<UserKeySlotRow>(
       `SELECT public_key
        FROM users
@@ -77,6 +82,14 @@ export async function POST(): Promise<Response> {
          AND organization_id IS NULL
          AND status <> 'burned'
          AND octet_length(encrypted_matter_meta) > 0
+       ORDER BY created_at DESC`,
+      [session.user.id],
+    ),
+    query<LabeledBatchRow>(
+      `SELECT id, encrypted_batch_label
+       FROM dispatch_batches
+       WHERE creator_user_id = $1
+         AND encrypted_batch_label IS NOT NULL
        ORDER BY created_at DESC`,
       [session.user.id],
     ),
@@ -123,6 +136,12 @@ export async function POST(): Promise<Response> {
       id: row.id,
       encrypted_matter_meta: encodeBase64Url(
         new Uint8Array(row.encrypted_matter_meta),
+      ),
+    })),
+    labeled_batches: batchesRes.rows.map((row) => ({
+      id: row.id,
+      encrypted_batch_label: encodeBase64Url(
+        new Uint8Array(row.encrypted_batch_label),
       ),
     })),
     user_keys: keysRes.rows.map((row) => ({
