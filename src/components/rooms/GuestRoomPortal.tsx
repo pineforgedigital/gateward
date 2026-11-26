@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
   Badge,
@@ -111,8 +112,8 @@ export function GuestRoomPortal({
       setErrorMsg(null);
       setProgress({
         label: pinRequired
-          ? "Deriving 2FA PIN & solving Proof-of-Work challenge..."
-          : "Solving browser Proof-of-Work & unlocking Exchange Room...",
+          ? "Checking access PIN and preparing private room..."
+          : "Preparing private exchange room...",
         indeterminate: true,
       });
 
@@ -139,7 +140,7 @@ export function GuestRoomPortal({
         const powHeaders = await buildPowHeaders("room_access");
 
         setProgress({
-          label: "Verifying room proof & decrypting room metadata...",
+          label: "Opening room in your browser...",
           indeterminate: true,
         });
 
@@ -580,22 +581,22 @@ export function GuestRoomPortal({
       <Card padding="lg" className="space-y-5">
         <div>
           <Badge variant="accent" size="sm" dot>
-            Zero-Knowledge Room Gate
+            Private exchange room
           </Badge>
           <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
             {pinRequired
-              ? "Enter 2FA PIN to unlock room"
-              : "Unlocking Exchange Room..."}
+              ? "Enter access PIN to open room"
+              : "Opening private exchange room..."}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
             {pinRequired
-              ? "Your PIN is mixed locally with the URL #roomKey via 600k PBKDF2 + HKDF before verifying room access (5 incorrect attempts auto-burn the room)."
-              : "Deriving your local room access verifier and solving anti-abuse Proof-of-Work off the main thread."}
+              ? "Enter the PIN shared by the host to unlock messages and files (5 incorrect attempts close this room)."
+              : "Everything unlocks right inside your browser."}
           </p>
         </div>
 
         {progress && (
-          <div className="rounded-md border border-border bg-surface-subtle p-3.5">
+          <div className="rounded-xl border border-border bg-surface-subtle p-3.5">
             <ProgressBar
               label={progress.label}
               value={progress.value}
@@ -619,7 +620,7 @@ export function GuestRoomPortal({
               <Input
                 id="guest-room-pin"
                 type="password"
-                label="Room 2FA PIN"
+                label="Access PIN"
                 required
                 monospace
                 value={pinInput}
@@ -632,13 +633,25 @@ export function GuestRoomPortal({
               variant="primary"
               size="lg"
               loading={isBusy}
-              loadingLabel="Verifying Proof..."
+              loadingLabel="Opening room..."
               leftIcon={<UnlockIcon className="h-4 w-4" />}
             >
-              Unlock Exchange Room
+              Enter exchange room
             </Button>
           </form>
         )}
+
+        <SecurityDetailsDisclosure
+          title="How this is protected"
+          summaryHint="Technical details"
+          items={[
+            { label: "Room ID", value: roomId, mono: true },
+            {
+              label: "Encryption",
+              value: "End-to-end AES-256-GCM with browser URL #fragment key",
+            },
+          ]}
+        />
       </Card>
     );
   }
@@ -649,12 +662,12 @@ export function GuestRoomPortal({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="accent" size="sm" dot>
-              Encrypted Client Room
+              Private exchange room
             </Badge>
             {pinRequired && (
               <Badge variant="info" size="sm">
                 <LockIcon className="mr-1 inline h-3 w-3" />
-                2FA PIN Verified
+                PIN verified
               </Badge>
             )}
           </div>
@@ -681,8 +694,8 @@ export function GuestRoomPortal({
           >
             Scan with phone
           </Button>
-          <div className="text-right font-mono text-[11px] text-muted">
-            <p className="uppercase">Expires</p>
+          <div className="text-right text-[11px] text-muted">
+            <p className="font-medium">Closes automatically</p>
             <p className="mt-0.5 text-fg-secondary">
               {new Date(expiresAtIso).toLocaleString()}
             </p>
@@ -693,7 +706,7 @@ export function GuestRoomPortal({
       {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
       {progress && (
-        <div className="rounded-md border border-border bg-surface-subtle p-3.5">
+        <div className="rounded-xl border border-border bg-surface-subtle p-3.5">
           <ProgressBar
             label={progress.label}
             value={progress.value}
@@ -705,22 +718,22 @@ export function GuestRoomPortal({
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-            Encrypted Exchange Timeline ({items.length})
+          <p className="text-xs font-semibold text-fg-secondary">
+            Shared notes &amp; files ({items.length})
           </p>
         </div>
 
         {items.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border-strong bg-surface-subtle px-4 py-6 text-center text-xs text-muted">
-            No encrypted messages or files yet. Post a reply note or upload a
-            file below.
+          <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle px-4 py-6 text-center text-xs text-muted">
+            No messages or files yet. Send a private note or upload a file
+            below.
           </div>
         ) : (
           <div className="space-y-2.5">
             {items.map((item) => (
               <div
                 key={item.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-md border p-3.5 text-xs ${
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs ${
                   item.authorRole === "host"
                     ? "border-border bg-surface-subtle"
                     : "border-accent/30 bg-accent/5"
@@ -732,10 +745,10 @@ export function GuestRoomPortal({
                       variant={item.authorRole === "host" ? "neutral" : "accent"}
                       size="sm"
                     >
-                      {item.authorRole}
+                      {item.authorRole === "host" ? "Host" : "Guest"}
                     </Badge>
-                    <span className="font-mono text-[11px] text-muted uppercase">
-                      #{item.seq} · {item.kind} ·{" "}
+                    <span className="text-[11px] text-muted">
+                      #{item.seq} · {item.kind === "file" ? "File" : "Note"} ·{" "}
                       {formatBytes(item.originalSizeBytes)}
                     </span>
                   </div>
@@ -760,7 +773,7 @@ export function GuestRoomPortal({
                     onClick={() => void handleDownloadFile(item)}
                     leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                   >
-                    Decrypt &amp; Download
+                    Download
                   </Button>
                 )}
               </div>
@@ -777,10 +790,10 @@ export function GuestRoomPortal({
           <Input
             id="guest-room-note"
             type="text"
-            label="Encrypted Reply Note"
+            label="Send a private note"
             value={noteInput}
             onChange={(e) => setNoteInput(e.target.value)}
-            placeholder="Post an encrypted reply note..."
+            placeholder="Write a note..."
           />
         </div>
         <Button
@@ -790,24 +803,24 @@ export function GuestRoomPortal({
           disabled={isBusy || !noteInput.trim()}
           leftIcon={<SendIcon className="h-3.5 w-3.5" />}
         >
-          Send Encrypted Note
+          Send note
         </Button>
       </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-subtle p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4">
         <div className="space-y-1">
           <label
             htmlFor="guest-room-file-input"
-            className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+            className="block text-xs font-medium text-fg-secondary"
           >
-            Encrypt &amp; Upload File (5 MiB AES-GCM Chunks)
+            Share a file privately
           </label>
           <input
             id="guest-room-file-input"
             type="file"
             disabled={isBusy}
             onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-            className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-fg"
+            className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -827,10 +840,22 @@ export function GuestRoomPortal({
             disabled={isBusy || !selectedFile}
             onClick={() => void handleUploadFile()}
           >
-            Encrypt &amp; Upload File
+            Upload file
           </Button>
         </div>
       </div>
+
+      <SecurityDetailsDisclosure
+        title="How this is protected"
+        summaryHint="Technical details"
+        items={[
+          { label: "Room ID", value: roomId, mono: true },
+          {
+            label: "Encryption",
+            value: "End-to-end AES-256-GCM (5 MiB chunks, #fragment key)",
+          },
+        ]}
+      />
 
       <PhoneScanQrModal
         isOpen={showQrModal}

@@ -186,8 +186,8 @@ export function MultiFileDropzone({
       {files.length > 0 && (
         <div className="rounded-md border border-border bg-surface-subtle">
           <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
-            <span className="font-mono text-[11px] text-muted uppercase">
-              Bundle Manifest ({files.length}/{maxFiles} files ·{" "}
+            <span className="text-xs font-medium text-muted">
+              Selected files ({files.length}/{maxFiles} ·{" "}
               {formatBytes(totalBytes)})
             </span>
             <button

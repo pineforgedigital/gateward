@@ -30,34 +30,34 @@ export function SendCompletedCard({
     <Card padding="lg" className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
         <div>
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
+          <p className="text-xs font-medium text-accent">
             {completed.channel === "magic_link"
-              ? "Encrypted & Ready"
-              : "Email Dispatched"}
+              ? "Ready to share"
+              : "Email dispatched"}
           </p>
           <h1 className="mt-1 text-xl font-semibold text-fg sm:text-2xl">
             {completed.channel === "magic_link"
-              ? "Share your zero-knowledge link"
+              ? "Your private link is ready"
               : completed.channel === "contact_drop"
-                ? "Direct Contact Drop Delivered"
+                ? "Delivered to verified contact"
                 : completed.emailQueued
-                  ? "Split-Key Handoff Queued for Retry"
-                  : "Split-Key Handoff Email Sent"}
+                  ? "Handoff email queued for retry"
+                  : "Protected email sent"}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {completed.pinProtected && (
             <Badge variant="warning" size="sm">
-              2FA PIN PROTECTED
+              Passcode required
             </Badge>
           )}
           {completed.burnAfterView ? (
             <Badge variant="warning" size="sm">
-              BURN AFTER VIEWING
+              Deletes after viewing
             </Badge>
           ) : (
             <Badge variant="accent" size="sm" dot>
-              ACTIVE
+              Active
             </Badge>
           )}
         </div>
@@ -68,7 +68,7 @@ export function SendCompletedCard({
           <Input
             id="magic-link-output"
             type="text"
-            label="Magic Link (key stays in #fragment)"
+            label="Private link"
             monospace
             readOnly
             value={completed.shareUrl}
@@ -76,7 +76,7 @@ export function SendCompletedCard({
           />
           <CopyButton
             value={completed.shareUrl}
-            label="Copy Magic Link"
+            label="Copy private link"
             copiedLabel="Copied"
             sensitive
             autoClearSeconds={30}
@@ -86,32 +86,30 @@ export function SendCompletedCard({
           />
 
           <AlertBanner variant="warning">
-            Gateward does not store this link&apos;s decryption key. If you
-            close this window before copying it, you will need to create a new
-            transfer.
+            Gateward does not store your unlock key. If you close this page
+            without copying the link, you will need to create a new transfer.
           </AlertBanner>
         </div>
       ) : (
         <AlertBanner variant="success">
           {completed.channel === "contact_drop" ? (
             <>
-              Encrypted directly to{" "}
+              Encrypted directly for{" "}
               <span className="font-mono font-semibold text-fg">
                 {completed.recipientEmail}
               </span>
-              &apos;s X25519 identity key. A zero-key notification email was sent
-              pointing them to <span className="font-mono">/app/contacts</span>.
+              . We sent a notification pointing them to{" "}
+              <span className="font-mono">/app/contacts</span> (with zero unlock
+              keys in the email).
             </>
           ) : (
             <>
-              Handoff link sent to{" "}
+              Protected handoff sent to{" "}
               <span className="font-mono font-semibold text-fg">
                 {completed.recipientEmail}
               </span>
-              . The email carries only{" "}
-              <span className="font-mono text-fg">KeyA</span>; Gateward
-              withholds <span className="font-mono text-fg">KeyB</span> until
-              they confirm a 6-digit email verification code.
+              . The email alone isn&apos;t enough — they&apos;ll confirm a
+              6-digit verification code sent to their inbox to open it.
             </>
           )}
         </AlertBanner>
@@ -119,20 +117,20 @@ export function SendCompletedCard({
 
       {completed.pinProtected && (
         <AlertBanner variant="info">
-          Share the 2FA PIN with your recipient via a{" "}
+          Share the passcode with your recipient over a{" "}
           <strong className="font-semibold text-fg">separate channel</strong>{" "}
-          (e.g., SMS or phone call). This transfer permanently auto-burns after
-          5 failed PIN attempts.
+          (such as SMS or a phone call). The transfer locks and deletes after 5
+          wrong attempts.
         </AlertBanner>
       )}
 
       <dl className="grid gap-3 border-t border-border pt-5 text-xs sm:grid-cols-2">
         <div>
-          <dt className="font-mono text-muted uppercase">Transfer ID</dt>
+          <dt className="font-medium text-muted">Delivery ID</dt>
           <dd className="mt-1 font-mono text-fg">{completed.transferUuid}</dd>
         </div>
         <div>
-          <dt className="font-mono text-muted uppercase">Auto-Expires At</dt>
+          <dt className="font-medium text-muted">Automatically deletes at</dt>
           <dd className="mt-1 font-mono text-fg">
             {new Date(completed.expiresAt).toLocaleString()}
           </dd>
@@ -145,7 +143,7 @@ export function SendCompletedCard({
 
       <CardFooter>
         <Button type="button" variant="secondary" size="md" onClick={onReset}>
-          Create Another Transfer
+          Send another transfer
         </Button>
       </CardFooter>
     </Card>

@@ -275,21 +275,21 @@ export function SignupForm() {
       {prepared ? (
         <form onSubmit={handleFinalizeSignup} className="space-y-5">
           <CardHeader>
-            <p className="font-mono text-xs tracking-widest text-warning-fg uppercase">
-              Mandatory Step · Save Recovery Key
+            <p className="text-xs font-medium text-warning-fg">
+              Required step · Save recovery key
             </p>
-            <CardTitle>Back up your 256-bit Recovery Key</CardTitle>
+            <CardTitle>Back up your recovery key</CardTitle>
             <CardDescription>
-              Your X25519 identity keypair was generated locally in your
-              browser. Gateward cannot reset your password or unwrap vault keys
-              without this Recovery Key.
+              Your encryption keys were created inside your browser. Gateward
+              cannot reset your password or recover encrypted items without this
+              key.
             </CardDescription>
           </CardHeader>
 
           <div className="rounded-lg border border-border bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-                Recovery Key
+              <p className="text-xs font-medium text-muted">
+                Recovery key
               </p>
               {hasSavedRecoveryKey && (
                 <Badge variant="accent" size="sm" dot>
@@ -390,14 +390,13 @@ export function SignupForm() {
       ) : (
         <form onSubmit={handlePrepareAccount} className="space-y-5">
           <CardHeader>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Zero-Knowledge Account
+            <p className="text-xs font-medium text-accent">
+              Private account
             </p>
             <CardTitle>Create your Gateward account</CardTitle>
             <CardDescription>
-              Your password never leaves this browser. Split-key PBKDF2 derives
-              an authentication verifier for the server while keeping your
-              key-encryption key strictly local.
+              Your password never leaves your browser. All encryption keys are
+              protected locally on your device.
             </CardDescription>
           </CardHeader>
 

@@ -36,30 +36,30 @@ export function SendUndoBanner({
     <Card variant="warning" padding="lg" className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
         <div>
-          <p className="font-mono text-xs tracking-widest text-warning-fg uppercase">
-            Undo-Send Window Active
+          <p className="text-xs font-medium text-warning-fg">
+            Ready to send
           </p>
           <h1 className="mt-1 text-xl font-semibold text-fg sm:text-2xl">
             {isDispatchingEmail
-              ? "Dispatching encrypted notification..."
+              ? "Sending notification..."
               : `Sending to ${pendingUndo.recipientEmail} in ${undoSecondsLeft}s`}
           </h1>
         </div>
         <Badge variant="warning" size="md">
           {pendingUndo.kind === "contact_drop"
-            ? "X25519 Contact Drop"
-            : "Two-Key Turn Email"}
+            ? "Verified contact"
+            : "Email code required"}
         </Badge>
       </div>
 
       <p className="text-sm leading-relaxed text-fg-secondary">
         {pendingUndo.kind === "contact_drop"
-          ? "Your encrypted payload is ready for delivery to your Verified Contact. Gateward will email a zero-key alert pointing to their inbox."
-          : "Only KeyA (in the URL #fragment) leaves with the email. Gateward retains KeyB and requires a 6-digit recipient email code to unlock decryption."}
+          ? "Your encrypted delivery is ready for your verified contact. Gateward will notify them with a link to their inbox."
+          : "Your recipient will get a link by email and confirm a 6-digit verification code before opening your files."}
       </p>
 
       <ProgressBar
-        label="Email Dispatch Countdown"
+        label="Sending countdown"
         detail={isDispatchingEmail ? "Sending..." : `${undoSecondsLeft}s remaining`}
         value={UNDO_SEND_SECONDS - undoSecondsLeft}
         max={UNDO_SEND_SECONDS}
@@ -75,11 +75,11 @@ export function SendUndoBanner({
           variant="danger"
           size="md"
           loading={isCancelling}
-          loadingLabel="Cancelling..."
+          loadingLabel="Canceling..."
           disabled={isDispatchingEmail || isCancelling}
           onClick={onCancelAndBurn}
         >
-          Cancel &amp; Burn Transfer
+          Cancel &amp; delete
         </Button>
 
         <Button
@@ -91,7 +91,7 @@ export function SendUndoBanner({
           disabled={isDispatchingEmail || isCancelling}
           onClick={onDispatchNow}
         >
-          {emailError ? "Retry Email Send" : "Send Now"}
+          {emailError ? "Retry email send" : "Send now"}
         </Button>
       </CardFooter>
     </Card>

@@ -81,11 +81,11 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
     return (
       <AlertBanner
         variant="success"
-        title="Encrypted Confirmation Sent"
+        title="Private confirmation note sent"
         className="mt-6"
       >
-        Your confirmation note was encrypted locally with X25519 + AES-256-GCM
-        and delivered to the sender.
+        Your reply note was encrypted in your browser and delivered privately to
+        the sender.
       </AlertBanner>
     );
   }
@@ -95,7 +95,7 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
       <form onSubmit={(e) => void handleSubmitAck(e)} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Badge variant="neutral" size="sm">
-            Optional · One-Shot X25519 Ack
+            Optional private reply
           </Badge>
           <span className="font-mono text-[11px] text-muted">
             {ackMessage.trim().length}/{RECIPIENT_ACK_MAX_CHARS}
@@ -104,14 +104,14 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
 
         <Textarea
           id="reveal-ack-note"
-          label="Send Encrypted Confirmation Note"
-          hint="Encrypted locally in your browser to the sender's X25519 public key. Gateward cannot read this note."
+          label="Send a private confirmation note"
+          hint="Encrypted in your browser so only the sender can read it."
           rows={2}
           maxLength={RECIPIENT_ACK_MAX_CHARS}
           disabled={isSendingAck}
           value={ackMessage}
           onChange={(e) => setAckMessage(e.target.value)}
-          placeholder="Received and verified cleanly."
+          placeholder="Received cleanly — thank you."
         />
 
         {ackError && <AlertBanner variant="danger">{ackError}</AlertBanner>}
@@ -125,7 +125,7 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
             loadingLabel="Encrypting..."
             disabled={isSendingAck || !ackMessage.trim()}
           >
-            Send Encrypted Note
+            Send private note
           </Button>
         </div>
       </form>

@@ -57,8 +57,8 @@ export function QuorumCeremoniesTab({
     return (
       <EmptyState
         icon={<KeyIcon className="h-5 w-5" />}
-        title="No quorum-protected submissions"
-        description="Team dropboxes configured with a Shamir M-of-N threshold will list their multi-party unlock ceremonies here."
+        title="No team-approval files waiting"
+        description="Team file requests configured with multi-member approval will appear here."
       />
     );
   }
@@ -87,7 +87,7 @@ export function QuorumCeremoniesTab({
                     <Badge variant="info">Team · {item.organizationName}</Badge>
                   )}
                   <Badge variant="warning">
-                    {item.quorumThreshold}-of-N Quorum
+                    Team approval ({item.quorumThreshold}-of-N)
                   </Badge>
                 </div>
                 <p className="font-mono text-xs text-muted">
@@ -104,7 +104,7 @@ export function QuorumCeremoniesTab({
                   disabled={!keysUnlocked}
                   onClick={() => onLoadCeremonies(item.id)}
                 >
-                  {state?.loading ? "Loading..." : "Refresh Ceremonies"}
+                  {state?.loading ? "Loading..." : "Refresh approvals"}
                 </Button>
                 <Button
                   type="button"
@@ -115,7 +115,7 @@ export function QuorumCeremoniesTab({
                 >
                   {ceremonyBusyKey === `start-${item.id}`
                     ? "Starting..."
-                    : "Start Ceremony"}
+                    : "Request unlock"}
                 </Button>
               </div>
             </CardHeader>
@@ -199,8 +199,8 @@ export function QuorumCeremoniesTab({
                             {ceremonyBusyKey === `finalize-${c.id}`
                               ? "Finalizing..."
                               : localKeyPresent
-                                ? "Finalize & Decrypt"
-                                : "Key in Creator Tab Only"}
+                                ? "Complete & unlock"
+                                : "Open on requesting device"}
                           </Button>
                         )}
                       </div>

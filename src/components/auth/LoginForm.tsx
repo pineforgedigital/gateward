@@ -168,11 +168,11 @@ export function LoginForm() {
     <Card padding="lg">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            Sender Authentication
+          <p className="text-xs font-medium text-accent">
+            Sender sign-in
           </p>
           <Badge variant="neutral" size="sm">
-            Split-Key PBKDF2
+            Zero-knowledge login
           </Badge>
         </div>
         <CardTitle>Sign in to Gateward</CardTitle>
@@ -202,7 +202,7 @@ export function LoginForm() {
 
         <div className="flex items-center gap-3">
           <div className="h-px flex-1 bg-border" />
-          <span className="font-mono text-[11px] tracking-wider text-muted uppercase">
+          <span className="text-xs text-muted">
             or password
           </span>
           <div className="h-px flex-1 bg-border" />

@@ -110,8 +110,8 @@ export function OrgPolicyPanel({
       className="space-y-4 rounded-md border border-border bg-canvas p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-xs tracking-wider text-fg uppercase">
-          Org Security Policies
+        <p className="text-xs font-semibold text-fg">
+          Organization security rules
         </p>
         {policy?.updatedAt && (
           <span className="font-mono text-[11px] text-muted">

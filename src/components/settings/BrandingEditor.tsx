@@ -195,15 +195,15 @@ export function BrandingEditor({
   return (
     <Card>
       <CardHeader>
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          B2B Client Portals
+        <p className="text-xs font-medium text-accent">
+          Client portals
         </p>
-        <CardTitle>Organization Branding</CardTitle>
+        <CardTitle>Organization branding</CardTitle>
         <CardDescription>
-          Customize the header and accent color shown on your active outbound
-          reveal (<span className="font-mono">/d/[id]</span>) and inbound
-          dropbox (<span className="font-mono">/u/[id]</span>) pages.
-          Unavailable or burned links remain neutral.
+          Customize the header and accent color shown on your active delivery
+          (<span className="font-mono">/d/[id]</span>) and file request
+          (<span className="font-mono">/u/[id]</span>) pages.
+          Expired or deleted links remain neutral.
         </CardDescription>
       </CardHeader>
 
@@ -226,9 +226,9 @@ export function BrandingEditor({
             <div className="space-y-1.5">
               <label
                 htmlFor="brand-accent-hex"
-                className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+                className="block text-xs font-medium text-fg-secondary"
               >
-                Accent Color (#RRGGBB)
+                Accent color (#RRGGBB)
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -257,9 +257,9 @@ export function BrandingEditor({
           <div className="space-y-1.5">
             <label
               htmlFor="brand-logo-file"
-              className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+              className="block text-xs font-medium text-fg-secondary"
             >
-              Organization Logo (PNG, JPEG, or WebP · Max 128 KiB)
+              Organization logo (PNG, JPEG, or WebP · max 128 KiB)
             </label>
             <div className="flex flex-wrap items-center gap-3">
               <input
@@ -287,8 +287,8 @@ export function BrandingEditor({
           </div>
 
           <div className="space-y-2">
-            <p className="font-mono text-xs text-muted uppercase">
-              Live Branded Header Preview
+            <p className="text-xs font-medium text-muted">
+              Live branded header preview
             </p>
             <div
               ref={previewScopeRef}
@@ -296,11 +296,11 @@ export function BrandingEditor({
             >
               <BrandedPortalHeader
                 branding={previewBranding}
-                badgeLabel="ACCOUNTLESS REVEAL"
+                badgeLabel="Private delivery"
               />
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-xs text-accent">
-                  Zero-knowledge AES-256-GCM active
+                <span className="text-xs font-medium text-accent">
+                  End-to-end browser encryption active
                 </span>
                 <span className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg">
                   Sample Branded Action

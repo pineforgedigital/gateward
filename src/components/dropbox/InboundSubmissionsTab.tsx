@@ -41,8 +41,8 @@ export function InboundSubmissionsTab({
     return (
       <EmptyState
         icon={<InboxIcon className="h-5 w-5" />}
-        title="No inbound submissions received yet"
-        description="Once a client uploads files to any of your /u/[id] dropboxes, their zero-knowledge submissions will appear here."
+        title="No received files yet"
+        description="Once a client uploads files to any of your /u/[id] links, they will appear here ready to open."
       />
     );
   }
@@ -84,7 +84,7 @@ export function InboundSubmissionsTab({
                   )}
                   {isQuorumItem && (
                     <Badge variant="warning">
-                      {item.quorumThreshold}-of-N Quorum
+                      Team approval ({item.quorumThreshold}-of-N)
                     </Badge>
                   )}
                   {item.checklistSlotLabel && (
@@ -131,7 +131,7 @@ export function InboundSubmissionsTab({
                           disabled={!keysUnlocked || isDecrypting}
                           onClick={() => onOpenQuorumTab(item.id)}
                         >
-                          Open Quorum Ceremony
+                          Open team approval
                         </Button>
                       ) : (
                         <Button
@@ -142,7 +142,7 @@ export function InboundSubmissionsTab({
                           disabled={!keysUnlocked || isDecrypting}
                           onClick={() => onDecryptSubmission(item)}
                         >
-                          {isDecrypting ? "Decrypting..." : "Decrypt & Download"}
+                          {isDecrypting ? "Unlocking..." : "Open & download"}
                         </Button>
                       )
                     ) : (
@@ -155,7 +155,7 @@ export function InboundSubmissionsTab({
                         size="sm"
                         onClick={() => onBurnSubmission(item.id)}
                       >
-                        Revoke / Burn
+                        Delete now
                       </Button>
                     )}
                     {item.dropboxId &&

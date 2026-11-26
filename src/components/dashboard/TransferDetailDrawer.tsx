@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
   Badge,
@@ -438,8 +439,8 @@ export function TransferDetailDrawer({
           {/* Private KEK-Encrypted Label Card */}
           <section className="rounded-md border border-border bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-                Zero-Knowledge Label &amp; Notes
+              <p className="text-xs font-semibold text-muted">
+                Private label &amp; notes
               </p>
               {item.canEditLabel && isUnlocked && !isEditingLabel && (
                 <Button
@@ -634,8 +635,8 @@ export function TransferDetailDrawer({
           {(item.requireAttestation || item.attestation) && (
             <section className="rounded-md border border-border bg-surface-subtle p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-mono text-[11px] font-medium text-muted uppercase">
-                  Cryptographic Client Attestation (Ed25519)
+                <p className="text-xs font-semibold text-muted">
+                  Signed delivery confirmation
                 </p>
                 {(() => {
                   const reqCount = Math.max(1, item.requiredAttestationCount ?? 1);
@@ -754,8 +755,8 @@ export function TransferDetailDrawer({
           {item.acknowledgement && (
             <section className="rounded-md border border-border bg-surface-subtle p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-mono text-[11px] font-medium text-muted uppercase">
-                  Recipient Confirmation Note (X25519 Encrypted)
+                <p className="text-xs font-semibold text-muted">
+                  Recipient confirmation note
                 </p>
                 <span className="font-mono text-[11px] text-muted">
                   {new Date(item.acknowledgement.createdAt).toLocaleString()}
@@ -798,8 +799,8 @@ export function TransferDetailDrawer({
           {/* Inline Chained Audit Trail & Signed Shredding Receipt */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-xs tracking-wider text-muted uppercase">
-                Hash-Chained Audit Trail
+              <p className="text-xs font-semibold text-muted">
+                Activity log
               </p>
               <div className="flex items-center gap-2">
                 <a
@@ -808,7 +809,7 @@ export function TransferDetailDrawer({
                   className={buttonStyles({ variant: "outline", size: "sm" })}
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
-                  <span>Ed25519 Receipt</span>
+                  <span>Verified deletion certificate</span>
                 </a>
                 <Button
                   type="button"
@@ -861,6 +862,16 @@ export function TransferDetailDrawer({
               </ol>
             )}
           </section>
+
+          <SecurityDetailsDisclosure
+            items={[
+              { label: "Delivery ID", value: item.id, mono: true },
+              {
+                label: "Audit protection",
+                value: "SHA-256 hash-chained events & Ed25519 signed receipt",
+              },
+            ]}
+          />
         </div>
       )}
     </Drawer>

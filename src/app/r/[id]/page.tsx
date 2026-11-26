@@ -103,7 +103,7 @@ export default async function PublicExchangeRoomPage({
       branding={branding}
       brandAccentCss={brandAccentCss}
       nonce={nonce}
-      badgeLabel="EXCHANGE ROOM"
+      badgeLabel="Private exchange room"
       customHostname={customHostname}
     >
       <GuestRoomPortal

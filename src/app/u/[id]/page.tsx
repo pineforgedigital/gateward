@@ -239,7 +239,7 @@ export default async function PublicDropboxPage({
       branding={branding}
       brandAccentCss={brandAccentCss}
       nonce={nonce}
-      badgeLabel="INBOUND DROPBOX"
+      badgeLabel="Private file upload"
       customHostname={customHostname}
     >
       <PublicDropboxUploader

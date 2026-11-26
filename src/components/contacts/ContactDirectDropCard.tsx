@@ -143,13 +143,13 @@ export function ContactDirectDropCard({
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
-            Account-to-Account X25519
+          <p className="text-xs font-medium text-accent">
+            Direct delivery
           </p>
-          <CardTitle>Send Direct Contact Drop</CardTitle>
+          <CardTitle>Send directly to a contact</CardTitle>
           <CardDescription>
-            Encrypt directly to a paired contact&apos;s X25519 public key.
-            No link sharing needed.
+            Send encrypted items directly to a verified contact&apos;s account
+            without needing to share a separate link.
           </CardDescription>
         </CardHeader>
 
@@ -274,11 +274,11 @@ export function ContactDirectDropCard({
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
           <div>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Direct Inbox
+            <p className="text-xs font-medium text-accent">
+              Direct inbox
             </p>
             <CardTitle>
-              Incoming Contact Drops ({incomingDrops.length})
+              Incoming deliveries ({incomingDrops.length})
             </CardTitle>
           </div>
 

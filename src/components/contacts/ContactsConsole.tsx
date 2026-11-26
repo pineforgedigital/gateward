@@ -868,9 +868,8 @@ export function ContactsConsole({
         <CardContent className="space-y-5">
           <div className="rounded-md border border-border bg-canvas p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[11px] tracking-wider text-muted uppercase">
-                Your X25519 Public Key SHA-256 Fingerprint (
-                {workspace.myEmail})
+              <span className="text-xs font-medium text-muted">
+                Your public verification fingerprint ({workspace.myEmail})
               </span>
               <CopyButton
                 value={workspace.myFingerprint}

@@ -122,7 +122,7 @@ export function VaultUnlockModal({
 
             <div className="flex items-center gap-3">
               <div className="h-px flex-1 bg-border" />
-              <span className="font-mono text-[10px] tracking-wider text-muted uppercase">
+              <span className="text-xs text-muted">
                 or unlock with account password
               </span>
               <div className="h-px flex-1 bg-border" />

@@ -7,29 +7,14 @@ import type {
   RoomOrgOption,
 } from "@/app/app/rooms/page";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { CreateRoomCard } from "@/components/rooms/CreateRoomCard";
+import { RoomsListPanel } from "@/components/rooms/RoomsListPanel";
 import {
   RoomWorkspacePanel,
   type DecryptedRoomItemView,
   type OpenedRoomState,
 } from "@/components/rooms/RoomWorkspacePanel";
-import {
-  AlertBanner,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  CopyButton,
-  DownloadIcon,
-  EmptyState,
-  Input,
-  MessageSquareLockIcon,
-  SectionHeader,
-  Select,
-  StatusBadge,
-} from "@/components/ui";
+import { AlertBanner, SectionHeader } from "@/components/ui";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
@@ -54,17 +39,13 @@ import {
   wrapRoomKeyForMembers,
 } from "@/lib/crypto";
 import type { PlanTier } from "@/lib/entitlements/plans";
-import {
-  decryptAccessibleMatterLabels,
-  formatMatterOptionLabel,
-} from "@/lib/matters/client";
+import { decryptAccessibleMatterLabels } from "@/lib/matters/client";
 import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
 import type { MatterListItem } from "@/lib/matters/validation";
 import {
   clampTemplateDefaultsWithPolicy,
   type RequestTemplateItem,
 } from "@/lib/templates/validation";
-import { formatBytes } from "@/lib/transfers/format";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 interface RoomsConsoleProps {
@@ -102,7 +83,6 @@ export function RoomsConsole({
   policiesSummary,
   initialTemplateId = null,
   initialMatterId = null,
-  planTier,
 }: RoomsConsoleProps) {
   const { isUnlocked, openUnlockModal, getKek, getPrivateKey } = useVaultKey();
 
@@ -801,9 +781,9 @@ export function RoomsConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow={`Ephemeral Client Exchange Rooms · Plan: ${planTier}`}
-        title="Zero-Knowledge Client Exchange Rooms"
-        description="Create auto-expiring bi-directional workspace rooms (/r/[id]#key) for clients to exchange encrypted notes and files without creating accounts."
+        eyebrow="Exchange rooms"
+        title="Private Client Exchange Rooms"
+        description="Open auto-expiring shared spaces (/r/[id]) where clients can exchange notes and files without creating an account."
       />
 
       {errorMsg && (
@@ -812,190 +792,60 @@ export function RoomsConsole({
         </AlertBanner>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Create Ephemeral Exchange Room</CardTitle>
-          <CardDescription>
-            Generates a 256-bit room key locally and wraps it to your X25519
-            identity envelope.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {policyClampedNotice && (
-            <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
-          )}
-          <form onSubmit={(e) => void handleCreateRoom(e)} className="space-y-4">
-            {(initialTemplates.length > 0 || initialMatters.length > 0) && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {initialTemplates.length > 0 && (
-                  <Select
-                    id="room-template"
-                    label="Apply Request Template (Optional)"
-                    value={selectedTemplateId}
-                    onChange={(e) => applyRoomTemplate(e.target.value)}
-                  >
-                    <option value="">No template (custom room)</option>
-                    {initialTemplates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.name}
-                        {tpl.organization_name
-                          ? ` (${tpl.organization_name})`
-                          : ""}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-
-                {initialMatters.length > 0 && (
-                  <Select
-                    id="room-matter"
-                    label="Attach to Client Matter (Optional)"
-                    value={selectedMatterId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setSelectedMatterId(nextId);
-                      const m = initialMatters.find((x) => x.id === nextId);
-                      if (m && (m.organization_id ?? "") !== selectedOrgId) {
-                        setSelectedOrgId(m.organization_id ?? "");
-                      }
-                    }}
-                  >
-                    <option value="">Standalone Exchange Room (No Matter)</option>
-                    {initialMatters
-                      .filter(
-                        (m) =>
-                          m.status === "active" &&
-                          (m.organization_id ?? "") === selectedOrgId,
-                      )
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {formatMatterOptionLabel(m, effectiveDecryptedMatters)}
-                        </option>
-                      ))}
-                  </Select>
-                )}
-              </div>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input
-                id="room-title"
-                label="Encrypted Room Title"
-                required
-                maxLength={120}
-                value={titleInput}
-                onChange={(e) => setTitleInput(e.target.value)}
-                placeholder="2026 Tax Audit Docs"
-              />
-
-              <Select
-                id="room-org"
-                label="Scope (Personal or Team)"
-                value={selectedOrgId}
-                onChange={(e) => {
-                  const nextOrgId = e.target.value;
-                  setSelectedOrgId(nextOrgId);
-                  if (selectedMatterId) {
-                    const m = initialMatters.find(
-                      (x) => x.id === selectedMatterId,
-                    );
-                    if (m && (m.organization_id ?? "") !== nextOrgId) {
-                      setSelectedMatterId("");
-                    }
-                  }
-                  const nextPol =
-                    (nextOrgId
-                      ? policiesSummary?.byOrgId[nextOrgId]
-                      : policiesSummary?.personalPolicy) ?? null;
-                  if (nextPol?.requirePin) {
-                    setPinRequiredNotice(true);
-                  }
-                  if (
-                    nextPol?.maxTtlSeconds &&
-                    ttlSeconds > nextPol.maxTtlSeconds
-                  ) {
-                    setTtlSeconds(nextPol.maxTtlSeconds);
-                    setPolicyClampedNotice(
-                      "Organization security policy capped room expiration lifetime.",
-                    );
-                  }
-                }}
-              >
-                <option value="">Personal Exchange Room</option>
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    Team: {org.name} ({org.recipients.length} members)
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Select
-                id="room-ttl"
-                label="Expiration Window"
-                value={ttlSeconds}
-                onChange={(e) => setTtlSeconds(Number(e.target.value))}
-              >
-                <option value={3600}>1 hour</option>
-                <option value={86_400}>24 hours</option>
-                <option value={259_200}>3 days (Pro/Team)</option>
-                <option value={604_800}>7 days (Pro/Team)</option>
-              </Select>
-
-              <Input
-                id="room-pin"
-                label={
-                  pinRequiredNotice
-                    ? "Required 2FA PIN (6+ chars)"
-                    : "Optional 2FA PIN (6+ chars)"
-                }
-                type="password"
-                required={pinRequiredNotice}
-                minLength={pinRequiredNotice ? 6 : undefined}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder={pinRequiredNotice ? "Required (6+ chars)" : "Optional"}
-              />
-
-              <Input
-                id="room-desc"
-                label="Description (Optional)"
-                type="text"
-                maxLength={500}
-                value={descInput}
-                onChange={(e) => setDescInput(e.target.value)}
-                placeholder="Encrypted client instructions"
-              />
-            </div>
-
-            <Button type="submit" variant="primary" loading={isCreating}>
-              {isCreating
-                ? "Encrypting & Creating Room..."
-                : "Create Zero-Knowledge Room"}
-            </Button>
-          </form>
-
-          {createdShareUrl && (
-            <AlertBanner
-              variant="success"
-              title="Room Created — Share guest portal link (#key never sent to server)"
-              action={
-                <CopyButton
-                  value={createdShareUrl}
-                  label="Copy Room Link"
-                  copiedLabel="Link Copied"
-                  sensitive
-                  autoClearSeconds={30}
-                  onError={setErrorMsg}
-                />
-              }
-            >
-              <span className="break-all font-mono">{createdShareUrl}</span>
-            </AlertBanner>
-          )}
-        </CardContent>
-      </Card>
+      <CreateRoomCard
+        titleInput={titleInput}
+        onTitleChange={setTitleInput}
+        descInput={descInput}
+        onDescChange={setDescInput}
+        selectedOrgId={selectedOrgId}
+        onOrgChange={(nextOrgId) => {
+          setSelectedOrgId(nextOrgId);
+          if (selectedMatterId) {
+            const m = initialMatters.find((x) => x.id === selectedMatterId);
+            if (m && (m.organization_id ?? "") !== nextOrgId) {
+              setSelectedMatterId("");
+            }
+          }
+          const nextPol =
+            (nextOrgId
+              ? policiesSummary?.byOrgId[nextOrgId]
+              : policiesSummary?.personalPolicy) ?? null;
+          if (nextPol?.requirePin) {
+            setPinRequiredNotice(true);
+          }
+          if (nextPol?.maxTtlSeconds && ttlSeconds > nextPol.maxTtlSeconds) {
+            setTtlSeconds(nextPol.maxTtlSeconds);
+            setPolicyClampedNotice(
+              "Organization security policy capped room expiration lifetime.",
+            );
+          }
+        }}
+        organizations={organizations}
+        selectedMatterId={selectedMatterId}
+        onMatterChange={(nextId) => {
+          setSelectedMatterId(nextId);
+          const m = initialMatters.find((x) => x.id === nextId);
+          if (m && (m.organization_id ?? "") !== selectedOrgId) {
+            setSelectedOrgId(m.organization_id ?? "");
+          }
+        }}
+        initialMatters={initialMatters}
+        effectiveDecryptedMatters={effectiveDecryptedMatters}
+        initialTemplates={initialTemplates}
+        selectedTemplateId={selectedTemplateId}
+        onApplyTemplate={applyRoomTemplate}
+        ttlSeconds={ttlSeconds}
+        onTtlChange={setTtlSeconds}
+        maxPolicyTtlSeconds={activePolicy?.maxTtlSeconds ?? null}
+        pinRequiredNotice={pinRequiredNotice}
+        pinInput={pinInput}
+        onPinChange={setPinInput}
+        policyClampedNotice={policyClampedNotice}
+        isCreating={isCreating}
+        createdShareUrl={createdShareUrl}
+        onCopyError={setErrorMsg}
+        onSubmit={(e) => void handleCreateRoom(e)}
+      />
 
       {openedRoom && (
         <RoomWorkspacePanel
@@ -1014,92 +864,13 @@ export function RoomsConsole({
         />
       )}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-fg-secondary">
-            Your Exchange Rooms ({rooms.length})
-          </h2>
-        </div>
-
-        {rooms.length === 0 ? (
-          <EmptyState
-            icon={<MessageSquareLockIcon className="h-5 w-5" />}
-            title="No exchange rooms yet"
-            description="Create a room above to collaborate securely with clients via encrypted notes and files."
-          />
-        ) : (
-          <div className="space-y-2.5">
-            {rooms.map((room) => (
-              <Card key={room.id}>
-                <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        status={
-                          room.live_status === "burned"
-                            ? "burned"
-                            : room.live_status === "expired"
-                              ? "expired"
-                              : "active"
-                        }
-                        label={room.live_status}
-                      />
-                      <span className="font-mono text-fg">{room.id}</span>
-                      {room.pin_required && (
-                        <Badge variant="warning" size="sm">
-                          PIN
-                        </Badge>
-                      )}
-                      {room.organization_name && (
-                        <Badge variant="info" size="sm">
-                          {room.organization_name}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="font-mono text-muted">
-                      Items: {room.item_count}/{room.max_items} · Storage:{" "}
-                      {formatBytes(room.used_bytes)}/
-                      {formatBytes(room.max_total_bytes)}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {room.live_status === "active" && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          disabled={isRoomBusy}
-                          onClick={() => void handleOpenRoom(room)}
-                        >
-                          Open Vault Room
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="danger"
-                          size="sm"
-                          onClick={() => void handleBurnRoom(room.id)}
-                        >
-                          Burn
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void handleDownloadReceipt(room.id)}
-                      leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
-                    >
-                      Ed25519 Receipt
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
+      <RoomsListPanel
+        rooms={rooms}
+        isRoomBusy={isRoomBusy}
+        onOpenRoom={(room) => void handleOpenRoom(room)}
+        onBurnRoom={(id) => void handleBurnRoom(id)}
+        onDownloadReceipt={(id) => void handleDownloadReceipt(id)}
+      />
     </div>
   );
 }

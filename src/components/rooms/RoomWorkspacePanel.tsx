@@ -72,8 +72,8 @@ export function RoomWorkspacePanel({
     <Card className="border-accent/40">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="space-y-1">
-          <p className="font-mono text-xs text-accent uppercase">
-            Unlocked Room · {openedRoom.roomId}
+          <p className="text-xs font-medium text-accent">
+            Unlocked room · <span className="font-mono text-muted">{openedRoom.roomId}</span>
           </p>
           <CardTitle>{openedRoom.title}</CardTitle>
           {openedRoom.description && (
@@ -88,7 +88,7 @@ export function RoomWorkspacePanel({
             onClick={onCloseWorkspace}
             leftIcon={<LockIcon className="h-3.5 w-3.5" />}
           >
-            Lock Room Keys
+            Lock room
           </Button>
           <Button
             type="button"
@@ -96,7 +96,7 @@ export function RoomWorkspacePanel({
             size="sm"
             onClick={() => onBurnRoom(openedRoom.roomId)}
           >
-            Burn &amp; Shred Room
+            Delete room now
           </Button>
         </div>
       </CardHeader>
@@ -149,7 +149,7 @@ export function RoomWorkspacePanel({
                     onClick={() => onDownloadFile(item)}
                     leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                   >
-                    Decrypt &amp; Download
+                    Unlock &amp; save
                   </Button>
                 )}
               </div>

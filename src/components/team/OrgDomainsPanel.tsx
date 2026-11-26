@@ -153,8 +153,8 @@ export function OrgDomainsPanel({
   return (
     <div className="space-y-4 rounded-md border border-border bg-canvas p-4">
       <div className="space-y-1">
-        <p className="font-mono text-xs tracking-wider text-accent uppercase">
-          Multi-Tenant Custom Domains (Dropbox Isolation)
+        <p className="text-xs font-semibold text-accent">
+          Custom domains (isolated client portals)
         </p>
         <p className="text-xs text-muted">
           Bind a verified custom hostname (e.g. vault.yourcompany.com) to

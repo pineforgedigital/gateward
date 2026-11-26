@@ -19,22 +19,22 @@ export function RevealEmbargoCard({
   return (
     <Card variant="warning" padding="lg">
       <Badge variant="warning" size="sm" dot>
-        Scheduled Release · Embargoed
+        Scheduled delivery · Opens soon
       </Badge>
       <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
-        Transfer opens at scheduled release time
+        This delivery opens at its scheduled time
       </h1>
       <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-        The sender configured an embargo until{" "}
-        <span className="font-mono text-fg">
+        The sender scheduled this delivery to unlock at{" "}
+        <span className="font-medium text-fg">
           {new Date(availableAt).toLocaleString()}
         </span>
-        . Decryption unlocks automatically once the release time is reached.
+        . It will open automatically once that time arrives.
       </p>
       <AlertBanner variant="warning" className="mt-5">
-        <span className="font-mono">
+        <span>
           Time remaining until unlock:{" "}
-          <strong className="text-fg">{remainingSec}s</strong>
+          <strong className="font-mono text-fg">{remainingSec}s</strong>
         </span>
       </AlertBanner>
     </Card>

@@ -69,7 +69,7 @@ export function SendPayloadComposer({
       {mode === "secret" ? (
         <Textarea
           id="secret-textarea"
-          label="Secret / Password / API Key"
+          label="Private message or credentials"
           labelAction={
             <span className="font-mono text-xs text-muted">
               {formatBytes(secretBytesLength)}
@@ -80,12 +80,12 @@ export function SendPayloadComposer({
           disabled={isSubmitting}
           value={secretText}
           onChange={(e) => onSecretChange(e.target.value)}
-          placeholder="Paste credentials, .env entries, or sensitive notes..."
+          placeholder="Paste passwords, API keys, or sensitive notes..."
         />
       ) : (
         <div className="space-y-2">
-          <span className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-            Encrypted Files or Multi-File Bundle (5 MiB chunk streaming)
+          <span className="block text-xs font-medium text-fg-secondary">
+            Files to send (locked locally in chunks before upload)
           </span>
           <MultiFileDropzone
             inputId="transfer-file-input"
@@ -104,11 +104,10 @@ export function SendPayloadComposer({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-fg">
-              Private Dashboard Label (Zero-Knowledge)
+              Private label for your records
             </p>
             <p className="text-[11px] text-muted">
-              Encrypted with your account KEK for your own dashboard search —
-              never visible to recipients or the server.
+              Only visible in your own history — never shared with recipients or Gateward.
             </p>
           </div>
           <Button
@@ -117,7 +116,7 @@ export function SendPayloadComposer({
             size="sm"
             onClick={onToggleLabelSection}
           >
-            {showLabelSection ? "Hide Label" : "+ Add Label"}
+            {showLabelSection ? "Hide label" : "+ Add label"}
           </Button>
         </div>
 
@@ -135,19 +134,18 @@ export function SendPayloadComposer({
                     onClick={onOpenUnlockModal}
                     leftIcon={<LockIcon className="h-3.5 w-3.5" />}
                   >
-                    Unlock Vault
+                    Unlock account keys
                   </Button>
                 }
               >
-                Unlock your Vault in RAM to attach a KEK-encrypted label, or
-                send without one.
+                Unlock your account keys to save a private label, or send without one.
               </AlertBanner>
             ) : (
               <>
                 <Input
                   id="transfer-private-label"
                   type="text"
-                  label="Private Label"
+                  label="Private label"
                   maxLength={TRANSFER_LABEL_MAX_CHARS}
                   disabled={isSubmitting}
                   value={privateLabel}

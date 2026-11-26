@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   Badge,
+  Button,
   Card,
   Input,
   Select,
@@ -25,6 +26,7 @@ interface SendSecurityPolicyCardProps {
   presetId: ExpirationPresetId;
   selectedTtlSeconds: number;
   maxTtlSeconds: number;
+  maxPolicyTtlSeconds?: number | null;
   planTier: PlanTier;
   maxDownloads: number | null;
   availableAtLocal: string;
@@ -34,6 +36,10 @@ interface SendSecurityPolicyCardProps {
   requiredAttestationCount?: number;
   watermarkPreview?: boolean;
   policyEnforcesWatermark?: boolean;
+  policyEnforcesPin?: boolean;
+  policyForceBurn?: boolean;
+  policyRequireSplitKeyEmail?: boolean;
+  showMoreOptions: boolean;
   reminderOffsetHours: "" | "6" | "24";
   reminderEmail: string;
   isSubmitting: boolean;
@@ -47,6 +53,7 @@ interface SendSecurityPolicyCardProps {
   onRequireAttestationChange: (enabled: boolean) => void;
   onRequiredAttestationCountChange?: (count: number) => void;
   onWatermarkPreviewChange?: (enabled: boolean) => void;
+  onToggleMoreOptions: () => void;
   onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
   onReminderEmailChange: (value: string) => void;
 }
@@ -60,6 +67,7 @@ export function SendSecurityPolicyCard({
   presetId,
   selectedTtlSeconds,
   maxTtlSeconds,
+  maxPolicyTtlSeconds = null,
   planTier,
   maxDownloads,
   availableAtLocal,
@@ -69,6 +77,10 @@ export function SendSecurityPolicyCard({
   requiredAttestationCount = 1,
   watermarkPreview = false,
   policyEnforcesWatermark = false,
+  policyEnforcesPin = false,
+  policyForceBurn = false,
+  policyRequireSplitKeyEmail = false,
+  showMoreOptions,
   reminderOffsetHours,
   reminderEmail,
   isSubmitting,
@@ -82,31 +94,73 @@ export function SendSecurityPolicyCard({
   onRequireAttestationChange,
   onRequiredAttestationCountChange,
   onWatermarkPreviewChange,
+  onToggleMoreOptions,
   onReminderOffsetHoursChange,
   onReminderEmailChange,
 }: SendSecurityPolicyCardProps) {
+  const effectiveBurnSelected =
+    EXPIRATION_PRESETS.find((p) => p.id === presetId)?.burnAfterView ?? false;
+  const effectivePinRequired = policyEnforcesPin || pinEnabled;
+  const effectiveWatermark = policyEnforcesWatermark || watermarkPreview;
+  const effectiveMaxAllowedTtl = maxPolicyTtlSeconds
+    ? Math.min(maxTtlSeconds, maxPolicyTtlSeconds)
+    : maxTtlSeconds;
+
+  const activeChips: string[] = [];
+  if (matchedContact === null) {
+    if (effectivePinRequired) {
+      activeChips.push("Passcode lock");
+    }
+    if (maxDownloads !== null && !effectiveBurnSelected) {
+      activeChips.push(`Max opens: ${maxDownloads}`);
+    }
+    if (availableAtLocal.trim().length > 0) {
+      activeChips.push("Scheduled release");
+    }
+    if (requireAttestation) {
+      activeChips.push(
+        requiredAttestationCount > 1
+          ? `Signed receipt (${requiredAttestationCount} signers)`
+          : "Signed receipt",
+      );
+    }
+    if (effectiveWatermark) {
+      activeChips.push("Watermark preview");
+    }
+    if (reminderOffsetHours !== "") {
+      activeChips.push(`Unviewed reminder (${reminderOffsetHours}h)`);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <fieldset disabled={isSubmitting}>
-        <legend className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-          Delivery Channel
+        <legend className="text-xs font-medium text-fg-secondary">
+          How they&apos;ll receive it
         </legend>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           <button
             type="button"
+            disabled={policyRequireSplitKeyEmail}
+            title={
+              policyRequireSplitKeyEmail
+                ? "Email delivery is required by your organization policy."
+                : undefined
+            }
             onClick={() => onDeliveryChannelChange("magic_link")}
-            className={`cursor-pointer rounded-md border px-4 py-3 text-left transition-colors ${
-              deliveryChannel === "magic_link"
-                ? "border-accent bg-accent/10 text-fg"
-                : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
+            className={`rounded-md border px-4 py-3 text-left transition-colors ${
+              policyRequireSplitKeyEmail
+                ? "cursor-not-allowed border-border/60 bg-surface-subtle/50 text-muted opacity-60"
+                : deliveryChannel === "magic_link"
+                  ? "cursor-pointer border-accent bg-accent/10 text-fg"
+                  : "cursor-pointer border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
             }`}
           >
             <div className="text-xs font-semibold text-accent">
-              Copy Magic Link
+              Copy private link
             </div>
             <div className="mt-0.5 text-[11px] text-muted">
-              Generate a #fragment URL to paste into Slack, SMS, or email
-              yourself.
+              Creates a private URL you can paste into chat, SMS, or email yourself.
             </div>
           </button>
 
@@ -120,11 +174,10 @@ export function SendSecurityPolicyCard({
             }`}
           >
             <div className="text-xs font-semibold text-accent">
-              Send via Email
+              Send via email
             </div>
             <div className="mt-0.5 text-[11px] text-muted">
-              Two-Key Turn OTP for external recipients, or zero-key alert for
-              Verified Contacts.
+              Verifies the recipient with a 6-digit email code (or drops directly to a contact).
             </div>
           </button>
         </div>
@@ -134,7 +187,7 @@ export function SendSecurityPolicyCard({
             <Input
               id="recipient-email-input"
               type="email"
-              label="Recipient Email Address"
+              label="Recipient email address"
               required
               value={recipientEmail}
               onChange={(e) => onRecipientEmailChange(e.target.value)}
@@ -143,17 +196,17 @@ export function SendSecurityPolicyCard({
 
             {acceptedContacts.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-[10px] text-muted uppercase">
-                  Contacts:
+                <span className="text-[11px] font-medium text-muted">
+                  Verified contacts:
                 </span>
                 {acceptedContacts.slice(0, 5).map((contact) => (
                   <button
                     key={contact.contactUserId}
                     type="button"
                     onClick={() => onRecipientEmailChange(contact.email)}
-                    className={`cursor-pointer rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                    className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] transition-colors ${
                       matchedContact?.contactUserId === contact.contactUserId
-                        ? "border-accent/50 bg-accent/10 text-accent"
+                        ? "border-accent/50 bg-accent/10 font-medium text-accent"
                         : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
                     }`}
                   >
@@ -166,23 +219,22 @@ export function SendSecurityPolicyCard({
             {matchedContact ? (
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="accent" size="sm">
-                  Verified Contact · X25519 Inbox Drop
+                  Verified contact
                 </Badge>
                 <span className="text-muted">
                   {matchedContact.fingerprintVerified
-                    ? "Fingerprint verified. Zero keys will be emailed."
-                    : "Accepted pairing (fingerprint unverified). Zero keys will be emailed."}
+                    ? "Verified pairing. Delivered directly to their encrypted inbox."
+                    : "Accepted pairing. Delivered directly to their encrypted inbox."}
                 </span>
               </div>
             ) : (
               normalizedEmail.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Badge variant="accent" size="sm">
-                    Split-Key Email Delivery
+                    Email verification required
                   </Badge>
                   <span className="text-muted">
-                    Two-Key Turn: email sends KeyA; Gateward holds KeyB behind a
-                    6-digit email OTP.
+                    Recipient will confirm a 6-digit email code before unlocking.
                   </span>
                 </div>
               )
@@ -192,8 +244,8 @@ export function SendSecurityPolicyCard({
       </fieldset>
 
       <fieldset disabled={isSubmitting}>
-        <legend className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-          Self-Destruct Timer
+        <legend className="text-xs font-medium text-fg-secondary">
+          Automatically delete after
         </legend>
         <div className="mt-2 grid gap-2.5 sm:grid-cols-5">
           {EXPIRATION_PRESETS.map((preset) => {
@@ -202,22 +254,33 @@ export function SendSecurityPolicyCard({
               preset.burnAfterView &&
               requireAttestation &&
               requiredAttestationCount > 1;
+            const policyBlocksNonBurn = policyForceBurn && !preset.burnAfterView;
             const requiresUpgrade =
-              (!preset.burnAfterView && preset.ttlSeconds > maxTtlSeconds) ||
-              multiSignerBlocksBurn;
+              !preset.burnAfterView && preset.ttlSeconds > maxTtlSeconds;
+            const blockedByPolicy =
+              !preset.burnAfterView &&
+              maxPolicyTtlSeconds !== null &&
+              preset.ttlSeconds > maxPolicyTtlSeconds;
+            const isDisabled =
+              requiresUpgrade ||
+              blockedByPolicy ||
+              multiSignerBlocksBurn ||
+              policyBlocksNonBurn;
             return (
               <button
                 key={preset.id}
                 type="button"
-                disabled={requiresUpgrade}
+                disabled={isDisabled}
                 title={
                   multiSignerBlocksBurn
-                    ? "Disabled for multi-party attestations so all signers can reveal."
-                    : undefined
+                    ? "Disabled for multi-signer receipts so every signer can view and sign."
+                    : policyBlocksNonBurn || blockedByPolicy
+                      ? "Restricted by your organization security policy."
+                      : undefined
                 }
                 onClick={() => onSelectPreset(preset.id)}
                 className={`rounded-md border px-3 py-2.5 text-left transition-colors ${
-                  requiresUpgrade
+                  isDisabled
                     ? "cursor-not-allowed border-border/60 bg-surface-subtle/50 text-muted opacity-60"
                     : active
                       ? preset.burnAfterView
@@ -241,195 +304,257 @@ export function SendSecurityPolicyCard({
             );
           })}
         </div>
-        {planTier === "free" && (
+        {planTier === "free" && effectiveMaxAllowedTtl <= 86400 && (
           <p className="mt-2 text-xs text-muted">
-            Free plan allows up to 24h non-burn retention (Burn After Viewing
-            7-day unopened window is always free).{" "}
+            Free plan allows up to 24 hours (or 7 days unopened for Delete after
+            viewing).{" "}
             <Link
               href="/app/billing"
               className="text-accent underline-offset-2 hover:underline"
             >
-              Upgrade to Pro for 3d / 7d timers
+              Upgrade to Pro for 3-day and 7-day windows
             </Link>
             .
           </p>
         )}
       </fieldset>
 
-      {matchedContact === null && (
-        <div className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2">
-          <Select
-            id="transfer-max-downloads"
-            label="Exact Download Budget (Optional)"
-            disabled={isSubmitting}
-            value={maxDownloads ?? ""}
-            onChange={(e) => {
-              const raw = e.target.value;
-              onMaxDownloadsChange(raw ? Number(raw) : null);
-            }}
-          >
-            <option value="">Unlimited until timer expires</option>
-            <option
-              value="1"
-              disabled={requireAttestation && requiredAttestationCount > 1}
-            >
-              1 download (Burn After View)
-            </option>
-            <option
-              value="2"
-              disabled={requireAttestation && requiredAttestationCount > 2}
-            >
-              2 downloads max
-            </option>
-            <option
-              value="3"
-              disabled={requireAttestation && requiredAttestationCount > 3}
-            >
-              3 downloads max
-            </option>
-            <option
-              value="5"
-              disabled={requireAttestation && requiredAttestationCount > 5}
-            >
-              5 downloads max
-            </option>
-            <option value="10">10 downloads max</option>
-            <option value="25">25 downloads max</option>
-          </Select>
-
-          <Input
-            id="transfer-available-at"
-            type="datetime-local"
-            label="Schedule Release / Embargo (Optional)"
-            monospace
-            disabled={isSubmitting}
-            value={availableAtLocal}
-            onChange={(e) => onAvailableAtChange(e.target.value)}
-          />
-        </div>
-      )}
-
-      {matchedContact === null && (
-        <Card variant="subtle" padding="sm" className="space-y-4">
-          <Switch
-            id="transfer-pin-switch"
-            checked={pinEnabled}
-            disabled={isSubmitting}
-            onCheckedChange={onPinEnabledChange}
-            label="Require 2FA PIN / Passcode (Optional)"
-            description="Binds payload encryption to an out-of-band PIN and auto-burns after 5 failed attempts."
-          />
-
-          {pinEnabled && (
-            <div className="border-t border-border pt-4">
-              <Input
-                id="transfer-pin-input"
-                type="password"
-                label="2FA PIN (minimum 6 characters)"
-                autoComplete="off"
-                minLength={6}
-                monospace
-                disabled={isSubmitting}
-                value={pinInput}
-                onChange={(e) => onPinInputChange(e.target.value)}
-                placeholder="Enter 6+ digit PIN or passcode"
-              />
+      {/* Guardrail #1: Show passcode input immediately outside collapsed drawer whenever High Security or org policy requires it */}
+      {matchedContact === null && effectivePinRequired && (
+        <Card variant="subtle" padding="sm" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-fg">
+                Passcode lock active
+              </p>
+              <p className="text-[11px] text-muted">
+                {policyEnforcesPin
+                  ? "Required by your organization policy. Locks permanently after 5 wrong guesses."
+                  : "Share this passcode separately (SMS or phone). Locks permanently after 5 wrong guesses."}
+              </p>
             </div>
-          )}
-        </Card>
-      )}
-
-      {matchedContact === null && (
-        <Card variant="subtle" padding="sm" className="space-y-4">
-          <Switch
-            id="transfer-attestation-switch"
-            checked={requireAttestation}
-            disabled={isSubmitting}
-            onCheckedChange={onRequireAttestationChange}
-            label="Require recipient attestation (Ed25519)"
-            description="Prompts the recipient after decryption to sign a server-timestamped SHA-256 receipt of the unlocked files."
-          />
-
-          {requireAttestation && onRequiredAttestationCountChange && (
-            <div className="border-t border-border pt-4">
-              <Select
-                id="transfer-required-attestations"
-                label="Required confirmations"
+            {!policyEnforcesPin && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 disabled={isSubmitting}
-                value={requiredAttestationCount}
-                onChange={(e) =>
-                  onRequiredAttestationCountChange(Number(e.target.value))
-                }
-                hint={
-                  requiredAttestationCount > 1
-                    ? "Burn After View is disabled for multi-party attestations so every required signer can reveal and sign sequentially."
-                    : "Sequential Ed25519 signatures link over the exact same decrypted payload SHA-256."
-                }
+                onClick={() => onPinEnabledChange(false)}
               >
-                <option value={1}>1 signer (single confirmation)</option>
-                <option value={2}>2 signers (sequential chain)</option>
-                <option value={3}>3 signers (sequential chain)</option>
-                <option value={4}>4 signers (sequential chain)</option>
-                <option value={5}>5 signers (sequential chain)</option>
-              </Select>
-            </div>
-          )}
-
-          {onWatermarkPreviewChange && (
-            <div className="border-t border-border pt-4">
-              <Switch
-                id="transfer-watermark-switch"
-                checked={policyEnforcesWatermark || watermarkPreview}
-                disabled={isSubmitting || policyEnforcesWatermark}
-                onCheckedChange={onWatermarkPreviewChange}
-                label="Watermark in-browser RAM previews"
-                description={
-                  policyEnforcesWatermark
-                    ? "Required by organization security policy."
-                    : "Applies a diagonal non-secret trace overlay across text, image, and PDF previews inside RAM."
-                }
-              />
-            </div>
-          )}
-
-          <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
-            <Select
-              id="transfer-reminder-offset"
-              label="Expiry & unviewed reminder (optional)"
-              disabled={isSubmitting || selectedTtlSeconds <= 6 * 3600}
-              value={reminderOffsetHours}
-              onChange={(e) => {
-                const val = e.target.value as "" | "6" | "24";
-                onReminderOffsetHoursChange(val);
-                if (!val) {
-                  onReminderEmailChange("");
-                }
-              }}
-            >
-              <option value="">Off</option>
-              <option value="6" disabled={selectedTtlSeconds <= 6 * 3600}>
-                6 hours before expiry (if unviewed)
-              </option>
-              <option value="24" disabled={selectedTtlSeconds <= 24 * 3600}>
-                24 hours before expiry (if unviewed)
-              </option>
-            </Select>
-
-            {reminderOffsetHours !== "" && (
-              <Input
-                id="transfer-reminder-email"
-                type="email"
-                label="Reminder email address"
-                autoComplete="email"
-                disabled={isSubmitting}
-                value={reminderEmail}
-                onChange={(e) => onReminderEmailChange(e.target.value)}
-                placeholder="recipient@example.com"
-                hint="Scrubbed automatically once sent or when decrypted."
-              />
+                Remove
+              </Button>
             )}
           </div>
+          <Input
+            id="transfer-pin-input"
+            type="password"
+            label="Passcode (minimum 6 characters)"
+            autoComplete="off"
+            minLength={6}
+            monospace
+            disabled={isSubmitting}
+            value={pinInput}
+            onChange={(e) => onPinInputChange(e.target.value)}
+            placeholder="Enter 6+ character passcode"
+          />
         </Card>
+      )}
+
+      {matchedContact === null && (
+        <div className="rounded-md border border-border bg-surface-subtle">
+          <button
+            type="button"
+            aria-expanded={showMoreOptions}
+            onClick={onToggleMoreOptions}
+            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface"
+          >
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                <span>More security &amp; delivery options</span>
+              </div>
+              {!showMoreOptions && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeChips.length > 0 ? (
+                    activeChips.map((chip) => (
+                      <Badge key={chip} variant="accent" size="sm">
+                        {chip}
+                      </Badge>
+                    ))
+                  ) : (
+                    <span className="text-[11px] text-muted">
+                      Optional download cap, scheduled release, passcode, signed
+                      receipt, watermark &amp; reminder
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            <span className="text-xs font-medium text-accent">
+              {showMoreOptions ? "Hide options" : "Customize"}
+            </span>
+          </button>
+
+          {showMoreOptions && (
+            <div className="space-y-4 border-t border-border p-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Select
+                  id="transfer-max-downloads"
+                  label="Maximum opens allowed (optional)"
+                  disabled={isSubmitting || policyForceBurn}
+                  value={maxDownloads ?? ""}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    onMaxDownloadsChange(raw ? Number(raw) : null);
+                  }}
+                >
+                  <option value="">Unlimited until timer expires</option>
+                  <option
+                    value="1"
+                    disabled={requireAttestation && requiredAttestationCount > 1}
+                  >
+                    1 open (Delete after viewing)
+                  </option>
+                  <option
+                    value="2"
+                    disabled={requireAttestation && requiredAttestationCount > 2}
+                  >
+                    2 opens max
+                  </option>
+                  <option
+                    value="3"
+                    disabled={requireAttestation && requiredAttestationCount > 3}
+                  >
+                    3 opens max
+                  </option>
+                  <option
+                    value="5"
+                    disabled={requireAttestation && requiredAttestationCount > 5}
+                  >
+                    5 opens max
+                  </option>
+                  <option value="10">10 opens max</option>
+                  <option value="25">25 opens max</option>
+                </Select>
+
+                <Input
+                  id="transfer-available-at"
+                  type="datetime-local"
+                  label="Unlock at a future date/time (optional)"
+                  monospace
+                  disabled={isSubmitting}
+                  value={availableAtLocal}
+                  onChange={(e) => onAvailableAtChange(e.target.value)}
+                />
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <Switch
+                  id="transfer-pin-switch"
+                  checked={effectivePinRequired}
+                  disabled={isSubmitting || policyEnforcesPin}
+                  onCheckedChange={onPinEnabledChange}
+                  label="Require a separate passcode"
+                  description={
+                    policyEnforcesPin
+                      ? "Required by organization security policy."
+                      : "Adds a shared secret passcode required alongside the link."
+                  }
+                />
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <Switch
+                  id="transfer-attestation-switch"
+                  checked={requireAttestation}
+                  disabled={isSubmitting}
+                  onCheckedChange={onRequireAttestationChange}
+                  label="Require signed delivery confirmation"
+                  description="Asks the recipient to sign a tamper-proof confirmation receipt after opening."
+                />
+
+                {requireAttestation && onRequiredAttestationCountChange && (
+                  <div className="mt-4">
+                    <Select
+                      id="transfer-required-attestations"
+                      label="Required confirmations"
+                      disabled={isSubmitting}
+                      value={requiredAttestationCount}
+                      onChange={(e) =>
+                        onRequiredAttestationCountChange(Number(e.target.value))
+                      }
+                      hint={
+                        requiredAttestationCount > 1
+                          ? "Delete after viewing is disabled for multi-signer receipts so every signer can view and sign."
+                          : "Sequential signatures verify the exact same unlocked files."
+                      }
+                    >
+                      <option value={1}>1 signer (single confirmation)</option>
+                      <option value={2}>2 signers (sequential chain)</option>
+                      <option value={3}>3 signers (sequential chain)</option>
+                      <option value={4}>4 signers (sequential chain)</option>
+                      <option value={5}>5 signers (sequential chain)</option>
+                    </Select>
+                  </div>
+                )}
+              </div>
+
+              {onWatermarkPreviewChange && (
+                <div className="border-t border-border pt-4">
+                  <Switch
+                    id="transfer-watermark-switch"
+                    checked={effectiveWatermark}
+                    disabled={isSubmitting || policyEnforcesWatermark}
+                    onCheckedChange={onWatermarkPreviewChange}
+                    label="Watermark safe previews"
+                    description={
+                      policyEnforcesWatermark
+                        ? "Required by organization security policy."
+                        : "Displays a faint viewer watermark across in-browser previews."
+                    }
+                  />
+                </div>
+              )}
+
+              <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+                <Select
+                  id="transfer-reminder-offset"
+                  label="Unviewed reminder (optional)"
+                  disabled={isSubmitting || selectedTtlSeconds <= 6 * 3600}
+                  value={reminderOffsetHours}
+                  onChange={(e) => {
+                    const val = e.target.value as "" | "6" | "24";
+                    onReminderOffsetHoursChange(val);
+                    if (!val) {
+                      onReminderEmailChange("");
+                    }
+                  }}
+                >
+                  <option value="">Off</option>
+                  <option value="6" disabled={selectedTtlSeconds <= 6 * 3600}>
+                    6 hours before expiry (if unopened)
+                  </option>
+                  <option value="24" disabled={selectedTtlSeconds <= 24 * 3600}>
+                    24 hours before expiry (if unopened)
+                  </option>
+                </Select>
+
+                {reminderOffsetHours !== "" && (
+                  <Input
+                    id="transfer-reminder-email"
+                    type="email"
+                    label="Reminder email address"
+                    autoComplete="email"
+                    disabled={isSubmitting}
+                    value={reminderEmail}
+                    onChange={(e) => onReminderEmailChange(e.target.value)}
+                    placeholder="recipient@example.com"
+                    hint="Removed automatically once sent or opened."
+                  />
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

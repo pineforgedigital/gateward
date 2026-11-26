@@ -1,22 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { PiiPreflightBanner } from "@/components/send/PiiPreflightBanner";
 import { SendCompletedCard } from "@/components/send/SendCompletedCard";
 import { SendPayloadComposer } from "@/components/send/SendPayloadComposer";
+import {
+  resolveSendPresetValues,
+  SendPresetsBar,
+  type SendPresetKey,
+} from "@/components/send/SendPresetsBar";
 import { SendSecurityPolicyCard } from "@/components/send/SendSecurityPolicyCard";
 import { SendUndoBanner } from "@/components/send/SendUndoBanner";
+import { useTransferSubmission } from "@/components/send/useTransferSubmission";
 import {
   type AcceptedContactTarget,
-  type CompletedTransfer,
   type DeliveryChannel,
   EXPIRATION_PRESETS,
   type ExpirationPresetId,
   type PayloadMode,
-  type PendingUndoSend,
-  UNDO_SEND_SECONDS,
 } from "@/components/send/types";
 import {
   AlertBanner,
@@ -27,28 +30,7 @@ import {
   SectionHeader,
   Select,
 } from "@/components/ui";
-import {
-  buildBundleManifest,
-  calculateChunkCount,
-  CHUNK_SIZE_BYTES,
-  type ChunkByteSource,
-  decodeBase64Url,
-  deriveSplitPinKeys,
-  deriveTransferKeys,
-  encodeBase64Url,
-  encodeMasterTransferKey,
-  encryptMetadata,
-  encryptTransferLabel,
-  fromBlob,
-  fromBlobs,
-  fromBytes,
-  generateMasterTransferKey,
-  generatePinSalt,
-  generateServerKeyShare,
-  TRANSFER_MAX_TAGS,
-  type TransferMetadata,
-  wrapMtkForRecipient,
-} from "@/lib/crypto";
+import { calculateChunkCount } from "@/lib/crypto";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import {
   decryptAccessibleMatterLabels,
@@ -57,46 +39,18 @@ import {
 import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
 import type { MatterListItem } from "@/lib/matters/validation";
 import {
-  clampTemplateDefaultsWithPolicy,
-  type RequestTemplateItem,
-} from "@/lib/templates/validation";
-import { formatBytes } from "@/lib/transfers/format";
-import {
   maskPiiInText,
   type PiiFilesScanSummary,
   scanFilesForPii,
   scanTextForPii,
 } from "@/lib/privacy/pii-scanner";
-import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
+import {
+  clampTemplateDefaultsWithPolicy,
+  type RequestTemplateItem,
+} from "@/lib/templates/validation";
+import { formatBytes } from "@/lib/transfers/format";
 
 export type { AcceptedContactTarget };
-
-interface InitResponse {
-  transfer_uuid: string;
-  expires_at: string;
-  upload_urls: string[];
-}
-
-interface UploadProgress {
-  completedChunks: number;
-  totalChunks: number;
-  statusMessage: string;
-}
-
-interface PendingResumeUpload {
-  transferUuid: string;
-  chunkSource: ChunkByteSource;
-  chunkCount: number;
-  mtkCopy: Uint8Array<ArrayBuffer>;
-  payloadKey: CryptoKey;
-  encryptedMetadata: Uint8Array<ArrayBuffer>;
-  encryptedOutboundLabel: string | null;
-  expiresAt: string;
-  burnAfterView: boolean;
-  pinProtected: boolean;
-  isSplitKeyEmail: boolean;
-  recipientEmail: string;
-}
 
 interface SendTransferFormProps {
   acceptedContacts?: AcceptedContactTarget[];
@@ -140,8 +94,27 @@ export function SendTransferForm({
     getPrivateKey,
     openUnlockModal,
   } = useVaultKey();
-  const dispatchInFlightRef = useRef(false);
-  const pendingResumeRef = useRef<PendingResumeUpload | null>(null);
+
+  const {
+    isSubmitting,
+    progress,
+    errorMessage,
+    setErrorMessage,
+    upgradeNotice,
+    setUpgradeNotice,
+    canResumeUpload,
+    pendingUndo,
+    undoSecondsLeft,
+    isDispatchingEmail,
+    emailError,
+    isCancelling,
+    completed,
+    dispatchPendingEmail,
+    handleCancelAndBurnPending,
+    submitTransfer,
+    handleResumeFailedUpload,
+    resetSubmissionState,
+  } = useTransferSubmission();
 
   const matchedInitMatter = initialMatterId
     ? initialMatters.find(
@@ -171,7 +144,7 @@ export function SendTransferForm({
   );
   const [policyClampedNotice, setPolicyClampedNotice] = useState<string | null>(
     initClamped?.clampedByPolicy
-      ? "Organization security policy overrode weaker template defaults (e.g., mandatory 2FA PIN, Burn After View, or TTL cap)."
+      ? "Organization security rules adjusted weaker template defaults (such as passcode requirement, burn mode, or max lifetime)."
       : null,
   );
   const [decryptedMattersById, setDecryptedMattersById] = useState<
@@ -216,13 +189,25 @@ export function SendTransferForm({
   const [requireAttestation, setRequireAttestation] = useState<boolean>(
     Boolean(initClamped?.requireAttestation),
   );
-  const [requiredAttestationCount, setRequiredAttestationCount] = useState<number>(
-    initClamped?.requiredAttestationCount ?? 1,
-  );
+  const [requiredAttestationCount, setRequiredAttestationCount] =
+    useState<number>(initClamped?.requiredAttestationCount ?? 1);
   const [watermarkPreview, setWatermarkPreview] = useState<boolean>(
-    Boolean(initClamped?.watermarkPreview || initPolicy?.enforceWatermarkPreview),
+    Boolean(
+      initClamped?.watermarkPreview || initPolicy?.enforceWatermarkPreview,
+    ),
   );
-  const [filePiiSummary, setFilePiiSummary] = useState<PiiFilesScanSummary | null>(null);
+  const [showMoreOptions, setShowMoreOptions] = useState<boolean>(
+    Boolean(
+      (initClamped?.maxDownloads !== null &&
+        initClamped?.maxDownloads !== undefined &&
+        !initClamped.burnAfterView) ||
+        initClamped?.requireAttestation ||
+        initClamped?.watermarkPreview ||
+        initPolicy?.enforceWatermarkPreview,
+    ),
+  );
+  const [filePiiSummary, setFilePiiSummary] =
+    useState<PiiFilesScanSummary | null>(null);
   const [dismissedPiiSig, setDismissedPiiSig] = useState<string | null>(null);
   const [reminderOffsetHours, setReminderOffsetHours] = useState<
     "" | "6" | "24"
@@ -254,6 +239,63 @@ export function SendTransferForm({
     ? initialMatters.find((m) => m.id === selectedMatterId) ?? null
     : null;
 
+  const activeTransferOrgId = selectedMatter?.organization_id ?? null;
+  const activeSendPolicy =
+    (activeTransferOrgId
+      ? policiesSummary?.byOrgId[activeTransferOrgId]
+      : policiesSummary?.personalPolicy) ?? null;
+  const policyEnforcesWatermark = Boolean(
+    activeSendPolicy?.enforceWatermarkPreview,
+  );
+  const policyEnforcesPin = Boolean(activeSendPolicy?.requirePin);
+  const policyForceBurn = Boolean(activeSendPolicy?.forceBurnAfterView);
+  const policyRequireSplitKeyEmail = Boolean(
+    activeSendPolicy?.requireSplitKeyEmail,
+  );
+
+  function clampCurrentSettingsToPolicy(
+    pol: typeof activeSendPolicy,
+    expandDrawerOnConstraint: boolean,
+  ) {
+    if (!pol) return;
+    if (pol.requirePin) {
+      setPinEnabled(true);
+    }
+    if (pol.forceBurnAfterView) {
+      setPresetId("burn");
+      setMaxDownloads(1);
+    } else if (pol.maxTtlSeconds) {
+      const currentTtl =
+        EXPIRATION_PRESETS.find((p) => p.id === presetId)?.ttlSeconds ?? 86400;
+      if (currentTtl > pol.maxTtlSeconds) {
+        setPresetId(
+          mapTemplateToPresetId(pol.maxTtlSeconds, false, limits.maxTtlSeconds),
+        );
+      }
+    }
+    if (pol.enforceWatermarkPreview) {
+      setWatermarkPreview(true);
+      if (expandDrawerOnConstraint) {
+        setShowMoreOptions(true);
+      }
+    }
+    if (pol.requireSplitKeyEmail) {
+      setDeliveryChannel("email");
+    }
+  }
+
+  function handleSelectMatter(nextMatterId: string) {
+    setSelectedMatterId(nextMatterId);
+    const matter = nextMatterId
+      ? initialMatters.find((m) => m.id === nextMatterId) ?? null
+      : null;
+    const pol =
+      (matter?.organization_id
+        ? policiesSummary?.byOrgId[matter.organization_id]
+        : policiesSummary?.personalPolicy) ?? null;
+    clampCurrentSettingsToPolicy(pol, true);
+  }
+
   function applySendTemplate(tplId: string) {
     setSelectedTemplateId(tplId);
     const tpl = initialTemplates.find((t) => t.id === tplId) ?? null;
@@ -281,6 +323,13 @@ export function SendTransferForm({
     setRequiredAttestationCount(clamped.requiredAttestationCount);
     setWatermarkPreview(clamped.watermarkPreview);
     if (
+      (clamped.maxDownloads !== null && !clamped.burnAfterView) ||
+      clamped.requireAttestation ||
+      clamped.watermarkPreview
+    ) {
+      setShowMoreOptions(true);
+    }
+    if (
       reminderOffsetHours &&
       clamped.ttlSeconds <= Number(reminderOffsetHours) * 3600
     ) {
@@ -292,20 +341,41 @@ export function SendTransferForm({
     }
     setPolicyClampedNotice(
       clamped.clampedByPolicy
-        ? "Organization security policy overrode weaker template defaults (e.g., mandatory 2FA PIN, Burn After View, or TTL cap)."
+        ? "Organization security rules adjusted weaker template defaults (such as passcode requirement, burn mode, or max lifetime)."
         : null,
     );
   }
 
-  const activeTransferOrgId = selectedMatter?.organization_id ?? null;
-  const activeSendPolicy =
-    (activeTransferOrgId
-      ? policiesSummary?.byOrgId[activeTransferOrgId]
-      : policiesSummary?.personalPolicy) ?? null;
-  const policyEnforcesWatermark = Boolean(
-    activeSendPolicy?.enforceWatermarkPreview,
-  );
-  const effectiveWatermarkPreview = policyEnforcesWatermark || watermarkPreview;
+  function handleSelectScenarioPreset(key: SendPresetKey) {
+    const resolved = resolveSendPresetValues(
+      key,
+      activeSendPolicy,
+      limits.maxTtlSeconds,
+    );
+    setPresetId(resolved.presetId);
+    setMaxDownloads(resolved.maxDownloads);
+    setPinEnabled(resolved.pinEnabled);
+    if (!resolved.pinEnabled) {
+      setPinInput("");
+    }
+    setRequireAttestation(resolved.requireAttestation);
+    setRequiredAttestationCount(resolved.requiredAttestationCount);
+    setWatermarkPreview(resolved.watermarkPreview);
+    const nextTtl =
+      EXPIRATION_PRESETS.find((p) => p.id === resolved.presetId)?.ttlSeconds ??
+      86400;
+    if (reminderOffsetHours && nextTtl <= Number(reminderOffsetHours) * 3600) {
+      setReminderOffsetHours("");
+      setReminderEmail("");
+    }
+    if (resolved.requireAttestation || resolved.watermarkPreview) {
+      setShowMoreOptions(true);
+    }
+    setUpgradeNotice(null);
+  }
+
+  const effectiveWatermarkPreview =
+    policyEnforcesWatermark || watermarkPreview;
 
   const secretPiiSummary = useMemo(
     () =>
@@ -344,32 +414,6 @@ export function SendTransferForm({
   const [privateNote, setPrivateNote] = useState("");
   const [privateTagsInput, setPrivateTagsInput] = useState("");
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [progress, setProgress] = useState<UploadProgress | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
-  const [canResumeUpload, setCanResumeUpload] = useState(false);
-
-  useEffect(() => {
-    const clearPendingResume = () => {
-      if (pendingResumeRef.current) {
-        pendingResumeRef.current.mtkCopy.fill(0);
-        pendingResumeRef.current = null;
-      }
-    };
-    window.addEventListener("pagehide", clearPendingResume);
-    return () => {
-      window.removeEventListener("pagehide", clearPendingResume);
-    };
-  }, []);
-
-  const [pendingUndo, setPendingUndo] = useState<PendingUndoSend | null>(null);
-  const [undoSecondsLeft, setUndoSecondsLeft] = useState(UNDO_SEND_SECONDS);
-  const [isDispatchingEmail, setIsDispatchingEmail] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [isCancelling, setIsCancelling] = useState(false);
-  const [completed, setCompleted] = useState<CompletedTransfer | null>(null);
-
   const selectedPreset =
     EXPIRATION_PRESETS.find((preset) => preset.id === presetId) ??
     EXPIRATION_PRESETS[0]!;
@@ -386,7 +430,46 @@ export function SendTransferForm({
     deliveryChannel !== "email" ||
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
 
-  const effectivePinEnabled = pinEnabled && matchedContact === null;
+  const effectivePinEnabled =
+    (policyEnforcesPin || pinEnabled) && matchedContact === null;
+
+  const activeScenarioPreset = useMemo<SendPresetKey | null>(() => {
+    const candidates: SendPresetKey[] = [
+      "quick_send",
+      "high_security",
+      "formal_handoff",
+    ];
+    for (const candidate of candidates) {
+      const target = resolveSendPresetValues(
+        candidate,
+        activeSendPolicy,
+        limits.maxTtlSeconds,
+      );
+      if (
+        presetId === target.presetId &&
+        maxDownloads === target.maxDownloads &&
+        (policyEnforcesPin || pinEnabled) === target.pinEnabled &&
+        requireAttestation === target.requireAttestation &&
+        requiredAttestationCount === target.requiredAttestationCount &&
+        (policyEnforcesWatermark || watermarkPreview) ===
+          target.watermarkPreview
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  }, [
+    activeSendPolicy,
+    limits.maxTtlSeconds,
+    presetId,
+    maxDownloads,
+    policyEnforcesPin,
+    pinEnabled,
+    requireAttestation,
+    requiredAttestationCount,
+    policyEnforcesWatermark,
+    watermarkPreview,
+  ]);
 
   const secretBytesLength =
     mode === "secret" ? new TextEncoder().encode(secretText).byteLength : 0;
@@ -416,715 +499,69 @@ export function SendTransferForm({
     ((mode === "secret" && secretText.length > 0) ||
       (mode === "file" && selectedFiles.length > 0));
 
-  const dispatchPendingEmail = useCallback(async (pending: PendingUndoSend) => {
-    if (dispatchInFlightRef.current) return;
-    dispatchInFlightRef.current = true;
-    setIsDispatchingEmail(true);
-    setEmailError(null);
-
-    try {
-      if (pending.kind === "split_key_email") {
-        const res = await fetch(
-          `/api/transfers/${pending.transferUuid}/send-email`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              recipient_email: pending.recipientEmail,
-              key_a: pending.keyABase64Url,
-            }),
-          },
-        );
-        const data = (await res.json().catch(() => null)) as {
-          sent?: boolean;
-          queued?: boolean;
-          error?: string;
-        } | null;
-        if (!res.ok) {
-          throw new Error(
-            data?.error ?? "Failed to dispatch Split-Key handoff email.",
-          );
-        }
-
-        setPendingUndo(null);
-        setCompleted({
-          channel: "split_key_email",
-          recipientEmail: pending.recipientEmail,
-          transferUuid: pending.transferUuid,
-          expiresAt: pending.expiresAt,
-          burnAfterView: pending.burnAfterView,
-          pinProtected: pending.pinProtected,
-          emailQueued: Boolean(data?.queued && !data?.sent),
-        });
-      } else {
-        const res = await fetch(
-          `/api/transfers/contact-drop/${pending.transferUuid}/complete`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ephemeral_public_key: pending.ephemeralPublicKey,
-              wrapped_mtk: pending.wrappedMtk,
-              recipient_key_version: pending.recipientKeyVersion,
-              encrypted_metadata: pending.encryptedMetadata,
-              ...(pending.encryptedSenderLabel
-                ? { encrypted_sender_label: pending.encryptedSenderLabel }
-                : {}),
-              notify_recipient_email: true,
-            }),
-          },
-        );
-        const data = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        if (!res.ok) {
-          throw new Error(
-            data?.error ??
-              "Failed to complete contact drop and notify recipient.",
-          );
-        }
-
-        setPendingUndo(null);
-        setCompleted({
-          channel: "contact_drop",
-          recipientEmail: pending.recipientEmail,
-          transferUuid: pending.transferUuid,
-          expiresAt: pending.expiresAt,
-          burnAfterView: pending.burnAfterView,
-          pinProtected: false,
-        });
-      }
-    } catch (error) {
-      setEmailError(
-        error instanceof Error
-          ? error.message
-          : "Email dispatch failed. You can retry or cancel and burn.",
-      );
-    } finally {
-      dispatchInFlightRef.current = false;
-      setIsDispatchingEmail(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!pendingUndo || isDispatchingEmail || emailError || isCancelling) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      if (undoSecondsLeft <= 1) {
-        setUndoSecondsLeft(0);
-        void dispatchPendingEmail(pendingUndo);
-      } else {
-        setUndoSecondsLeft((prev) => Math.max(0, prev - 1));
-      }
-    }, 1000);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [
-    pendingUndo,
-    undoSecondsLeft,
-    isDispatchingEmail,
-    emailError,
-    isCancelling,
-    dispatchPendingEmail,
-  ]);
+  function clearComposerAfterSend() {
+    setSecretText("");
+    setSelectedFiles([]);
+    setPinInput("");
+    setPinEnabled(Boolean(policyEnforcesPin));
+    setRequireAttestation(false);
+    setRequiredAttestationCount(1);
+    setWatermarkPreview(Boolean(policyEnforcesWatermark));
+    setReminderOffsetHours("");
+    setReminderEmail("");
+    setPrivateLabel("");
+    setPrivateNote("");
+    setPrivateTagsInput("");
+    setShowLabelSection(false);
+  }
 
   function handleReset() {
     setSecretText("");
     setSelectedFiles([]);
     setRecipientEmail("");
-    setPinEnabled(false);
+    setPinEnabled(Boolean(policyEnforcesPin));
     setPinInput("");
+    setWatermarkPreview(Boolean(policyEnforcesWatermark));
     setShowLabelSection(false);
     setPrivateLabel("");
     setPrivateNote("");
     setPrivateTagsInput("");
-    setProgress(null);
-    setErrorMessage(null);
-    setPendingUndo(null);
-    setUndoSecondsLeft(UNDO_SEND_SECONDS);
-    setEmailError(null);
-    setCompleted(null);
-  }
-
-  async function handleCancelAndBurnPending() {
-    if (!pendingUndo || isCancelling) return;
-    setIsCancelling(true);
-    setEmailError(null);
-    try {
-      const res = await fetch(
-        `/api/transfers/${pendingUndo.transferUuid}/burn`,
-        {
-          method: "POST",
-        },
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Failed to cancel and burn transfer.");
-      }
-
-      setPendingUndo(null);
-      setUndoSecondsLeft(UNDO_SEND_SECONDS);
-      setErrorMessage(
-        "Transfer canceled and permanently burned before sending email.",
-      );
-    } catch (error) {
-      setEmailError(
-        error instanceof Error
-          ? error.message
-          : "Could not cancel and burn transfer.",
-      );
-    } finally {
-      setIsCancelling(false);
-    }
-  }
-
-  async function buildOptionalEncryptedLabel(
-    transferUuid: string,
-  ): Promise<string | undefined> {
-    const trimmedLabel = privateLabel.trim();
-    if (!trimmedLabel) return undefined;
-    const kek = getKek();
-    if (!isUnlocked || !kek || !userId) {
-      throw new Error(
-        "Unlock your Vault keys before attaching a private dashboard label, or clear the label field to continue.",
-      );
-    }
-    const tags = privateTagsInput
-      .split(",")
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0)
-      .slice(0, TRANSFER_MAX_TAGS);
-    const encrypted = await encryptTransferLabel(
-      {
-        version: 1,
-        label: trimmedLabel,
-        ...(privateNote.trim() ? { note: privateNote.trim() } : {}),
-        ...(tags.length > 0 ? { tags } : {}),
-      },
-      kek,
-      transferUuid,
-      userId,
-    );
-    return encodeBase64Url(encrypted);
+    resetSubmissionState();
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit) return;
-
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    setEmailError(null);
-    setProgress({
-      completedChunks: 0,
-      totalChunks: Math.max(1, plannedChunks),
-      statusMessage: effectivePinEnabled
-        ? "Deriving 2FA PIN key locally..."
-        : "Initializing encrypted transfer slot...",
+    await submitTransfer({
+      mode,
+      secretText,
+      selectedFiles,
+      selectedBundleBytes,
+      plannedChunks,
+      deliveryChannel,
+      matchedContact,
+      normalizedEmail,
+      ttlSeconds: selectedPreset.ttlSeconds,
+      burnAfterView: selectedPreset.burnAfterView,
+      selectedMatterId,
+      selectedOrganizationId: selectedMatter?.organization_id ?? null,
+      maxDownloads,
+      availableAtLocal,
+      effectivePinEnabled,
+      pinInput,
+      requireAttestation,
+      requiredAttestationCount,
+      effectiveWatermarkPreview,
+      reminderOffsetHours,
+      reminderEmail,
+      privateLabel,
+      privateNote,
+      privateTagsInput,
+      isUnlocked,
+      userId,
+      getKek,
+      onSuccessCleanup: clearComposerAfterSend,
     });
-
-    let mtk: Uint8Array<ArrayBuffer> | null = null;
-    let serverKeyShare: Uint8Array<ArrayBuffer> | null = null;
-    let pinKey: Uint8Array<ArrayBuffer> | null = null;
-
-    try {
-      const secretBytes =
-        mode === "secret" ? new TextEncoder().encode(secretText) : null;
-      const totalSizeBytes =
-        mode === "secret" ? secretBytes!.byteLength : selectedBundleBytes;
-
-      let metadata: TransferMetadata;
-      let chunkSource: ChunkByteSource;
-      if (mode === "secret") {
-        const chunkCount = calculateChunkCount(totalSizeBytes);
-        metadata = {
-          version: 1,
-          kind: "secret",
-          mimeType: "text/plain; charset=utf-8",
-          originalSizeBytes: totalSizeBytes,
-          chunkCount,
-          chunkSizeBytes: CHUNK_SIZE_BYTES,
-        };
-        chunkSource = fromBytes(secretBytes!);
-      } else if (selectedFiles.length === 1) {
-        const single = selectedFiles[0]!;
-        const chunkCount = calculateChunkCount(single.size);
-        metadata = {
-          version: 1,
-          kind: "file",
-          filename: single.name,
-          mimeType: single.type || "application/octet-stream",
-          originalSizeBytes: single.size,
-          chunkCount,
-          chunkSizeBytes: CHUNK_SIZE_BYTES,
-        };
-        chunkSource = fromBlob(single);
-      } else {
-        metadata = buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES);
-        chunkSource = fromBlobs(selectedFiles);
-      }
-
-      if (pendingResumeRef.current) {
-        pendingResumeRef.current.mtkCopy.fill(0);
-        pendingResumeRef.current = null;
-      }
-      setCanResumeUpload(false);
-
-      const chunkCount = metadata.chunkCount;
-
-      if (deliveryChannel === "email" && matchedContact !== null) {
-        setProgress({
-          completedChunks: 0,
-          totalChunks: Math.max(1, chunkCount),
-          statusMessage: "Initializing Verified Contact X25519 drop...",
-        });
-
-        setUpgradeNotice(null);
-        const initRes = await fetch("/api/transfers/contact-drop/init", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            recipient_id: matchedContact.contactUserId,
-            chunk_count: chunkCount,
-            total_size_bytes: totalSizeBytes,
-            ttl_seconds: selectedPreset.ttlSeconds,
-            burn_after_view: selectedPreset.burnAfterView,
-          }),
-        });
-        const initData = (await initRes.json().catch(() => null)) as
-          | (InitResponse & { error?: string; message?: string })
-          | null;
-
-        if (
-          initRes.status === 403 &&
-          initData?.error === "PLAN_UPGRADE_REQUIRED"
-        ) {
-          const msg =
-            initData.message ??
-            "This transfer exceeds your current plan limits. Upgrade in Billing & Plan to continue.";
-          setUpgradeNotice(msg);
-          throw new Error(msg);
-        }
-
-        if (
-          !initRes.ok ||
-          !initData?.transfer_uuid ||
-          !Array.isArray(initData.upload_urls) ||
-          initData.upload_urls.length !== chunkCount
-        ) {
-          throw new Error(
-            initData?.error ?? "Failed to initialize verified contact drop.",
-          );
-        }
-
-        mtk = generateMasterTransferKey();
-        const [wrapped, subkeys] = await Promise.all([
-          wrapMtkForRecipient(
-            mtk,
-            decodeBase64Url(matchedContact.publicKey),
-            initData.transfer_uuid,
-          ),
-          deriveTransferKeys(mtk, initData.transfer_uuid),
-        ]);
-
-        const encryptedMetadata = await encryptMetadata(
-          metadata,
-          subkeys.metadataKey,
-          initData.transfer_uuid,
-        );
-
-        await uploadEncryptedChunksParallel({
-          source: chunkSource,
-          payloadKey: subkeys.payloadKey,
-          transferUuid: initData.transfer_uuid,
-          chunkCount,
-          uploadUrls: initData.upload_urls,
-          onProgress: ({ completedChunks, totalChunks }) => {
-            setProgress({
-              completedChunks,
-              totalChunks,
-              statusMessage: `Encrypting & uploading chunks (${completedChunks}/${totalChunks})...`,
-            });
-          },
-        });
-
-        if (secretBytes) secretBytes.fill(0);
-
-        const encryptedContactLabel = await buildOptionalEncryptedLabel(
-          initData.transfer_uuid,
-        );
-
-        setPendingUndo({
-          kind: "contact_drop",
-          transferUuid: initData.transfer_uuid,
-          recipientEmail: matchedContact.email,
-          ephemeralPublicKey: encodeBase64Url(wrapped.ephemeralPublicKey),
-          wrappedMtk: encodeBase64Url(wrapped.wrappedMtk),
-          recipientKeyVersion: matchedContact.keyVersion,
-          encryptedMetadata: encodeBase64Url(encryptedMetadata),
-          ...(encryptedContactLabel
-            ? { encryptedSenderLabel: encryptedContactLabel }
-            : {}),
-          expiresAt: initData.expires_at,
-          burnAfterView: selectedPreset.burnAfterView,
-        });
-        setUndoSecondsLeft(UNDO_SEND_SECONDS);
-        setSecretText("");
-        setSelectedFiles([]);
-        setPrivateLabel("");
-        setPrivateNote("");
-        setPrivateTagsInput("");
-        setShowLabelSection(false);
-        setProgress(null);
-        return;
-      }
-
-      const isSplitKeyEmail = deliveryChannel === "email";
-
-      let pinSaltB64: string | undefined;
-      let pinAuthVerifierB64: string | undefined;
-      if (effectivePinEnabled) {
-        if (pinInput.length < 6) {
-          throw new Error("2FA PIN must be at least 6 characters.");
-        }
-        const pinSalt = generatePinSalt();
-        const splitPin = await deriveSplitPinKeys(pinInput, pinSalt);
-        pinKey = splitPin.pinKey;
-        pinSaltB64 = encodeBase64Url(pinSalt);
-        pinAuthVerifierB64 = encodeBase64Url(splitPin.pinAuthVerifier);
-      }
-
-      if (isSplitKeyEmail) {
-        serverKeyShare = generateServerKeyShare();
-      }
-
-      setProgress({
-        completedChunks: 0,
-        totalChunks: Math.max(1, chunkCount),
-        statusMessage: isSplitKeyEmail
-          ? "Initializing Two-Key Turn email slot..."
-          : "Initializing encrypted transfer slot...",
-      });
-
-      setUpgradeNotice(null);
-      const effectiveMaxDownloads = selectedPreset.burnAfterView
-        ? 1
-        : maxDownloads;
-      const availableAtIso =
-        availableAtLocal.trim().length > 0 &&
-        Number.isFinite(Date.parse(availableAtLocal))
-          ? new Date(availableAtLocal).toISOString()
-          : null;
-      const initRes = await fetch("/api/transfers/init", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chunk_count: chunkCount,
-          total_size_bytes: totalSizeBytes,
-          ttl_seconds: selectedPreset.ttlSeconds,
-          burn_after_view: selectedPreset.burnAfterView,
-          ...(selectedMatterId ? { matter_id: selectedMatterId } : {}),
-          ...(selectedMatter?.organization_id
-            ? { organization_id: selectedMatter.organization_id }
-            : {}),
-          ...(effectiveMaxDownloads !== null
-            ? { max_downloads: effectiveMaxDownloads }
-            : {}),
-          ...(availableAtIso ? { available_at: availableAtIso } : {}),
-          delivery_mode: isSplitKeyEmail ? "split_key_email" : "magic_link",
-          ...(isSplitKeyEmail && serverKeyShare
-            ? {
-                server_key_share: encodeBase64Url(serverKeyShare),
-                recipient_email: normalizedEmail,
-              }
-            : {}),
-          ...(pinSaltB64 && pinAuthVerifierB64
-            ? {
-                pin_salt: pinSaltB64,
-                pin_auth_verifier: pinAuthVerifierB64,
-              }
-            : {}),
-          require_attestation: requireAttestation,
-          ...(requireAttestation && requiredAttestationCount > 1
-            ? { required_attestation_count: requiredAttestationCount }
-            : {}),
-          ...(effectiveWatermarkPreview ? { watermark_preview: true } : {}),
-          ...(reminderOffsetHours !== "" && reminderEmail.trim()
-            ? {
-                reminder_offset_hours: Number(reminderOffsetHours),
-                reminder_email: reminderEmail.trim(),
-              }
-            : {}),
-        }),
-      });
-
-      if (!initRes.ok) {
-        const errPayload = (await initRes.json().catch(() => null)) as {
-          error?: string;
-          message?: string;
-        } | null;
-        if (
-          initRes.status === 403 &&
-          errPayload?.error === "PLAN_UPGRADE_REQUIRED"
-        ) {
-          const msg =
-            errPayload.message ??
-            "This transfer exceeds your current plan limits. Upgrade in Billing & Plan to continue.";
-          setUpgradeNotice(msg);
-          throw new Error(msg);
-        }
-        throw new Error(
-          errPayload?.error ?? "Failed to initialize transfer on server.",
-        );
-      }
-
-      const initData = (await initRes.json()) as InitResponse;
-      if (initData.upload_urls.length !== chunkCount) {
-        throw new Error("Server returned an unexpected number of upload URLs.");
-      }
-
-      mtk = generateMasterTransferKey();
-      const { metadataKey, payloadKey } = await deriveTransferKeys(
-        mtk,
-        initData.transfer_uuid,
-        pinKey ?? undefined,
-        serverKeyShare ?? undefined,
-      );
-
-      const encryptedMetadata = await encryptMetadata(
-        metadata,
-        metadataKey,
-        initData.transfer_uuid,
-      );
-
-      const encryptedOutboundLabel = await buildOptionalEncryptedLabel(
-        initData.transfer_uuid,
-      );
-
-      const mtkCopy = new Uint8Array(mtk.byteLength);
-      mtkCopy.set(mtk);
-
-      try {
-        await uploadEncryptedChunksParallel({
-          source: chunkSource,
-          payloadKey,
-          transferUuid: initData.transfer_uuid,
-          chunkCount,
-          uploadUrls: initData.upload_urls,
-          onProgress: ({ completedChunks, totalChunks }) => {
-            setProgress({
-              completedChunks,
-              totalChunks,
-              statusMessage: `Encrypting & uploading chunks (${completedChunks}/${totalChunks})...`,
-            });
-          },
-        });
-      } catch (uploadErr) {
-        pendingResumeRef.current = {
-          transferUuid: initData.transfer_uuid,
-          chunkSource,
-          chunkCount,
-          mtkCopy,
-          payloadKey,
-          encryptedMetadata: new Uint8Array(encryptedMetadata),
-          encryptedOutboundLabel: encryptedOutboundLabel ?? null,
-          expiresAt: initData.expires_at,
-          burnAfterView: selectedPreset.burnAfterView,
-          pinProtected: effectivePinEnabled,
-          isSplitKeyEmail,
-          recipientEmail: normalizedEmail,
-        };
-        setCanResumeUpload(true);
-        throw uploadErr;
-      }
-
-      mtkCopy.fill(0);
-
-      const completeRes = await fetch(
-        `/api/transfers/${initData.transfer_uuid}/complete`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            encrypted_metadata: encodeBase64Url(encryptedMetadata),
-            ...(encryptedOutboundLabel
-              ? { encrypted_sender_label: encryptedOutboundLabel }
-              : {}),
-          }),
-        },
-      );
-
-      if (!completeRes.ok) {
-        const errPayload = (await completeRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(
-          errPayload?.error ?? "Failed to finalize encrypted transfer.",
-        );
-      }
-
-      const encodedMtk = encodeMasterTransferKey(mtk);
-      if (secretBytes) secretBytes.fill(0);
-
-      if (isSplitKeyEmail) {
-        setPendingUndo({
-          kind: "split_key_email",
-          transferUuid: initData.transfer_uuid,
-          recipientEmail: normalizedEmail,
-          keyABase64Url: encodedMtk,
-          expiresAt: initData.expires_at,
-          burnAfterView: selectedPreset.burnAfterView,
-          pinProtected: effectivePinEnabled,
-        });
-        setUndoSecondsLeft(UNDO_SEND_SECONDS);
-      } else {
-        const shareUrl = `${window.location.origin}/d/${initData.transfer_uuid}#${encodedMtk}`;
-        setCompleted({
-          channel: "magic_link",
-          shareUrl,
-          transferUuid: initData.transfer_uuid,
-          expiresAt: initData.expires_at,
-          burnAfterView: selectedPreset.burnAfterView,
-          pinProtected: effectivePinEnabled,
-        });
-      }
-
-      setSecretText("");
-      setSelectedFiles([]);
-      setPinInput("");
-      setPinEnabled(false);
-      setRequireAttestation(false);
-      setReminderOffsetHours("");
-      setReminderEmail("");
-      setPrivateLabel("");
-      setPrivateNote("");
-      setPrivateTagsInput("");
-      setShowLabelSection(false);
-      setProgress(null);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Unexpected encryption or upload error.";
-      setErrorMessage(message);
-      setProgress(null);
-    } finally {
-      if (mtk) mtk.fill(0);
-      if (serverKeyShare) serverKeyShare.fill(0);
-      if (pinKey) pinKey.fill(0);
-      setIsSubmitting(false);
-    }
-  }
-
-  async function handleResumeFailedUpload() {
-    const resume = pendingResumeRef.current;
-    if (!resume || isSubmitting) return;
-
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    setProgress({
-      completedChunks: 0,
-      totalChunks: resume.chunkCount,
-      statusMessage: "Checking persisted chunks on storage server...",
-    });
-
-    try {
-      const resumeRes = await fetch(
-        `/api/transfers/${resume.transferUuid}/resume`,
-        { method: "POST" },
-      );
-      if (!resumeRes.ok) {
-        const err = (await resumeRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Unable to resume pending transfer.");
-      }
-
-      const resumeData = (await resumeRes.json()) as {
-        uploaded_chunks: number[];
-        upload_urls: Record<number, string>;
-      };
-
-      await uploadEncryptedChunksParallel({
-        source: resume.chunkSource,
-        payloadKey: resume.payloadKey,
-        transferUuid: resume.transferUuid,
-        chunkCount: resume.chunkCount,
-        uploadUrls: resumeData.upload_urls,
-        skipChunkIndices: new Set(resumeData.uploaded_chunks),
-        onProgress: ({ completedChunks, totalChunks }) => {
-          setProgress({
-            completedChunks,
-            totalChunks,
-            statusMessage: `Resuming upload (${completedChunks}/${totalChunks})...`,
-          });
-        },
-      });
-
-      const completeRes = await fetch(
-        `/api/transfers/${resume.transferUuid}/complete`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            encrypted_metadata: encodeBase64Url(resume.encryptedMetadata),
-            ...(resume.encryptedOutboundLabel
-              ? { encrypted_sender_label: resume.encryptedOutboundLabel }
-              : {}),
-          }),
-        },
-      );
-      if (!completeRes.ok) {
-        const err = (await completeRes.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Failed to finalize resumed transfer.");
-      }
-
-      const encodedMtk = encodeMasterTransferKey(resume.mtkCopy);
-      resume.mtkCopy.fill(0);
-      pendingResumeRef.current = null;
-      setCanResumeUpload(false);
-
-      if (resume.isSplitKeyEmail) {
-        setPendingUndo({
-          kind: "split_key_email",
-          transferUuid: resume.transferUuid,
-          recipientEmail: resume.recipientEmail,
-          keyABase64Url: encodedMtk,
-          expiresAt: resume.expiresAt,
-          burnAfterView: resume.burnAfterView,
-          pinProtected: resume.pinProtected,
-        });
-        setUndoSecondsLeft(UNDO_SEND_SECONDS);
-      } else {
-        setCompleted({
-          channel: "magic_link",
-          shareUrl: `${window.location.origin}/d/${resume.transferUuid}#${encodedMtk}`,
-          transferUuid: resume.transferUuid,
-          expiresAt: resume.expiresAt,
-          burnAfterView: resume.burnAfterView,
-          pinProtected: resume.pinProtected,
-        });
-      }
-
-      setSecretText("");
-      setSelectedFiles([]);
-      setProgress(null);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Resume upload failed.",
-      );
-      setProgress(null);
-    } finally {
-      setIsSubmitting(false);
-    }
   }
 
   if (pendingUndo) {
@@ -1154,9 +591,9 @@ export function SendTransferForm({
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Client-Side AES-256-GCM"
-        title="Create Encrypted Transfer"
-        description="Plaintext secrets and 5 MiB file chunks are encrypted strictly inside your browser before touching storage."
+        eyebrow="Encrypted transfer"
+        title="Send files or secret privately"
+        description="Everything is locked inside your browser before leaving your device."
         actions={
           <div
             role="tablist"
@@ -1178,7 +615,7 @@ export function SendTransferForm({
                   : "text-muted hover:text-fg"
               }`}
             >
-              Text Secret
+              Text message
             </button>
             <button
               type="button"
@@ -1195,7 +632,7 @@ export function SendTransferForm({
                   : "text-muted hover:text-fg"
               }`}
             >
-              File Upload
+              Upload files
             </button>
           </div>
         }
@@ -1212,12 +649,12 @@ export function SendTransferForm({
                 {initialTemplates.length > 0 && (
                   <Select
                     id="send-template-select"
-                    label="Apply Request Template (Optional)"
+                    label="Apply request template (optional)"
                     disabled={isSubmitting}
                     value={selectedTemplateId}
                     onChange={(e) => applySendTemplate(e.target.value)}
                   >
-                    <option value="">No template (custom transfer)</option>
+                    <option value="">No template (custom settings)</option>
                     {initialTemplates.map((tpl) => (
                       <option key={tpl.id} value={tpl.id}>
                         {tpl.name}
@@ -1232,12 +669,12 @@ export function SendTransferForm({
                 {initialMatters.length > 0 && (
                   <Select
                     id="send-matter-select"
-                    label="Attach to Client Matter (Optional)"
+                    label="File under client matter (optional)"
                     disabled={isSubmitting}
                     value={selectedMatterId}
-                    onChange={(e) => setSelectedMatterId(e.target.value)}
+                    onChange={(e) => handleSelectMatter(e.target.value)}
                   >
-                    <option value="">Standalone Transfer (No Matter)</option>
+                    <option value="">Standalone transfer (no matter)</option>
                     {initialMatters
                       .filter((m) => m.status === "active")
                       .map((m) => (
@@ -1295,7 +732,9 @@ export function SendTransferForm({
                     : []
                 }
                 canMaskText={mode === "secret"}
-                needsSecurityHardening={!pinEnabled || !selectedPreset.burnAfterView}
+                needsSecurityHardening={
+                  !pinEnabled || !selectedPreset.burnAfterView
+                }
                 onHardenSecurity={() => {
                   setPinEnabled(true);
                   if (!(requireAttestation && requiredAttestationCount > 1)) {
@@ -1314,7 +753,13 @@ export function SendTransferForm({
               />
             )}
 
-          <div className="border-t border-border pt-6">
+          <div className="space-y-5 border-t border-border pt-6">
+            <SendPresetsBar
+              activePreset={activeScenarioPreset}
+              disabled={isSubmitting}
+              onSelectPreset={handleSelectScenarioPreset}
+            />
+
             <SendSecurityPolicyCard
               deliveryChannel={deliveryChannel}
               recipientEmail={recipientEmail}
@@ -1324,6 +769,7 @@ export function SendTransferForm({
               presetId={presetId}
               selectedTtlSeconds={selectedPreset.ttlSeconds}
               maxTtlSeconds={limits.maxTtlSeconds}
+              maxPolicyTtlSeconds={activeSendPolicy?.maxTtlSeconds ?? null}
               planTier={planTier}
               maxDownloads={maxDownloads}
               availableAtLocal={availableAtLocal}
@@ -1333,6 +779,10 @@ export function SendTransferForm({
               requiredAttestationCount={requiredAttestationCount}
               watermarkPreview={watermarkPreview}
               policyEnforcesWatermark={policyEnforcesWatermark}
+              policyEnforcesPin={policyEnforcesPin}
+              policyForceBurn={policyForceBurn}
+              policyRequireSplitKeyEmail={policyRequireSplitKeyEmail}
+              showMoreOptions={showMoreOptions}
               reminderOffsetHours={reminderOffsetHours}
               reminderEmail={reminderEmail}
               isSubmitting={isSubmitting}
@@ -1376,6 +826,7 @@ export function SendTransferForm({
               }}
               onAvailableAtChange={setAvailableAtLocal}
               onPinEnabledChange={(enabled) => {
+                if (policyEnforcesPin && !enabled) return;
                 setPinEnabled(enabled);
                 if (!enabled) setPinInput("");
               }}
@@ -1389,7 +840,7 @@ export function SendTransferForm({
               onRequiredAttestationCountChange={(count) => {
                 setRequiredAttestationCount(count);
                 if (count > 1) {
-                  if (presetId === "burn") {
+                  if (presetId === "burn" && !policyForceBurn) {
                     setPresetId("24h");
                   }
                   if (maxDownloads !== null && maxDownloads < count) {
@@ -1398,6 +849,7 @@ export function SendTransferForm({
                 }
               }}
               onWatermarkPreviewChange={setWatermarkPreview}
+              onToggleMoreOptions={() => setShowMoreOptions((prev) => !prev)}
               onReminderOffsetHoursChange={setReminderOffsetHours}
               onReminderEmailChange={setReminderEmail}
             />
@@ -1424,7 +876,7 @@ export function SendTransferForm({
                   href="/app/billing"
                   className={buttonStyles({ variant: "primary", size: "sm" })}
                 >
-                  Upgrade Plan
+                  Upgrade plan
                 </Link>
               }
             >
@@ -1441,9 +893,11 @@ export function SendTransferForm({
                       variant="primary"
                       size="sm"
                       disabled={isSubmitting}
-                      onClick={() => void handleResumeFailedUpload()}
+                      onClick={() =>
+                        void handleResumeFailedUpload(clearComposerAfterSend)
+                      }
                     >
-                      Resume Failed Upload
+                      Resume failed upload
                     </Button>
                   ) : undefined
                 }
@@ -1454,26 +908,26 @@ export function SendTransferForm({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-            <span className="font-mono text-xs text-muted">
+            <span className="text-xs text-muted">
               {plannedChunks > 0
                 ? `${formatBytes(activePayloadBytes)} · ${plannedChunks} ${
-                    plannedChunks === 1 ? "chunk" : "chunks"
+                    plannedChunks === 1 ? "encrypted part" : "encrypted parts"
                   }`
-                : "Ready for local encryption"}
+                : "Ready to encrypt in your browser"}
             </span>
             <Button
               type="submit"
               variant="primary"
               size="lg"
               loading={isSubmitting}
-              loadingLabel="Encrypting & Uploading..."
+              loadingLabel="Locking & uploading..."
               disabled={!canSubmit}
             >
               {deliveryChannel === "email"
                 ? matchedContact
-                  ? "Encrypt & Queue Contact Drop"
-                  : "Encrypt & Queue Split-Key Email"
-                : "Encrypt & Create Link"}
+                  ? "Encrypt & deliver to contact"
+                  : "Encrypt & send by email"
+                : "Encrypt & create private link"}
             </Button>
           </div>
         </form>

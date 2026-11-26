@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
   Badge,
@@ -13,7 +14,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
-  FingerprintIcon,
   InboxIcon,
   Input,
   Select,
@@ -82,52 +82,52 @@ export function FirmPortalHome({
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="accent" size="sm" dot>
-              Zero-Knowledge Client Portal
+              Private client portal
             </Badge>
             {portal.verifiedHostname && (
               <Badge variant="info" size="sm">
-                Verified Domain · {portal.verifiedHostname}
+                Verified domain · {portal.verifiedHostname}
               </Badge>
             )}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">
-            {portal.headline || `Welcome to ${portal.orgName} Secure Portal`}
+            {portal.headline || `Welcome to ${portal.orgName}`}
           </h1>
           <p className="text-sm leading-relaxed text-fg-secondary">
             {portal.description ||
-              `Send confidential records directly to ${portal.orgName} or open an encrypted transfer link. Every file is encrypted in your browser before leaving your device.`}
+              `Share confidential documents with ${portal.orgName} or open an invitation link. Everything stays private inside your browser before leaving your device.`}
           </p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Send Documents Securely</CardTitle>
+          <CardTitle>Send files securely</CardTitle>
           <CardDescription>
-            Choose a public encrypted intake portal below to submit files directly
-            to {portal.orgName} without registering an account.
+            Choose an intake option below to send files directly to{" "}
+            {portal.orgName} without creating an account.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {portal.listedDropboxes.length === 0 ? (
             <EmptyState
               icon={<InboxIcon className="h-5 w-5" />}
-              title="No public dropboxes currently listed"
-              description="Use a direct invitation link from your advisor or open a transfer below."
+              title="No public upload links listed"
+              description="Use a direct invitation link from your contact or open a delivery link below."
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {portal.listedDropboxes.map((box) => (
                 <div
                   key={box.id}
-                  className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-surface-subtle p-4"
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface-subtle p-4"
                 >
                   <div className="space-y-1.5">
                     <h2 className="text-sm font-semibold text-fg">{box.title}</h2>
-                    <p className="font-mono text-xs text-muted">
+                    <p className="text-xs text-muted">
                       Up to {formatBytes(box.maxSizeBytes)}
                       {box.intakeCount > 0
-                        ? ` · ${box.intakeCount} intake ${box.intakeCount === 1 ? "prompt" : "prompts"}`
+                        ? ` · ${box.intakeCount} ${box.intakeCount === 1 ? "question" : "questions"}`
                         : ""}
                     </p>
                   </div>
@@ -140,7 +140,7 @@ export function FirmPortalHome({
                         fullWidth: true,
                       })}
                     >
-                      Open Upload Portal
+                      Send files
                     </Link>
                   </div>
                 </div>
@@ -152,11 +152,10 @@ export function FirmPortalHome({
 
       <Card>
         <CardHeader>
-          <CardTitle>Open a Transfer or Exchange Room</CardTitle>
+          <CardTitle>Open a shared link</CardTitle>
           <CardDescription>
-            Paste an invitation ID or full link. Decryption keys in the URL{" "}
-            <span className="font-mono text-fg">#fragment</span> stay strictly in
-            your browser.
+            Paste the invitation link or ID sent by your contact to open files or
+            join an exchange room.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -180,17 +179,16 @@ export function FirmPortalHome({
                 setLaunchKind(e.target.value as "transfer" | "room")
               }
             >
-              <option value="transfer">Transfer (/d/...)</option>
-              <option value="room">Exchange Room (/r/...)</option>
+              <option value="transfer">Delivery link</option>
+              <option value="room">Exchange room</option>
             </Select>
 
             <Input
               id="portal-launch-target"
-              label="Transfer / Room ID or Full Link"
+              label="Invitation link or ID"
               value={launchInput}
               onChange={(e) => setLaunchInput(e.target.value)}
-              placeholder="/d/<id>#<key> or UUID"
-              monospace
+              placeholder="Paste your invitation link or ID"
               wrapperClassName="sm:col-span-2"
             />
 
@@ -201,7 +199,7 @@ export function FirmPortalHome({
                 fullWidth
                 disabled={!launchInput.trim()}
               >
-                Open Link
+                Open link
               </Button>
             </div>
           </form>
@@ -209,36 +207,30 @@ export function FirmPortalHome({
       </Card>
 
       {portal.memberFingerprints.length > 0 && (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <FingerprintIcon className="h-4 w-4 text-accent" />
-              <CardTitle>Firm Identity Verification</CardTitle>
-            </div>
-            <CardDescription>
-              Active X25519 recipient public key fingerprints protecting inbound
-              submissions to {portal.orgName}. No personal email addresses are
-              exposed publicly.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {portal.memberFingerprints.map((fp, idx) => (
-                <div
-                  key={`${fp.role}-${fp.keyVersion}-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-md border border-border bg-canvas px-3 py-2 text-xs"
-                >
-                  <Badge variant="neutral" size="sm">
-                    {fp.role} · v{fp.keyVersion}
-                  </Badge>
-                  <span className="font-mono text-fg">
-                    {fp.fingerprintShort}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <SecurityDetailsDisclosure
+          title="Verify firm encryption keys (technical)"
+          summaryHint="X25519 key fingerprints"
+        >
+          <p className="text-xs text-muted">
+            Public key fingerprints protecting inbound uploads to{" "}
+            {portal.orgName}. No personal email addresses are exposed.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {portal.memberFingerprints.map((fp, idx) => (
+              <div
+                key={`${fp.role}-${fp.keyVersion}-${idx}`}
+                className="flex items-center justify-between gap-2 rounded-md border border-border bg-canvas px-3 py-2 text-xs"
+              >
+                <Badge variant="neutral" size="sm">
+                  {fp.role} · v{fp.keyVersion}
+                </Badge>
+                <span className="font-mono text-fg">
+                  {fp.fingerprintShort}
+                </span>
+              </div>
+            ))}
+          </div>
+        </SecurityDetailsDisclosure>
       )}
     </div>
   );

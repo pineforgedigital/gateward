@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
   Badge,
@@ -118,21 +119,33 @@ export function RevealAttestationCard({
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={quotaMet ? "accent" : "info"} size="sm">
             {requiredCount > 1
-              ? `Multi-party attestation (${completedCount} of ${requiredCount} signed)`
+              ? `Signed delivery confirmation (${completedCount} of ${requiredCount} signed)`
               : quotaMet
-                ? "Attestation recorded (Ed25519)"
-                : "Sender requested · Ed25519 attestation"}
+                ? "Signed delivery confirmation recorded"
+                : "Signed delivery confirmation requested"}
           </Badge>
         </div>
-        <span className="font-mono text-[11px] text-muted">
-          gateward-attestation-v1
+        <span className="text-xs text-muted">
+          Tamper-proof confirmation
         </span>
       </div>
 
-      <div className="rounded-md border border-border bg-elevated px-3 py-2 font-mono text-[11px] text-fg-secondary break-all">
-        <span className="text-muted">Local decrypted SHA-256: </span>
-        <span className="text-fg">{config.payloadSha256Hex}</span>
-      </div>
+      <SecurityDetailsDisclosure
+        title="How this is protected"
+        summaryHint="Verification details"
+        items={[
+          {
+            label: "File digest (SHA-256)",
+            value: config.payloadSha256Hex,
+            mono: true,
+          },
+          {
+            label: "Certificate format",
+            value: "gateward-attestation-v1 (Ed25519)",
+            mono: true,
+          },
+        ]}
+      />
 
       {attestations.length > 0 && (
         <ol className="space-y-2">
@@ -178,8 +191,8 @@ export function RevealAttestationCard({
           variant="success"
           title={
             requiredCount > 1
-              ? `All ${requiredCount} sequential attestations recorded`
-              : "Cryptographic attestation recorded (Ed25519)"
+              ? `All ${requiredCount} delivery confirmations recorded`
+              : "Signed delivery confirmation recorded"
           }
           action={
             latestEnvelope ? (
@@ -190,14 +203,13 @@ export function RevealAttestationCard({
                 leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                 onClick={() => handleDownloadReceipt(latestEnvelope)}
               >
-                Download Latest JSON
+                Download confirmation
               </Button>
             ) : undefined
           }
         >
           <span className="text-xs">
-            Verified payload SHA-256:{" "}
-            <span className="font-mono text-fg">{config.payloadSha256Hex}</span>
+            Timestamped confirmation recorded against the unlocked files.
           </span>
         </AlertBanner>
       ) : config.attestToken ? (

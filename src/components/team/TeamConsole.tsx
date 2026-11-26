@@ -424,8 +424,8 @@ export function TeamConsole({
       {pendingInvites.length > 0 && (
         <Card className="border-accent/40">
           <CardHeader>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Pending Invitations ({pendingInvites.length})
+            <p className="text-xs font-medium text-accent">
+              Pending invitations ({pendingInvites.length})
             </p>
           </CardHeader>
           <CardContent className="divide-y divide-border rounded-md border border-border bg-canvas p-0">
@@ -626,8 +626,8 @@ export function TeamConsole({
                     )}
 
                     <div>
-                      <h3 className="font-mono text-xs tracking-wider text-muted uppercase">
-                        Member Roster ({org.members.length})
+                      <h3 className="text-xs font-semibold text-muted">
+                        Member roster ({org.members.length})
                       </h3>
                       <div className="mt-2 divide-y divide-border rounded-md border border-border bg-canvas">
                         {org.members.map((member) => {
@@ -720,8 +720,8 @@ export function TeamConsole({
                         onSubmit={(e) => void handleSaveOrgBranding(org, e)}
                         className="space-y-4 rounded-md border border-border bg-canvas p-4"
                       >
-                        <h3 className="font-mono text-xs tracking-wider text-muted uppercase">
-                          Team Portal Branding (Used on Team /u/[id] Pages)
+                        <h3 className="text-xs font-semibold text-muted">
+                          Team portal branding (shown on team /u/[id] pages)
                         </h3>
 
                         <div className="grid gap-4 sm:grid-cols-3">
@@ -764,7 +764,7 @@ export function TeamConsole({
                           <div className="space-y-1.5">
                             <label
                               htmlFor={`brand-logo-${org.id}`}
-                              className="block font-mono text-[11px] font-medium tracking-wider text-muted uppercase"
+                              className="block text-xs font-medium text-fg-secondary"
                             >
                               Logo (PNG/JPEG/WebP &le; 128 KiB)
                             </label>

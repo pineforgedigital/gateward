@@ -190,8 +190,8 @@ export function OrgStoragePanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-mono text-xs tracking-wider text-accent uppercase">
-              BYOS Object Storage (S3 / Cloudflare R2)
+            <p className="text-xs font-semibold text-accent">
+              Bring your own object storage (S3 / Cloudflare R2)
             </p>
             {config && (
               <Badge variant={config.verifiedAt ? "accent" : "warning"} size="sm">

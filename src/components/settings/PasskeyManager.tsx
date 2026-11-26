@@ -290,14 +290,13 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
   return (
     <Card>
       <CardHeader>
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          WebAuthn Passkeys
+        <p className="text-xs font-medium text-accent">
+          Passkeys
         </p>
-        <CardTitle>Hardware &amp; Device Passkeys</CardTitle>
+        <CardTitle>Hardware &amp; device passkeys</CardTitle>
         <CardDescription>
-          Register a device passkey for passwordless sign-in, and optionally
-          enroll WebAuthn PRF Biometric Vault Unlock to unwrap your X25519
-          identity key and label KEK in one tap.
+          Register a device passkey for passwordless sign-in and one-tap
+          biometric key unlock.
         </CardDescription>
       </CardHeader>
 

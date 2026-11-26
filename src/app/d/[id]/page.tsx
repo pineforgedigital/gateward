@@ -104,7 +104,7 @@ export default async function RevealPage({
       branding={branding}
       brandAccentCss={brandAccentCss}
       nonce={nonce}
-      badgeLabel="ACCOUNTLESS REVEAL"
+      badgeLabel="Private delivery"
       customHostname={customHostname}
     >
       <RevealTransferClient

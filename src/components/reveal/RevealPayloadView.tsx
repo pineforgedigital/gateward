@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
 import { formatPreviewWatermarkLabel } from "@/lib/privacy/watermark";
 import {
@@ -47,23 +48,23 @@ function RevealedStatusHeader({
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
       <div>
         <Badge variant="accent" size="sm" dot>
-          AES-256-GCM integrity verified
+          Verified end-to-end
         </Badge>
         <h1 className="mt-3 text-xl font-semibold text-fg">{title}</h1>
         {subtitle && (
-          <p className="mt-1 font-mono text-xs text-muted">{subtitle}</p>
+          <p className="mt-1 text-xs text-muted">{subtitle}</p>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {burnAfterView ? (
           <Badge variant="warning" size="sm">
-            BURNED ON REVEAL
+            Deleted after viewing
           </Badge>
         ) : maxDownloads !== null && downloadsRemaining !== null ? (
           <Badge variant={downloadsRemaining === 0 ? "danger" : "neutral"} size="sm">
             {downloadsRemaining === 0
-              ? "FINAL DOWNLOAD — BURNED"
-              : `${downloadsRemaining} OF ${maxDownloads} LEFT`}
+              ? "Final open — now deleted"
+              : `${downloadsRemaining} of ${maxDownloads} opens left`}
           </Badge>
         ) : null}
         {actions}
@@ -106,7 +107,7 @@ export function RevealSecretView({
   return (
     <Card padding="lg">
       <RevealedStatusHeader
-        title="Decrypted Secret"
+        title="Private message"
         burnAfterView={burnAfterView}
         maxDownloads={maxDownloads}
         downloadsRemaining={downloadsRemaining}
@@ -114,8 +115,8 @@ export function RevealSecretView({
 
       <div className="mt-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-xs text-muted uppercase">
-            Plaintext ({formatBytes(metadata.originalSizeBytes)})
+          <span className="text-xs font-medium text-muted">
+            Message ({formatBytes(metadata.originalSizeBytes)})
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -166,6 +167,15 @@ export function RevealSecretView({
       {attestConfig && (
         <RevealAttestationCard transferId={transferId} config={attestConfig} />
       )}
+
+      <SecurityDetailsDisclosure
+        className="mt-5"
+        items={[
+          { label: "Protection", value: "AES-256-GCM end-to-end encryption" },
+          { label: "Decryption", value: "Inside your browser only" },
+          { label: "Delivery ID", value: transferId, mono: true },
+        ]}
+      />
     </Card>
   );
 }
@@ -219,13 +229,13 @@ export function RevealFilesView({
       <RevealedStatusHeader
         title={
           files.length === 1
-            ? "File Decrypted in RAM"
-            : `Encrypted Bundle Decrypted (${files.length} files)`
+            ? "Your file is ready"
+            : `Your files are ready (${files.length} files)`
         }
         subtitle={`Total size: ${formatBytes(metadata.originalSizeBytes)} · ${
           storage === "opfs"
-            ? "Streamed via OPFS Web Worker (~25 MiB peak RAM)"
-            : "Held in browser RAM only"
+            ? "Streamed safely to your browser without holding everything in memory"
+            : "Decrypted safely inside your browser"
         }`}
         burnAfterView={burnAfterView}
         maxDownloads={maxDownloads}
@@ -239,7 +249,7 @@ export function RevealFilesView({
                 size="sm"
                 onClick={onWipeTempStorage}
               >
-                Wipe OPFS Temp File
+                Remove temporary file
               </Button>
             )}
             {files.length > 1 && (
@@ -250,7 +260,7 @@ export function RevealFilesView({
                 onClick={onDownloadAll}
                 leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
               >
-                Download All ({files.length})
+                Save all files ({files.length})
               </Button>
             )}
           </>
@@ -297,7 +307,7 @@ export function RevealFilesView({
                     onClick={() => setPreviewEntry(entry)}
                     leftIcon={<EyeIcon className="h-3.5 w-3.5" />}
                   >
-                    Preview in RAM
+                    Safe preview (nothing saved)
                   </Button>
                 )}
                 <Button
@@ -307,7 +317,7 @@ export function RevealFilesView({
                   onClick={() => onDownloadEntry(entry)}
                   leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                 >
-                  {storage === "opfs" ? "Save Decrypted File" : "Download"}
+                  Save file
                 </Button>
               </div>
             </li>
@@ -329,6 +339,15 @@ export function RevealFilesView({
       {attestConfig && (
         <RevealAttestationCard transferId={transferId} config={attestConfig} />
       )}
+
+      <SecurityDetailsDisclosure
+        className="mt-5"
+        items={[
+          { label: "Protection", value: "AES-256-GCM end-to-end encryption" },
+          { label: "Decryption", value: "Inside your browser only" },
+          { label: "Delivery ID", value: transferId, mono: true },
+        ]}
+      />
     </Card>
   );
 }

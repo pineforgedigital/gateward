@@ -212,32 +212,32 @@ export function BillingConsole({
         <CardContent className="space-y-6">
           <dl className="grid gap-4 sm:grid-cols-4">
             <div className="rounded-md border border-border bg-canvas p-4">
-              <dt className="font-mono text-[11px] text-muted uppercase">
-                Max Transfer Size
+              <dt className="text-xs font-medium text-muted">
+                Max transfer size
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold text-fg">
                 {formatBytes(limits.maxTransferSizeBytes)}
               </dd>
             </div>
             <div className="rounded-md border border-border bg-canvas p-4">
-              <dt className="font-mono text-[11px] text-muted uppercase">
-                Max Standard TTL
+              <dt className="text-xs font-medium text-muted">
+                Max retention window
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold text-fg">
                 {limits.maxTtlSeconds >= 604_800 ? "7 days" : "24 hours"}
               </dd>
             </div>
             <div className="rounded-md border border-border bg-canvas p-4">
-              <dt className="font-mono text-[11px] text-muted uppercase">
-                Custom Branding
+              <dt className="text-xs font-medium text-muted">
+                Custom branding
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold text-fg">
                 {limits.customBranding ? "Enabled" : "Pro / Team"}
               </dd>
             </div>
             <div className="rounded-md border border-border bg-canvas p-4">
-              <dt className="font-mono text-[11px] text-muted uppercase">
-                Active Storage
+              <dt className="text-xs font-medium text-muted">
+                Active storage
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold text-accent">
                 {formatBytes(usage.activeStorageBytes)}
@@ -246,8 +246,8 @@ export function BillingConsole({
           </dl>
 
           <div className="space-y-3">
-            <h2 className="font-mono text-xs tracking-wider text-muted uppercase">
-              Live Workspace Quota Usage
+            <h2 className="text-xs font-semibold text-muted">
+              Live workspace quota usage
             </h2>
             <div className="grid gap-3 md:grid-cols-3">
               <MeterCard
@@ -277,10 +277,10 @@ export function BillingConsole({
       {devSimulatorEnabled && (
         <Card className="border-accent/40">
           <CardHeader>
-            <p className="font-mono text-xs tracking-widest text-accent uppercase">
-              Local Billing Simulator (Dev / E2E Only)
+            <p className="text-xs font-medium text-accent">
+              Local billing simulator (dev / E2E only)
             </p>
-            <CardTitle>Switch Plan Tier Instantly</CardTitle>
+            <CardTitle>Switch plan tier instantly</CardTitle>
           </CardHeader>
 
           <CardContent className="space-y-5">
@@ -380,10 +380,10 @@ export function BillingConsole({
         <Card>
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-mono text-xs tracking-widest text-accent uppercase">
-                Stripe Subscription Management
+              <p className="text-xs font-medium text-accent">
+                Subscription management
               </p>
-              <CardTitle>Upgrade Plan or Manage Billing</CardTitle>
+              <CardTitle>Upgrade plan or manage billing</CardTitle>
             </div>
             {hasBillingCustomer && (
               <Button

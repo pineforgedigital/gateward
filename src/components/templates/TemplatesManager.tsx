@@ -519,8 +519,8 @@ export function TemplatesManager({
               {targetKind === "dropbox" && (
                 <div className="space-y-2.5 rounded-md border border-border bg-elevated p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-muted uppercase">
-                      Intake Prompts (Max {MAX_INTAKE_FIELDS})
+                    <span className="text-xs font-medium text-muted">
+                      Intake questions (max {MAX_INTAKE_FIELDS})
                     </span>
                     <Button
                       type="button"

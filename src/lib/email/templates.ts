@@ -18,6 +18,28 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function linearizeChannel(channel255: number): number {
+  const srgb = channel255 / 255;
+  return srgb <= 0.03928
+    ? srgb / 12.92
+    : Math.pow((srgb + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Computes WCAG relative luminance on a `#RRGGBB` accent color and returns a high-contrast
+ * button label color (`#FFFFFF` on rich/dark accents, `#0A2540` on bright accents).
+ */
+export function pickAccessibleButtonTextColor(
+  hexColor: string,
+): "#FFFFFF" | "#0A2540" {
+  const clean = sanitizeBrandAccentHex(hexColor) ?? DEFAULT_BRAND_ACCENT;
+  const r = linearizeChannel(Number.parseInt(clean.slice(1, 3), 16));
+  const g = linearizeChannel(Number.parseInt(clean.slice(3, 5), 16));
+  const b = linearizeChannel(Number.parseInt(clean.slice(5, 7), 16));
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.45 ? "#0A2540" : "#FFFFFF";
+}
+
 function assertSafeHttpUrl(rawUrl: string): string {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
@@ -34,7 +56,7 @@ function formatExpiryUtc(expiresAtIso: string): string {
   return `${date.toISOString().replace("T", " ").slice(0, 16)} UTC`;
 }
 
-function wrapDarkEmailLayout(params: {
+function wrapLightEmailLayout(params: {
   orgName: string | null;
   brandAccentHex: string | null;
   eyebrow: string;
@@ -55,39 +77,39 @@ function wrapDarkEmailLayout(params: {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>${escapeHtml(params.heading)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#09090B;color:#F4F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#09090B;padding:32px 16px;">
+<body style="margin:0;padding:0;background-color:#F7F9FC;color:#0A2540;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F7F9FC;padding:32px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#111114;border:1px solid #27272A;border-radius:8px;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
           <tr>
-            <td style="padding:20px 24px;border-bottom:1px solid #27272A;">
+            <td style="padding:18px 24px;border-bottom:1px solid #E2E8F0;background-color:#FFFFFF;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td style="font-size:14px;font-weight:600;color:#F4F4F5;letter-spacing:0.04em;text-transform:uppercase;">
+                  <td style="font-size:15px;font-weight:600;color:#0A2540;">
                     <span style="display:inline-block;width:10px;height:10px;border-radius:9999px;background-color:${safeAccent};margin-right:8px;vertical-align:middle;"></span>
                     ${displayOrg}
                   </td>
-                  <td align="right" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#71717A;text-transform:uppercase;">
-                    Zero-Knowledge Transfer
+                  <td align="right" style="font-size:12px;font-weight:500;color:#64748B;">
+                    Protected end-to-end
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td style="padding:28px 24px;">
-              <p style="margin:0 0 8px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${safeAccent};">
+            <td style="padding:28px 24px;background-color:#FFFFFF;">
+              <p style="margin:0 0 8px 0;font-size:12px;font-weight:600;color:${safeAccent};">
                 ${escapeHtml(params.eyebrow)}
               </p>
-              <h1 style="margin:0 0 16px 0;font-size:20px;line-height:1.3;font-weight:600;color:#FAFAFA;">
+              <h1 style="margin:0 0 14px 0;font-size:21px;line-height:1.3;font-weight:600;color:#0A2540;">
                 ${escapeHtml(params.heading)}
               </h1>
               ${params.bodyHtml}
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 24px;border-top:1px solid #27272A;font-size:12px;line-height:1.5;color:#71717A;">
+            <td style="padding:16px 24px;border-top:1px solid #E2E8F0;background-color:#F8FAFC;font-size:12px;line-height:1.5;color:#64748B;">
               <p style="margin:0 0 6px 0;">${escapeHtml(params.footerNote)}</p>
               <p style="margin:0;">Secured by Gateward &mdash; A Pineforge Digital product</p>
             </td>
@@ -98,6 +120,27 @@ function wrapDarkEmailLayout(params: {
   </table>
 </body>
 </html>`;
+}
+
+function renderPrimaryCtaButton(params: {
+  href: string;
+  label: string;
+  accentHex: string;
+  marginBottomPx?: number;
+}): string {
+  const safeAccent = sanitizeBrandAccentHex(params.accentHex) ?? DEFAULT_BRAND_ACCENT;
+  const textColor = pickAccessibleButtonTextColor(safeAccent);
+  const mb = params.marginBottomPx ?? 0;
+
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0"${mb > 0 ? ` style="margin-bottom:${mb}px;"` : ""}>
+  <tr>
+    <td style="border-radius:8px;background-color:${safeAccent};">
+      <a href="${escapeHtml(params.href)}" style="display:inline-block;padding:12px 20px;font-size:14px;font-weight:600;color:${textColor};text-decoration:none;">
+        ${escapeHtml(params.label)}
+      </a>
+    </td>
+  </tr>
+</table>`;
 }
 
 export interface ContactDropNotificationParams {
@@ -111,7 +154,7 @@ export interface ContactDropNotificationParams {
 }
 
 /**
- * Renders the zero-key notification email for an Account-to-Account X25519 Contact Drop.
+ * Renders the zero-key notification email for a Verified Contacts encrypted delivery.
  */
 export function renderContactDropNotificationEmail(
   params: ContactDropNotificationParams,
@@ -126,42 +169,38 @@ export function renderContactDropNotificationEmail(
     : "Gateward";
 
   const burnHtml = params.burnAfterView
-    ? `<p style="margin:0 0 18px 0;padding:10px 12px;border:1px solid #F59E0B;background-color:#18181B;border-radius:6px;font-size:12px;color:#FDE68A;">Burn After Viewing is enabled: this payload self-destructs immediately after you decrypt it.</p>`
+    ? `<p style="margin:0 0 16px 0;padding:10px 12px;border:1px solid #FDE68A;background-color:#FFFBEB;border-radius:8px;font-size:13px;line-height:1.5;color:#92400E;">This delivery deletes automatically right after you open it.</p>`
     : "";
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: params.orgName,
     brandAccentHex: params.brandAccentHex,
-    eyebrow: "Direct X25519 Contact Drop",
-    heading: "You received an encrypted contact drop",
+    eyebrow: "Private contact delivery",
+    heading: "You received a private encrypted delivery",
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        <strong style="color:#FAFAFA;">${senderLabel}</strong> sent an end-to-end encrypted drop directly to your Verified Contacts inbox. No decryption keys were included in this email.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        <strong style="color:#0A2540;">${senderLabel}</strong> sent private files or a message directly to your Gateward inbox. No decryption keys were included in this email.
       </p>
       ${burnHtml}
-      <p style="margin:0 0 20px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#A1A1AA;">
-        Expires: ${escapeHtml(expiryLabel)}
+      <p style="margin:0 0 18px 0;font-size:13px;color:#64748B;">
+        Expires: <strong style="color:#0A2540;">${escapeHtml(expiryLabel)}</strong>
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${safeAccent};">
-            <a href="${escapeHtml(safeInboxUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#09090B;text-decoration:none;">
-              Open Contacts Inbox
-            </a>
-          </td>
-        </tr>
-      </table>`,
+      ${renderPrimaryCtaButton({
+        href: safeInboxUrl,
+        label: "Open inbox",
+        accentHex: safeAccent,
+      })}`,
     footerNote:
-      "Sign in to your Gateward account and unlock your X25519 identity key locally in your browser to decrypt.",
+      "Sign in and unlock your workspace keys in your browser to view this delivery.",
   });
 
   const text = [
-    `${orgTitle}: New Direct Contact Drop`,
+    `${orgTitle}: New private delivery`,
     "",
-    `${params.senderEmail} sent an encrypted drop to your Verified Contacts inbox.`,
-    "No decryption keys are included in this notification.",
+    `${params.senderEmail} sent private files or a message to your Gateward inbox.`,
+    "No decryption keys are included in this email.",
     params.burnAfterView
-      ? "Burn After Viewing is enabled: it will self-destruct immediately after decryption."
+      ? "Burn After Viewing is enabled: this delivery deletes immediately after you view it."
       : "",
     `Expires: ${expiryLabel}`,
     `Open inbox: ${safeInboxUrl}`,
@@ -189,8 +228,7 @@ export interface SplitKeyHandoffEmailParams {
 }
 
 /**
- * Renders the Split-Key ("Two-Key Turn") handoff email containing `/d/[id]#<KeyA>`.
- * KeyB stays on the server and requires 6-digit email OTP verification on reveal.
+ * Renders the email delivery notification with 6-digit email verification code protection.
  */
 export function renderSplitKeyHandoffEmail(
   params: SplitKeyHandoffEmailParams,
@@ -206,50 +244,47 @@ export function renderSplitKeyHandoffEmail(
 
   const warnings: string[] = [];
   if (params.burnAfterView) {
-    warnings.push("Burn After Viewing is enabled (single reveal only).");
+    warnings.push("Deletes immediately after viewing (single view only).");
   }
   if (params.pinRequired) {
-    warnings.push("The sender also attached an out-of-band 2FA PIN.");
+    warnings.push("The sender also requires an access PIN.");
   }
 
   const warningHtml =
     warnings.length > 0
-      ? `<p style="margin:0 0 16px 0;padding:10px 12px;border:1px solid #F59E0B;background-color:#18181B;border-radius:6px;font-size:12px;color:#FDE68A;">${escapeHtml(warnings.join(" "))}</p>`
+      ? `<p style="margin:0 0 16px 0;padding:10px 12px;border:1px solid #FDE68A;background-color:#FFFBEB;border-radius:8px;font-size:13px;line-height:1.5;color:#92400E;">${escapeHtml(warnings.join(" "))}</p>`
       : "";
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: params.orgName,
     brandAccentHex: params.brandAccentHex,
-    eyebrow: "Split-Key Protected Handoff",
-    heading: "You have a zero-knowledge encrypted transfer waiting",
+    eyebrow: "Private delivery",
+    heading: "You have a private message or files waiting",
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        <strong style="color:#FAFAFA;">${senderLabel}</strong> shared an encrypted transfer with you. This link carries only half of the decryption key; you will verify your email with a 6-digit code before decryption unlocks.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        <strong style="color:#0A2540;">${senderLabel}</strong> shared something privately with you. Open the link below and confirm your email address with a 6-digit code to view it.
       </p>
       ${warningHtml}
-      <p style="margin:0 0 20px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#A1A1AA;">
-        Expires: ${escapeHtml(expiryLabel)}
+      <p style="margin:0 0 18px 0;font-size:13px;color:#64748B;">
+        Expires: <strong style="color:#0A2540;">${escapeHtml(expiryLabel)}</strong>
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
-        <tr>
-          <td style="border-radius:6px;background-color:${safeAccent};">
-            <a href="${escapeHtml(safeHandoffUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#09090B;text-decoration:none;">
-              Verify Email &amp; Decrypt
-            </a>
-          </td>
-        </tr>
-      </table>
-      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#71717A;word-break:break-all;">
+      ${renderPrimaryCtaButton({
+        href: safeHandoffUrl,
+        label: "Verify email and open",
+        accentHex: safeAccent,
+        marginBottomPx: 18,
+      })}
+      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#64748B;word-break:break-all;">
         Direct link: ${escapeHtml(safeHandoffUrl)}
       </p>`,
     footerNote:
-      "Neither this email nor Gateward servers alone contain the complete key to decrypt this payload.",
+      "Everything opens strictly inside your browser. No account is required.",
   });
 
   const text = [
-    `${orgTitle}: Encrypted Transfer from ${params.senderEmail}`,
+    `${orgTitle}: Encrypted handoff from ${params.senderEmail}`,
     "",
-    "Open the link below and confirm your email address with a 6-digit verification code to unlock decryption:",
+    "Open the link below and confirm your email address with a 6-digit verification code to open:",
     safeHandoffUrl,
     "",
     ...warnings,
@@ -274,7 +309,7 @@ export interface RevealOtpEmailParams {
 }
 
 /**
- * Renders the 6-digit email verification OTP email (10-minute TTL).
+ * Renders the 6-digit email verification code email (10-minute TTL).
  */
 export function renderRevealOtpEmail(
   params: RevealOtpEmailParams,
@@ -286,29 +321,29 @@ export function renderRevealOtpEmail(
     ? `${params.orgName.trim()} via Gateward`
     : "Gateward";
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: params.orgName,
     brandAccentHex: params.brandAccentHex,
-    eyebrow: "Email Verification Code",
-    heading: "Confirm your email to unlock decryption",
+    eyebrow: "Verification code",
+    heading: "Enter this code to open your delivery",
     bodyHtml: `
-      <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        Enter the 6-digit verification code below on the Gateward reveal page to release the server key share and decrypt your payload locally.
+      <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#475569;">
+        Enter the 6-digit code below on the Gateward page to confirm your email address and unlock your files.
       </p>
-      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #27272A;background-color:#09090B;border-radius:6px;text-align:center;">
+      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #E2E8F0;background-color:#F7F9FC;border-radius:10px;text-align:center;">
         <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.28em;color:${safeAccent};">
           ${safeOtp}
         </span>
       </div>
-      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#A1A1AA;">
-        This code expires in 10 minutes and becomes invalid after 5 failed attempts.
+      <p style="margin:0;font-size:13px;color:#64748B;">
+        This code expires in 10 minutes and locks after 5 incorrect attempts.
       </p>`,
     footerNote:
-      "If you did not request this verification code, you may ignore this email.",
+      "If you did not request this code, you can safely ignore this email.",
   });
 
   const text = [
-    `${orgTitle}: Verification Code`,
+    `${orgTitle}: Verification code`,
     "",
     `Your 6-digit Gateward verification code is: ${params.otpCode}`,
     "This code expires in 10 minutes.",
@@ -332,7 +367,7 @@ export interface OrgInviteEmailParams {
 }
 
 /**
- * Renders the zero-secret organization membership invitation notification email.
+ * Renders the organization membership invitation email.
  */
 export function renderOrgInviteEmail(
   params: OrgInviteEmailParams,
@@ -344,33 +379,29 @@ export function renderOrgInviteEmail(
   const safeInviter = escapeHtml(params.inviterEmail);
   const safeRole = escapeHtml(params.role);
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: params.organizationName,
     brandAccentHex: params.brandAccentHex,
-    eyebrow: "Team Organization Invitation",
+    eyebrow: "Team invitation",
     heading: `Join ${safeOrg} on Gateward`,
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        <strong style="color:#FAFAFA;">${safeInviter}</strong> invited you to join <strong style="color:#FAFAFA;">${safeOrg}</strong> as a team <strong style="color:#FAFAFA;">${safeRole}</strong>. No encryption keys were shared in this message.
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#475569;">
+        <strong style="color:#0A2540;">${safeInviter}</strong> invited you to join <strong style="color:#0A2540;">${safeOrg}</strong> as <strong style="color:#0A2540;">${safeRole}</strong>.
       </p>
-      <p style="margin:0 0 20px 0;font-size:13px;line-height:1.5;color:#A1A1AA;">
-        Once accepted, external uploaders to your organization&apos;s Team Dropboxes will encrypt files directly to your X25519 identity key.
+      <p style="margin:0 0 20px 0;font-size:13px;line-height:1.5;color:#64748B;">
+        Once you accept, you can receive and open encrypted files sent to your team workspace.
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${safeAccent};">
-            <a href="${escapeHtml(safeTeamUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#09090B;text-decoration:none;">
-              Review Invitation
-            </a>
-          </td>
-        </tr>
-      </table>`,
+      ${renderPrimaryCtaButton({
+        href: safeTeamUrl,
+        label: "Review invitation",
+        accentHex: safeAccent,
+      })}`,
     footerNote:
-      "Sign in to your Gateward account to accept or decline this organization invitation.",
+      "Sign in to your Gateward account to accept or decline this invitation.",
   });
 
   const text = [
-    `${params.organizationName} via Gateward: Team Invitation`,
+    `${params.organizationName} via Gateward: Team invitation`,
     "",
     `${params.inviterEmail} invited you to join ${params.organizationName} as ${params.role}.`,
     "No encryption keys or secrets are included in this email.",
@@ -392,39 +423,35 @@ export interface PasswordResetEmailParams {
 
 /**
  * Renders the single-use 30-minute Password Reset + Fresh Key Rotation email.
- * The token stays inside the URL `#fragment` so servers/referrers never log it.
  */
 export function renderPasswordResetEmail(
   params: PasswordResetEmailParams,
 ): EmailMessage {
   const safeResetUrl = assertSafeHttpUrl(params.resetUrl);
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Account Password Reset",
+    eyebrow: "Password reset",
     heading: "Reset your Gateward password with fresh encryption keys",
     bodyHtml: `
-      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        We received a request to reset your Gateward password. Because Gateward cannot read or recover your existing encryption keys without your password, Passkey, or Recovery Key, completing this reset generates a fresh identity keypair.
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#475569;">
+        We received a request to reset your Gateward password. Because Gateward cannot read your saved encryption keys without your password, Passkey, or Recovery Key, completing this reset creates a fresh identity keypair.
       </p>
-      <p style="margin:0 0 18px 0;padding:10px 12px;border:1px solid #F59E0B;background-color:#18181B;border-radius:6px;font-size:12px;line-height:1.5;color:#FDE68A;">
-        Your account, teams, billing plan, and Dropbox links remain intact. Unread inbox items encrypted to your previous key will no longer be decryptable.
+      <p style="margin:0 0 18px 0;padding:10px 12px;border:1px solid #FDE68A;background-color:#FFFBEB;border-radius:8px;font-size:13px;line-height:1.5;color:#92400E;">
+        Your account, teams, billing plan, and upload links stay intact. Older unopened inbox deliveries encrypted to your previous key can no longer be opened.
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
-        <tr>
-          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
-            <a href="${escapeHtml(safeResetUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              Reset Password &amp; Rotate Keys
-            </a>
-          </td>
-        </tr>
-      </table>
-      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#A1A1AA;">
+      ${renderPrimaryCtaButton({
+        href: safeResetUrl,
+        label: "Reset password",
+        accentHex: DEFAULT_BRAND_ACCENT,
+        marginBottomPx: 18,
+      })}
+      <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
         This single-use link expires in 30 minutes.
       </p>`,
     footerNote:
-      "If you did not request a password reset, you can safely ignore this email. Your existing keys have not changed.",
+      "If you did not request a password reset, you can safely ignore this email. Nothing has changed.",
   });
 
   const text = [
@@ -433,8 +460,8 @@ export function renderPasswordResetEmail(
     "Open the single-use link below within 30 minutes to set a new password and generate a fresh identity keypair:",
     safeResetUrl,
     "",
-    "What stays intact: your account, teams, billing plan, and Dropbox links.",
-    "What changes: unread items encrypted to your previous identity key cannot be decrypted.",
+    "What stays intact: your account, teams, billing plan, and upload links.",
+    "What changes: unread items encrypted to your previous key cannot be decrypted.",
     "",
     "If you did not request this reset, ignore this email.",
   ].join("\n");
@@ -460,29 +487,26 @@ export function renderEmailChangeVerificationEmail(
 ): EmailMessage {
   const safeVerifyUrl = assertSafeHttpUrl(params.verifyUrl);
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Email Address Verification",
+    eyebrow: "Email verification",
     heading: "Confirm your new Gateward email address",
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        Click below to confirm changing your Gateward sign-in email address to <strong style="color:#FAFAFA;">${escapeHtml(params.to)}</strong>.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        Click below to confirm changing your Gateward sign-in email address to <strong style="color:#0A2540;">${escapeHtml(params.to)}</strong>.
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
-        <tr>
-          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
-            <a href="${escapeHtml(safeVerifyUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              Confirm Email Address
-            </a>
-          </td>
-        </tr>
-      </table>
-      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#A1A1AA;">
-        This single-use verification link expires in 30 minutes. Your encryption keys remain unchanged.
+      ${renderPrimaryCtaButton({
+        href: safeVerifyUrl,
+        label: "Confirm email address",
+        accentHex: DEFAULT_BRAND_ACCENT,
+        marginBottomPx: 18,
+      })}
+      <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
+        This single-use link expires in 30 minutes. Your saved workspace keys stay unchanged.
       </p>`,
     footerNote:
-      "If you did not request an email address change on Gateward, you may ignore this message.",
+      "If you did not request an email address change on Gateward, you can ignore this message.",
   });
 
   const text = [
@@ -491,7 +515,7 @@ export function renderEmailChangeVerificationEmail(
     `Confirm changing your Gateward email address to ${params.to} by opening this single-use link within 30 minutes:`,
     safeVerifyUrl,
     "",
-    "Your encryption keys remain unchanged.",
+    "Your saved workspace keys stay unchanged.",
   ].join("\n");
 
   return {
@@ -510,7 +534,7 @@ export interface TransferViewedNotificationParams {
 }
 
 /**
- * Renders a zero-knowledge activity email when a transfer is revealed by a recipient.
+ * Renders an activity email when a transfer is opened by a recipient.
  */
 export function renderTransferViewedNotificationEmail(
   params: TransferViewedNotificationParams,
@@ -518,32 +542,28 @@ export function renderTransferViewedNotificationEmail(
   const safeDashboardUrl = assertSafeHttpUrl(params.dashboardUrl);
   const shortId = escapeHtml(params.transferId.slice(0, 8));
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Transfer Activity",
-    heading: "Your encrypted transfer was viewed",
+    eyebrow: "Activity update",
+    heading: "Your delivery was opened",
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        Transfer <strong style="color:#FAFAFA;">#${shortId}</strong> was just revealed by a recipient.${params.burnAfterView ? " Burn After Viewing was enabled, so the payload is now marked for destruction." : ""}
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        Transfer <strong style="color:#0A2540;">#${shortId}</strong> was just opened by a recipient.${params.burnAfterView ? " Auto-delete after viewing was enabled, so it is now scheduled for permanent removal." : ""}
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
-            <a href="${escapeHtml(safeDashboardUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              Open Workspace
-            </a>
-          </td>
-        </tr>
-      </table>`,
+      ${renderPrimaryCtaButton({
+        href: safeDashboardUrl,
+        label: "Open workspace",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
     footerNote:
-      "Manage email alerts anytime in Settings -> Account & Preferences.",
+      "Manage email alerts anytime in Settings.",
   });
 
   const text = [
-    "Gateward: Your encrypted transfer was viewed",
+    "Gateward: Your delivery was opened",
     "",
-    `Transfer #${params.transferId.slice(0, 8)} was revealed.${params.burnAfterView ? " Burn After Viewing was enabled." : ""}`,
+    `Transfer #${params.transferId.slice(0, 8)} was opened.${params.burnAfterView ? " Auto-delete after viewing was enabled." : ""}`,
     `Open workspace: ${safeDashboardUrl}`,
   ].join("\n");
 
@@ -562,7 +582,7 @@ export interface DropboxSubmissionNotificationParams {
 }
 
 /**
- * Renders a zero-knowledge activity email when a new encrypted Dropbox submission arrives.
+ * Renders an activity email when a new encrypted Dropbox submission arrives.
  */
 export function renderDropboxSubmissionNotificationEmail(
   params: DropboxSubmissionNotificationParams,
@@ -570,33 +590,29 @@ export function renderDropboxSubmissionNotificationEmail(
   const safeUrl = assertSafeHttpUrl(params.dropboxesUrl);
   const safeTitle = escapeHtml(params.dropboxTitle);
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Dropbox Submission",
-    heading: "New encrypted submission received",
+    eyebrow: "Upload received",
+    heading: "New private upload received",
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        Someone uploaded an encrypted submission to <strong style="color:#FAFAFA;">${safeTitle}</strong>. Unlock your vault locally in your browser to inspect and decrypt it.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        Someone submitted encrypted files to <strong style="color:#0A2540;">${safeTitle}</strong>. Open your workspace to review and download them.
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
-            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              Open Dropboxes
-            </a>
-          </td>
-        </tr>
-      </table>`,
+      ${renderPrimaryCtaButton({
+        href: safeUrl,
+        label: "Open dropboxes",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
     footerNote:
-      "Manage email alerts anytime in Settings -> Account & Preferences.",
+      "Manage email alerts anytime in Settings.",
   });
 
   const text = [
-    "Gateward: New encrypted Dropbox submission",
+    "Gateward: New private upload received",
     "",
-    `A new encrypted submission arrived in "${params.dropboxTitle}".`,
-    `Open Dropboxes: ${safeUrl}`,
+    `A new encrypted upload arrived in "${params.dropboxTitle}".`,
+    `Open dropboxes: ${safeUrl}`,
   ].join("\n");
 
   return {
@@ -614,41 +630,37 @@ export interface RoomItemNotificationParams {
 }
 
 /**
- * Renders a zero-knowledge activity email when a participant posts in an Exchange Room.
+ * Renders an activity email when a participant posts in an Exchange Room.
  */
 export function renderRoomItemNotificationEmail(
   params: RoomItemNotificationParams,
 ): EmailMessage {
   const safeUrl = assertSafeHttpUrl(params.roomsUrl);
-  const itemLabel = params.itemKind === "file" ? "an encrypted file" : "an encrypted note";
+  const itemLabel = params.itemKind === "file" ? "a new file" : "a new note";
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Exchange Room Activity",
-    heading: "New item in your Exchange Room",
+    eyebrow: "Exchange room update",
+    heading: "New item in your exchange room",
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        A participant added ${escapeHtml(itemLabel)} to one of your active Exchange Rooms. Open your workspace to decrypt and review it.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        A participant added ${escapeHtml(itemLabel)} to one of your active exchange rooms. Open your workspace to view it.
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
-            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              Open Exchange Rooms
-            </a>
-          </td>
-        </tr>
-      </table>`,
+      ${renderPrimaryCtaButton({
+        href: safeUrl,
+        label: "Open exchange rooms",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
     footerNote:
-      "Manage email alerts anytime in Settings -> Account & Preferences.",
+      "Manage email alerts anytime in Settings.",
   });
 
   const text = [
-    "Gateward: New item in your Exchange Room",
+    "Gateward: New item in your exchange room",
     "",
-    `A participant added ${itemLabel} to your Exchange Room.`,
-    `Open Exchange Rooms: ${safeUrl}`,
+    `A participant added ${itemLabel} to your exchange room.`,
+    `Open exchange rooms: ${safeUrl}`,
   ].join("\n");
 
   return {
@@ -675,54 +687,50 @@ export function renderExpiryReminderEmail(params: {
   const expiryText = formatExpiryUtc(params.expiresAtIso);
   const isTransfer = params.targetKind === "transfer";
   const subject = isTransfer
-    ? "Gateward — Reminder: Unviewed encrypted transfer expiring soon"
-    : "Gateward — Reminder: Client dropbox request expiring soon";
+    ? "Gateward — Reminder: Unviewed private transfer expiring soon"
+    : "Gateward — Reminder: File upload link expiring soon";
   const heading = isTransfer
-    ? "Encrypted transfer awaiting pickup"
-    : "Client dropbox awaiting upload";
+    ? "Private delivery waiting to be opened"
+    : "File upload request waiting";
   const intro = isTransfer
-    ? "An encrypted transfer sent to you has not been opened yet and is approaching automatic deletion."
-    : "An encrypted client upload request linked to this email has not received a submission yet and is approaching automatic closure.";
-  const ctaLabel = isTransfer ? "Open Transfer Landing Page" : "Open Upload Dropbox";
+    ? "A private transfer sent to you has not been opened yet and is scheduled for automatic deletion."
+    : "A private file upload request linked to this email has not received a submission yet and is approaching its deadline.";
+  const ctaLabel = isTransfer ? "Open delivery page" : "Open upload page";
   const safeAccent =
-    sanitizeBrandAccentHex(params.brandAccentHex) ?? DEFAULT_BRAND_ACCENT;
+    sanitizeBrandAccentHex(params.brandAccentHex ?? null) ?? DEFAULT_BRAND_ACCENT;
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: params.orgName ?? null,
     brandAccentHex: params.brandAccentHex ?? null,
-    eyebrow: "Automated Expiry Reminder",
+    eyebrow: "Expiration reminder",
     heading,
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
         ${escapeHtml(intro)}
       </p>
-      <p style="margin:0 0 18px 0;font-size:13px;color:#A1A1AA;">
-        Scheduled expiration: <strong style="color:#FFFFFF;">${escapeHtml(expiryText)}</strong>
+      <p style="margin:0 0 18px 0;font-size:13px;color:#64748B;">
+        Scheduled deletion: <strong style="color:#0A2540;">${escapeHtml(expiryText)}</strong>
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${safeAccent};">
-            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              ${escapeHtml(ctaLabel)}
-            </a>
-          </td>
-        </tr>
-      </table>
-      <p style="margin:18px 0 0 0;font-size:12px;line-height:1.5;color:#A1A1AA;">
-        Zero-knowledge notice: Gateward cannot see filenames, contents, or your browser decryption key (#fragment), so this reminder intentionally contains no payload details.
+      ${renderPrimaryCtaButton({
+        href: safeUrl,
+        label: ctaLabel,
+        accentHex: safeAccent,
+      })}
+      <p style="margin:18px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;">
+        Privacy notice: Gateward cannot see filenames, contents, or your browser link key, so this reminder intentionally contains no details.
       </p>`,
     footerNote:
-      "This reminder email address has been permanently scrubbed from Gateward storage.",
+      "Your reminder email address has been cleared from Gateward after sending this notice.",
   });
 
   const text = [
     `Gateward: ${heading}`,
     "",
     intro,
-    `Scheduled expiration: ${expiryText}`,
+    `Scheduled deletion: ${expiryText}`,
     `${ctaLabel}: ${safeUrl}`,
     "",
-    "Zero-knowledge notice: Your decryption key (#fragment) is never stored by Gateward.",
+    "Privacy notice: Gateward never stores file details or your decryption key.",
   ].join("\n");
 
   return {
@@ -750,46 +758,42 @@ export function renderDropboxInviteEmail(params: {
   const safeUrl = assertSafeHttpUrl(params.dropboxUrl);
   const expiryText = formatExpiryUtc(params.expiresAtIso);
   const safeAccent =
-    sanitizeBrandAccentHex(params.brandAccentHex) ?? DEFAULT_BRAND_ACCENT;
+    sanitizeBrandAccentHex(params.brandAccentHex ?? null) ?? DEFAULT_BRAND_ACCENT;
   const senderDisplay = escapeHtml(params.senderEmail);
   const titleDisplay = escapeHtml(params.dropboxTitle);
   const noteBlock = params.customNote?.trim()
-    ? `<p style="margin:0 0 16px 0;padding:12px;border-left:3px solid ${safeAccent};background-color:#18181B;font-size:13px;line-height:1.5;color:#E4E4E7;">${escapeHtml(params.customNote.trim())}</p>`
+    ? `<p style="margin:0 0 16px 0;padding:12px;border-left:3px solid ${safeAccent};background-color:#F8FAFC;border-radius:0 6px 6px 0;font-size:13px;line-height:1.5;color:#334155;">${escapeHtml(params.customNote.trim())}</p>`
     : "";
 
-  const html = wrapDarkEmailLayout({
+  const html = wrapLightEmailLayout({
     orgName: params.orgName ?? null,
     brandAccentHex: params.brandAccentHex ?? null,
-    eyebrow: "Encrypted Upload Request",
+    eyebrow: "Private upload request",
     heading: `Requested files: ${titleDisplay}`,
     bodyHtml: `
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
-        <strong style="color:#FAFAFA;">${senderDisplay}</strong> requested documents via an end-to-end encrypted Gateward dropbox. No account registration is required.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        <strong style="color:#0A2540;">${senderDisplay}</strong> asked you to upload files through a private Gateward link. No account signup is required.
       </p>
       ${noteBlock}
-      <p style="margin:0 0 18px 0;font-size:13px;color:#A1A1AA;">
-        Upload window expires: <strong style="color:#FFFFFF;">${escapeHtml(expiryText)}</strong>
+      <p style="margin:0 0 18px 0;font-size:13px;color:#64748B;">
+        Upload deadline: <strong style="color:#0A2540;">${escapeHtml(expiryText)}</strong>
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-        <tr>
-          <td style="border-radius:6px;background-color:${safeAccent};">
-            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
-              Open Encrypted Upload Link
-            </a>
-          </td>
-        </tr>
-      </table>`,
+      ${renderPrimaryCtaButton({
+        href: safeUrl,
+        label: "Open upload link",
+        accentHex: safeAccent,
+      })}`,
     footerNote:
-      "Every file you select is encrypted inside your browser before transmission.",
+      "Every file you select is encrypted inside your browser before leaving your device.",
   });
 
   const textLines = [
-    `Gateward: Encrypted upload request (${params.dropboxTitle})`,
+    `Gateward: Private upload request (${params.dropboxTitle})`,
     "",
-    `${params.senderEmail} invited you to upload files via Gateward without creating an account.`,
+    `${params.senderEmail} invited you to upload files privately without creating an account.`,
     ...(params.customNote?.trim() ? ["", params.customNote.trim()] : []),
     "",
-    `Expires: ${expiryText}`,
+    `Upload deadline: ${expiryText}`,
     `Open upload link: ${safeUrl}`,
   ];
 

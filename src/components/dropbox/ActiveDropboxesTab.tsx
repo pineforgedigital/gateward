@@ -57,8 +57,8 @@ export function ActiveDropboxesTab({
     return (
       <EmptyState
         icon={<InboxIcon className="h-5 w-5" />}
-        title="No dropboxes created yet"
-        description="Create an inbound encrypted dropbox above to collect documents from clients without accounts."
+        title="No file requests created yet"
+        description="Create a file request above to collect documents from clients without requiring them to sign in."
       />
     );
   }
@@ -105,7 +105,7 @@ export function ActiveDropboxesTab({
                     )}
                     {d.quorumThreshold !== null && d.quorumThreshold >= 2 && (
                       <Badge variant="warning">
-                        {d.quorumThreshold}-of-N Quorum
+                        Team approval ({d.quorumThreshold}-of-N)
                       </Badge>
                     )}
                     {d.listedOnPortal && (

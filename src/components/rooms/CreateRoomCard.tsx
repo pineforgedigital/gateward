@@ -1,0 +1,305 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import type { RoomOrgOption } from "@/app/app/rooms/page";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CopyButton,
+  Input,
+  Select,
+} from "@/components/ui";
+import { formatMatterOptionLabel } from "@/lib/matters/client";
+import type { MatterMetadataPayload } from "@/lib/crypto";
+import type { MatterListItem } from "@/lib/matters/validation";
+import type { RequestTemplateItem } from "@/lib/templates/validation";
+
+interface CreateRoomCardProps {
+  readonly titleInput: string;
+  readonly onTitleChange: (value: string) => void;
+  readonly descInput: string;
+  readonly onDescChange: (value: string) => void;
+  readonly selectedOrgId: string;
+  readonly onOrgChange: (orgId: string) => void;
+  readonly organizations: readonly RoomOrgOption[];
+  readonly selectedMatterId: string;
+  readonly onMatterChange: (matterId: string) => void;
+  readonly initialMatters: readonly MatterListItem[];
+  readonly effectiveDecryptedMatters: Record<string, MatterMetadataPayload>;
+  readonly initialTemplates: readonly RequestTemplateItem[];
+  readonly selectedTemplateId: string;
+  readonly onApplyTemplate: (templateId: string) => void;
+  readonly ttlSeconds: number;
+  readonly onTtlChange: (seconds: number) => void;
+  readonly maxPolicyTtlSeconds: number | null;
+  readonly pinRequiredNotice: boolean;
+  readonly pinInput: string;
+  readonly onPinChange: (value: string) => void;
+  readonly policyClampedNotice: string | null;
+  readonly isCreating: boolean;
+  readonly createdShareUrl: string | null;
+  readonly onCopyError: (msg: string | null) => void;
+  readonly onSubmit: (e: FormEvent<HTMLFormElement>) => void;
+}
+
+export function CreateRoomCard({
+  titleInput,
+  onTitleChange,
+  descInput,
+  onDescChange,
+  selectedOrgId,
+  onOrgChange,
+  organizations,
+  selectedMatterId,
+  onMatterChange,
+  initialMatters,
+  effectiveDecryptedMatters,
+  initialTemplates,
+  selectedTemplateId,
+  onApplyTemplate,
+  ttlSeconds,
+  onTtlChange,
+  maxPolicyTtlSeconds,
+  pinRequiredNotice,
+  pinInput,
+  onPinChange,
+  policyClampedNotice,
+  isCreating,
+  createdShareUrl,
+  onCopyError,
+  onSubmit,
+}: CreateRoomCardProps) {
+  const [showMoreOptions, setShowMoreOptions] = useState(
+    () => Boolean(descInput.trim()),
+  );
+
+  const activeChips: string[] = [];
+  if (pinRequiredNotice) {
+    activeChips.push("Passcode required");
+  } else if (pinInput.trim().length > 0) {
+    activeChips.push("Passcode added");
+  }
+  if (descInput.trim().length > 0) {
+    activeChips.push("Instructions included");
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <p className="text-xs font-medium text-accent">Exchange rooms</p>
+        <CardTitle>Create a private exchange room</CardTitle>
+        <CardDescription>
+          Open a shared encrypted room (<span className="font-mono">/r/[id]</span>)
+          where you and a client can exchange notes and files without creating
+          accounts.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {policyClampedNotice && (
+          <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
+        )}
+        <form onSubmit={onSubmit} className="space-y-4">
+          {(initialTemplates.length > 0 || initialMatters.length > 0) && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {initialTemplates.length > 0 && (
+                <Select
+                  id="room-template"
+                  label="Apply request template (optional)"
+                  value={selectedTemplateId}
+                  onChange={(e) => onApplyTemplate(e.target.value)}
+                >
+                  <option value="">No template (custom room)</option>
+                  {initialTemplates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name}
+                      {tpl.organization_name
+                        ? ` (${tpl.organization_name})`
+                        : ""}
+                    </option>
+                  ))}
+                </Select>
+              )}
+
+              {initialMatters.length > 0 && (
+                <Select
+                  id="room-matter"
+                  label="File under client matter (optional)"
+                  value={selectedMatterId}
+                  onChange={(e) => onMatterChange(e.target.value)}
+                >
+                  <option value="">Standalone room (no matter)</option>
+                  {initialMatters
+                    .filter(
+                      (m) =>
+                        m.status === "active" &&
+                        (m.organization_id ?? "") === selectedOrgId,
+                    )
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {formatMatterOptionLabel(m, effectiveDecryptedMatters)}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Input
+              id="room-title"
+              label="Room title"
+              required
+              maxLength={120}
+              value={titleInput}
+              onChange={(e) => onTitleChange(e.target.value)}
+              placeholder="2026 Tax Audit Docs"
+            />
+
+            <Select
+              id="room-org"
+              label="Who can access"
+              value={selectedOrgId}
+              onChange={(e) => onOrgChange(e.target.value)}
+            >
+              <option value="">Personal room (only you)</option>
+              {organizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  Team: {org.name} ({org.recipients.length} members)
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              id="room-ttl"
+              label="Automatically delete after"
+              value={ttlSeconds}
+              onChange={(e) => onTtlChange(Number(e.target.value))}
+            >
+              <option value={3600}>1 hour</option>
+              <option
+                value={86_400}
+                disabled={maxPolicyTtlSeconds !== null && 86_400 > maxPolicyTtlSeconds}
+              >
+                24 hours
+              </option>
+              <option
+                value={259_200}
+                disabled={maxPolicyTtlSeconds !== null && 259_200 > maxPolicyTtlSeconds}
+              >
+                3 days (Pro/Team)
+              </option>
+              <option
+                value={604_800}
+                disabled={maxPolicyTtlSeconds !== null && 604_800 > maxPolicyTtlSeconds}
+              >
+                7 days (Pro/Team)
+              </option>
+            </Select>
+          </div>
+
+          {pinRequiredNotice && (
+            <Input
+              id="room-pin"
+              label="Required room passcode (6+ characters)"
+              type="password"
+              required
+              minLength={6}
+              value={pinInput}
+              onChange={(e) => onPinChange(e.target.value)}
+              placeholder="Required (6+ characters)"
+              hint="Required by your active template or organization security policy."
+            />
+          )}
+
+          <div className="rounded-md border border-border bg-surface-subtle">
+            <button
+              type="button"
+              aria-expanded={showMoreOptions}
+              onClick={() => setShowMoreOptions((prev) => !prev)}
+              className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface"
+            >
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-fg">
+                  More room options
+                </div>
+                {!showMoreOptions && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {activeChips.length > 0 ? (
+                      activeChips.map((chip) => (
+                        <Badge key={chip} variant="accent" size="sm">
+                          {chip}
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-[11px] text-muted">
+                        Optional passcode lock &amp; client instructions
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+              <span className="text-xs font-medium text-accent">
+                {showMoreOptions ? "Hide options" : "Customize"}
+              </span>
+            </button>
+
+            {showMoreOptions && (
+              <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
+                {!pinRequiredNotice && (
+                  <Input
+                    id="room-pin"
+                    label="Optional room passcode (6+ characters)"
+                    type="password"
+                    value={pinInput}
+                    onChange={(e) => onPinChange(e.target.value)}
+                    placeholder="Optional"
+                  />
+                )}
+
+                <Input
+                  id="room-desc"
+                  label="Instructions for client (optional)"
+                  type="text"
+                  maxLength={500}
+                  value={descInput}
+                  onChange={(e) => onDescChange(e.target.value)}
+                  placeholder="Encrypted instructions shown inside the room"
+                  wrapperClassName={pinRequiredNotice ? "sm:col-span-2" : undefined}
+                />
+              </div>
+            )}
+          </div>
+
+          <Button type="submit" variant="primary" loading={isCreating}>
+            {isCreating ? "Creating room..." : "Create private room"}
+          </Button>
+        </form>
+
+        {createdShareUrl && (
+          <AlertBanner
+            variant="success"
+            title="Room created — share this private room link"
+            action={
+              <CopyButton
+                value={createdShareUrl}
+                label="Copy room link"
+                copiedLabel="Link copied"
+                sensitive
+                autoClearSeconds={30}
+                onError={onCopyError}
+              />
+            }
+          >
+            <span className="break-all font-mono">{createdShareUrl}</span>
+          </AlertBanner>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

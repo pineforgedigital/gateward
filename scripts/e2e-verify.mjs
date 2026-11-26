@@ -731,7 +731,7 @@ async function main() {
   try {
     await waitForServerReady();
     await clearMailpitMessages();
-    console.log(`[1/17] Server ready at ${BASE_URL}`);
+    console.log(`[1/29] Server ready at ${BASE_URL}`);
 
     // 1. Signup + Zero-Knowledge Recovery + Re-Login
     const suffix = Date.now();
@@ -834,7 +834,7 @@ async function main() {
       }),
     });
     assert.equal(loginRes.status, 200);
-    console.log("[2/17] Signup, ECDH account recovery & split-key login passed");
+    console.log("[2/29] Signup, ECDH account recovery & split-key login passed");
 
     // 2. Outbound Magic Link + Bot-Proof Burn After Viewing
     const magicSecret = "magic-link-burn-after-view-payload";
@@ -937,7 +937,7 @@ async function main() {
       ).status,
       410,
     );
-    console.log("[3/17] Outbound magic link, bot-proof GET, & burn purge passed");
+    console.log("[3/29] Outbound magic link, bot-proof GET, & burn purge passed");
 
     // 3. Optional 2FA PIN + 5-Strike Auto-Burn Lockout
     const pinSecret = "pin-protected-2fa-secret";
@@ -1044,7 +1044,7 @@ async function main() {
     );
     assert.equal(strike5.status, 410);
     await assertS3Gone(s3, pinTransferId);
-    console.log("[4/17] 2FA PIN reveal & 5-strike auto-burn lockout passed");
+    console.log("[4/29] 2FA PIN reveal & 5-strike auto-burn lockout passed");
 
     // 4. B2B Branding + Inbound Dropbox + Branded /d & /u CSP Nonces
     // First confirm Free plan denies custom branding, then upgrade Alice to Pro
@@ -1239,7 +1239,7 @@ async function main() {
       ).status,
       200,
     );
-    console.log("[5/17] B2B branding, CSP nonces & inbound X25519 dropbox passed");
+    console.log("[5/29] B2B branding, CSP nonces & inbound X25519 dropbox passed");
 
     // 5. Verified Contacts & Direct Contact Drop + Revocation
     const cReq = await alice.req("/api/contacts/request", {
@@ -1383,7 +1383,7 @@ async function main() {
       ).status,
       403,
     );
-    console.log("[6/17] Verified X25519 contacts, direct drop, & revocation 403 passed");
+    console.log("[6/29] Verified X25519 contacts, direct drop, & revocation 403 passed");
 
     // 6. Sliding-Window Rate Limiting (429 + Retry-After)
     for (let i = 0; i < 10; i++) {
@@ -1439,7 +1439,7 @@ async function main() {
     assert.equal(rlAuth.status, 429);
     assert.equal(rlAuth.headers.get("cache-control"), "no-store");
     assert.ok(Number(rlAuth.headers.get("retry-after")) >= 1);
-    console.log("[7/17] Sliding-window 429 rate limiting passed");
+    console.log("[7/29] Sliding-window 429 rate limiting passed");
 
     // 7. Public routes (CSP nonces + headers) & Reaper cleanup
     for (const p of [
@@ -1468,7 +1468,7 @@ async function main() {
     assert.equal(reaperRes.status, 200);
     const reaperJson = await reaperRes.json();
     assert.ok(reaperJson.rate_limits_purged >= 20);
-    console.log("[8/17] Public CSP headers & reaper cleanup passed");
+    console.log("[8/29] Public CSP headers & reaper cleanup passed");
 
     // 9. Unified Email Delivery: Split-Key Email, OTP Verify, KeyB Shredding, Undo-Send & Contact Drop Notification
     await clearMailpitMessages();
@@ -1863,7 +1863,7 @@ async function main() {
     );
     await assertS3Gone(s3, notifyDropId);
     console.log(
-      "[9/17] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
+      "[9/29] Unified email delivery, Split-Key OTP, Undo-Send & contact notification passed",
     );
 
     // 10. KEK-Encrypted Private Labels & SHA-256 Hash-Chained Audit Log Integrity
@@ -1979,7 +1979,7 @@ async function main() {
     }
 
     console.log(
-      "[10/17] KEK private labels & SHA-256 hash-chained audit verification passed",
+      "[10/29] KEK private labels & SHA-256 hash-chained audit verification passed",
     );
 
     // 11. Multi-File v2 Encrypted Bundle Across 5 MiB Boundary + Selective Extraction + CSP Assertions
@@ -2179,7 +2179,7 @@ async function main() {
       bundleFileC,
     );
     console.log(
-      "[11/17] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
+      "[11/29] Multi-file v2 encrypted bundle across 5 MiB boundary, selective extract & CSP passed",
     );
 
     // 12. SaaS Tiers, Entitlements Enforcement, Local Billing Simulator & /pricing
@@ -2344,7 +2344,7 @@ async function main() {
     assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
 
     console.log(
-      "[12/17] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
+      "[12/29] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
     );
 
     // 13. Organizations, RBAC, Multi-Recipient X25519 Team Dropboxes & Revocation
@@ -2811,7 +2811,7 @@ async function main() {
     );
 
     console.log(
-      "[13/17] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
+      "[13/29] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
     // 14. Public Growth Site (/, /verify, /solutions) & Passkey PRF Vault APIs
@@ -2936,7 +2936,7 @@ async function main() {
     assert.equal(prfCredsAfterDelete.json.credentials.length, 0);
 
     console.log(
-      "[14/17] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
+      "[14/29] Interactive /verify, /solutions, refreshed / & Passkey PRF Vault APIs passed",
     );
 
     // 15. Resumable Multi-GiB Uploads, S3 Chunk Verification, Concurrency Race & Orphan Reaper
@@ -3202,7 +3202,7 @@ async function main() {
     await assertS3Gone(s3, tOrphanId, 1);
 
     console.log(
-      "[15/17] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
+      "[15/29] Resumable chunks, S3 verify, Burn-After-View concurrency race & orphan reaper passed",
     );
 
     // 16. Developer Platform: Scoped API Keys, SSRF Guard, Signed Webhooks & Zero-Knowledge CLI
@@ -3495,7 +3495,7 @@ async function main() {
     }
 
     console.log(
-      "[16/17] Scoped API keys, SSRF guard, signed webhooks & zero-knowledge CLI passed",
+      "[16/29] Scoped API keys, SSRF guard, signed webhooks & zero-knowledge CLI passed",
     );
 
     // 17. Enterprise Governance: Org Policies, Governance Audit Chain, Ed25519 Receipts & Session/Password Lifecycle
@@ -4056,7 +4056,7 @@ async function main() {
     assert.deepEqual(decryptedRotatedLabel, bobLabelPayload);
 
     console.log(
-      "[17/18] Enterprise governance policies, gov audit chain, Ed25519 receipts & session/password lifecycle passed",
+      "[17/29] Enterprise governance policies, gov audit chain, Ed25519 receipts & session/password lifecycle passed",
     );
 
     // 18. Advanced Ephemeral Transfer Workflows (M9):
@@ -4648,7 +4648,7 @@ async function main() {
     assert.deepEqual(m9RecMeta.intakeResponses, boxMetaObj.intakeResponses);
 
     console.log(
-      "[18/18] Advanced workflows (max_downloads race, available_at embargo, structured dropbox intake & X25519 recipient ack) passed",
+      "[18/29] Advanced workflows (max_downloads race, available_at embargo, structured dropbox intake & X25519 recipient ack) passed",
     );
 
     // =========================================================================
@@ -5531,7 +5531,7 @@ async function main() {
       }
 
       console.log(
-        "[19/19] M10 Deep Crypto (2-of-3 Shamir quorum + revocation safety, versioned X25519 key rotation, BYOS S3/R2 isolation & purge) passed",
+        "[19/29] M10 Deep Crypto (2-of-3 Shamir quorum + revocation safety, versioned X25519 key rotation, BYOS S3/R2 isolation & purge) passed",
       );
     }
 
@@ -5948,7 +5948,7 @@ async function main() {
       assert.ok(domTypes.has("domain.deleted"));
 
       console.log(
-        "[20/20] M11 Production Infra (SKIP LOCKED jobs + dead-letter/retry, Stripe HMAC webhooks + idempotency, custom domain tenant isolation & /health+/metrics) passed",
+        "[20/29] M11 Production Infra (SKIP LOCKED jobs + dead-letter/retry, Stripe HMAC webhooks + idempotency, custom domain tenant isolation & /health+/metrics) passed",
       );
     }
 
@@ -6365,7 +6365,7 @@ async function main() {
       assert.ok(workerEmailDelivered);
 
       console.log(
-        "[21/21] M11.5 Production Hardening (Web Crypto PoW + replay lock, CLI dropbox upload/list/burn & zero typeless warning, domain cache invalidation & standalone worker --once) passed",
+        "[21/29] M11.5 Production Hardening (Web Crypto PoW + replay lock, CLI dropbox upload/list/burn & zero typeless warning, domain cache invalidation & standalone worker --once) passed",
       );
     }
 
@@ -7129,7 +7129,7 @@ async function main() {
       }
 
       console.log(
-        "[22/25] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
+        "[22/29] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
       );
     }
 
@@ -7668,7 +7668,7 @@ async function main() {
       assert.equal(survivingCheck.rows[0].room_owner, userB.bundle.id);
 
       console.log(
-        "[23/25] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
+        "[23/29] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
       );
     }
 
@@ -8152,7 +8152,7 @@ async function main() {
       assert.equal(matterBurnedEvents.length, 1);
 
       console.log(
-        "[24/25] M14 Zero-Knowledge Client Matters, Request Templates, Inbound Matter Inheritance & Idempotent Close & Shred passed",
+        "[24/29] M14 Zero-Knowledge Client Matters, Request Templates, Inbound Matter Inheritance & Idempotent Close & Shred passed",
       );
     }
 
@@ -8675,7 +8675,7 @@ async function main() {
       assert.ok(m15UserEventTypes.has("reminder.sent"));
 
       console.log(
-        "[25/25] M15 Branded Firm Portal (/p/[slug] & Custom Domain Root), Cryptographic Attestation & Automated Expiry Reminders passed",
+        "[25/29] M15 Branded Firm Portal (/p/[slug] & Custom Domain Root), Cryptographic Attestation & Automated Expiry Reminders passed",
       );
     }
 
@@ -9112,7 +9112,7 @@ async function main() {
       assert.ok(m16UserEventTypes.has("batch.revoked"));
 
       console.log(
-        "[26/26] M16 Bulk Client Dispatch (Plan Caps, Concurrent Locking, Independent Split-Key Dispatch, Revoke & Burn Remaining, Dropbox Invites & Policy Enforcement) passed",
+        "[26/29] M16 Bulk Client Dispatch (Plan Caps, Concurrent Locking, Independent Split-Key Dispatch, Revoke & Burn Remaining, Dropbox Invites & Policy Enforcement) passed",
       );
     }
 
@@ -9431,7 +9431,7 @@ async function main() {
       assert.ok(m17EventTypes.has("dropbox.slot_reviewed"));
 
       console.log(
-        "[27/27] M17 Smart Client Intake (Checklist Slots, Slot Approval & Locking, Replacement Without max_submissions Lockout, Zero Public Leak & Gov Audit) passed",
+        "[27/29] M17 Smart Client Intake (Checklist Slots, Slot Approval & Locking, Replacement Without max_submissions Lockout, Zero Public Leak & Gov Audit) passed",
       );
     }
 
@@ -9725,7 +9725,7 @@ async function main() {
       assert.equal(m18PolReset.json.policy.enforceWatermarkPreview, false);
 
       console.log(
-        "[28/28] M18 Privacy Tools (Watermarked Previews, Template Defaults, Org Policy Enforcement & Backward Compatibility) passed",
+        "[28/29] M18 Privacy Tools (Watermarked Previews, Template Defaults, Org Policy Enforcement & Backward Compatibility) passed",
       );
     }
 

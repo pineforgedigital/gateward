@@ -726,13 +726,13 @@ export function AuditLogConsole({
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border bg-canvas font-mono text-[11px] text-muted uppercase">
+                    <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
                       <th className="px-4 py-3">Seq</th>
                       <th className="px-4 py-3">Event</th>
                       <th className="px-4 py-3">Transfer</th>
                       <th className="px-4 py-3">Chain</th>
-                      <th className="px-4 py-3">IP Hash</th>
-                      <th className="px-4 py-3">SHA-256 Digest</th>
+                      <th className="px-4 py-3">IP hash</th>
+                      <th className="px-4 py-3">Verification hash</th>
                       <th className="px-4 py-3">Timestamp (UTC)</th>
                     </tr>
                   </thead>
@@ -905,12 +905,12 @@ export function AuditLogConsole({
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border bg-canvas font-mono text-[11px] text-muted uppercase">
+                    <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
                       <th className="px-4 py-3">Seq</th>
                       <th className="px-4 py-3">Event</th>
                       <th className="px-4 py-3">Target</th>
-                      <th className="px-4 py-3">IP Hash</th>
-                      <th className="px-4 py-3">SHA-256 Digest</th>
+                      <th className="px-4 py-3">IP hash</th>
+                      <th className="px-4 py-3">Verification hash</th>
                       <th className="px-4 py-3">Timestamp (UTC)</th>
                     </tr>
                   </thead>

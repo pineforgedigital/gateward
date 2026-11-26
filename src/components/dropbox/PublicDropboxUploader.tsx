@@ -4,6 +4,7 @@ import { useState } from "react";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
   Badge,
@@ -478,38 +479,38 @@ export function PublicDropboxUploader({
         <div className="flex items-center gap-2">
           <Badge variant="accent" size="sm" dot>
             {isQuorum
-              ? `${activeDropbox.quorumThreshold}-of-${activeDropbox.recipients?.length ?? "?"} Shamir Quorum + X25519`
-              : "X25519 + AES-256-GCM DELIVERED"}
+              ? `Team approval required (${activeDropbox.quorumThreshold} of ${activeDropbox.recipients?.length ?? "?"})`
+              : "Uploaded privately"}
           </Badge>
         </div>
         <div className="mt-3 flex items-center gap-2.5">
           <CheckCircleIcon className="h-5 w-5 shrink-0 text-accent" />
           <h1 className="text-xl font-semibold text-fg sm:text-2xl">
-            File encrypted &amp; delivered
+            Files encrypted &amp; delivered
           </h1>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-          Your payload was encrypted locally in your browser to the dropbox
-          recipient keys before upload. Neither Gateward nor storage servers can
-          read it.
+          Your files were protected directly in your browser before upload. Only
+          the authorized recipient{isQuorum ? "s (once approved)" : ""} can open
+          them.
         </p>
 
-        <dl className="mt-6 grid gap-3 rounded-md border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
+        <dl className="mt-6 grid gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
           <div>
-            <dt className="font-mono text-muted uppercase">Dropbox</dt>
+            <dt className="font-medium text-muted">Upload request</dt>
             <dd className="mt-1 font-medium text-fg">{activeDropbox.title}</dd>
           </div>
           <div>
-            <dt className="font-mono text-muted uppercase">Delivery ID</dt>
+            <dt className="font-medium text-muted">Delivery reference</dt>
             <dd className="mt-1 font-mono break-all text-fg">
               {deliveredTransferId}
             </dd>
           </div>
           {lastDeliveredSlotLabel && (
             <div className="sm:col-span-2">
-              <dt className="font-mono text-muted uppercase">Checklist Slot</dt>
+              <dt className="font-medium text-muted">Checklist item</dt>
               <dd className="mt-1 font-medium text-fg">
-                {lastDeliveredSlotLabel} (Marked as uploaded)
+                {lastDeliveredSlotLabel} (Uploaded)
               </dd>
             </div>
           )}
@@ -544,23 +545,20 @@ export function PublicDropboxUploader({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="accent" size="sm" dot>
-                Encrypted File Request
+                Private upload request
               </Badge>
               {isQuorum ? (
                 <Badge variant="info" size="sm">
-                  {activeDropbox.quorumThreshold}-of-
-                  {activeDropbox.recipients?.length ?? "?"} Shamir Quorum Policy
+                  {activeDropbox.quorumThreshold} of{" "}
+                  {activeDropbox.recipients?.length ?? "?"} team members must
+                  approve before opening
                 </Badge>
               ) : activeDropbox.isTeam && activeDropbox.recipients ? (
                 <Badge variant="neutral" size="sm">
-                  Team X25519 ({activeDropbox.recipients.length}{" "}
-                  {activeDropbox.recipients.length === 1 ? "member" : "members"})
+                  Shared with {activeDropbox.recipients.length} team{" "}
+                  {activeDropbox.recipients.length === 1 ? "member" : "members"}
                 </Badge>
-              ) : (
-                <Badge variant="neutral" size="sm">
-                  Personal X25519
-                </Badge>
-              )}
+              ) : null}
             </div>
 
             <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
@@ -568,15 +566,10 @@ export function PublicDropboxUploader({
             </h1>
 
             <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-              No account required. Files and intake answers encrypt locally in
-              your browser using X25519 + AES-256-GCM before upload
-              {activeDropbox.isTeam && activeDropbox.recipients
-                ? ` (wrapped independently for ${activeDropbox.recipients.length} active team ${
-                    activeDropbox.recipients.length === 1 ? "member" : "members"
-                  }${isQuorum ? `; ${activeDropbox.quorumThreshold} approvals required to decrypt` : ""})`
-                : ""}
-              . Max size:{" "}
-              <span className="font-mono font-medium text-fg">
+              No account needed. Select files or scan pages below — everything
+              is protected directly inside your browser before it uploads. Up
+              to{" "}
+              <span className="font-medium text-fg">
                 {formatBytes(activeDropbox.maxSizeBytes)}
               </span>
               .
@@ -711,9 +704,9 @@ export function PublicDropboxUploader({
         )}
 
         {intakeFields.length > 0 && (
-          <div className="space-y-4 rounded-md border border-border bg-surface-subtle p-4">
-            <p className="font-mono text-[11px] font-medium tracking-wider text-muted uppercase">
-              Encrypted Intake Prompts (Zero-Knowledge)
+          <div className="space-y-4 rounded-xl border border-border bg-surface-subtle p-4">
+            <p className="text-xs font-semibold text-fg-secondary">
+              Questions from the sender (protected end-to-end)
             </p>
             {intakeFields.map((field) => {
               const inputId = `intake-${field.key}`;
@@ -811,16 +804,16 @@ export function PublicDropboxUploader({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
             <ShieldIcon className="h-3.5 w-3.5 text-accent" />
-            <span>Auto-expires 24h after upload</span>
+            <span>Files auto-delete 24h after receipt</span>
           </span>
           <Button
             type="submit"
             variant="primary"
             size="lg"
             loading={isUploading}
-            loadingLabel="Encrypting & Uploading..."
+            loadingLabel="Encrypting & uploading..."
             disabled={
               selectedFiles.length === 0 ||
               isUploading ||
@@ -828,10 +821,24 @@ export function PublicDropboxUploader({
             }
           >
             {selectedSlot
-              ? `Encrypt & upload to "${selectedSlot.label}"`
-              : "Encrypt & Deliver"}
+              ? `Send files for "${selectedSlot.label}"`
+              : "Send files securely"}
           </Button>
         </div>
+
+        <SecurityDetailsDisclosure
+          title="How this is protected"
+          summaryHint="Technical details"
+          items={[
+            { label: "Upload portal ID", value: activeDropbox.id, mono: true },
+            {
+              label: "Encryption",
+              value: isQuorum
+                ? `X25519 + ${activeDropbox.quorumThreshold}-of-${activeDropbox.recipients?.length ?? "?"} team approval threshold`
+                : "End-to-end X25519 + AES-256-GCM (5 MiB chunks)",
+            },
+          ]}
+        />
       </form>
 
       <PhoneScanQrModal

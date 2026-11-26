@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
-import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
+import { ActiveDropboxesTab } from "@/components/dropbox/ActiveDropboxesTab";
+import { CreateDropboxCard } from "@/components/dropbox/CreateDropboxCard";
+import { DropboxDecryptedBundlePanel } from "@/components/dropbox/DropboxDecryptedBundlePanel";
+import { InboundSubmissionsTab } from "@/components/dropbox/InboundSubmissionsTab";
+import { QuorumCeremoniesTab } from "@/components/dropbox/QuorumCeremoniesTab";
+import {
+  normalizeChecklistDraftsToPayload,
+  type ChecklistSlotDraft,
+  type DropboxIntakeDraft,
+  type DropboxTabId,
+} from "@/components/dropbox/types";
+import { useDropboxDecryption } from "@/components/dropbox/useDropboxDecryption";
+import { TemplatesManager } from "@/components/templates/TemplatesManager";
 import {
   AlertBanner,
   Badge,
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
   Input,
   KeyIcon,
   LockIcon,
@@ -22,25 +32,6 @@ import {
   UnlockIcon,
   type TabItem,
 } from "@/components/ui";
-import {
-  type BundleFileEntry,
-  combineShares,
-  decodeBase64Url,
-  decryptChunks,
-  decryptMetadata,
-  deriveTransferKeys,
-  encodeBase64Url,
-  extractFileSlices,
-  generateIdentityKeyPair,
-  normalizeTransferFiles,
-  rewrapQuorumShareForCeremony,
-  type ShamirShare,
-  unwrapCeremonyQuorumShare,
-  unwrapMtkForMember,
-  unwrapMtkForRecipient,
-  unwrapQuorumShareForMember,
-  zeroByteBuffers,
-} from "@/lib/crypto";
 import type {
   ChecklistSlotStatus,
   DropboxIntakeField,
@@ -48,29 +39,17 @@ import type {
   InboundTransferSummaryItem,
 } from "@/lib/dropboxes/validation";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
-import type { ActiveOrgOption } from "@/lib/orgs/validation";
-import { classifyPreviewableFile } from "@/lib/preview/policy";
-import { formatBytes } from "@/lib/transfers/format";
-import { TemplatesManager } from "@/components/templates/TemplatesManager";
-import { decryptAccessibleMatterLabels, formatMatterOptionLabel } from "@/lib/matters/client";
+import {
+  decryptAccessibleMatterLabels,
+  formatMatterOptionLabel,
+} from "@/lib/matters/client";
 import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
 import type { MatterListItem } from "@/lib/matters/validation";
+import type { ActiveOrgOption } from "@/lib/orgs/validation";
 import {
   clampTemplateDefaultsWithPolicy,
   type RequestTemplateItem,
 } from "@/lib/templates/validation";
-import { ActiveDropboxesTab } from "@/components/dropbox/ActiveDropboxesTab";
-import { CreateDropboxCard } from "@/components/dropbox/CreateDropboxCard";
-import { InboundSubmissionsTab } from "@/components/dropbox/InboundSubmissionsTab";
-import { QuorumCeremoniesTab } from "@/components/dropbox/QuorumCeremoniesTab";
-import {
-  normalizeChecklistDraftsToPayload,
-  type ChecklistSlotDraft,
-  type DecryptedDropboxBundle,
-  type DropboxIntakeDraft,
-  type DropboxTabId,
-  type TransferCeremonyState,
-} from "@/components/dropbox/types";
 
 interface DropboxesConsoleProps {
   initialDropboxes: DropboxSummaryItem[];
@@ -167,7 +146,6 @@ export function DropboxesConsole({
   >(initialInboundTransfers);
   const [nowMs, setNowMs] = useState(initialNowMs);
 
-  // Create dropbox form state
   const [title, setTitle] = useState(matchedInitTemplate?.name ?? "");
   const [maxSizeBytes, setMaxSizeBytes] = useState<number>(
     planTier === "free" ? 100 * 1024 * 1024 : 512 * 1024 * 1024,
@@ -209,6 +187,14 @@ export function DropboxesConsole({
         }))
       : [],
   );
+  const [showMoreOptions, setShowMoreOptions] = useState<boolean>(
+    Boolean(
+      initClamped &&
+        (initClamped.quorumThreshold !== null ||
+          initClamped.intakeSchema.length > 0 ||
+          initClamped.checklistSlots.length > 0),
+    ),
+  );
   const [reviewBusySlotId, setReviewBusySlotId] = useState<string | null>(null);
   const [replacementModalTarget, setReplacementModalTarget] = useState<{
     dropboxId: string;
@@ -218,32 +204,35 @@ export function DropboxesConsole({
   const [replacementNoteInput, setReplacementNoteInput] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
-
-  // Key unlock & decryption state
-  const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
-  const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
-  const ceremonyKeysRef = useRef<Map<string, Uint8Array<ArrayBuffer>>>(
-    new Map(),
-  );
   const [unlockPassword, setUnlockPassword] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
-  const [decryptingId, setDecryptingId] = useState<string | null>(null);
-  const [decryptProgressLabel, setDecryptProgressLabel] = useState<
-    string | null
-  >(null);
-  const [activeCeremonyTransferId, setActiveCeremonyTransferId] = useState<
-    string | null
-  >(null);
-  const [ceremonyBusyKey, setCeremonyBusyKey] = useState<string | null>(null);
-  const [ceremoniesByTransfer, setCeremoniesByTransfer] = useState<
-    Record<string, TransferCeremonyState>
-  >({});
-  const [decryptedBundle, setDecryptedBundle] =
-    useState<DecryptedDropboxBundle | null>(null);
-  const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
-    null,
-  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const {
+    ceremonyKeysRef,
+    decryptingId,
+    decryptProgressLabel,
+    activeCeremonyTransferId,
+    ceremonyBusyKey,
+    ceremoniesByTransfer,
+    decryptedBundle,
+    previewEntry,
+    setPreviewEntry,
+    wipeDecryptedRam,
+    handleDownloadEntry,
+    handleDownloadAllEntries,
+    handleLoadCeremonies,
+    handleStartCeremony,
+    handleApproveCeremony,
+    handleFinalizeCeremony,
+    handleDecryptSubmission,
+  } = useDropboxDecryption({
+    userId,
+    keysUnlocked,
+    getPrivateKey,
+    setInboundTransfers,
+    setErrorMessage,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -255,47 +244,14 @@ export function DropboxesConsole({
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 30_000);
-
-    const activeDownloadUrls = activeDownloadUrlsRef.current;
-    const ceremonyKeys = ceremonyKeysRef.current;
-    const clearRamBuffers = () => {
-      for (const url of activeDownloadUrls) {
-        URL.revokeObjectURL(url);
-      }
-      activeDownloadUrls.clear();
-      if (decryptedChunksRef.current.length > 0) {
-        zeroByteBuffers(decryptedChunksRef.current);
-        decryptedChunksRef.current = [];
-      }
-      for (const buf of ceremonyKeys.values()) {
-        buf.fill(0);
-      }
-      ceremonyKeys.clear();
-    };
-
-    window.addEventListener("pagehide", clearRamBuffers);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      window.removeEventListener("pagehide", clearRamBuffers);
-      clearRamBuffers();
     };
   }, []);
 
   useEffect(() => {
-    if (!keysUnlocked) {
-      if (decryptedChunksRef.current.length > 0) {
-        zeroByteBuffers(decryptedChunksRef.current);
-        decryptedChunksRef.current = [];
-      }
-      for (const buf of ceremonyKeysRef.current.values()) {
-        buf.fill(0);
-      }
-      ceremonyKeysRef.current.clear();
-      return;
-    }
-
-    if (!userId || initialMatters.length === 0) return;
+    if (!keysUnlocked || !userId || initialMatters.length === 0) return;
     let cancelled = false;
     const kek = getKek();
     (async () => {
@@ -328,15 +284,23 @@ export function DropboxesConsole({
       setScopeOrgId(tpl.organization_id);
       if (selectedMatterId) {
         const curMatter = initialMatters.find((m) => m.id === selectedMatterId);
-        if (curMatter && (curMatter.organization_id ?? "") !== tpl.organization_id) {
+        if (
+          curMatter &&
+          (curMatter.organization_id ?? "") !== tpl.organization_id
+        ) {
           setSelectedMatterId("");
         }
       }
     }
-    const orgPolicy = nextOrgId ? policiesSummary?.byOrgId[nextOrgId] ?? null : null;
+    const orgPolicy = nextOrgId
+      ? policiesSummary?.byOrgId[nextOrgId] ?? null
+      : null;
     const clamped = clampTemplateDefaultsWithPolicy(tpl, orgPolicy);
-    const targetOrg = activeOrganizations.find((o) => o.id === nextOrgId) ?? null;
-    const targetPlanLimits = getPlanLimits(targetOrg ? targetOrg.ownerPlanTier : planTier);
+    const targetOrg =
+      activeOrganizations.find((o) => o.id === nextOrgId) ?? null;
+    const targetPlanLimits = getPlanLimits(
+      targetOrg ? targetOrg.ownerPlanTier : planTier,
+    );
 
     setSelectedTemplateId(tpl.id);
     if (!title.trim()) {
@@ -349,7 +313,10 @@ export function DropboxesConsole({
       setReminderEmail("");
     }
     setMaxSubmissions(
-      Math.max(clamped.maxSubmissions ?? 10, clamped.checklistSlots.length || 1),
+      Math.max(
+        clamped.maxSubmissions ?? 10,
+        clamped.checklistSlots.length || 1,
+      ),
     );
     setQuorumThreshold(clamped.quorumThreshold ?? null);
     setIntakeDrafts(
@@ -367,6 +334,13 @@ export function DropboxesConsole({
         required: s.required,
       })),
     );
+    if (
+      clamped.quorumThreshold !== null ||
+      clamped.intakeSchema.length > 0 ||
+      clamped.checklistSlots.length > 0
+    ) {
+      setShowMoreOptions(true);
+    }
     setPolicyClampedNotice(
       clamped.clampedByPolicy
         ? "Organization security policy tightened expiration defaults from this template."
@@ -449,13 +423,13 @@ export function DropboxesConsole({
       if (res.status === 403 && payload?.error === "PLAN_UPGRADE_REQUIRED") {
         setUpgradeNotice(
           payload.message ??
-            "Upgrade your Gateward plan for additional dropbox capacity.",
+            "Upgrade your Gateward plan for additional file request capacity.",
         );
         return;
       }
 
       if (!res.ok || !payload?.dropbox) {
-        throw new Error(payload?.error ?? "Failed to create dropbox.");
+        throw new Error(payload?.error ?? "Failed to create file request.");
       }
 
       setDropboxes((prev) => [payload.dropbox!, ...prev]);
@@ -469,7 +443,7 @@ export function DropboxesConsole({
       setActiveTab("active");
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Failed to create dropbox.",
+        error instanceof Error ? error.message : "Failed to create file request.",
       );
     } finally {
       setIsCreating(false);
@@ -489,7 +463,7 @@ export function DropboxesConsole({
           error?: string;
         } | null;
         throw new Error(
-          err?.error ?? "Failed to update Firm Portal listing visibility.",
+          err?.error ?? "Failed to update portal visibility.",
         );
       }
 
@@ -502,7 +476,7 @@ export function DropboxesConsole({
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "Failed to update Firm Portal listing visibility.",
+          : "Failed to update portal visibility.",
       );
     }
   }
@@ -517,7 +491,7 @@ export function DropboxesConsole({
         const err = (await res.json().catch(() => null)) as {
           error?: string;
         } | null;
-        throw new Error(err?.error ?? "Failed to close dropbox.");
+        throw new Error(err?.error ?? "Failed to close file request.");
       }
 
       setDropboxes((prev) =>
@@ -529,7 +503,7 @@ export function DropboxesConsole({
       );
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Failed to close dropbox.",
+        error instanceof Error ? error.message : "Failed to close file request.",
       );
     }
   }
@@ -549,20 +523,11 @@ export function DropboxesConsole({
       setUnlockPassword("");
     } catch {
       setErrorMessage(
-        "Could not unlock your private key. Check your account password.",
+        "Could not unlock your account keys. Check your account password.",
       );
     } finally {
       setIsUnlocking(false);
     }
-  }
-
-  function wipeDecryptedRam() {
-    if (decryptedChunksRef.current.length > 0) {
-      zeroByteBuffers(decryptedChunksRef.current);
-      decryptedChunksRef.current = [];
-    }
-    setPreviewEntry(null);
-    setDecryptedBundle(null);
   }
 
   function handleLockKeys() {
@@ -570,515 +535,9 @@ export function DropboxesConsole({
     lockKeys();
   }
 
-  function handleDownloadEntry(entry: BundleFileEntry) {
-    if (!decryptedBundle) return;
-    const slices = extractFileSlices(
-      decryptedBundle.chunks,
-      entry.byteOffset,
-      entry.byteLength,
-    );
-    const blob = new Blob(slices, {
-      type: entry.mimeType || "application/octet-stream",
-    });
-    const objectUrl = URL.createObjectURL(blob);
-    activeDownloadUrlsRef.current.add(objectUrl);
-
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = entry.name;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => {
-      URL.revokeObjectURL(objectUrl);
-      activeDownloadUrlsRef.current.delete(objectUrl);
-    }, 10_000);
-  }
-
-  function handleDownloadAllEntries() {
-    if (!decryptedBundle) return;
-    for (const entry of decryptedBundle.files) {
-      handleDownloadEntry(entry);
-    }
-  }
-
-  async function handleLoadCeremonies(transferId: string) {
-    setActiveCeremonyTransferId(transferId);
-    setErrorMessage(null);
-    setCeremoniesByTransfer((prev) => ({
-      ...prev,
-      [transferId]: {
-        loading: true,
-        error: null,
-        myEnvelope: prev[transferId]?.myEnvelope ?? null,
-        ceremonies: prev[transferId]?.ceremonies ?? [],
-      },
-    }));
-
-    try {
-      const res = await fetch(
-        `/api/transfers/${transferId}/quorum/ceremonies`,
-        { cache: "no-store" },
-      );
-      const data = (await res.json().catch(() => null)) as {
-        error?: string;
-        my_envelope?: TransferCeremonyState["myEnvelope"];
-        ceremonies?: TransferCeremonyState["ceremonies"];
-      } | null;
-
-      if (!res.ok) {
-        throw new Error(data?.error ?? "Failed to load quorum ceremonies.");
-      }
-
-      setCeremoniesByTransfer((prev) => ({
-        ...prev,
-        [transferId]: {
-          loading: false,
-          error: null,
-          myEnvelope: data?.my_envelope ?? null,
-          ceremonies: data?.ceremonies ?? [],
-        },
-      }));
-    } catch (err) {
-      setCeremoniesByTransfer((prev) => ({
-        ...prev,
-        [transferId]: {
-          loading: false,
-          error:
-            err instanceof Error
-              ? err.message
-              : "Failed to load quorum ceremonies.",
-          myEnvelope: prev[transferId]?.myEnvelope ?? null,
-          ceremonies: prev[transferId]?.ceremonies ?? [],
-        },
-      }));
-    }
-  }
-
   function handleOpenQuorumTab(transferId: string) {
     setActiveTab("quorum");
     void handleLoadCeremonies(transferId);
-  }
-
-  async function handleStartCeremony(transferId: string) {
-    setCeremonyBusyKey(`start-${transferId}`);
-    setErrorMessage(null);
-    let ephemeralPriv: Uint8Array<ArrayBuffer> | null = null;
-    try {
-      const kp = await generateIdentityKeyPair();
-      ephemeralPriv = kp.privateKeyPkcs8;
-      const res = await fetch(
-        `/api/transfers/${transferId}/quorum/ceremonies`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ceremony_public_key: encodeBase64Url(kp.publicKey),
-          }),
-        },
-      );
-      const data = (await res.json().catch(() => null)) as {
-        error?: string;
-        ceremony?: { id: string };
-      } | null;
-      if (!res.ok || !data?.ceremony?.id) {
-        throw new Error(data?.error ?? "Failed to initiate quorum ceremony.");
-      }
-      ceremonyKeysRef.current.set(data.ceremony.id, kp.privateKeyPkcs8);
-      ephemeralPriv = null;
-      await handleLoadCeremonies(transferId);
-    } catch (err) {
-      if (ephemeralPriv) ephemeralPriv.fill(0);
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Failed to initiate quorum ceremony.",
-      );
-    } finally {
-      setCeremonyBusyKey(null);
-    }
-  }
-
-  async function handleApproveCeremony(
-    transferId: string,
-    ceremonyId: string,
-    ceremonyPublicKeyB64: string,
-  ) {
-    const myEnv = ceremoniesByTransfer[transferId]?.myEnvelope;
-    const basePriv =
-      getPrivateKey(myEnv?.recipient_key_version) ?? getPrivateKey();
-    if (!basePriv || !userId || !myEnv) {
-      setErrorMessage("Unlock your identity private key above first.");
-      return;
-    }
-
-    setCeremonyBusyKey(`approve-${ceremonyId}`);
-    setErrorMessage(null);
-    let unwrappedShare: ShamirShare | null = null;
-    try {
-      unwrappedShare = await unwrapQuorumShareForMember(
-        decodeBase64Url(myEnv.wrapped_share),
-        decodeBase64Url(myEnv.ephemeral_public_key),
-        basePriv,
-        transferId,
-        userId,
-        myEnv.share_index,
-      );
-      const rewrapped = await rewrapQuorumShareForCeremony(
-        unwrappedShare,
-        decodeBase64Url(ceremonyPublicKeyB64),
-        transferId,
-        ceremonyId,
-        userId,
-      );
-      const res = await fetch(
-        `/api/transfers/${transferId}/quorum/ceremonies/${ceremonyId}/approve`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ephemeral_public_key: encodeBase64Url(rewrapped.ephemeralPublicKey),
-            rewrapped_share: encodeBase64Url(rewrapped.rewrappedShare),
-          }),
-        },
-      );
-      const data = (await res.json().catch(() => null)) as {
-        error?: string;
-      } | null;
-      if (!res.ok) {
-        throw new Error(data?.error ?? "Failed to approve quorum ceremony.");
-      }
-      await handleLoadCeremonies(transferId);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to approve quorum ceremony.",
-      );
-    } finally {
-      if (unwrappedShare) {
-        unwrappedShare.data.fill(0);
-      }
-      setCeremonyBusyKey(null);
-    }
-  }
-
-  async function handleFinalizeCeremony(
-    item: InboundTransferSummaryItem,
-    ceremonyId: string,
-  ) {
-    const ceremonyPrivKey = ceremonyKeysRef.current.get(ceremonyId);
-    const myEnv = ceremoniesByTransfer[item.id]?.myEnvelope;
-    const basePriv =
-      getPrivateKey(myEnv?.recipient_key_version) ?? getPrivateKey();
-    if (!ceremonyPrivKey || !basePriv || !userId) {
-      setErrorMessage(
-        "Ceremony ephemeral key is missing from RAM or vault is locked.",
-      );
-      return;
-    }
-
-    wipeDecryptedRam();
-    setCeremonyBusyKey(`finalize-${ceremonyId}`);
-    setDecryptingId(item.id);
-    setDecryptProgressLabel("Finalizing quorum threshold & gathering shares...");
-    setErrorMessage(null);
-
-    const collectedShares: ShamirShare[] = [];
-    let mtk: Uint8Array<ArrayBuffer> | null = null;
-    try {
-      const res = await fetch(
-        `/api/transfers/${item.id}/quorum/ceremonies/${ceremonyId}/finalize`,
-        { method: "POST" },
-      );
-      const data = (await res.json().catch(() => null)) as {
-        error?: string;
-        transfer_uuid?: string;
-        encrypted_metadata?: string;
-        initiator_envelope?: {
-          ephemeral_public_key: string;
-          wrapped_share: string;
-          share_index: number;
-          recipient_key_version: number;
-        };
-        approvals?: {
-          approver_user_id: string;
-          share_index: number;
-          ephemeral_public_key: string;
-          rewrapped_share: string;
-        }[];
-        download_urls?: string[];
-      } | null;
-
-      if (
-        !res.ok ||
-        !data?.transfer_uuid ||
-        !data.encrypted_metadata ||
-        !data.initiator_envelope ||
-        !Array.isArray(data.approvals) ||
-        !Array.isArray(data.download_urls)
-      ) {
-        throw new Error(
-          data?.error ??
-            `Failed to finalize quorum ceremony (HTTP ${res.status}).`,
-        );
-      }
-
-      const initiatorPriv =
-        getPrivateKey(data.initiator_envelope.recipient_key_version) ?? basePriv;
-      const initiatorShare = await unwrapQuorumShareForMember(
-        decodeBase64Url(data.initiator_envelope.wrapped_share),
-        decodeBase64Url(data.initiator_envelope.ephemeral_public_key),
-        initiatorPriv,
-        data.transfer_uuid,
-        userId,
-        data.initiator_envelope.share_index,
-      );
-      collectedShares.push(initiatorShare);
-
-      for (const approval of data.approvals) {
-        const peerShare = await unwrapCeremonyQuorumShare(
-          decodeBase64Url(approval.rewrapped_share),
-          decodeBase64Url(approval.ephemeral_public_key),
-          ceremonyPrivKey,
-          data.transfer_uuid,
-          ceremonyId,
-          approval.approver_user_id,
-        );
-        collectedShares.push(peerShare);
-      }
-
-      mtk = combineShares(collectedShares);
-      const { metadataKey, payloadKey } = await deriveTransferKeys(
-        mtk,
-        data.transfer_uuid,
-      );
-      const metadata = await decryptMetadata(
-        decodeBase64Url(data.encrypted_metadata),
-        metadataKey,
-        data.transfer_uuid,
-      );
-
-      const urls = data.download_urls;
-      const transferUuid = data.transfer_uuid;
-      async function* fetchQuorumChunks(): AsyncGenerator<Uint8Array> {
-        for (let i = 0; i < urls.length; i++) {
-          const url = urls[i];
-          if (!url) throw new Error(`Missing download URL for chunk ${i}.`);
-          setDecryptProgressLabel(
-            `Downloading & decrypting chunk ${i + 1} of ${urls.length}...`,
-          );
-          const chunkRes = await fetch(url);
-          if (!chunkRes.ok) {
-            throw new Error(
-              `Chunk ${i + 1} download failed (HTTP ${chunkRes.status}).`,
-            );
-          }
-          yield new Uint8Array(await chunkRes.arrayBuffer());
-        }
-      }
-
-      const parts: Uint8Array<ArrayBuffer>[] = [];
-      for await (const part of decryptChunks(fetchQuorumChunks(), {
-        payloadKey,
-        transferUuid,
-        expectedChunkCount: metadata.chunkCount,
-      })) {
-        parts.push(part.plaintext);
-      }
-
-      const files = normalizeTransferFiles(
-        metadata,
-        `inbound-${item.id.slice(0, 8)}`,
-      );
-      decryptedChunksRef.current = parts;
-
-      ceremonyPrivKey.fill(0);
-      ceremonyKeysRef.current.delete(ceremonyId);
-      setActiveCeremonyTransferId(null);
-
-      setInboundTransfers((prev) =>
-        prev.map((t) =>
-          t.id === item.id
-            ? {
-                ...t,
-                downloadCount: t.downloadCount + 1,
-                liveStatus: "viewed",
-              }
-            : t,
-        ),
-      );
-      setDecryptedBundle({
-        transferId: item.id,
-        files,
-        totalSizeBytes: metadata.originalSizeBytes,
-        chunks: parts,
-        ...(metadata.intakeResponses && metadata.intakeResponses.length > 0
-          ? { intakeResponses: metadata.intakeResponses }
-          : {}),
-      });
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Failed to finalize quorum ceremony.",
-      );
-    } finally {
-      for (const s of collectedShares) {
-        s.data.fill(0);
-      }
-      if (mtk) {
-        mtk.fill(0);
-      }
-      setCeremonyBusyKey(null);
-      setDecryptingId(null);
-      setDecryptProgressLabel(null);
-    }
-  }
-
-  async function handleDecryptSubmission(item: InboundTransferSummaryItem) {
-    const privKey = getPrivateKey();
-    if (!privKey) {
-      setErrorMessage("Unlock your identity private key above first.");
-      return;
-    }
-
-    wipeDecryptedRam();
-    setDecryptingId(item.id);
-    setDecryptProgressLabel("Requesting encrypted inbound payload...");
-    setErrorMessage(null);
-
-    let mtk: Uint8Array | null = null;
-    try {
-      const res = await fetch(`/api/transfers/${item.id}/decrypt-inbound`, {
-        method: "POST",
-      });
-
-      if (res.status === 410) {
-        setInboundTransfers((prev) =>
-          prev.map((t) =>
-            t.id === item.id
-              ? { ...t, status: "expired", liveStatus: "expired" }
-              : t,
-          ),
-        );
-        throw new Error("This inbound submission has expired or been burned.");
-      }
-
-      if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(
-          err?.error ?? `Failed to fetch inbound transfer (HTTP ${res.status}).`,
-        );
-      }
-
-      const data = (await res.json()) as {
-        transfer_uuid: string;
-        wrap_mode?: "member" | "recipient";
-        envelope_user_id?: string | null;
-        recipient_key_version?: number;
-        encrypted_metadata: string;
-        ephemeral_public_key: string;
-        wrapped_mtk: string;
-        chunk_count: number;
-        download_urls: string[];
-      };
-
-      const decryptKey = getPrivateKey(data.recipient_key_version) ?? privKey;
-      mtk =
-        data.wrap_mode === "member" && data.envelope_user_id
-          ? await unwrapMtkForMember(
-              decodeBase64Url(data.wrapped_mtk),
-              decodeBase64Url(data.ephemeral_public_key),
-              decryptKey,
-              data.transfer_uuid,
-              data.envelope_user_id,
-            )
-          : await unwrapMtkForRecipient(
-              decodeBase64Url(data.wrapped_mtk),
-              decodeBase64Url(data.ephemeral_public_key),
-              decryptKey,
-              data.transfer_uuid,
-            );
-
-      const { metadataKey, payloadKey } = await deriveTransferKeys(
-        mtk,
-        data.transfer_uuid,
-      );
-
-      const metadata = await decryptMetadata(
-        decodeBase64Url(data.encrypted_metadata),
-        metadataKey,
-        data.transfer_uuid,
-      );
-
-      async function* fetchEncryptedChunks(): AsyncGenerator<Uint8Array> {
-        for (let i = 0; i < data.download_urls.length; i++) {
-          const url = data.download_urls[i];
-          if (!url) {
-            throw new Error(`Missing download URL for chunk ${i}.`);
-          }
-          setDecryptProgressLabel(
-            `Downloading & decrypting chunk ${i + 1} of ${data.download_urls.length}...`,
-          );
-          const chunkRes = await fetch(url);
-          if (!chunkRes.ok) {
-            throw new Error(
-              `Chunk ${i + 1} download failed (HTTP ${chunkRes.status}).`,
-            );
-          }
-          yield new Uint8Array(await chunkRes.arrayBuffer());
-        }
-      }
-
-      const parts: Uint8Array<ArrayBuffer>[] = [];
-      for await (const part of decryptChunks(fetchEncryptedChunks(), {
-        payloadKey,
-        transferUuid: data.transfer_uuid,
-        expectedChunkCount: metadata.chunkCount,
-      })) {
-        parts.push(part.plaintext);
-      }
-
-      const files = normalizeTransferFiles(
-        metadata,
-        `inbound-${item.id.slice(0, 8)}`,
-      );
-      decryptedChunksRef.current = parts;
-
-      setInboundTransfers((prev) =>
-        prev.map((t) =>
-          t.id === item.id
-            ? {
-                ...t,
-                downloadCount: t.downloadCount + 1,
-                liveStatus: "viewed",
-              }
-            : t,
-        ),
-      );
-      setDecryptedBundle({
-        transferId: item.id,
-        files,
-        totalSizeBytes: metadata.originalSizeBytes,
-        chunks: parts,
-        ...(metadata.intakeResponses && metadata.intakeResponses.length > 0
-          ? { intakeResponses: metadata.intakeResponses }
-          : {}),
-      });
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Failed to decrypt inbound submission.",
-      );
-    } finally {
-      if (mtk) {
-        mtk.fill(0);
-      }
-      setDecryptingId(null);
-      setDecryptProgressLabel(null);
-    }
   }
 
   async function handleBurnSubmission(transferId: string) {
@@ -1091,7 +550,7 @@ export function DropboxesConsole({
         const err = (await res.json().catch(() => null)) as {
           error?: string;
         } | null;
-        throw new Error(err?.error ?? "Failed to burn submission.");
+        throw new Error(err?.error ?? "Failed to delete submission.");
       }
 
       setInboundTransfers((prev) =>
@@ -1108,7 +567,7 @@ export function DropboxesConsole({
       );
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Failed to burn submission.",
+        error instanceof Error ? error.message : "Failed to delete submission.",
       );
     }
   }
@@ -1147,7 +606,9 @@ export function DropboxesConsole({
       } | null;
 
       if (!res.ok || !payload?.slot) {
-        throw new Error(payload?.error ?? "Failed to update checklist slot status.");
+        throw new Error(
+          payload?.error ?? "Failed to update document slot status.",
+        );
       }
 
       const updated = payload.slot;
@@ -1184,7 +645,7 @@ export function DropboxesConsole({
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "Failed to review checklist slot.",
+          : "Failed to review document slot.",
       );
     } finally {
       setReviewBusySlotId(null);
@@ -1201,8 +662,12 @@ export function DropboxesConsole({
   const tabItems: TabItem[] = [
     {
       id: "active",
-      label: "Active Dropboxes",
-      badge: <Badge variant="neutral" size="sm">{dropboxes.length}</Badge>,
+      label: "Active Requests",
+      badge: (
+        <Badge variant="neutral" size="sm">
+          {dropboxes.length}
+        </Badge>
+      ),
       content: (
         <ActiveDropboxesTab
           dropboxes={dropboxes}
@@ -1227,7 +692,7 @@ export function DropboxesConsole({
     },
     {
       id: "inbound",
-      label: "Inbound Submissions",
+      label: "Received Files",
       badge: (
         <Badge variant="neutral" size="sm">
           {inboundTransfers.length}
@@ -1255,8 +720,12 @@ export function DropboxesConsole({
     },
     {
       id: "quorum",
-      label: "Quorum Ceremonies",
-      badge: <Badge variant="warning" size="sm">{quorumItems.length}</Badge>,
+      label: "Team Approvals",
+      badge: (
+        <Badge variant="warning" size="sm">
+          {quorumItems.length}
+        </Badge>
+      ),
       content: (
         <QuorumCeremoniesTab
           quorumItems={quorumItems}
@@ -1281,11 +750,18 @@ export function DropboxesConsole({
     {
       id: "templates",
       label: "Templates",
-      badge: <Badge variant="neutral" size="sm">{templates.length}</Badge>,
+      badge: (
+        <Badge variant="neutral" size="sm">
+          {templates.length}
+        </Badge>
+      ),
       content: (
         <TemplatesManager
           initialTemplates={templates}
-          organizations={activeOrganizations.map((o) => ({ id: o.id, name: o.name }))}
+          organizations={activeOrganizations.map((o) => ({
+            id: o.id,
+            name: o.name,
+          }))}
           activeMatterId={selectedMatterId || undefined}
           defaultTargetKind="dropbox"
           onTemplatesChanged={(next) =>
@@ -1301,13 +777,13 @@ export function DropboxesConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="Inbound Collection"
-        title="Zero-Knowledge Dropboxes & Client Intake"
-        description="Generate accountless /u/[id] collection portals bound to your X25519 identity key or team quorum."
+        eyebrow="File Requests"
+        title="Client Dropboxes & Document Intake"
+        description="Create private upload links (/u/[id]) so clients can send documents safely without creating an account."
         actions={
           keysUnlocked ? (
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status="unlocked" label="Identity Key Unlocked" />
+              <StatusBadge status="unlocked" label="Account keys unlocked" />
               <Button
                 type="button"
                 variant="secondary"
@@ -1315,11 +791,11 @@ export function DropboxesConsole({
                 onClick={handleLockKeys}
                 leftIcon={<LockIcon className="h-3.5 w-3.5" />}
               >
-                Lock Keys
+                Lock keys
               </Button>
             </div>
           ) : (
-            <StatusBadge status="locked" label="Identity Key Locked" />
+            <StatusBadge status="locked" label="Account keys locked" />
           )
         }
       />
@@ -1341,7 +817,10 @@ export function DropboxesConsole({
           const nextPolicy = nextOrgId
             ? policiesSummary?.byOrgId[nextOrgId] ?? null
             : null;
-          if (nextPolicy?.maxTtlSeconds && ttlSeconds > nextPolicy.maxTtlSeconds) {
+          if (
+            nextPolicy?.maxTtlSeconds &&
+            ttlSeconds > nextPolicy.maxTtlSeconds
+          ) {
             setTtlSeconds(nextPolicy.maxTtlSeconds);
             setPolicyClampedNotice(
               "Organization security policy capped dropbox expiration lifetime.",
@@ -1442,6 +921,8 @@ export function DropboxesConsole({
         limits={limits}
         isCreating={isCreating}
         upgradeNotice={upgradeNotice}
+        showMoreOptions={showMoreOptions}
+        onToggleMoreOptions={() => setShowMoreOptions((prev) => !prev)}
         onSubmit={(e) => void handleCreateDropbox(e)}
       />
 
@@ -1458,11 +939,11 @@ export function DropboxesConsole({
               <KeyIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-fg">
-                  Unlock your X25519 identity key to decrypt inbound files
+                  Unlock your account keys to open received files
                 </p>
                 <p className="text-xs text-muted">
-                  Your private key is decrypted strictly in browser RAM and
-                  automatically purged when locked or on tab close.
+                  Your key stays inside your browser only and clears
+                  automatically when locked or closed.
                 </p>
               </div>
             </div>
@@ -1476,7 +957,7 @@ export function DropboxesConsole({
                   onClick={openUnlockModal}
                   leftIcon={<UnlockIcon className="h-3.5 w-3.5" />}
                 >
-                  Unlock with Passkey
+                  Unlock with passkey
                 </Button>
               )}
               <form
@@ -1488,8 +969,8 @@ export function DropboxesConsole({
                   required
                   value={unlockPassword}
                   onChange={(e) => setUnlockPassword(e.target.value)}
-                  placeholder="Account password to unlock X25519 key"
-                  aria-label="Account password to unlock X25519 key"
+                  placeholder="Account password"
+                  aria-label="Account password to unlock keys"
                   wrapperClassName="w-64"
                   className="py-1.5 text-xs"
                 />
@@ -1500,7 +981,7 @@ export function DropboxesConsole({
                   loading={isUnlocking}
                   disabled={!accountKeys?.kdfSalt}
                 >
-                  {isUnlocking ? "Unlocking..." : "Unlock Private Key"}
+                  {isUnlocking ? "Unlocking..." : "Unlock keys"}
                 </Button>
               </form>
             </div>
@@ -1520,123 +1001,21 @@ export function DropboxesConsole({
         </Card>
       )}
 
-      {keysUnlocked && decryptedBundle && (
-        <Card className="border-accent/40">
-          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-mono text-xs text-accent">
-                AES-256-GCM integrity verified · {decryptedBundle.files.length}{" "}
-                {decryptedBundle.files.length === 1 ? "file" : "files"} in RAM (
-                {formatBytes(decryptedBundle.totalSizeBytes)})
-              </p>
-              <CardTitle className="mt-0.5 font-mono text-xs text-muted">
-                Transfer {decryptedBundle.transferId}
-              </CardTitle>
-            </div>
-            <div className="flex items-center gap-2">
-              {decryptedBundle.files.length > 1 && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={handleDownloadAllEntries}
-                >
-                  Download All
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={wipeDecryptedRam}
-              >
-                Wipe RAM
-              </Button>
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-3">
-            {decryptedBundle.intakeResponses &&
-              decryptedBundle.intakeResponses.length > 0 && (
-                <dl className="grid gap-3 rounded-md border border-border bg-canvas p-3.5 text-xs sm:grid-cols-2">
-                  {decryptedBundle.intakeResponses.map((resp) => (
-                    <div key={resp.key}>
-                      <dt className="font-mono text-[11px] text-muted uppercase">
-                        {resp.label}
-                      </dt>
-                      <dd className="mt-0.5 whitespace-pre-wrap text-fg">
-                        {resp.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-
-            <ul className="divide-y divide-border rounded-md border border-border bg-canvas">
-              {decryptedBundle.files.map((entry, idx) => {
-                const previewInfo = classifyPreviewableFile(
-                  entry.name,
-                  entry.mimeType,
-                  entry.size,
-                );
-                const canPreview = previewInfo.kind !== "unsupported";
-
-                return (
-                  <li
-                    key={`${entry.name}-${entry.byteOffset}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-fg">{entry.name}</p>
-                      <p className="font-mono text-[11px] text-muted">
-                        {formatBytes(entry.size)}
-                        {canPreview
-                          ? ` · ${previewInfo.label} previewable`
-                          : ""}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {canPreview && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setPreviewEntry(entry)}
-                        >
-                          Preview in RAM
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        onClick={() => handleDownloadEntry(entry)}
-                      >
-                        Download
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-
-      <FilePreviewModal
-        file={keysUnlocked ? previewEntry : null}
-        decryptedChunks={
-          keysUnlocked && decryptedBundle ? decryptedBundle.chunks : null
-        }
-        onClose={() => setPreviewEntry(null)}
-        onDownload={handleDownloadEntry}
+      <DropboxDecryptedBundlePanel
+        keysUnlocked={keysUnlocked}
+        decryptedBundle={decryptedBundle}
+        previewEntry={previewEntry}
+        onSelectPreview={setPreviewEntry}
+        onDownloadEntry={handleDownloadEntry}
+        onDownloadAll={handleDownloadAllEntries}
+        onWipeRam={wipeDecryptedRam}
       />
 
       <Tabs
         items={tabItems}
         value={activeTab}
         onChange={(nextId) => setActiveTab(nextId as DropboxTabId)}
-        ariaLabel="Dropbox Console Sections"
+        ariaLabel="File Request Sections"
       />
 
       <Modal
@@ -1648,13 +1027,13 @@ export function DropboxesConsole({
           }
         }}
         preventClose={Boolean(reviewBusySlotId)}
-        eyebrow="Checklist slot review"
+        eyebrow="Checklist review"
         title={
           replacementModalTarget
             ? `Request replacement for "${replacementModalTarget.slotLabel}"`
             : "Request replacement"
         }
-        description="This lets your client upload a clearer or updated document into this slot without consuming extra submission capacity."
+        description="This lets your client upload a clearer or updated document into this slot without using extra upload capacity."
         footer={
           <div className="flex justify-end gap-2">
             <Button
@@ -1697,7 +1076,8 @@ export function DropboxesConsole({
             placeholder="e.g., Page 2 signature was cut off; please re-scan."
           />
           <p className="text-xs leading-relaxed text-muted">
-            This short note is displayed on the public upload link so your client knows what to fix. Keep it generic and do not include sensitive personal information.
+            This short note is shown on the public upload page so your client
+            knows what to fix. Keep it generic and avoid sensitive details.
           </p>
         </div>
       </Modal>

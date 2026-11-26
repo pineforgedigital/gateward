@@ -35,12 +35,12 @@ export function PortalShell({
           <span className="inline-flex items-center gap-2">
             <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span>
-              Encrypted strictly in your browser · Server never sees plaintext
+              Protected end-to-end in your browser · No account needed
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-fg">
             <LockIcon className="h-3 w-3 text-accent" />
-            <span>Zero-signup portal</span>
+            <span>Private portal</span>
           </span>
         </div>
 
@@ -51,7 +51,7 @@ export function PortalShell({
 
       <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-6 text-xs text-muted">
         <span>Gateward — A Pineforge Digital product</span>
-        <span>Native Web Crypto · AES-256-GCM</span>
+        <span>Protected end-to-end · Automatically deletes on schedule</span>
       </footer>
     </div>
   );
