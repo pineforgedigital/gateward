@@ -18,6 +18,7 @@ import {
   CardTitle,
   EmptyState,
   Input,
+  Modal,
   ProgressBar,
   SectionHeader,
   Select,
@@ -78,6 +79,13 @@ export function TeamConsole({
   >({});
 
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [transferTargetByOrg, setTransferTargetByOrg] = useState<
+    Record<string, string>
+  >({});
+  const [confirmTransferModal, setConfirmTransferModal] = useState<{
+    org: OrganizationSummary;
+    member: OrgMemberItem;
+  } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -239,6 +247,40 @@ export function TeamConsole({
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to update member.",
+      );
+    } finally {
+      setBusyActionId(null);
+    }
+  }
+
+  async function handleTransferOwnership(
+    org: OrganizationSummary,
+    targetMember: OrgMemberItem,
+  ) {
+    setBusyActionId(`transfer-${org.id}`);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/orgs/${org.id}/transfer-ownership`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_member_id: targetMember.id }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error ?? "Failed to transfer ownership.");
+      }
+      setConfirmTransferModal(null);
+      await refreshWorkspace();
+      setStatusMessage(
+        `Transferred organization ownership of ${org.name} to ${targetMember.email}. Your role is now admin.`,
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to transfer ownership.",
       );
     } finally {
       setBusyActionId(null);
@@ -771,6 +813,70 @@ export function TeamConsole({
                         </div>
                       </form>
                     )}
+
+                    {org.myRole === "owner" && (() => {
+                      const eligibleSuccessors = org.members.filter(
+                        (m) =>
+                          m.status === "active" && m.userId !== currentUserId,
+                      );
+                      if (eligibleSuccessors.length === 0) {
+                        return null;
+                      }
+                      const selectedId =
+                        transferTargetByOrg[org.id] ?? eligibleSuccessors[0]!.id;
+                      const selectedMember =
+                        eligibleSuccessors.find((m) => m.id === selectedId) ??
+                        eligibleSuccessors[0]!;
+
+                      return (
+                        <div className="space-y-3 rounded-lg border border-warning/30 bg-warning-soft/50 p-4">
+                          <div>
+                            <h3 className="text-sm font-semibold text-fg">
+                              Transfer organization ownership
+                            </h3>
+                            <p className="mt-0.5 text-xs text-fg-secondary">
+                              Hand primary ownership to another active teammate.
+                              Your role changes to admin and your encrypted key
+                              access stays intact.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-end gap-3">
+                            <Select
+                              id={`transfer-owner-${org.id}`}
+                              label="New owner"
+                              value={selectedMember.id}
+                              onChange={(e) =>
+                                setTransferTargetByOrg((prev) => ({
+                                  ...prev,
+                                  [org.id]: e.target.value,
+                                }))
+                              }
+                              className="w-full sm:w-72"
+                            >
+                              {eligibleSuccessors.map((candidate) => (
+                                <option key={candidate.id} value={candidate.id}>
+                                  {candidate.email} ({candidate.role})
+                                </option>
+                              ))}
+                            </Select>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={busyActionId !== null}
+                              onClick={() =>
+                                setConfirmTransferModal({
+                                  org,
+                                  member: selectedMember,
+                                })
+                              }
+                            >
+                              Transfer ownership...
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ),
               },
@@ -852,6 +958,63 @@ export function TeamConsole({
           })
         )}
       </section>
+
+      <Modal
+        isOpen={confirmTransferModal !== null}
+        onClose={() => {
+          if (!busyActionId) setConfirmTransferModal(null);
+        }}
+        eyebrow="Organization Ownership"
+        title={
+          confirmTransferModal
+            ? `Transfer ownership of ${confirmTransferModal.org.name}`
+            : "Transfer ownership"
+        }
+        description="This immediately promotes the selected member to Owner and changes your role to Admin."
+        preventClose={busyActionId !== null}
+        footer={
+          confirmTransferModal ? (
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busyActionId !== null}
+                onClick={() => setConfirmTransferModal(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                loading={
+                  busyActionId === `transfer-${confirmTransferModal.org.id}`
+                }
+                onClick={() =>
+                  void handleTransferOwnership(
+                    confirmTransferModal.org,
+                    confirmTransferModal.member,
+                  )
+                }
+              >
+                Confirm ownership transfer
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {confirmTransferModal && (
+          <p className="text-sm leading-relaxed text-fg-secondary">
+            New owner:{" "}
+            <strong className="text-fg">
+              {confirmTransferModal.member.email}
+            </strong>
+            . Your encrypted team dropboxes and key access remain active, and you
+            will be able to delete your own account afterward if desired.
+          </p>
+        )}
+      </Modal>
     </div>
   );
 }

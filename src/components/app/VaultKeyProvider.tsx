@@ -73,6 +73,8 @@ export interface AddRotatedIdentityKeyParams {
   createdAt?: string;
 }
 
+export type VaultAutoLockMinutes = 0 | 15 | 60;
+
 interface VaultKeyContextValue {
   userId: string | null;
   accountKeys: VaultAccountKeys | null;
@@ -81,6 +83,8 @@ interface VaultKeyContextValue {
   canUnlockWithPassword: boolean;
   canUnlockWithPasskeyPrf: boolean;
   isUnlocked: boolean;
+  autoLockMinutes: VaultAutoLockMinutes;
+  setAutoLockMinutes: (minutes: VaultAutoLockMinutes) => void;
   isUnlockModalOpen: boolean;
   openUnlockModal: () => void;
   closeUnlockModal: () => void;
@@ -103,6 +107,7 @@ interface VaultKeyProviderProps {
   accountKeys?: VaultAccountKeys | null;
   initialPrfPasskeys?: VaultPrfPasskey[];
   initialKeyVersions?: UserVaultKeyVersion[];
+  initialAutoLockMinutes?: VaultAutoLockMinutes;
 }
 
 export function VaultKeyProvider({
@@ -111,6 +116,7 @@ export function VaultKeyProvider({
   accountKeys = null,
   initialPrfPasskeys = [],
   initialKeyVersions = [],
+  initialAutoLockMinutes = 60,
 }: VaultKeyProviderProps) {
   const privateKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const privateKeysByVersionRef = useRef<Map<number, Uint8Array<ArrayBuffer>>>(
@@ -123,9 +129,12 @@ export function VaultKeyProvider({
     UserVaultKeyVersion[] | null
   >(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [autoLockMinutes, setAutoLockMinutes] =
+    useState<VaultAutoLockMinutes>(initialAutoLockMinutes);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [prfPasskeys, setPrfPasskeys] =
     useState<VaultPrfPasskey[]>(initialPrfPasskeys);
+  const lastActivityRef = useRef<number>(0);
 
   const effectiveAccountKeys = rotatedAccountKeys ?? accountKeys;
   const effectiveKeyVersions = rotatedKeyVersions ?? initialKeyVersions;
@@ -232,6 +241,46 @@ export function VaultKeyProvider({
       window.removeEventListener("pagehide", handlePageHide);
     };
   }, [wipeAllRamKeys]);
+
+  useEffect(() => {
+    if (!isUnlocked || autoLockMinutes === 0) {
+      return;
+    }
+
+    lastActivityRef.current = Date.now();
+    const timeoutMs = autoLockMinutes * 60_000;
+    let lastTouchWriteMs = lastActivityRef.current;
+
+    function recordActivity() {
+      const now = Date.now();
+      if (now - lastTouchWriteMs >= 5_000) {
+        lastActivityRef.current = now;
+        lastTouchWriteMs = now;
+      }
+    }
+
+    function checkIdleTimeout() {
+      if (Date.now() - lastActivityRef.current >= timeoutMs) {
+        wipeAllRamKeys();
+      }
+    }
+
+    window.addEventListener("pointerdown", recordActivity, { passive: true });
+    window.addEventListener("keydown", recordActivity);
+    window.addEventListener("touchstart", recordActivity, { passive: true });
+    window.addEventListener("mousemove", recordActivity, { passive: true });
+    document.addEventListener("visibilitychange", checkIdleTimeout);
+
+    const intervalId = window.setInterval(checkIdleTimeout, 15_000);
+    return () => {
+      window.removeEventListener("pointerdown", recordActivity);
+      window.removeEventListener("keydown", recordActivity);
+      window.removeEventListener("touchstart", recordActivity);
+      window.removeEventListener("mousemove", recordActivity);
+      document.removeEventListener("visibilitychange", checkIdleTimeout);
+      window.clearInterval(intervalId);
+    };
+  }, [autoLockMinutes, isUnlocked, wipeAllRamKeys]);
 
   const refreshPrfPasskeys = useCallback(async () => {
     const res = await fetch("/api/auth/passkeys/prf/credentials", {
@@ -507,6 +556,8 @@ export function VaultKeyProvider({
       canUnlockWithPassword,
       canUnlockWithPasskeyPrf,
       isUnlocked,
+      autoLockMinutes,
+      setAutoLockMinutes,
       isUnlockModalOpen,
       openUnlockModal,
       closeUnlockModal,
@@ -528,6 +579,7 @@ export function VaultKeyProvider({
       canUnlockWithPassword,
       canUnlockWithPasskeyPrf,
       isUnlocked,
+      autoLockMinutes,
       isUnlockModalOpen,
       openUnlockModal,
       closeUnlockModal,

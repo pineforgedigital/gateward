@@ -4,7 +4,7 @@ import { ShieldIcon } from "@/components/ui";
 export function PublicFooter() {
   return (
     <footer className="border-t border-border bg-surface text-xs text-muted">
-      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3 sm:col-span-2 lg:col-span-1">
             <div className="flex items-center gap-2">

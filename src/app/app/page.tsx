@@ -1,4 +1,5 @@
 import { TransfersDashboard } from "@/components/dashboard/TransfersDashboard";
+import { type OnboardingChecklistStatus } from "@/components/dashboard/OnboardingChecklist";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
@@ -38,36 +39,54 @@ export default async function DashboardPage() {
     return null;
   }
 
-  const result = await query<TransferRow>(
-    `SELECT
-       t.id,
-       t.sender_id,
-       t.recipient_id,
-       t.direction,
-       t.delivery_mode,
-       t.email_sent_at,
-       t.encrypted_sender_label,
-       t.chunk_count,
-       t.total_size_bytes,
-       t.burn_after_view,
-       t.max_downloads,
-       t.download_count,
-       t.available_at,
-       t.status,
-       t.expires_at,
-       t.storage_purged_at,
-       t.created_at,
-       ta.ephemeral_public_key AS ack_ephemeral_public_key,
-       ta.encrypted_ack AS ack_encrypted_ack,
-       ta.created_at AS ack_created_at
-     FROM transfers t
-     LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
-     WHERE t.sender_id = $1
-        OR t.recipient_id = $1
-     ORDER BY t.created_at DESC
-     LIMIT 100`,
-    [session.user.id],
-  );
+  const [result, onboardingRes] = await Promise.all([
+    query<TransferRow>(
+      `SELECT
+         t.id,
+         t.sender_id,
+         t.recipient_id,
+         t.direction,
+         t.delivery_mode,
+         t.email_sent_at,
+         t.encrypted_sender_label,
+         t.chunk_count,
+         t.total_size_bytes,
+         t.burn_after_view,
+         t.max_downloads,
+         t.download_count,
+         t.available_at,
+         t.status,
+         t.expires_at,
+         t.storage_purged_at,
+         t.created_at,
+         ta.ephemeral_public_key AS ack_ephemeral_public_key,
+         ta.encrypted_ack AS ack_encrypted_ack,
+         ta.created_at AS ack_created_at
+       FROM transfers t
+       LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
+       WHERE t.sender_id = $1
+          OR t.recipient_id = $1
+       ORDER BY t.created_at DESC
+       LIMIT 100`,
+      [session.user.id],
+    ),
+    query<{
+      emergency_kit_saved_at: Date | null;
+      onboarding_dismissed_at: Date | null;
+      passkey_count: number;
+      sent_count: number;
+    }>(
+      `SELECT
+         u.emergency_kit_saved_at,
+         u.onboarding_dismissed_at,
+         (SELECT COUNT(*)::int FROM passkeys p WHERE p.user_id = u.id) AS passkey_count,
+         (SELECT COUNT(*)::int FROM transfers tr WHERE tr.sender_id = u.id) AS sent_count
+       FROM users u
+       WHERE u.id = $1
+       LIMIT 1`,
+      [session.user.id],
+    ),
+  ]);
 
   const now = new Date();
   const items: DashboardTransferItem[] = result.rows.map((row) => {
@@ -112,22 +131,31 @@ export default async function DashboardPage() {
       createdAt: row.created_at.toISOString(),
       acknowledgement: isAckOwner
         ? {
-            ephemeralPublicKey: encodeBase64Url(
-              new Uint8Array(row.ack_ephemeral_public_key!),
-            ),
-            encryptedAck: encodeBase64Url(
-              new Uint8Array(row.ack_encrypted_ack!),
-            ),
-            createdAt: row.ack_created_at!.toISOString(),
-          }
+          ephemeralPublicKey: encodeBase64Url(
+            new Uint8Array(row.ack_ephemeral_public_key!),
+          ),
+          encryptedAck: encodeBase64Url(
+            new Uint8Array(row.ack_encrypted_ack!),
+          ),
+          createdAt: row.ack_created_at!.toISOString(),
+        }
         : null,
     };
   });
+
+  const onboardingRow = onboardingRes.rows[0];
+  const onboardingStatus: OnboardingChecklistStatus = {
+    emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
+    passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,
+    firstTransferSent: (onboardingRow?.sent_count ?? 0) > 0,
+    dismissed: Boolean(onboardingRow?.onboarding_dismissed_at),
+  };
 
   return (
     <TransfersDashboard
       initialTransfers={items}
       initialNowMs={now.getTime()}
+      onboardingStatus={onboardingStatus}
     />
   );
 }

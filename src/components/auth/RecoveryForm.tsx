@@ -1,11 +1,17 @@
 "use client";
 
+import {
+  startAuthentication,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   AlertBanner,
   Badge,
   Button,
+  buttonStyles,
   Card,
   CardContent,
   CardDescription,
@@ -13,10 +19,13 @@ import {
   CardHeader,
   CardTitle,
   CheckCircleIcon,
+  FingerprintIcon,
   Input,
   KeyIcon,
+  MailIcon,
   ProgressBar,
-  buttonStyles,
+  Tabs,
+  type TabItem,
 } from "@/components/ui";
 import {
   computeRecoveryProof,
@@ -24,13 +33,21 @@ import {
   encodeBase64Url,
   rewrapPrivateKeyWithNewPassword,
 } from "@/lib/crypto";
+import { buildPowHeaders } from "@/lib/security/pow-client";
 
 export function RecoveryForm() {
+  const router = useRouter();
+
+  // Tier 1: Passkey sign-in -> Settings Passkey-assisted password reset
+  const [passkeyEmail, setPasskeyEmail] = useState("");
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+
+  // Tier 2: 256-bit Recovery Key
   const [email, setEmail] = useState("");
   const [recoveryKey, setRecoveryKey] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
   const [stage, setStage] = useState<{
     step: 1 | 2 | 3;
     label: string;
@@ -39,7 +56,62 @@ export function RecoveryForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [recovered, setRecovered] = useState(false);
 
+  // Tier 3: Email Reset Escape Hatch
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSent, setResetSent] = useState(false);
+
   const isWorking = stage !== null;
+
+  async function handlePasskeySignInForReset() {
+    setPasskeyError(null);
+    setPasskeyBusy(true);
+    try {
+      const optionsRes = await fetch("/api/auth/passkeys/login/options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          passkeyEmail.trim()
+            ? { email: passkeyEmail.trim().toLowerCase() }
+            : {},
+        ),
+      });
+      if (!optionsRes.ok) {
+        const err = (await optionsRes.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Unable to start passkey sign-in.");
+      }
+
+      const { challenge_id, options } = (await optionsRes.json()) as {
+        challenge_id: string;
+        options: PublicKeyCredentialRequestOptionsJSON;
+      };
+
+      const assertion = await startAuthentication({ optionsJSON: options });
+      const verifyRes = await fetch("/api/auth/passkeys/login/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challenge_id, response: assertion }),
+      });
+      if (!verifyRes.ok) {
+        const err = (await verifyRes.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Passkey verification failed.");
+      }
+
+      router.push("/app/settings?tab=security&action=passkey-reset");
+      router.refresh();
+    } catch (err) {
+      setPasskeyError(
+        err instanceof Error ? err.message : "Passkey sign-in failed.",
+      );
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
 
   async function handleRecover(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -147,14 +219,47 @@ export function RecoveryForm() {
     }
   }
 
+  async function handleRequestEmailReset(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setResetError(null);
+    setResetBusy(true);
+
+    try {
+      const powHeaders = await buildPowHeaders("password_reset");
+      const res = await fetch("/api/auth/password-reset/request", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...powHeaders,
+        },
+        body: JSON.stringify({ email: resetEmail.trim().toLowerCase() }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Unable to send password reset email.");
+      }
+      setResetSent(true);
+    } catch (err) {
+      setResetError(
+        err instanceof Error
+          ? err.message
+          : "Unable to request password reset.",
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
   if (recovered) {
     return (
       <Card variant="accent" padding="lg">
-        <div className="flex items-center gap-2 font-mono text-xs tracking-widest text-accent uppercase">
+        <div className="flex items-center gap-2 text-xs font-semibold text-accent">
           <CheckCircleIcon className="h-4 w-4" />
-          <span>Keys Re-Wrapped</span>
+          <span>Keys re-wrapped cleanly</span>
         </div>
-        <h1 className="mt-2 text-xl font-semibold text-fg sm:text-2xl">
+        <h1 className="font-display mt-2 text-xl font-semibold text-fg sm:text-2xl">
           Account password updated
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
@@ -166,53 +271,33 @@ export function RecoveryForm() {
             href="/login"
             className={buttonStyles({ variant: "primary", size: "md" })}
           >
-            Sign In with New Password
+            Sign in with new password
           </Link>
         </div>
       </Card>
     );
   }
 
-  return (
-    <Card padding="lg">
-      <div className="mb-5 flex flex-wrap items-center gap-1.5 border-b border-border pb-4 font-mono text-[10px]">
-        <Badge
-          variant={stage?.step === 1 || !stage ? "warning" : "neutral"}
-          size="sm"
-        >
-          1. Challenge
+  const recoveryTabs: TabItem[] = [
+    {
+      id: "recovery-key",
+      label: "Recovery Key",
+      badge: (
+        <Badge variant="success" size="sm">
+          Zero data loss
         </Badge>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <Badge variant={stage?.step === 2 ? "accent" : "neutral"} size="sm">
-          2. Local Re-Wrap
-        </Badge>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <Badge variant={stage?.step === 3 ? "accent" : "neutral"} size="sm">
-          3. Complete
-        </Badge>
-      </div>
-
-      <form onSubmit={handleRecover} className="space-y-5">
-        <CardHeader>
-          <p className="font-mono text-xs tracking-widest text-warning-fg uppercase">
-            Zero-Knowledge Recovery
+      ),
+      content: (
+        <form onSubmit={handleRecover} className="space-y-4">
+          <p className="text-sm text-fg-secondary">
+            Enter the 256-bit Recovery Key from your Emergency Kit to unwrap your
+            vault locally and set a new password with zero data loss.
           </p>
-          <CardTitle>Recover your account keys</CardTitle>
-          <CardDescription>
-            Enter your 256-bit Recovery Key to unwrap your identity private key
-            locally and re-encrypt it under a new password.
-          </CardDescription>
-        </CardHeader>
 
-        <CardContent className="space-y-4">
           <Input
             id="recovery-email"
             type="email"
-            label="Account Email"
+            label="Account email"
             required
             autoComplete="email"
             value={email}
@@ -234,7 +319,7 @@ export function RecoveryForm() {
           <Input
             id="recovery-new-password"
             type="password"
-            label="New Password (12+ characters)"
+            label="New password (12+ characters)"
             required
             minLength={12}
             autoComplete="new-password"
@@ -245,7 +330,7 @@ export function RecoveryForm() {
           <Input
             id="recovery-confirm-password"
             type="password"
-            label="Confirm New Password"
+            label="Confirm new password"
             required
             minLength={12}
             autoComplete="new-password"
@@ -254,10 +339,10 @@ export function RecoveryForm() {
           />
 
           {stage && (
-            <div className="rounded-md border border-border bg-surface-subtle p-3">
+            <div className="rounded-lg border border-border bg-surface-subtle p-3">
               <ProgressBar
                 label={stage.label}
-                detail={`Stage ${stage.step} of 3`}
+                detail={`Step ${stage.step} of 3`}
                 value={stage.value}
               />
             </div>
@@ -266,24 +351,164 @@ export function RecoveryForm() {
           {errorMessage && (
             <AlertBanner variant="danger">{errorMessage}</AlertBanner>
           )}
-        </CardContent>
 
-        <CardFooter>
-          <Link href="/login" className="text-xs text-muted hover:text-fg">
-            Back to sign in
-          </Link>
+          <div className="pt-2">
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              fullWidth
+              loading={isWorking}
+              loadingLabel="Unwrapping & Re-Encrypting..."
+              leftIcon={<KeyIcon className="h-4 w-4" />}
+            >
+              Reset password with Recovery Key
+            </Button>
+          </div>
+        </form>
+      ),
+    },
+    {
+      id: "passkey",
+      label: "Passkey",
+      badge: (
+        <Badge variant="success" size="sm">
+          Zero data loss
+        </Badge>
+      ),
+      content: (
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-fg-secondary">
+            If you enrolled a PRF-compatible Passkey (such as 1Password,
+            hardware FIDO2 keys, or Touch ID / Windows Hello), sign in with
+            your passkey first. Gateward can unwrap your vault locally and let
+            you set a new password with all existing keys intact.
+          </p>
+
+          <Input
+            id="passkey-reset-email"
+            type="email"
+            label="Account email (optional)"
+            autoComplete="email"
+            value={passkeyEmail}
+            onChange={(e) => setPasskeyEmail(e.target.value)}
+            placeholder="you@company.com"
+          />
+
+          {passkeyError && (
+            <AlertBanner
+              variant="danger"
+              onDismiss={() => setPasskeyError(null)}
+            >
+              {passkeyError}
+            </AlertBanner>
+          )}
+
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            fullWidth
+            loading={passkeyBusy}
+            loadingLabel="Waiting for passkey..."
+            leftIcon={<FingerprintIcon className="h-4 w-4" />}
+            onClick={() => void handlePasskeySignInForReset()}
+          >
+            Sign in with Passkey to reset password
+          </Button>
+        </div>
+      ),
+    },
+    {
+      id: "email-reset",
+      label: "Email reset",
+      content: resetSent ? (
+        <div className="space-y-4">
+          <AlertBanner variant="success">
+            If an account exists for <strong>{resetEmail}</strong>, we sent a
+            single-use reset link valid for 30 minutes.
+          </AlertBanner>
+          <p className="text-sm text-fg-secondary">
+            Open the link from your inbox to set a new password and generate a
+            fresh zero-knowledge Emergency Kit.
+          </p>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => void handleRequestEmailReset(e)}
+          className="space-y-4"
+        >
+          <AlertBanner variant="warning" title="Fresh key rotation notice">
+            Because Gateward never stores your password or decryption keys,
+            resetting without your Passkey or Recovery Key creates a brand-new
+            encryption keypair. Your account, teams, billing, and Dropbox links
+            stay intact, while unread items encrypted to your old key cannot be
+            decrypted.
+          </AlertBanner>
+
+          <Input
+            id="email-reset-input"
+            type="email"
+            label="Account email"
+            required
+            autoComplete="email"
+            value={resetEmail}
+            onChange={(e) => setResetEmail(e.target.value)}
+            placeholder="you@company.com"
+          />
+
+          {resetError && (
+            <AlertBanner variant="danger" onDismiss={() => setResetError(null)}>
+              {resetError}
+            </AlertBanner>
+          )}
+
           <Button
             type="submit"
             variant="primary"
             size="md"
-            loading={isWorking}
-            loadingLabel="Unwrapping & Re-Encrypting..."
-            leftIcon={<KeyIcon className="h-3.5 w-3.5" />}
+            fullWidth
+            loading={resetBusy}
+            loadingLabel="Sending reset link..."
+            leftIcon={<MailIcon className="h-4 w-4" />}
           >
-            Reset Password
+            Send password reset email
           </Button>
-        </CardFooter>
-      </form>
+        </form>
+      ),
+    },
+  ];
+
+  return (
+    <Card padding="lg">
+      <CardHeader>
+        <p className="text-xs font-semibold text-accent">Account recovery</p>
+        <CardTitle>Recover access to Gateward</CardTitle>
+        <CardDescription>
+          Choose the option you have available. Passkeys and Recovery Keys
+          preserve all encrypted history; email reset rotates to a fresh keypair.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent className="mt-5">
+        <Tabs
+          items={recoveryTabs}
+          defaultValue="recovery-key"
+          ariaLabel="Password recovery options"
+        />
+      </CardContent>
+
+      <CardFooter className="mt-6">
+        <Link href="/login" className="text-xs font-medium text-muted hover:text-fg">
+          Back to sign in
+        </Link>
+        <Link
+          href="/signup"
+          className="text-xs font-medium text-accent hover:underline"
+        >
+          Create a new account
+        </Link>
+      </CardFooter>
     </Card>
   );
 }

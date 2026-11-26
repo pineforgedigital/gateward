@@ -227,9 +227,9 @@ export function LoginForm() {
             labelAction={
               <Link
                 href="/recovery"
-                className="font-mono text-[11px] text-muted transition-colors hover:text-accent"
+                className="text-xs font-medium text-accent transition-colors hover:underline"
               >
-                Recover with Recovery Key
+                Forgot password?
               </Link>
             }
             required

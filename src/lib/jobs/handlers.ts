@@ -230,6 +230,16 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
 
   await query(`DELETE FROM pow_consumed_nonces WHERE expires_at <= NOW()`);
 
+  await query(
+    `DELETE FROM password_reset_tokens
+     WHERE expires_at <= NOW() OR consumed_at IS NOT NULL`,
+  );
+
+  await query(
+    `DELETE FROM email_change_tokens
+     WHERE expires_at <= NOW() OR consumed_at IS NOT NULL`,
+  );
+
   await query(`DELETE FROM quorum_ceremonies WHERE expires_at <= NOW()`);
 
   // Purge expired/burned exchange rooms & >24h abandoned pending room file items.

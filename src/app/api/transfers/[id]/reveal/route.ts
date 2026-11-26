@@ -10,6 +10,7 @@ import {
 } from "@/lib/storage/s3";
 import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
 import { createAckToken } from "@/lib/transfers/ack-token";
+import { dispatchTransferViewedNotification } from "@/lib/email/notifications";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   MAX_OTP_ATTEMPTS,
@@ -472,6 +473,15 @@ export async function POST(
     outcome.row.chunk_count,
     outcome.row.storage_org_id,
   );
+
+  if (outcome.row.sender_id) {
+    dispatchTransferViewedNotification({
+      request,
+      senderId: outcome.row.sender_id,
+      transferId: outcome.row.id,
+      burnAfterView: outcome.row.burn_after_view,
+    });
+  }
 
   return jsonNoStore({
     transfer_uuid: outcome.row.id,

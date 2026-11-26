@@ -6,6 +6,7 @@ export const POW_PURPOSES = [
   "otp_request",
   "auth_signup",
   "room_access",
+  "password_reset",
 ] as const;
 
 export type PowPurpose = (typeof POW_PURPOSES)[number];

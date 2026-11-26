@@ -28,8 +28,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
               <ShieldIcon className="h-3.5 w-3.5" />
@@ -51,19 +51,25 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                  className={`relative rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                     active
-                      ? "bg-accent-soft text-accent"
+                      ? "bg-accent-soft/75 text-accent"
                       : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-accent"
+                    />
+                  )}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="hidden items-center gap-2.5 md:flex">
+          <div className="hidden items-center gap-2 md:flex">
             {isAuthenticated ? (
               <Link
                 href="/app"

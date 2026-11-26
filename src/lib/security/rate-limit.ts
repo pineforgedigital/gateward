@@ -29,6 +29,11 @@ export const RATE_LIMITS = {
   roomInfo: { prefix: "room_info", maxRequests: 120, windowSeconds: 60 },
   roomAccess: { prefix: "room_access", maxRequests: 20, windowSeconds: 300 },
   roomWrite: { prefix: "room_write", maxRequests: 60, windowSeconds: 300 },
+  passwordResetRequestIp: { prefix: "pw_reset_ip", maxRequests: 5, windowSeconds: 900 },
+  passwordResetRequestEmail: { prefix: "pw_reset_email", maxRequests: 3, windowSeconds: 900 },
+  passwordResetComplete: { prefix: "pw_reset_done", maxRequests: 10, windowSeconds: 900 },
+  emailChangeRequest: { prefix: "email_change_req", maxRequests: 5, windowSeconds: 3600 },
+  accountDelete: { prefix: "acct_delete", maxRequests: 5, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

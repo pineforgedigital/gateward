@@ -1,0 +1,226 @@
+import { z } from "zod";
+import { hashAuthVerifier } from "@/lib/auth/password";
+import { hashOpaqueToken } from "@/lib/auth/tokens";
+import {
+  authVerifierSchema,
+  kdfSaltSchema,
+  wrappedPrivateKeySchema,
+  x25519PublicKeySchema,
+} from "@/lib/auth/validation";
+import { decodeBase64Url } from "@/lib/crypto";
+import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+const completePasswordResetSchema = z.object({
+  token: z.string().trim().min(16).max(256),
+  kdf_salt: kdfSaltSchema,
+  auth_verifier: authVerifierSchema,
+  public_key: x25519PublicKeySchema,
+  encrypted_private_key: wrappedPrivateKeySchema,
+  recovery_encrypted_private_key: wrappedPrivateKeySchema,
+});
+
+export async function POST(request: Request): Promise<Response> {
+  const limited = await enforceIpRateLimit(
+    request,
+    RATE_LIMITS.passwordResetComplete,
+  );
+  if (limited) return limited;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = completePasswordResetSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ??
+          "Invalid password reset completion payload.",
+      },
+      400,
+    );
+  }
+
+  const {
+    token,
+    kdf_salt,
+    auth_verifier,
+    public_key,
+    encrypted_private_key,
+    recovery_encrypted_private_key,
+  } = parsed.data;
+
+  const tokenHash = hashOpaqueToken(token);
+  const newVerifierHash = await hashAuthVerifier(auth_verifier);
+  const saltBuf = Buffer.from(decodeBase64Url(kdf_salt));
+  const pubBuf = Buffer.from(decodeBase64Url(public_key));
+  const encPrivBuf = Buffer.from(decodeBase64Url(encrypted_private_key));
+  const recPrivBuf = Buffer.from(decodeBase64Url(recovery_encrypted_private_key));
+  const ipHash = hashClientIp(request);
+
+  const outcome = await withTransaction(async (client) => {
+    const tokenRes = await client.query<{ id: string; user_id: string }>(
+      `UPDATE password_reset_tokens
+       SET consumed_at = NOW()
+       WHERE token_hash = $1
+         AND consumed_at IS NULL
+         AND expires_at > NOW()
+       RETURNING id, user_id`,
+      [tokenHash],
+    );
+    const resetToken = tokenRes.rows[0];
+    if (!resetToken) {
+      return {
+        ok: false as const,
+        status: 400,
+        error: "Password reset link is invalid, expired, or has already been used.",
+      };
+    }
+
+    const userId = resetToken.user_id;
+    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+
+    const existingKeysRes = await client.query<{
+      version: number;
+      status: string;
+    }>(
+      `SELECT version, status
+       FROM user_keys
+       WHERE user_id = $1
+       ORDER BY version DESC
+       FOR UPDATE`,
+      [userId],
+    );
+    const maxVersion = existingKeysRes.rows[0]?.version ?? 0;
+    const previousVersion =
+      existingKeysRes.rows.find((r) => r.status === "active")?.version ??
+      maxVersion;
+    const nextVersion = maxVersion + 1;
+
+    await client.query(
+      `UPDATE user_keys
+       SET status = 'retired',
+           rotated_at = COALESCE(rotated_at, NOW())
+       WHERE user_id = $1
+         AND status IN ('active', 'decrypt_only')`,
+      [userId],
+    );
+
+    const insertedKeyRes = await client.query<{ id: string; version: number }>(
+      `INSERT INTO user_keys (
+         user_id,
+         version,
+         public_key,
+         encrypted_private_key,
+         recovery_encrypted_private_key,
+         status
+       )
+       VALUES ($1, $2, $3, $4, $5, 'active')
+       RETURNING id, version`,
+      [userId, nextVersion, pubBuf, encPrivBuf, recPrivBuf],
+    );
+    const insertedKey = insertedKeyRes.rows[0]!;
+
+    await client.query(
+      `UPDATE users
+       SET password_verifier_hash = $2,
+           kdf_salt = $3,
+           public_key = $4,
+           encrypted_private_key = $5,
+           recovery_encrypted_private_key = $6,
+           emergency_kit_saved_at = NOW(),
+           recovery_key_rotated_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $1`,
+      [userId, newVerifierHash, saltBuf, pubBuf, encPrivBuf, recPrivBuf],
+    );
+
+    // Clear encrypted sender labels encrypted under the forgotten old password KEK
+    // so subsequent password rotations stay strictly synchronized.
+    await client.query(
+      `UPDATE transfers
+       SET encrypted_sender_label = NULL
+       WHERE (
+         sender_id = $1
+         OR (sender_id IS NULL AND recipient_id = $1)
+       )
+         AND encrypted_sender_label IS NOT NULL`,
+      [userId],
+    );
+
+    const clearedPrfRes = await client.query<{ id: string }>(
+      `UPDATE passkeys
+       SET prf_salt = NULL,
+           prf_wrapped_vault_key = NULL,
+           prf_enrolled_at = NULL
+       WHERE user_id = $1
+         AND prf_wrapped_vault_key IS NOT NULL
+       RETURNING id`,
+      [userId],
+    );
+
+    const revokedSessionsRes = await client.query<{ id: string }>(
+      `DELETE FROM sessions
+       WHERE user_id = $1
+       RETURNING id`,
+      [userId],
+    );
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: userId,
+      actorUserId: userId,
+      eventType: "password.reset_email",
+      targetId: resetToken.id,
+      metadata: {
+        previous_key_version: previousVersion,
+        new_key_version: insertedKey.version,
+        revoked_sessions: revokedSessionsRes.rowCount ?? 0,
+        cleared_prf_count: clearedPrfRes.rowCount ?? 0,
+      },
+      ipHash,
+    });
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: userId,
+      actorUserId: userId,
+      eventType: "identity_key.rotated",
+      targetId: insertedKey.id,
+      metadata: {
+        reason: "email_password_reset",
+        previous_version: previousVersion,
+        new_version: insertedKey.version,
+      },
+      ipHash,
+    });
+
+    return {
+      ok: true as const,
+      keyVersion: insertedKey.version,
+      revokedSessions: revokedSessionsRes.rowCount ?? 0,
+      clearedPrfCount: clearedPrfRes.rowCount ?? 0,
+    };
+  });
+
+  if (!outcome.ok) {
+    return jsonNoStore({ error: outcome.error }, outcome.status);
+  }
+
+  return jsonNoStore({
+    ok: true,
+    key_version: outcome.keyVersion,
+    revoked_sessions: outcome.revokedSessions,
+    cleared_prf_count: outcome.clearedPrfCount,
+  });
+}

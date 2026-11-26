@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import {
+  OnboardingChecklist,
+  type OnboardingChecklistStatus,
+} from "@/components/dashboard/OnboardingChecklist";
 import { TransferDetailDrawer } from "@/components/dashboard/TransferDetailDrawer";
 import {
   AlertBanner,
@@ -84,11 +88,13 @@ function getChannelLabel(item: DashboardTransferItem): string {
 interface TransfersDashboardProps {
   initialTransfers: DashboardTransferItem[];
   initialNowMs: number;
+  onboardingStatus?: OnboardingChecklistStatus;
 }
 
 export function TransfersDashboard({
   initialTransfers,
   initialNowMs,
+  onboardingStatus,
 }: TransfersDashboardProps) {
   const {
     userId,
@@ -284,6 +290,10 @@ export function TransfersDashboard({
           </Link>
         }
       />
+
+      {onboardingStatus && (
+        <OnboardingChecklist initialStatus={onboardingStatus} />
+      )}
 
       {/* KPI Strip */}
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,6 +1,14 @@
 import { headers } from "next/headers";
+import { type VaultAutoLockMinutes } from "@/components/app/VaultKeyProvider";
+import {
+  type AccountPreferencesState,
+  type SoleOwnedOrgSummary,
+} from "@/components/settings/AccountPreferencesPanel";
 import { type PasskeySummary } from "@/components/settings/PasskeyManager";
-import { SettingsConsole } from "@/components/settings/SettingsConsole";
+import {
+  SettingsConsole,
+  type SettingsTabId,
+} from "@/components/settings/SettingsConsole";
 import {
   Card,
   CardContent,
@@ -26,26 +34,57 @@ interface PasskeyRow {
   last_used_at: Date | null;
 }
 
-interface BrandingRow {
+interface AccountSettingsRow {
   org_name: string | null;
   brand_logo_url: string | null;
   brand_accent_hex: string | null;
   has_password_slot: boolean;
+  vault_auto_lock_minutes: number | null;
+  notify_on_transfer_viewed: boolean;
+  notify_on_dropbox_submission: boolean;
+  notify_on_room_item: boolean;
+  emergency_kit_saved_at: Date | null;
+  recovery_key_rotated_at: Date | null;
 }
 
-export default async function SettingsPage() {
+interface SoleOwnedOrgRow {
+  id: string;
+  name: string;
+}
+
+const VALID_TABS = new Set<SettingsTabId>([
+  "preferences",
+  "passkeys",
+  "security",
+  "sessions",
+  "branding",
+]);
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; action?: string }>;
+}) {
   const session = await getCurrentSession();
   if (!session) {
     return null;
   }
 
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const [resolvedSearchParams, nonce] = await Promise.all([
+    searchParams,
+    headers().then((h) => h.get("x-nonce") ?? undefined),
+  ]);
+
+  const rawTab = resolvedSearchParams.tab ?? "";
+  const initialTab: SettingsTabId = VALID_TABS.has(rawTab as SettingsTabId)
+    ? (rawTab as SettingsTabId)
+    : "preferences";
 
   const fingerprint = await computePublicKeyFingerprint(
     decodeBase64Url(session.user.publicKeyBase64Url),
   );
 
-  const [passkeysResult, brandingResult] = await Promise.all([
+  const [passkeysResult, accountResult, soleOwnerResult] = await Promise.all([
     query<PasskeyRow>(
       `SELECT id, label, prf_supported, prf_enrolled_at, created_at, last_used_at
        FROM passkeys
@@ -53,15 +92,38 @@ export default async function SettingsPage() {
        ORDER BY created_at DESC`,
       [session.user.id],
     ),
-    query<BrandingRow>(
+    query<AccountSettingsRow>(
       `SELECT
          org_name,
          brand_logo_url,
          brand_accent_hex,
-         (password_verifier_hash IS NOT NULL AND kdf_salt IS NOT NULL) AS has_password_slot
+         (password_verifier_hash IS NOT NULL AND kdf_salt IS NOT NULL) AS has_password_slot,
+         vault_auto_lock_minutes,
+         notify_on_transfer_viewed,
+         notify_on_dropbox_submission,
+         notify_on_room_item,
+         emergency_kit_saved_at,
+         recovery_key_rotated_at
        FROM users
        WHERE id = $1
        LIMIT 1`,
+      [session.user.id],
+    ),
+    query<SoleOwnedOrgRow>(
+      `SELECT o.id, o.name
+       FROM organizations o
+       JOIN organization_members om ON om.organization_id = o.id
+       WHERE om.user_id = $1
+         AND om.role = 'owner'
+         AND om.status = 'active'
+         AND (
+           SELECT COUNT(*)::int
+           FROM organization_members om2
+           WHERE om2.organization_id = o.id
+             AND om2.role = 'owner'
+             AND om2.status = 'active'
+         ) <= 1
+       ORDER BY o.name ASC`,
       [session.user.id],
     ),
   ]);
@@ -75,11 +137,35 @@ export default async function SettingsPage() {
     lastUsedAt: row.last_used_at ? row.last_used_at.toISOString() : null,
   }));
 
-  const brandingRow = brandingResult.rows[0];
-  const initialBranding = brandingRow
-    ? sanitizeStoredBranding(brandingRow)
+  const accountRow = accountResult.rows[0];
+  const initialBranding = accountRow
+    ? sanitizeStoredBranding(accountRow)
     : { orgName: null, brandLogoUrl: null, brandAccentHex: null };
-  const canChangePassword = brandingRow?.has_password_slot ?? false;
+  const canChangePassword = accountRow?.has_password_slot ?? false;
+
+  const autoLockRaw = accountRow?.vault_auto_lock_minutes;
+  const vaultAutoLockMinutes: VaultAutoLockMinutes =
+    autoLockRaw === 0 || autoLockRaw === 15 || autoLockRaw === 60
+      ? autoLockRaw
+      : 60;
+
+  const initialPreferences: AccountPreferencesState = {
+    vaultAutoLockMinutes,
+    notifyOnTransferViewed: accountRow?.notify_on_transfer_viewed ?? true,
+    notifyOnDropboxSubmission: accountRow?.notify_on_dropbox_submission ?? true,
+    notifyOnRoomItem: accountRow?.notify_on_room_item ?? true,
+    emergencyKitSavedAt: accountRow?.emergency_kit_saved_at
+      ? accountRow.emergency_kit_saved_at.toISOString()
+      : null,
+    recoveryKeyRotatedAt: accountRow?.recovery_key_rotated_at
+      ? accountRow.recovery_key_rotated_at.toISOString()
+      : null,
+  };
+
+  const soleOwnedOrgs: SoleOwnedOrgSummary[] = soleOwnerResult.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+  }));
 
   const previewAccentCss = buildBrandAccentCss(
     initialBranding.brandAccentHex,
@@ -92,41 +178,39 @@ export default async function SettingsPage() {
 
       <SectionHeader
         as="h1"
-        eyebrow="Account & Identity Keys"
+        eyebrow="Account & Security"
         title="Zero-Knowledge Account Settings"
-        description="Manage hardware passkeys, WebAuthn PRF vault unlock, key rotation, active sessions, and custom client portal branding."
+        description="Manage your email address, vault auto-lock preferences, passkeys, Emergency Kit recovery keys, active sessions, and custom client portal branding."
       />
 
       <Card>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2">
             <div>
-              <dt className="font-mono text-xs text-muted uppercase">Email</dt>
-              <dd className="mt-1 font-mono text-sm text-fg">
+              <dt className="text-xs font-medium text-muted">Email</dt>
+              <dd className="mt-1 text-sm font-medium text-fg">
                 {session.user.email}
               </dd>
             </div>
             <div>
-              <dt className="font-mono text-xs text-muted uppercase">
-                Account Created
-              </dt>
-              <dd className="mt-1 font-mono text-sm text-fg">
+              <dt className="text-xs font-medium text-muted">Account created</dt>
+              <dd className="mt-1 text-sm font-medium text-fg">
                 {new Date(session.user.createdAt).toLocaleDateString()}
               </dd>
             </div>
             <div className="sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="font-mono text-xs text-muted uppercase">
+                <dt className="text-xs font-medium text-muted">
                   X25519 Public Key Fingerprint (SHA-256)
                 </dt>
                 <CopyButton
                   value={fingerprint}
-                  label="Copy Fingerprint"
+                  label="Copy fingerprint"
                   copiedLabel="Copied"
                   size="sm"
                 />
               </div>
-              <dd className="mt-1.5 rounded-md border border-border bg-canvas px-3 py-2 font-mono text-xs break-all text-accent">
+              <dd className="mt-1.5 rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs break-all text-accent">
                 {fingerprint}
               </dd>
             </div>
@@ -135,10 +219,16 @@ export default async function SettingsPage() {
       </Card>
 
       <SettingsConsole
+        userEmail={session.user.email}
+        keyFingerprint={fingerprint}
         initialPasskeys={initialPasskeys}
         initialBranding={initialBranding}
+        initialPreferences={initialPreferences}
+        soleOwnedOrgs={soleOwnedOrgs}
         canChangePassword={canChangePassword}
         planTier={session.user.planTier}
+        initialTab={initialTab}
+        initialAction={resolvedSearchParams.action ?? null}
       />
     </div>
   );

@@ -169,3 +169,35 @@ textarea:focus-visible,
 .gw-progress-indeterminate:indeterminate::-moz-progress-bar {
   background-color: transparent;
 }
+
+.gw-print-only {
+  display: none;
+}
+
+@media print {
+  .gw-print-hidden {
+    display: none !important;
+  }
+
+  .gw-print-only {
+    display: block !important;
+  }
+
+  body.gw-printing-kit * {
+    visibility: hidden !important;
+  }
+
+  body.gw-printing-kit .gw-print-sheet,
+  body.gw-printing-kit .gw-print-sheet * {
+    visibility: visible !important;
+  }
+
+  body.gw-printing-kit .gw-print-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    padding: 2rem !important;
+    background: #ffffff !important;
+    color: #0a2540 !important;
+  }
+}

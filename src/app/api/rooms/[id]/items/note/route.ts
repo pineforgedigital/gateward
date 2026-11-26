@@ -1,5 +1,6 @@
 import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { dispatchRoomItemNotification } from "@/lib/email/notifications";
 import { authorizeRoomActor } from "@/lib/rooms/auth";
 import {
   createRoomNoteSchema,
@@ -165,21 +166,34 @@ export async function POST(
         },
       });
 
-      return row;
+      return {
+        row,
+        creatorUserId: lockedRoom.creator_user_id,
+        organizationId: lockedRoom.organization_id,
+      };
+    });
+
+    dispatchRoomItemNotification({
+      request,
+      roomId,
+      creatorUserId: created.creatorUserId,
+      organizationId: created.organizationId,
+      excludeUserId: actor.userId,
+      itemKind: "note",
     });
 
     return jsonNoStore(
       {
         item: {
-          id: created.id,
-          seq: Number(created.seq),
+          id: created.row.id,
+          seq: Number(created.row.seq),
           author_role: actor.role,
           kind: "note",
           encrypted_metadata,
           encrypted_note,
           chunk_count: 0,
           total_size_bytes: noteSizeBytes,
-          created_at: created.created_at.toISOString(),
+          created_at: created.row.created_at.toISOString(),
         },
       },
       201,

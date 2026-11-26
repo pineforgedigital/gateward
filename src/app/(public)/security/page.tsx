@@ -115,7 +115,7 @@ const OUT_OF_SCOPE_RISKS = [
 
 export default function SecurityPage() {
   return (
-    <div className="space-y-8">
+    <div className="mx-auto w-full max-w-5xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
       <Card padding="lg" className="sm:p-10">
         <Badge variant="accent" size="sm" dot>
           Threat Model &amp; Cryptography

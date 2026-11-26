@@ -14,9 +14,7 @@ export default async function PublicLayout({
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-fg">
       <PublicHeader isAuthenticated={Boolean(session)} />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 sm:py-12">
-        {children}
-      </main>
+      <main className="w-full flex-1">{children}</main>
       <PublicFooter />
     </div>
   );

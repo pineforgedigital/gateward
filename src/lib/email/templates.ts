@@ -384,3 +384,277 @@ export function renderOrgInviteEmail(
     text,
   };
 }
+
+export interface PasswordResetEmailParams {
+  to: string;
+  resetUrl: string;
+}
+
+/**
+ * Renders the single-use 30-minute Password Reset + Fresh Key Rotation email.
+ * The token stays inside the URL `#fragment` so servers/referrers never log it.
+ */
+export function renderPasswordResetEmail(
+  params: PasswordResetEmailParams,
+): EmailMessage {
+  const safeResetUrl = assertSafeHttpUrl(params.resetUrl);
+
+  const html = wrapDarkEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Password Reset",
+    heading: "Reset your Gateward password with fresh encryption keys",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        We received a request to reset your Gateward password. Because Gateward cannot read or recover your existing encryption keys without your password, Passkey, or Recovery Key, completing this reset generates a fresh identity keypair.
+      </p>
+      <p style="margin:0 0 18px 0;padding:10px 12px;border:1px solid #F59E0B;background-color:#18181B;border-radius:6px;font-size:12px;line-height:1.5;color:#FDE68A;">
+        Your account, teams, billing plan, and Dropbox links remain intact. Unread inbox items encrypted to your previous key will no longer be decryptable.
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+        <tr>
+          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
+            <a href="${escapeHtml(safeResetUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              Reset Password &amp; Rotate Keys
+            </a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#A1A1AA;">
+        This single-use link expires in 30 minutes.
+      </p>`,
+    footerNote:
+      "If you did not request a password reset, you can safely ignore this email. Your existing keys have not changed.",
+  });
+
+  const text = [
+    "Gateward: Reset your password with fresh encryption keys",
+    "",
+    "Open the single-use link below within 30 minutes to set a new password and generate a fresh identity keypair:",
+    safeResetUrl,
+    "",
+    "What stays intact: your account, teams, billing plan, and Dropbox links.",
+    "What changes: unread items encrypted to your previous identity key cannot be decrypted.",
+    "",
+    "If you did not request this reset, ignore this email.",
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: "Reset your Gateward password (30-minute link)",
+    html,
+    text,
+  };
+}
+
+export interface EmailChangeVerificationEmailParams {
+  to: string;
+  verifyUrl: string;
+}
+
+/**
+ * Renders the single-use 30-minute Email Address Change confirmation email.
+ */
+export function renderEmailChangeVerificationEmail(
+  params: EmailChangeVerificationEmailParams,
+): EmailMessage {
+  const safeVerifyUrl = assertSafeHttpUrl(params.verifyUrl);
+
+  const html = wrapDarkEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Email Address Verification",
+    heading: "Confirm your new Gateward email address",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        Click below to confirm changing your Gateward sign-in email address to <strong style="color:#FAFAFA;">${escapeHtml(params.to)}</strong>.
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+        <tr>
+          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
+            <a href="${escapeHtml(safeVerifyUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              Confirm Email Address
+            </a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#A1A1AA;">
+        This single-use verification link expires in 30 minutes. Your encryption keys remain unchanged.
+      </p>`,
+    footerNote:
+      "If you did not request an email address change on Gateward, you may ignore this message.",
+  });
+
+  const text = [
+    "Gateward: Confirm your new email address",
+    "",
+    `Confirm changing your Gateward email address to ${params.to} by opening this single-use link within 30 minutes:`,
+    safeVerifyUrl,
+    "",
+    "Your encryption keys remain unchanged.",
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: "Confirm your new Gateward email address",
+    html,
+    text,
+  };
+}
+
+export interface TransferViewedNotificationParams {
+  to: string;
+  dashboardUrl: string;
+  transferId: string;
+  burnAfterView: boolean;
+}
+
+/**
+ * Renders a zero-knowledge activity email when a transfer is revealed by a recipient.
+ */
+export function renderTransferViewedNotificationEmail(
+  params: TransferViewedNotificationParams,
+): EmailMessage {
+  const safeDashboardUrl = assertSafeHttpUrl(params.dashboardUrl);
+  const shortId = escapeHtml(params.transferId.slice(0, 8));
+
+  const html = wrapDarkEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Transfer Activity",
+    heading: "Your encrypted transfer was viewed",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        Transfer <strong style="color:#FAFAFA;">#${shortId}</strong> was just revealed by a recipient.${params.burnAfterView ? " Burn After Viewing was enabled, so the payload is now marked for destruction." : ""}
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
+            <a href="${escapeHtml(safeDashboardUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              Open Workspace
+            </a>
+          </td>
+        </tr>
+      </table>`,
+    footerNote:
+      "Manage email alerts anytime in Settings -> Account & Preferences.",
+  });
+
+  const text = [
+    "Gateward: Your encrypted transfer was viewed",
+    "",
+    `Transfer #${params.transferId.slice(0, 8)} was revealed.${params.burnAfterView ? " Burn After Viewing was enabled." : ""}`,
+    `Open workspace: ${safeDashboardUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `Gateward — Transfer #${params.transferId.slice(0, 8)} was viewed`,
+    html,
+    text,
+  };
+}
+
+export interface DropboxSubmissionNotificationParams {
+  to: string;
+  dropboxesUrl: string;
+  dropboxTitle: string;
+}
+
+/**
+ * Renders a zero-knowledge activity email when a new encrypted Dropbox submission arrives.
+ */
+export function renderDropboxSubmissionNotificationEmail(
+  params: DropboxSubmissionNotificationParams,
+): EmailMessage {
+  const safeUrl = assertSafeHttpUrl(params.dropboxesUrl);
+  const safeTitle = escapeHtml(params.dropboxTitle);
+
+  const html = wrapDarkEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Dropbox Submission",
+    heading: "New encrypted submission received",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        Someone uploaded an encrypted submission to <strong style="color:#FAFAFA;">${safeTitle}</strong>. Unlock your vault locally in your browser to inspect and decrypt it.
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
+            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              Open Dropboxes
+            </a>
+          </td>
+        </tr>
+      </table>`,
+    footerNote:
+      "Manage email alerts anytime in Settings -> Account & Preferences.",
+  });
+
+  const text = [
+    "Gateward: New encrypted Dropbox submission",
+    "",
+    `A new encrypted submission arrived in "${params.dropboxTitle}".`,
+    `Open Dropboxes: ${safeUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `Gateward — New submission in ${params.dropboxTitle}`,
+    html,
+    text,
+  };
+}
+
+export interface RoomItemNotificationParams {
+  to: string;
+  roomsUrl: string;
+  itemKind: "note" | "file";
+}
+
+/**
+ * Renders a zero-knowledge activity email when a participant posts in an Exchange Room.
+ */
+export function renderRoomItemNotificationEmail(
+  params: RoomItemNotificationParams,
+): EmailMessage {
+  const safeUrl = assertSafeHttpUrl(params.roomsUrl);
+  const itemLabel = params.itemKind === "file" ? "an encrypted file" : "an encrypted note";
+
+  const html = wrapDarkEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Exchange Room Activity",
+    heading: "New item in your Exchange Room",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#D4D4D8;">
+        A participant added ${escapeHtml(itemLabel)} to one of your active Exchange Rooms. Open your workspace to decrypt and review it.
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="border-radius:6px;background-color:${DEFAULT_BRAND_ACCENT};">
+            <a href="${escapeHtml(safeUrl)}" style="display:inline-block;padding:12px 20px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;">
+              Open Exchange Rooms
+            </a>
+          </td>
+        </tr>
+      </table>`,
+    footerNote:
+      "Manage email alerts anytime in Settings -> Account & Preferences.",
+  });
+
+  const text = [
+    "Gateward: New item in your Exchange Room",
+    "",
+    `A participant added ${itemLabel} to your Exchange Room.`,
+    `Open Exchange Rooms: ${safeUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: "Gateward — New item added to your Exchange Room",
+    html,
+    text,
+  };
+}

@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 interface UserVaultKeyRow {
   kdf_salt: Buffer | null;
   encrypted_private_key: Buffer;
+  vault_auto_lock_minutes: number | null;
 }
 
 interface PrfPasskeyRow {
@@ -48,7 +49,7 @@ export default async function AuthenticatedAppLayout({
   const [cookieStore, keyRes, prfRes, keyVersionsRes] = await Promise.all([
     cookies(),
     query<UserVaultKeyRow>(
-      `SELECT kdf_salt, encrypted_private_key
+      `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -112,12 +113,20 @@ export default async function AuthenticatedAppLayout({
     }),
   );
 
+  const initialAutoLockMinutes =
+    keyRow?.vault_auto_lock_minutes === 0 ||
+    keyRow?.vault_auto_lock_minutes === 15 ||
+    keyRow?.vault_auto_lock_minutes === 60
+      ? keyRow.vault_auto_lock_minutes
+      : 60;
+
   return (
     <VaultKeyProvider
       userId={session.user.id}
       accountKeys={accountKeys}
       initialPrfPasskeys={prfPasskeys}
       initialKeyVersions={initialKeyVersions}
+      initialAutoLockMinutes={initialAutoLockMinutes}
     >
       <AppShell
         userEmail={session.user.email}

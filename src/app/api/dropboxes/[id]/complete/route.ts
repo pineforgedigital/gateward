@@ -10,6 +10,7 @@ import {
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { dispatchDropboxSubmissionNotification } from "@/lib/email/notifications";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   persistVerifiedChunks,
@@ -365,6 +366,11 @@ export async function POST(
       });
 
       return row;
+    });
+
+    dispatchDropboxSubmissionNotification({
+      request,
+      dropboxId,
     });
 
     return jsonNoStore({

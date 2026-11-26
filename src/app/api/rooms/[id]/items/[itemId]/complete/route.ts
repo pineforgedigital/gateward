@@ -1,5 +1,6 @@
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
+import { dispatchRoomItemNotification } from "@/lib/email/notifications";
 import { authorizeRoomActor } from "@/lib/rooms/auth";
 import {
   completeRoomFileItemSchema,
@@ -202,20 +203,33 @@ export async function POST(
         },
       });
 
-      return row;
+      return {
+        row,
+        creatorUserId: lockedRoom.creator_user_id,
+        organizationId: lockedRoom.organization_id,
+      };
+    });
+
+    dispatchRoomItemNotification({
+      request,
+      roomId,
+      creatorUserId: completed.creatorUserId,
+      organizationId: completed.organizationId,
+      excludeUserId: actor.userId,
+      itemKind: "file",
     });
 
     return jsonNoStore({
       item: {
-        id: completed.id,
-        seq: Number(completed.seq),
+        id: completed.row.id,
+        seq: Number(completed.row.seq),
         author_role: actor.role,
         kind: "file",
         encrypted_metadata: parsed.data.encrypted_metadata,
         encrypted_note: null,
         chunk_count: pending.chunk_count,
         total_size_bytes: totalSizeBytes,
-        created_at: completed.created_at.toISOString(),
+        created_at: completed.row.created_at.toISOString(),
       },
     });
   } catch (err) {

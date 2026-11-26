@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS users (
   plan_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   billing_customer_id TEXT,
   billing_subscription_id TEXT,
+  vault_auto_lock_minutes INT NOT NULL DEFAULT 60 CHECK (vault_auto_lock_minutes IN (0, 15, 60)),
+  notify_on_transfer_viewed BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_on_dropbox_submission BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_on_room_item BOOLEAN NOT NULL DEFAULT TRUE,
+  onboarding_dismissed_at TIMESTAMPTZ,
+  emergency_kit_saved_at TIMESTAMPTZ,
+  recovery_key_rotated_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -376,6 +383,10 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'dropbox.closed',
       'session.revoked',
       'password.changed',
+      'password.reset_email',
+      'recovery_key.rotated',
+      'email.changed',
+      'org.ownership_transferred',
       'identity_key.rotated',
       'storage.updated',
       'storage.deleted',
@@ -569,6 +580,38 @@ CREATE INDEX IF NOT EXISTS idx_room_items_room_seq
 CREATE INDEX IF NOT EXISTS idx_room_items_pending_created
   ON room_items(created_at)
   WHERE status = 'pending';
+
+-- 24. M13.5 Account Lifecycle Tokens (30-min single-use hashed tokens)
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
+  ON password_reset_tokens(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires
+  ON password_reset_tokens(expires_at);
+
+CREATE TABLE IF NOT EXISTS email_change_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  new_email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_change_tokens_user
+  ON email_change_tokens(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_email_change_tokens_expires
+  ON email_change_tokens(expires_at);
 
 CREATE TABLE IF NOT EXISTS room_item_chunks (
   item_id UUID NOT NULL REFERENCES room_items(id) ON DELETE CASCADE,

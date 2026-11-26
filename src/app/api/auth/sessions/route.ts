@@ -35,6 +35,7 @@ export async function GET(): Promise<Response> {
   );
 
   return jsonNoStore({
+    serverNowMs: Date.now(),
     sessions: res.rows.map((row) => ({
       id: row.id,
       userAgentFamily: row.user_agent_family ?? "Unknown client",

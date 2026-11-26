@@ -43,6 +43,129 @@ export interface PreparedPasswordRotation {
   readonly privateKeysByVersion: ReadonlyMap<number, Uint8Array<ArrayBuffer>>;
 }
 
+export interface PreparedUnlockedPasswordRotation {
+  readonly newKdfSaltB64u: string;
+  readonly newAuthVerifierB64u: string;
+  readonly newEncryptedPrivateKeyB64u: string;
+  readonly rewrappedLabels: readonly RewrappedTransferLabel[];
+  readonly rewrappedUserKeys: readonly RewrappedUserKey[];
+  readonly newKek: CryptoKey;
+  readonly privateKeyPkcs8: Uint8Array<ArrayBuffer>;
+  readonly privateKeysByVersion: ReadonlyMap<number, Uint8Array<ArrayBuffer>>;
+}
+
+/**
+ * Unwraps historical keys and existing encrypted labels using an already-unlocked
+ * vault `currentKek` (e.g., from WebAuthn Passkey PRF) and re-wraps every secret
+ * locally under a fresh 600k PBKDF2 salt & KEK without requiring the old password.
+ */
+export async function preparePasswordRotationFromUnlockedVault(params: {
+  userId: string;
+  currentKek: CryptoKey;
+  activePrivateKeyPkcs8: Uint8Array<ArrayBuffer>;
+  newPassword: string;
+  labeledTransfers: readonly LabeledTransferInput[];
+  userKeys?: readonly VersionedUserKeyInput[];
+  iterations?: number;
+}): Promise<PreparedUnlockedPasswordRotation> {
+  const {
+    userId,
+    currentKek,
+    activePrivateKeyPkcs8,
+    newPassword,
+    labeledTransfers,
+    userKeys = [],
+    iterations = ACCOUNT_KDF_ITERATIONS,
+  } = params;
+
+  const activeCopy = new Uint8Array(activePrivateKeyPkcs8);
+  const decryptableEntries = userKeys.filter(
+    (k) => k.status === "active" || k.status === "decrypt_only",
+  );
+  const privateKeysByVersion = new Map<number, Uint8Array<ArrayBuffer>>();
+  for (const entry of decryptableEntries) {
+    try {
+      const unwrapped = await unwrapPrivateKeyWithKek(
+        decodeBase64Url(entry.encrypted_private_key),
+        currentKek,
+      );
+      privateKeysByVersion.set(entry.version, unwrapped);
+    } catch {
+      if (entry.status === "active") {
+        privateKeysByVersion.set(entry.version, new Uint8Array(activeCopy));
+      } else {
+        throw new GatewardCryptoError(
+          "INVALID_KEY",
+          `Unable to unwrap historical identity key v${entry.version} with current vault KEK.`,
+        );
+      }
+    }
+  }
+
+  const decryptedLabels = await Promise.all(
+    labeledTransfers.map(async (item) => ({
+      id: item.id,
+      payload: await decryptTransferLabel(
+        decodeBase64Url(item.encrypted_sender_label),
+        currentKek,
+        item.id,
+        userId,
+      ),
+    })),
+  );
+
+  const newSalt = generateKdfSalt();
+  const newSplit = await deriveSplitPasswordRawKek(
+    newPassword,
+    newSalt,
+    iterations,
+  );
+  try {
+    const newEncryptedPrivateKey = await wrapPrivateKeyWithKek(
+      activeCopy,
+      newSplit.kek,
+    );
+    const rewrappedUserKeys: RewrappedUserKey[] = await Promise.all(
+      Array.from(privateKeysByVersion.entries()).map(
+        async ([version, privBytes]) => {
+          const rewrapped = await wrapPrivateKeyWithKek(privBytes, newSplit.kek);
+          return {
+            version,
+            encrypted_private_key: encodeBase64Url(rewrapped),
+          };
+        },
+      ),
+    );
+    const rewrappedLabels: RewrappedTransferLabel[] = await Promise.all(
+      decryptedLabels.map(async (item) => {
+        const rewrapped = await encryptTransferLabel(
+          item.payload,
+          newSplit.kek,
+          item.id,
+          userId,
+        );
+        return {
+          transfer_id: item.id,
+          encrypted_sender_label: encodeBase64Url(rewrapped),
+        };
+      }),
+    );
+
+    return {
+      newKdfSaltB64u: encodeBase64Url(newSalt),
+      newAuthVerifierB64u: encodeBase64Url(newSplit.authVerifier),
+      newEncryptedPrivateKeyB64u: encodeBase64Url(newEncryptedPrivateKey),
+      rewrappedLabels,
+      rewrappedUserKeys,
+      newKek: newSplit.kek,
+      privateKeyPkcs8: activeCopy,
+      privateKeysByVersion,
+    };
+  } finally {
+    newSplit.rawKek.fill(0);
+  }
+}
+
 /**
  * Unwraps the caller's X25519 private key(s) (active + historical `decrypt_only` versions)
  * and all existing KEK-encrypted dashboard labels under the current password's KEK, then

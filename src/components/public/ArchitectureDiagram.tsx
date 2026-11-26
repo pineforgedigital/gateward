@@ -1,42 +1,39 @@
-import { Badge, FileCheckIcon, KeyIcon, ShieldIcon } from "@/components/ui";
+import { FileCheckIcon, KeyIcon, ShieldIcon } from "@/components/ui";
 
 const ARCHITECTURE_STAGES = [
   {
-    step: "Step 1",
-    title: "Browser RAM encryption",
-    badge: "Web Crypto only",
+    step: "01",
+    title: "Encrypt before anything leaves your browser",
     summary:
-      "Plaintext splits into 5 MiB AES-256-GCM chunks inside browser memory with unique 96-bit IVs and HKDF-isolated subkeys.",
+      "Files, filenames, and intake answers are sealed locally in browser RAM using native Web Crypto AES-256-GCM chunks and per-member keys.",
     specs: [
-      "256-bit MTK, roomKey & GF(256) Shamir quorum",
-      "Filenames, MIME & intake prompts encrypted locally",
-      "X25519 member wraps & 600k PBKDF2 2FA PINs",
+      "5 MiB chunks with unique 96-bit IVs",
+      "Isolated HKDF-SHA-256 metadata & payload keys",
+      "X25519 recipient wraps & 600k PBKDF2 PINs",
     ],
     icon: "key" as const,
   },
   {
-    step: "Step 2",
-    title: "Blind ciphertext transit",
-    badge: "Zero plaintext server",
+    step: "02",
+    title: "Deliver through a blind ciphertext relay",
     summary:
-      "Only ciphertext chunks, opaque IDs, and public envelopes pass through Gateward or your BYOS S3/R2 bucket.",
+      "Gateward and your BYOS storage see only opaque ciphertext blobs and UUIDs — never plaintext files, secrets, or #fragment decryption keys.",
     specs: [
       "URL #fragment keys never leave the client",
-      "Split-Key Email releases KeyB after 6-digit OTP",
-      "Zero-CAPTCHA Web Crypto PoW + 5-strike PIN lockout",
+      "Split-Key Email unlocks KeyB after 6-digit OTP",
+      "Stateless Web Crypto PoW + 5-strike lockout",
     ],
     icon: "shield" as const,
   },
   {
-    step: "Step 3",
-    title: "Cryptographic shredding & proof",
-    badge: "7-day hard ceiling",
+    step: "03",
+    title: "Auto-shred on schedule with signed proof",
     summary:
-      "Burn After Viewing, Kill Switch, or reaper sweeps permanently delete storage chunks and issue signed proof.",
+      "Burn After Viewing, manual kill switches, or background sweeps delete storage objects and emit verifiable cryptographic proof.",
     specs: [
-      "Ed25519 signed transfer & room shredding receipts",
-      "Per-user & org SHA-256 hash-chained audit logs",
-      "Offline verification in CLI or zero-network /verify",
+      "Ed25519 signed transfer & room receipts",
+      "SHA-256 hash-chained audit & governance logs",
+      "Offline verification in CLI or Verify Lab",
     ],
     icon: "file" as const,
   },
@@ -60,10 +57,10 @@ function StageConnector({
           strokeWidth={1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="h-6 w-6"
+          className="h-5 w-5"
         >
-          <path d="M12 3v20" />
-          <path d="m7 18 5 5 5-5" />
+          <path d="M12 4v18" />
+          <path d="m7 17 5 5 5-5" />
         </svg>
       </div>
     );
@@ -72,19 +69,19 @@ function StageConnector({
   return (
     <div
       aria-hidden="true"
-      className="hidden items-center justify-center text-border-strong md:flex"
+      className="hidden items-center justify-center px-1 text-border-strong md:flex"
     >
       <svg
-        viewBox="0 0 36 24"
+        viewBox="0 0 28 24"
         fill="none"
         stroke="currentColor"
         strokeWidth={1.75}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-6 w-8"
+        className="h-5 w-6"
       >
-        <path d="M3 12h28" />
-        <path d="m24 6 7 6-7 6" />
+        <path d="M4 12h19" />
+        <path d="m17 6 6 6-6 6" />
       </svg>
     </div>
   );
@@ -98,55 +95,52 @@ function renderStageIcon(kind: "key" | "shield" | "file") {
 
 export function ArchitectureDiagram() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8">
-      <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-2">
-        {ARCHITECTURE_STAGES.map((stage, idx) => (
-          <div
-            key={stage.step}
-            className="flex flex-1 flex-col md:flex-row md:items-stretch md:gap-2"
-          >
-            <div className="flex flex-1 flex-col justify-between rounded-xl border border-border bg-surface-subtle p-5">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
-                    {renderStageIcon(stage.icon)}
-                    <span>{stage.step}</span>
-                  </span>
-                  <Badge variant="neutral" size="sm">
-                    {stage.badge}
-                  </Badge>
-                </div>
-
-                <h3 className="mt-3.5 font-display text-base font-semibold tracking-tight text-fg">
-                  {stage.title}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                  {stage.summary}
-                </p>
+    <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-2">
+      {ARCHITECTURE_STAGES.map((stage, idx) => (
+        <div
+          key={stage.step}
+          className="flex flex-1 flex-col md:flex-row md:items-stretch md:gap-2"
+        >
+          <div className="flex flex-1 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft font-mono text-xs font-semibold text-accent">
+                  {stage.step}
+                </span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle">
+                  {renderStageIcon(stage.icon)}
+                </span>
               </div>
 
-              <ul className="mt-4 space-y-1.5 border-t border-border pt-3.5 text-xs text-muted">
-                {stage.specs.map((spec) => (
-                  <li key={spec} className="flex items-start gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent"
-                    />
-                    <span>{spec}</span>
-                  </li>
-                ))}
-              </ul>
+              <h3 className="mt-5 font-display text-base font-semibold tracking-tight text-fg">
+                {stage.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                {stage.summary}
+              </p>
             </div>
 
-            {idx < ARCHITECTURE_STAGES.length - 1 && (
-              <>
-                <StageConnector orientation="horizontal" />
-                <StageConnector orientation="vertical" />
-              </>
-            )}
+            <ul className="mt-5 space-y-2 border-t border-border pt-4 text-xs text-muted">
+              {stage.specs.map((spec) => (
+                <li key={spec} className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70"
+                  />
+                  <span>{spec}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        ))}
-      </div>
+
+          {idx < ARCHITECTURE_STAGES.length - 1 && (
+            <>
+              <StageConnector orientation="horizontal" />
+              <StageConnector orientation="vertical" />
+            </>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

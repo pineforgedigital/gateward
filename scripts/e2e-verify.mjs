@@ -7128,7 +7128,570 @@ async function main() {
       }
 
       console.log(
-        "[22/22] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
+        "[22/23] M11.8 Ephemeral Client Exchange Rooms (policy + PoW + 5-strike burn, bi-directional host/guest note+file exchange, X25519 team unlock, burn purge & Ed25519 receipt) passed",
+      );
+    }
+
+    // =========================================================================
+    // 23. M13.5 Account Ergonomics, 3-Tier Recovery, Email Change, Ownership Transfer & Account Delete
+    // =========================================================================
+    {
+      const m135Suffix = Date.now();
+      const createM135User = async (tag, ip) => {
+        const email = `m135-${tag}-${m135Suffix}@example.com`;
+        const password = `M135Init$${tag}2026!`;
+        const bundle = await createAccountBundle(email, password);
+        const jar = new ClientJar(ip);
+        const sRes = await jar.req("/api/auth/signup", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
+          },
+          body: JSON.stringify({
+            email: bundle.email,
+            kdf_salt: b64uEncode(bundle.kdfSalt),
+            auth_verifier: b64uEncode(bundle.authVerifier),
+            public_key: b64uEncode(bundle.publicKey),
+            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
+            recovery_encrypted_private_key: b64uEncode(
+              bundle.recoveryEncryptedPrivateKey,
+            ),
+            tos_accepted: true,
+          }),
+        });
+        assert.equal(sRes.status, 201);
+        bundle.id = sRes.json.user.id;
+        createdUserIds.push(bundle.id);
+        const privKey = await unwrapPrivateKeyWithKek(
+          password,
+          b64uEncode(bundle.kdfSalt),
+          b64uEncode(bundle.encryptedPrivateKey),
+        );
+        return { jar, bundle, privKey };
+      };
+
+      const userA = await createM135User("owner", "198.51.100.244");
+      const userB = await createM135User("member", "198.51.100.245");
+
+      // Upgrade userA to team, create org, invite+accept userB
+      assert.equal(
+        (
+          await userA.jar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+      const orgRes = await userA.jar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "M13.5 Lifecycle Org" }),
+      });
+      assert.equal(orgRes.status, 201);
+      const orgId = orgRes.json.organization.id;
+      createdOrgIds.push(orgId);
+
+      const invRes = await userA.jar.req(`/api/orgs/${orgId}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: userB.bundle.email, role: "member" }),
+      });
+      assert.equal(invRes.status, 201);
+      const memberBId = invRes.json.member.id;
+      assert.equal(
+        (
+          await userB.jar.req(
+            `/api/orgs/${orgId}/members/${memberBId}/accept`,
+            { method: "POST" },
+          )
+        ).status,
+        200,
+      );
+
+      // Create org-scoped dropbox + org-scoped room + personal transfer + personal room under userA
+      const orgBoxRes = await userA.jar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Surviving Team Dropbox",
+          organization_id: orgId,
+          expires_in_hours: 24,
+        }),
+      });
+      assert.equal(orgBoxRes.status, 201);
+      const orgDropboxId = orgBoxRes.json.dropbox.id;
+      createdDropboxIds.push(orgDropboxId);
+
+      const createMinimalRoom = async (orgScopeId) => {
+        const roomKey = webcrypto.getRandomValues(new Uint8Array(32));
+        const hkdfBase = await subtle.importKey("raw", roomKey, "HKDF", false, ["deriveBits", "deriveKey"]);
+        const accessVerifier = new Uint8Array(
+          await subtle.deriveBits(
+            { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: textEncoder.encode("gateward-v1-room-auth") },
+            hkdfBase,
+            256,
+          ),
+        );
+        const roomMetaKey = await subtle.deriveKey(
+          { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: textEncoder.encode("gateward-v1-room-meta") },
+          hkdfBase,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt"],
+        );
+        const roomUuid = webcrypto.randomUUID();
+        const encMeta = await encryptAesGcm(
+          roomMetaKey,
+          textEncoder.encode(JSON.stringify({ v: 1, title: orgScopeId ? "Org Room" : "Personal Room" })),
+          textEncoder.encode(`gateward-v1-room-meta:${roomUuid}`),
+        );
+        const wrapForA = await (async () => {
+          const eph = await subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
+          const ephPub = new Uint8Array(await subtle.exportKey("raw", eph.publicKey));
+          const recPub = await subtle.importKey("raw", userA.bundle.publicKey, { name: "X25519" }, false, []);
+          const shared = new Uint8Array(await subtle.deriveBits({ name: "X25519", public: recPub }, eph.privateKey, 256));
+          const wHkdf = await subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
+          const wKey = await subtle.deriveKey(
+            { name: "HKDF", hash: "SHA-256", salt: textEncoder.encode(roomUuid), info: textEncoder.encode("gateward-v1-room-key-wrap") },
+            wHkdf,
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt"],
+          );
+          const wrapped = await encryptAesGcm(wKey, roomKey, textEncoder.encode(`${roomUuid}:${userA.bundle.id}`));
+          return {
+            user_id: userA.bundle.id,
+            recipient_key_version: 1,
+            ephemeral_public_key: b64uEncode(ephPub),
+            wrapped_room_key: b64uEncode(wrapped),
+          };
+        })();
+        const rRes = await userA.jar.req("/api/rooms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            room_id: roomUuid,
+            ...(orgScopeId ? { organization_id: orgScopeId } : {}),
+            encrypted_room_meta: b64uEncode(encMeta),
+            access_verifier: b64uEncode(accessVerifier),
+            ttl_seconds: 86400,
+            recipient_envelopes: [wrapForA],
+          }),
+        });
+        assert.equal(rRes.status, 201);
+        createdRoomIds.push(roomUuid);
+        return roomUuid;
+      };
+
+      const orgRoomId = await createMinimalRoom(orgId);
+      const personalRoomId = await createMinimalRoom(null);
+
+      // Personal outbound transfer owned by userA
+      const pEncMeta = b64uEncode(new Uint8Array(40));
+      const pTransferInit = await userA.jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 20,
+          expires_in_hours: 24,
+          burn_after_view: false,
+          encrypted_metadata: pEncMeta,
+        }),
+      });
+      assert.equal(pTransferInit.status, 201);
+      const personalTransferId = pTransferInit.json.transfer_uuid;
+      createdTransferIds.push(personalTransferId);
+      const putChunkRes = await fetch(pTransferInit.json.upload_urls[0], {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Uint8Array(48),
+      });
+      assert.equal(putChunkRes.status, 200);
+      const pTransferDone = await userA.jar.req(
+        `/api/transfers/${personalTransferId}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ encrypted_metadata: pEncMeta }),
+        },
+      );
+      assert.equal(pTransferDone.status, 200);
+      await assertS3Present(s3, personalTransferId);
+
+      // 23d check early: Preferences API
+      const prefPatch = await userA.jar.req("/api/account/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vault_auto_lock_minutes: 15,
+          notify_on_transfer_viewed: false,
+        }),
+      });
+      assert.equal(prefPatch.status, 200);
+      assert.equal(prefPatch.json.preferences.vault_auto_lock_minutes, 15);
+      assert.equal(prefPatch.json.preferences.notify_on_transfer_viewed, false);
+      const prefGet = await userA.jar.req("/api/account/preferences");
+      assert.equal(prefGet.status, 200);
+      assert.equal(prefGet.json.preferences.vault_auto_lock_minutes, 15);
+
+      // 23a. Tier 3 Email Password Reset Escape Hatch
+      await clearMailpitMessages();
+      const resetReqRes = await fetch(
+        `${BASE_URL}/api/auth/password-reset/request`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "198.51.100.246",
+            ...(await solvePowHeaders("password_reset", "198.51.100.246")),
+          },
+          body: JSON.stringify({ email: userA.bundle.email }),
+        },
+      );
+      assert.equal(resetReqRes.status, 200);
+
+      const resetEmailMsg = await waitForMailpitMessage(
+        userA.bundle.email,
+        "Reset your Gateward password",
+      );
+      const resetTokenMatch = String(resetEmailMsg.Text ?? "").match(
+        /\/reset-password#([A-Za-z0-9_-]+)/,
+      );
+      assert.ok(resetTokenMatch, "Expected /reset-password#<token> in email");
+      const resetToken = resetTokenMatch[1];
+
+      const validateResetRes = await fetch(
+        `${BASE_URL}/api/auth/password-reset/validate`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "198.51.100.246",
+          },
+          body: JSON.stringify({ token: resetToken }),
+        },
+      );
+      assert.equal(validateResetRes.status, 200);
+      assert.equal((await validateResetRes.json()).valid, true);
+
+      const newPasswordA = `M135ResetNew!${m135Suffix}`;
+      const resetBundleA = await createAccountBundle(
+        userA.bundle.email,
+        newPasswordA,
+      );
+      const resetCompleteRes = await fetch(
+        `${BASE_URL}/api/auth/password-reset/complete`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "198.51.100.246",
+          },
+          body: JSON.stringify({
+            token: resetToken,
+            kdf_salt: b64uEncode(resetBundleA.kdfSalt),
+            auth_verifier: b64uEncode(resetBundleA.authVerifier),
+            public_key: b64uEncode(resetBundleA.publicKey),
+            encrypted_private_key: b64uEncode(
+              resetBundleA.encryptedPrivateKey,
+            ),
+            recovery_encrypted_private_key: b64uEncode(
+              resetBundleA.recoveryEncryptedPrivateKey,
+            ),
+          }),
+        },
+      );
+      assert.equal(resetCompleteRes.status, 200);
+      const resetCompleteJson = await resetCompleteRes.json();
+      assert.equal(resetCompleteJson.key_version, 2);
+
+      // Old session of userA must be revoked (401) & replay must fail (400)
+      assert.equal((await userA.jar.req("/api/auth/me")).status, 401);
+      const replayResetRes = await fetch(
+        `${BASE_URL}/api/auth/password-reset/complete`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "198.51.100.246",
+          },
+          body: JSON.stringify({
+            token: resetToken,
+            kdf_salt: b64uEncode(resetBundleA.kdfSalt),
+            auth_verifier: b64uEncode(resetBundleA.authVerifier),
+            public_key: b64uEncode(resetBundleA.publicKey),
+            encrypted_private_key: b64uEncode(
+              resetBundleA.encryptedPrivateKey,
+            ),
+            recovery_encrypted_private_key: b64uEncode(
+              resetBundleA.recoveryEncryptedPrivateKey,
+            ),
+          }),
+        },
+      );
+      assert.equal(replayResetRes.status, 400);
+
+      // Login userA with new password & unwrap v2 private key
+      const userANewJar = new ClientJar("198.51.100.244");
+      const loginResetRes = await userANewJar.req("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: userA.bundle.email,
+          auth_verifier: b64uEncode(resetBundleA.authVerifier),
+        }),
+      });
+      assert.equal(loginResetRes.status, 200);
+      const userAV2Priv = await unwrapPrivateKeyWithKek(
+        newPasswordA,
+        b64uEncode(resetBundleA.kdfSalt),
+        loginResetRes.json.encrypted_private_key,
+      );
+
+      // 23b. Tier 2 Recovery Key Rotation (ECDH Proof-Protected)
+      const rkInitRes = await userANewJar.req("/api/auth/recovery-key/init", {
+        method: "POST",
+      });
+      assert.equal(rkInitRes.status, 200);
+      const rkProof = await computeRecoveryProof(
+        userAV2Priv,
+        b64uDecode(rkInitRes.json.server_ephemeral_public_key),
+        rkInitRes.json.challenge_id,
+      );
+      const rotatedRecoveryRaw = webcrypto.getRandomValues(new Uint8Array(32));
+      const rotatedRecAes = await subtle.importKey(
+        "raw",
+        rotatedRecoveryRaw,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt"],
+      );
+      const rotatedWrappedPriv = await encryptAesGcm(
+        rotatedRecAes,
+        userAV2Priv,
+        textEncoder.encode("gateward-v1-account-privkey-recovery"),
+      );
+      const rkRotateRes = await userANewJar.req(
+        "/api/auth/recovery-key/rotate",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            challenge_id: rkInitRes.json.challenge_id,
+            recovery_proof: b64uEncode(rkProof),
+            recovery_encrypted_private_key: b64uEncode(rotatedWrappedPriv),
+          }),
+        },
+      );
+      assert.equal(rkRotateRes.status, 200);
+
+      // Confirm recovery/init returns newly wrapped key (old fails, new succeeds)
+      const recCheckInit = await userANewJar.req("/api/auth/recovery/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: userA.bundle.email }),
+      });
+      assert.equal(recCheckInit.status, 200);
+      await assert.rejects(
+        () =>
+          unwrapPrivateKeyWithRecovery(
+            resetBundleA.recoveryKeyRaw,
+            recCheckInit.json.recovery_encrypted_private_key,
+          ),
+        "Old Recovery Key must fail after rotation",
+      );
+      const recUnwrapped = await unwrapPrivateKeyWithRecovery(
+        rotatedRecoveryRaw,
+        recCheckInit.json.recovery_encrypted_private_key,
+      );
+      assert.equal(b64uEncode(recUnwrapped), b64uEncode(userAV2Priv));
+
+      // 23c. Email Change Flow + Token Hygiene
+      await clearMailpitMessages();
+      const staleNewEmail = `m135-stale-${m135Suffix}@example.com`;
+      const finalNewEmail = `m135-updated-${m135Suffix}@example.com`;
+
+      assert.equal(
+        (
+          await userANewJar.req("/api/account/email-change/request", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ new_email: staleNewEmail }),
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await userANewJar.req("/api/account/email-change/request", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ new_email: finalNewEmail }),
+          })
+        ).status,
+        200,
+      );
+
+      const staleMsg = await waitForMailpitMessage(
+        staleNewEmail,
+        "Confirm your new Gateward email address",
+      );
+      const staleToken = String(staleMsg.Text ?? "").match(
+        /\/verify-email#([A-Za-z0-9_-]+)/,
+      )?.[1];
+      assert.ok(staleToken);
+
+      const finalMsg = await waitForMailpitMessage(
+        finalNewEmail,
+        "Confirm your new Gateward email address",
+      );
+      const finalToken = String(finalMsg.Text ?? "").match(
+        /\/verify-email#([A-Za-z0-9_-]+)/,
+      )?.[1];
+      assert.ok(finalToken);
+
+      // First token must be invalidated when second request was issued
+      const confirmStale = await fetch(
+        `${BASE_URL}/api/account/email-change/confirm`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: staleToken }),
+        },
+      );
+      assert.equal(confirmStale.status, 400);
+
+      const confirmFinal = await fetch(
+        `${BASE_URL}/api/account/email-change/confirm`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: finalToken }),
+        },
+      );
+      assert.equal(confirmFinal.status, 200);
+      assert.equal((await confirmFinal.json()).email, finalNewEmail);
+
+      const meAfterEmail = await userANewJar.req("/api/auth/me");
+      assert.equal(meAfterEmail.status, 200);
+      assert.equal(meAfterEmail.json.user.email, finalNewEmail);
+
+      // Login with new email + existing password still works cleanly
+      const reloginJar = new ClientJar("198.51.100.244");
+      const saltAfter = await reloginJar.req("/api/auth/login/salt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: finalNewEmail }),
+      });
+      assert.equal(saltAfter.status, 200);
+      const splitAfter = await deriveSplitPasswordKeys(
+        newPasswordA,
+        b64uDecode(saltAfter.json.kdf_salt),
+      );
+      assert.equal(
+        (
+          await reloginJar.req("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: finalNewEmail,
+              auth_verifier: b64uEncode(splitAfter.authVerifier),
+            }),
+          })
+        ).status,
+        200,
+      );
+
+      // 23e. Sole-Owner Guard + Org Ownership Transfer + Personal-Only Purge on Account Delete
+      const soleOwnerDelete = await userANewJar.req("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm_email: finalNewEmail }),
+      });
+      assert.equal(soleOwnerDelete.status, 409);
+      assert.equal(soleOwnerDelete.json.code, "SOLE_ORG_OWNER");
+
+      const transferOwnRes = await userANewJar.req(
+        `/api/orgs/${orgId}/transfer-ownership`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target_member_id: memberBId }),
+        },
+      );
+      assert.equal(transferOwnRes.status, 200);
+      assert.equal(transferOwnRes.json.new_owner_user_id, userB.bundle.id);
+      assert.equal(transferOwnRes.json.previous_owner_role, "admin");
+
+      // Verify user governance events logged before account delete
+      const userGovAudit = await userANewJar.req(
+        `/api/audit/governance?scope=user&verify=1`,
+      );
+      assert.equal(userGovAudit.status, 200);
+      assert.ok(
+        userGovAudit.json.events.some(
+          (e) => e.event_type === "password.reset_email",
+        ),
+      );
+      assert.ok(
+        userGovAudit.json.events.some(
+          (e) => e.event_type === "recovery_key.rotated",
+        ),
+      );
+      assert.ok(
+        userGovAudit.json.events.some((e) => e.event_type === "email.changed"),
+      );
+
+      const orgGovAudit = await userB.jar.req(
+        `/api/audit/governance?scope=org&org_id=${orgId}&verify=1`,
+      );
+      assert.equal(orgGovAudit.status, 200);
+      assert.ok(orgGovAudit.json.events.length >= 1);
+      let expectedOrgPrev = "0".repeat(64);
+      for (const ev of orgGovAudit.json.events) {
+        assert.equal(ev.prev_event_hash, expectedOrgPrev);
+        expectedOrgPrev = ev.event_hash;
+      }
+      assert.ok(
+        orgGovAudit.json.events.some(
+          (e) => e.event_type === "org.ownership_transferred",
+        ),
+      );
+
+      const deleteAccountRes = await userANewJar.req("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm_email: finalNewEmail }),
+      });
+      assert.equal(deleteAccountRes.status, 200);
+
+      // Verify sessions revoked, personal S3 object purged, personal room gone
+      assert.equal((await userANewJar.req("/api/auth/me")).status, 401);
+      await assertS3Gone(s3, personalTransferId);
+      const personalRoomCheck = await pool.query(
+        `SELECT id FROM exchange_rooms WHERE id = $1`,
+        [personalRoomId],
+      );
+      assert.equal(personalRoomCheck.rowCount, 0);
+
+      // Verify surviving org, org dropbox, and org room remain intact under userB!
+      const survivingCheck = await pool.query(
+        `SELECT
+           (SELECT owner_id FROM organizations WHERE id = $1) AS org_owner,
+           (SELECT owner_id FROM dropboxes WHERE id = $2) AS box_owner,
+           (SELECT creator_user_id FROM exchange_rooms WHERE id = $3) AS room_owner`,
+        [orgId, orgDropboxId, orgRoomId],
+      );
+      assert.equal(survivingCheck.rows[0].org_owner, userB.bundle.id);
+      assert.equal(survivingCheck.rows[0].box_owner, userB.bundle.id);
+      assert.equal(survivingCheck.rows[0].room_owner, userB.bundle.id);
+
+      console.log(
+        "[23/23] M13.5 Account Ergonomics, 3-Tier Password Reset Escape Hatch, Recovery Key Rotation, Email Change, Org Ownership Transfer & Personal-Only Account Deletion passed",
       );
     }
 

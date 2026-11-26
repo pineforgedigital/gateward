@@ -26,6 +26,7 @@ import {
   SettingsIcon,
   ShieldIcon,
   UnlockIcon,
+  useToast,
   UsersIcon,
 } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
@@ -140,6 +141,7 @@ interface VaultStatusPillProps {
 }
 
 export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
+  const toast = useToast();
   const {
     isUnlocked,
     canUnlockWithPassword,
@@ -152,12 +154,18 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
     return (
       <button
         type="button"
-        onClick={lockKeys}
-        title="Click to wipe decrypted keys from browser RAM"
+        onClick={() => {
+          lockKeys();
+          toast.info(
+            "Vault locked",
+            "Decrypted keys were cleared from browser memory.",
+          );
+        }}
+        title="Click to wipe decrypted keys from browser memory"
         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-success/25 bg-success-soft px-3 text-xs font-medium text-success-fg transition-colors hover:border-warning/40 hover:bg-warning-soft hover:text-warning-fg"
       >
         <UnlockIcon className="h-3.5 w-3.5 shrink-0" />
-        <span>{compact ? "Lock Keys" : "Vault unlocked · Lock"}</span>
+        <span>{compact ? "Lock" : "Lock Vault"}</span>
       </button>
     );
   }

@@ -229,3 +229,66 @@ export class StripeBillingProvider implements BillingProvider {
     return { portalUrl: portal.url };
   }
 }
+
+/**
+ * Syncs an updated verified account email onto an attached Stripe customer.
+ * No-ops gracefully when Stripe billing is not configured.
+ */
+export async function updateStripeCustomerEmail(
+  customerId: string,
+  newEmail: string,
+): Promise<void> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey || !isStripeConfigured()) {
+    return;
+  }
+
+  const baseUrl = getStripeApiBaseUrl();
+  const form = new URLSearchParams();
+  form.set("email", newEmail);
+
+  const res = await fetch(
+    `${baseUrl}/v1/customers/${encodeURIComponent(customerId)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: form.toString(),
+      signal: AbortSignal.timeout(STRIPE_API_TIMEOUT_MS),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Stripe customer email update failed (HTTP ${res.status}).`);
+  }
+}
+
+/**
+ * Cancels an active Stripe subscription before deleting an account.
+ * No-ops gracefully when Stripe billing is not configured.
+ */
+export async function cancelStripeSubscription(
+  subscriptionId: string,
+): Promise<void> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey || !isStripeConfigured()) {
+    return;
+  }
+
+  const baseUrl = getStripeApiBaseUrl();
+  const res = await fetch(
+    `${baseUrl}/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+      },
+      signal: AbortSignal.timeout(STRIPE_API_TIMEOUT_MS),
+    },
+  );
+  // Treat already-canceled / 404 subscription as already inactive.
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Stripe subscription cancellation failed (HTTP ${res.status}).`);
+  }
+}

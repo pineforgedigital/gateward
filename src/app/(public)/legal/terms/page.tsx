@@ -10,7 +10,8 @@ export const metadata: Metadata = {
 
 export default function TermsOfServicePage() {
   return (
-    <Card padding="lg" className="sm:p-10">
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
+      <Card padding="lg" className="sm:p-10">
       <article className="space-y-6">
         <header className="border-b border-border pb-6">
           <Badge variant="accent" size="sm">
@@ -159,6 +160,7 @@ export default function TermsOfServicePage() {
           </p>
         </section>
       </article>
-    </Card>
+      </Card>
+    </div>
   );
 }

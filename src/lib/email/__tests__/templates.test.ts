@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   escapeHtml,
   renderContactDropNotificationEmail,
+  renderEmailChangeVerificationEmail,
+  renderPasswordResetEmail,
   renderRevealOtpEmail,
   renderSplitKeyHandoffEmail,
 } from "@/lib/email/templates";
@@ -64,5 +66,32 @@ describe("email templates & XSS escaping", () => {
     expect(msg.html).toContain("482910");
     expect(msg.text).toContain("482910");
     expect(msg.html).toContain("10 minutes");
+  });
+
+  it("renders fragment-based reset and email-change links with HTML escaping", () => {
+    const resetMsg = renderPasswordResetEmail({
+      to: "user@example.com",
+      resetUrl: "https://gateward.dev/reset-password#SecretResetToken123",
+    });
+    expect(resetMsg.html).toContain(
+      "https://gateward.dev/reset-password#SecretResetToken123",
+    );
+    expect(resetMsg.html).toContain("30 minutes");
+    expect(resetMsg.text).toContain("fresh identity keypair");
+
+    const emailMsg = renderEmailChangeVerificationEmail({
+      to: `alice+"><img src=x>@example.com`,
+      verifyUrl: "https://gateward.dev/verify-email#EmailVerifyToken123",
+    });
+    expect(emailMsg.html).not.toContain("<img src=x>");
+    expect(emailMsg.html).toContain(
+      "https://gateward.dev/verify-email#EmailVerifyToken123",
+    );
+    expect(() =>
+      renderPasswordResetEmail({
+        to: "user@example.com",
+        resetUrl: "javascript:alert(1)",
+      }),
+    ).toThrow();
   });
 });

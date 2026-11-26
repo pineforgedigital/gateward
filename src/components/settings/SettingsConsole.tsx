@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  AccountPreferencesPanel,
+  type AccountPreferencesState,
+  type SoleOwnedOrgSummary,
+} from "@/components/settings/AccountPreferencesPanel";
 import { AccountSecurityPanel } from "@/components/settings/AccountSecurityPanel";
 import { BrandingEditor } from "@/components/settings/BrandingEditor";
 import {
@@ -10,20 +15,52 @@ import { Badge, Tabs, type TabItem } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
 import type { BrandingConfig } from "@/lib/settings/branding";
 
+export type SettingsTabId =
+  | "preferences"
+  | "passkeys"
+  | "security"
+  | "sessions"
+  | "branding";
+
 interface SettingsConsoleProps {
+  userEmail: string;
+  keyFingerprint: string;
   initialPasskeys: PasskeySummary[];
   initialBranding: BrandingConfig;
+  initialPreferences: AccountPreferencesState;
+  soleOwnedOrgs: readonly SoleOwnedOrgSummary[];
   canChangePassword: boolean;
   planTier: PlanTier;
+  initialTab?: SettingsTabId;
+  initialAction?: string | null;
 }
 
 export function SettingsConsole({
+  userEmail,
+  keyFingerprint,
   initialPasskeys,
   initialBranding,
+  initialPreferences,
+  soleOwnedOrgs,
   canChangePassword,
   planTier,
+  initialTab = "preferences",
+  initialAction = null,
 }: SettingsConsoleProps) {
+  const hasPrfPasskeys = initialPasskeys.some((p) => p.prfEnrolled);
+
   const tabItems: TabItem[] = [
+    {
+      id: "preferences",
+      label: "Account & Preferences",
+      content: (
+        <AccountPreferencesPanel
+          currentEmail={userEmail}
+          initialPreferences={initialPreferences}
+          soleOwnedOrgs={soleOwnedOrgs}
+        />
+      ),
+    },
     {
       id: "passkeys",
       label: "Passkeys & PRF",
@@ -35,12 +72,17 @@ export function SettingsConsole({
       content: <PasskeyManager initialPasskeys={initialPasskeys} />,
     },
     {
-      id: "rotation",
-      label: "Password & Key Rotation",
+      id: "security",
+      label: "Security & Recovery",
       content: (
         <AccountSecurityPanel
           section="rotation"
           canChangePassword={canChangePassword}
+          hasPrfPasskeys={hasPrfPasskeys}
+          userEmail={userEmail}
+          keyFingerprint={keyFingerprint}
+          recoveryKeyRotatedAt={initialPreferences.recoveryKeyRotatedAt}
+          highlightPasskeyReset={initialAction === "passkey-reset"}
         />
       ),
     },
@@ -51,6 +93,10 @@ export function SettingsConsole({
         <AccountSecurityPanel
           section="sessions"
           canChangePassword={canChangePassword}
+          hasPrfPasskeys={hasPrfPasskeys}
+          userEmail={userEmail}
+          keyFingerprint={keyFingerprint}
+          recoveryKeyRotatedAt={initialPreferences.recoveryKeyRotatedAt}
         />
       ),
     },
@@ -66,7 +112,7 @@ export function SettingsConsole({
   return (
     <Tabs
       items={tabItems}
-      defaultValue="passkeys"
+      defaultValue={initialTab}
       ariaLabel="Account Settings Sections"
     />
   );

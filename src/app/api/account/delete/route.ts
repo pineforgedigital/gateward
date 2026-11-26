@@ -1,0 +1,280 @@
+import { z } from "zod";
+import { clearSessionCookie, getCurrentSession } from "@/lib/auth/session";
+import { emailSchema } from "@/lib/auth/validation";
+import { cancelStripeSubscription } from "@/lib/billing/stripe";
+import { query, withTransaction } from "@/lib/db";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  deleteRoomPrefixObjects,
+  deleteTransferPrefixObjects,
+} from "@/lib/storage/s3";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+const deleteAccountSchema = z.object({
+  confirm_email: emailSchema,
+});
+
+interface OwnedOrgRow {
+  id: string;
+  name: string;
+  active_owner_count: number;
+}
+
+class SoleOrgOwnerError extends Error {
+  constructor(readonly organizations: OwnedOrgRow[]) {
+    super("Transfer organization ownership before deleting your account.");
+  }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const session = await getCurrentSession();
+  if (!session) {
+    return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    RATE_LIMITS.accountDelete,
+  );
+  if (limited) return limited;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = deleteAccountSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      { error: "Enter your account email to confirm deletion." },
+      400,
+    );
+  }
+
+  if (parsed.data.confirm_email !== session.user.email.toLowerCase()) {
+    return jsonNoStore(
+      { error: "Confirmation email does not match your signed-in account." },
+      400,
+    );
+  }
+
+  const soleOwnerCheck = await query<OwnedOrgRow>(
+    `SELECT
+       o.id,
+       o.name,
+       (
+         SELECT COUNT(*)::int
+         FROM organization_members om2
+         WHERE om2.organization_id = o.id
+           AND om2.role = 'owner'
+           AND om2.status = 'active'
+       ) AS active_owner_count
+     FROM organizations o
+     JOIN organization_members om ON om.organization_id = o.id
+     WHERE om.user_id = $1
+       AND om.role = 'owner'
+       AND om.status = 'active'`,
+    [session.user.id],
+  );
+  const soleOwnedOrgs = soleOwnerCheck.rows.filter(
+    (r) => r.active_owner_count <= 1,
+  );
+  if (soleOwnedOrgs.length > 0) {
+    return jsonNoStore(
+      {
+        error:
+          "Transfer ownership of your organizations before deleting your account.",
+        code: "SOLE_ORG_OWNER",
+        organizations: soleOwnedOrgs.map((o) => ({ id: o.id, name: o.name })),
+      },
+      409,
+    );
+  }
+
+  const billingRes = await query<{ billing_subscription_id: string | null }>(
+    `SELECT billing_subscription_id
+     FROM users
+     WHERE id = $1
+     LIMIT 1`,
+    [session.user.id],
+  );
+  const subscriptionId = billingRes.rows[0]?.billing_subscription_id ?? null;
+  if (subscriptionId) {
+    try {
+      await cancelStripeSubscription(subscriptionId);
+    } catch {
+      return jsonNoStore(
+        {
+          error:
+            "Unable to cancel your active billing subscription. Please cancel it in Billing first or try again shortly.",
+        },
+        502,
+      );
+    }
+  }
+
+  // Purge S3/MinIO objects strictly for personal (non-organization) transfers and rooms.
+  const [personalTransfersRes, personalRoomsRes] = await Promise.all([
+    query<{ id: string; storage_org_id: string | null }>(
+      `SELECT t.id, t.storage_org_id
+       FROM transfers t
+       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+       WHERE t.storage_purged_at IS NULL
+         AND (
+           (t.sender_id = $1 AND (t.dropbox_id IS NULL OR d.organization_id IS NULL))
+           OR (t.sender_id IS NULL AND t.recipient_id = $1 AND d.owner_id = $1 AND d.organization_id IS NULL)
+         )`,
+      [session.user.id],
+    ),
+    query<{ id: string; storage_org_id: string | null }>(
+      `SELECT id, storage_org_id
+       FROM exchange_rooms
+       WHERE creator_user_id = $1
+         AND organization_id IS NULL
+         AND storage_purged_at IS NULL`,
+      [session.user.id],
+    ),
+  ]);
+
+  for (const t of personalTransfersRes.rows) {
+    await deleteTransferPrefixObjects(t.id, t.storage_org_id).catch(
+      () => undefined,
+    );
+  }
+  for (const r of personalRoomsRes.rows) {
+    await deleteRoomPrefixObjects(r.id, r.storage_org_id).catch(
+      () => undefined,
+    );
+  }
+
+  try {
+    await withTransaction(async (client) => {
+      const lockedOwnedRes = await client.query<{
+        id: string;
+        name: string;
+        owner_id: string;
+      }>(
+        `SELECT o.id, o.name, o.owner_id
+         FROM organizations o
+         JOIN organization_members om ON om.organization_id = o.id
+         WHERE om.user_id = $1
+           AND om.role = 'owner'
+           AND om.status = 'active'
+         FOR UPDATE OF o`,
+        [session.user.id],
+      );
+
+      for (const org of lockedOwnedRes.rows) {
+        const successorRes = await client.query<{ user_id: string }>(
+          `SELECT user_id
+           FROM organization_members
+           WHERE organization_id = $1
+             AND role = 'owner'
+             AND status = 'active'
+             AND user_id <> $2
+           ORDER BY created_at ASC
+           LIMIT 1`,
+          [org.id, session.user.id],
+        );
+        const successor = successorRes.rows[0];
+        if (!successor) {
+          throw new SoleOrgOwnerError([
+            { id: org.id, name: org.name, active_owner_count: 1 },
+          ]);
+        }
+        if (org.owner_id === session.user.id) {
+          await client.query(
+            `UPDATE organizations SET owner_id = $2 WHERE id = $1`,
+            [org.id, successor.user_id],
+          );
+        }
+      }
+
+      // Reassign org-scoped dropboxes & exchange rooms created/owned by the departing user
+      // to each surviving organization's owner so deleting the user never cascades org assets.
+      await client.query(
+        `UPDATE dropboxes d
+         SET owner_id = o.owner_id
+         FROM organizations o
+         WHERE d.organization_id = o.id
+           AND d.owner_id = $1
+           AND d.organization_id IS NOT NULL`,
+        [session.user.id],
+      );
+
+      await client.query(
+        `UPDATE exchange_rooms er
+         SET creator_user_id = o.owner_id
+         FROM organizations o
+         WHERE er.organization_id = o.id
+           AND er.creator_user_id = $1
+           AND er.organization_id IS NOT NULL`,
+        [session.user.id],
+      );
+
+      // Burn & shred personal transfers strictly (never org-scoped transfers).
+      const purgedPersonalIdsRes = await client.query<{ id: string }>(
+        `UPDATE transfers t
+         SET status = 'burned',
+             server_key_share = NULL,
+             encrypted_sender_label = NULL,
+             storage_purged_at = NOW(),
+             burn_grace_until = NULL
+         WHERE (
+           (t.sender_id = $1 AND (
+             t.dropbox_id IS NULL
+             OR EXISTS (SELECT 1 FROM dropboxes d WHERE d.id = t.dropbox_id AND d.organization_id IS NULL)
+           ))
+           OR (t.sender_id IS NULL AND t.recipient_id = $1 AND EXISTS (
+             SELECT 1 FROM dropboxes d WHERE d.id = t.dropbox_id AND d.owner_id = $1 AND d.organization_id IS NULL
+           ))
+         )
+         RETURNING t.id`,
+        [session.user.id],
+      );
+      const personalTransferIds = purgedPersonalIdsRes.rows.map((r) => r.id);
+      if (personalTransferIds.length > 0) {
+        await client.query(
+          `DELETE FROM transfer_chunks WHERE transfer_id = ANY($1::uuid[])`,
+          [personalTransferIds],
+        );
+        await client.query(
+          `DELETE FROM transfer_otps WHERE transfer_id = ANY($1::uuid[])`,
+          [personalTransferIds],
+        );
+        await client.query(
+          `DELETE FROM transfer_key_envelopes WHERE transfer_id = ANY($1::uuid[])`,
+          [personalTransferIds],
+        );
+      }
+
+      await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
+        session.user.id,
+      ]);
+      await client.query(`DELETE FROM users WHERE id = $1`, [session.user.id]);
+    });
+  } catch (err) {
+    if (err instanceof SoleOrgOwnerError) {
+      return jsonNoStore(
+        {
+          error: err.message,
+          code: "SOLE_ORG_OWNER",
+          organizations: err.organizations.map((o) => ({
+            id: o.id,
+            name: o.name,
+          })),
+        },
+        409,
+      );
+    }
+    throw err;
+  }
+
+  const response = jsonNoStore({ ok: true });
+  clearSessionCookie(response);
+  return response;
+}

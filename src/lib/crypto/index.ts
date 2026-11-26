@@ -128,7 +128,9 @@ export {
 export {
   type LabeledTransferInput,
   type PreparedPasswordRotation,
+  type PreparedUnlockedPasswordRotation,
   preparePasswordChangeRotation,
+  preparePasswordRotationFromUnlockedVault,
   type RewrappedTransferLabel,
   type RewrappedUserKey,
   type VersionedUserKeyInput,
