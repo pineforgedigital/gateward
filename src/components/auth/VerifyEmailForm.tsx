@@ -15,6 +15,13 @@ import {
   CheckCircleIcon,
   MailIcon,
 } from "@/components/ui";
+import {
+  consumeUrlToken,
+  forgetFragmentKey,
+  scheduleFragmentKeyEviction,
+} from "@/lib/security/fragment-key-cache";
+
+const VERIFY_EMAIL_TOKEN_SCOPE = "auth:verify-email";
 
 export function VerifyEmailForm() {
   const [token, setToken] = useState<string | null>(null);
@@ -24,16 +31,18 @@ export function VerifyEmailForm() {
 
   useEffect(() => {
     let active = true;
+    const handlePageHide = () => {
+      forgetFragmentKey(VERIFY_EMAIL_TOKEN_SCOPE);
+    };
+    window.addEventListener("pagehide", handlePageHide);
+
+    const resolved = consumeUrlToken(VERIFY_EMAIL_TOKEN_SCOPE, {
+      queryParam: "token",
+      cleanPath: "/verify-email",
+    });
+
     void Promise.resolve().then(() => {
       if (!active) return;
-      const hashToken = window.location.hash.replace(/^#/, "").trim();
-      const queryToken =
-        new URLSearchParams(window.location.search).get("token")?.trim() ?? "";
-      const resolved = hashToken || queryToken;
-
-      if (window.location.hash || window.location.search) {
-        window.history.replaceState(null, "", "/verify-email");
-      }
 
       if (!resolved) {
         setErrorMessage("No email verification token was found in this link.");
@@ -44,6 +53,8 @@ export function VerifyEmailForm() {
     });
     return () => {
       active = false;
+      window.removeEventListener("pagehide", handlePageHide);
+      scheduleFragmentKeyEviction(VERIFY_EMAIL_TOKEN_SCOPE);
     };
   }, []);
 

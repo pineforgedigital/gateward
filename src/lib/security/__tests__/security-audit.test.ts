@@ -151,4 +151,31 @@ describe("Gateward static security & threat-model audit", () => {
     expect(csp).toContain("worker-src 'self'");
     expect(csp).toContain("https:");
   });
+
+  it("restricts history.replaceState calls to the Strict-Mode-safe fragment-key-cache helper", () => {
+    const approvedHelperPath = path.resolve(
+      srcDir,
+      "lib",
+      "security",
+      "fragment-key-cache.ts",
+    );
+    const tsFiles = collectFiles(
+      srcDir,
+      (file) =>
+        (file.endsWith(".ts") || file.endsWith(".tsx")) &&
+        !file.includes(`${path.sep}__tests__${path.sep}`),
+    );
+    expect(tsFiles.length).toBeGreaterThanOrEqual(40);
+
+    for (const file of tsFiles) {
+      if (path.resolve(file) === approvedHelperPath) {
+        continue;
+      }
+      const content = fs.readFileSync(file, "utf8");
+      expect(
+        content,
+        `${file} must not call history.replaceState directly; use src/lib/security/fragment-key-cache.ts so React Strict Mode remounts do not lose scrubbed fragments/tokens`,
+      ).not.toMatch(/\bhistory\.replaceState\s*\(/);
+    }
+  });
 });

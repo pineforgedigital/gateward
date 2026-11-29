@@ -30,6 +30,13 @@ import {
   wrapPrivateKeyWithKek,
   wrapPrivateKeyWithRecoveryKey,
 } from "@/lib/crypto";
+import {
+  consumeUrlToken,
+  forgetFragmentKey,
+  scheduleFragmentKeyEviction,
+} from "@/lib/security/fragment-key-cache";
+
+const RESET_TOKEN_SCOPE = "auth:password-reset";
 
 interface PreparedResetBundle {
   kdfSaltB64: string;
@@ -61,16 +68,17 @@ export function ResetPasswordForm() {
 
   useEffect(() => {
     let active = true;
+    const handlePageHide = () => {
+      forgetFragmentKey(RESET_TOKEN_SCOPE);
+    };
+    window.addEventListener("pagehide", handlePageHide);
+
+    const resolved = consumeUrlToken(RESET_TOKEN_SCOPE, {
+      queryParam: "token",
+      cleanPath: "/reset-password",
+    });
+
     void (async () => {
-      const hashToken = window.location.hash.replace(/^#/, "").trim();
-      const queryToken =
-        new URLSearchParams(window.location.search).get("token")?.trim() ?? "";
-      const resolved = hashToken || queryToken;
-
-      if (window.location.hash || window.location.search) {
-        window.history.replaceState(null, "", "/reset-password");
-      }
-
       await Promise.resolve();
       if (!active) return;
 
@@ -108,6 +116,8 @@ export function ResetPasswordForm() {
 
     return () => {
       active = false;
+      window.removeEventListener("pagehide", handlePageHide);
+      scheduleFragmentKeyEviction(RESET_TOKEN_SCOPE);
     };
   }, []);
 

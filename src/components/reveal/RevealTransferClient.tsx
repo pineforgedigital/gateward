@@ -27,6 +27,11 @@ import {
   type TransferMetadata,
   zeroByteBuffers,
 } from "@/lib/crypto";
+import {
+  consumeFragmentKey,
+  forgetFragmentKey,
+  scheduleFragmentKeyEviction,
+} from "@/lib/security/fragment-key-cache";
 import { buildPowHeaders } from "@/lib/security/pow-client";
 import {
   probeOpfsAvailability,
@@ -144,7 +149,6 @@ export function RevealTransferClient({
   initialPinSalt,
   initialWatermarkPreview = false,
 }: RevealTransferClientProps) {
-  const hasInitializedRef = useRef(false);
   const mtkRef = useRef<Uint8Array | null>(null);
   const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
   const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
@@ -171,28 +175,19 @@ export function RevealTransferClient({
     useState<RevealAttestationConfig | null>(null);
 
   useEffect(() => {
-    if (hasInitializedRef.current) {
-      return;
-    }
-    hasInitializedRef.current = true;
+    const fragmentScope = `transfer:${transferId}`;
 
-    const rawHash = window.location.hash;
-    const encodedKey = rawHash.startsWith("#") ? rawHash.slice(1).trim() : "";
-
-    // Immediately strip #fragment from address bar to prevent Referer/history leakage.
-    if (rawHash) {
-      window.history.replaceState(
-        null,
-        "",
-        window.location.pathname + window.location.search,
-      );
-    }
+    // Reads #<key> into RAM and strips it from the address bar. The key is parked
+    // in a module-level Map first so React Strict Mode remounts in `next dev`
+    // (which re-run this effect after the hash is gone) can still recover it.
+    const encodedKey = consumeFragmentKey(fragmentScope);
 
     let nextState: RevealViewState;
     if (!encodedKey) {
       nextState = { kind: "missing_key" };
     } else {
       try {
+        mtkRef.current?.fill(0);
         mtkRef.current = decodeMasterTransferKey(encodedKey);
         if (!initialAvailable) {
           nextState = { kind: "unavailable" };
@@ -219,9 +214,19 @@ export function RevealTransferClient({
       });
 
     queueMicrotask(() => {
-      setState(nextState);
+      setState((prev) => (prev.kind === "initializing" ? nextState : prev));
     });
-  }, [initialAvailable, initialAvailableAt]);
+
+    const handlePageHide = () => {
+      forgetFragmentKey(fragmentScope);
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      // Deferred so a Strict Mode remount can reclaim the key; a real unmount evicts it.
+      scheduleFragmentKeyEviction(fragmentScope);
+    };
+  }, [transferId, initialAvailable, initialAvailableAt]);
 
   useEffect(() => {
     if (state.kind !== "embargoed") {
