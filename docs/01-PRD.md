@@ -1,88 +1,96 @@
 # Gateward — Product Requirements Document (PRD)
 
 - **Product:** Gateward (`gateward.dev`)
-- **Publisher:** Pineforge Digital LLC (endorsed subtly in footer/credits only)
-- **Target Release:** v1.0 (12-month roadmap)
-- **Status:** Draft v1
+- **Publisher:** Pineforge Digital LLC (subtle footer & legal attribution only)
+- **Version:** v1.x (Shipped Feature Baseline & Remaining v1.0 Public Launch Scope)
+- **Wire Protocol Source of Truth:** [`docs/PROTOCOL.md`](PROTOCOL.md)
 
 ---
 
 ## 1. Executive Summary & Positioning
 
-Gateward is a standalone, zero-knowledge encrypted transfer platform for sharing passwords, API keys, credentials, and sensitive files. 
+Gateward is a standalone, zero-knowledge encrypted file transfer, secret handoff, inbound client dropbox, and ephemeral exchange room platform.
 
-- **Core Philosophy:** Gateward is an **ephemeral armored truck**, not a bank vault. Users store long-term credentials in a password manager (e.g., Bitwarden, 1Password) and use Gateward to hand off sensitive data to clients, coworkers, or contractors with zero signup friction and guaranteed self-destruction.
-- **Key Differentiator:** Bridges the gap between consumer zero-knowledge drop tools and legacy B2B client portals by combining **true client-side encryption** and **accountless recipient access** with **B2B workflows** (inbound file-request dropboxes, sender kill switches, tamper-evident audit logs, and custom portal branding).
+- **Core Philosophy:** Gateward is an **ephemeral armored truck**, not a password manager or permanent cloud drive. Users keep long-term secrets in a password manager and use Gateward to exchange credentials, sensitive files, and client documents with zero recipient signup friction and guaranteed self-destruction.
+- **Key Differentiator:** Combines true browser-only Web Crypto encryption and **accountless** external access with B2B client-intake workflows: structured document checklists, encrypted client matters, M-of-N Shamir quorum approvals, tamper-evident hash-chained audit logs, Ed25519 signed delivery/shredding receipts, and organization BYOS storage.
 
 ---
 
 ## 2. Target Personas
 
-1. **Authenticated Sender (B2B / Technical User):** Web agencies, CPA/bookkeeping firms, software developers, and IT teams who regularly send credentials, `.env` files, or financial documents—and need to request sensitive files back from clients without forcing them to create accounts.
-2. **Accountless Recipient (External Client / Contractor):** Non-technical or time-strapped recipients who need to view a password or upload a document in under 30 seconds without registering, installing software, or remembering a portal password.
+1. **Authenticated Sender & Team Operator:** Accounting/CPA practices, legal/advisory firms, creative agencies, and IT/security teams who regularly deliver secrets and collect sensitive documents from external clients without forcing clients to manage accounts.
+2. **Accountless Recipient & Guest:** External clients, contractors, or partners who reveal a transfer (`/d/[id]`), upload documents (`/u/[id]`), or collaborate inside a temporary exchange room (`/r/[id]`) directly in their browser with zero registration.
+3. **Team Admin & Compliance Reviewer:** Organization owners and admins enforcing security policies, managing RBAC rosters and BYOS buckets, reviewing intake checklist slots, verifying `/verify` receipts, and exporting Auditor Compliance Packs.
 
 ---
 
-## 3. Core Functional Requirements (v1.0)
+## 3. Shipped v1.x Functional Capabilities
 
-### 3.1 Outbound Accountless Magic Links (Core Flow)
-- **Payload Types:** Plaintext secrets (passwords, notes, API keys) and arbitrary files (multi-gigabyte support via chunked browser streaming).
-- **Zero-Friction Access:** Recipients open `gateward.dev/d/<id>#<key>` and decrypt in-browser with no account required.
-- **Expiration & Auto-Deletion Rules:**
-  - **Default TTL:** **24 hours** from creation.
-  - **Custom TTL Options:** **Burn After Viewing** (1 reveal), **1 hour**, **24 hours**, **3 days**, or **7 days (hard maximum)**.
-  - **Hard Ceiling:** Even "Burn After Viewing" payloads expire and are hard-deleted at **7 days** if never opened.
-- **Bot-Proof Reveal Screen:** Navigating to `GET /d/[id]` only renders a neutral landing page. Fetching encrypted payloads and incrementing burn/download counters must only occur after an explicit human-triggered `POST` action ("Reveal Secret" / "Download & Decrypt"). This prevents Slack, iMessage, Discord, and email security scanners from prematurely burning secrets.
-- **Optional 2-Factor PIN / Passphrase:** Senders may attach an optional out-of-band PIN/passphrase to a transfer, protected by strict server-side rate limiting and lockout after failed attempts.
+### 3.1 Outbound Encrypted Transfers & Bundles (`/app/send` & `/d/[id]`)
+- **Secrets & Multi-File Bundles:** Text secrets (`v1`) and single or bundled files (`v2`, up to 50 files per bundle) encrypted in 5 MiB `AES-256-GCM` chunks strictly in browser RAM, with OPFS Web Worker streaming for large downloads.
+- **Delivery Channels:**
+  - **Accountless Magic Links (`/d/[id]#<MTK>`):** Key stays strictly in the URL `#fragment`; `consumeFragmentKey` preserves it in RAM across React Strict Mode remounts while scrubbing the address bar.
+  - **Split-Key Email Delivery:** Splits keying material between `#<KeyA>` and server-held `KeyB`, gated by a 6-digit single-use OTP emailed to the recipient (`POST /otp/request`), plus an undo-send grace window before email dispatch.
+  - **Verified Contact Drops:** Direct X25519-wrapped drops to paired Gateward accounts.
+- **Lifecycle & Access Controls:**
+  - Default **24h** TTL; configurable **Burn After Viewing** (1 reveal, up to 7 days unopened) or **1h to 7d** hard maximum.
+  - **Bot-Proof Reveal Gate:** `GET /d/[id]` serves only a neutral landing screen; payload fetch and burn-counter updates happen only on explicit human-triggered `POST /reveal`.
+  - **Download Budgets (`1–25`), Embargoed Release (`available_at`), Optional 2FA PIN (PBKDF2-600k split-key + 5-strike auto-burn), Watermarked RAM Previews, Chained Client Attestations (1–5 steps), Encrypted Recipient Acknowledgements, and KEK-Encrypted Private Labels.**
 
-### 3.2 Sender Dashboard & Kill Switch
-- **Live Transfer Management:** Authenticated senders view all active and recent transfers with clear status badges: `Pending`, `Active`, `Viewed`, `Expired`, `Burned`.
-- **Manual Kill Switch:** Senders can click **Revoke / Burn Now** on any active transfer to immediately purge its encrypted chunks from storage and invalidate the link before its timer expires.
+### 3.2 Inbound Encrypted Dropboxes & Smart Intake (`/app/dropboxes` & `/u/[id]`)
+- **Accountless Upload Portals:** Clients encrypt files in-browser directly to the sender's (or active team members') X25519 public key(s).
+- **Smart Client Intake:** Optional structured intake questions (`intake_schema_json`) encrypted inside transfer metadata plus named **Document Checklist Slots** (`dropbox_checklist_slots`) with staff **Approve** / **Request Replacement** (with guidance notes) workflow.
+- **Mobile Capture & QR Handoff:** Browser camera page capture (`DocumentCaptureModal`) and slot-deep-linked QR codes (`PhoneScanQrModal`).
+- **M-of-N Shamir Quorum Dropboxes:** Team dropboxes with threshold `2 <= M <= N <= 10` split `MTK` via `GF(256)` Shamir secret sharing; active members conduct zero-knowledge peer approval ceremonies to reconstruct `MTK` in browser RAM.
+- **Branded Firm Portals (`/p/[slug]`):** Organizations can publish `listed_on_portal` dropboxes on a branded public directory page.
 
-### 3.3 Inbound Encrypted Dropboxes ("Request a File")
-- **Zero-Friction Client Uploads:** Authenticated senders generate a unique upload link (`gateward.dev/u/<id>`) with an optional expiration date and max file size.
-- **Client-Side Asymmetric Encryption:** Clients drag and drop files in the browser without creating an account. The browser encrypts the files directly to the sender's public key so neither the server nor anyone else can read them.
-- **Auto-Expiration:** Uploaded client payloads inherit the same ephemeral lifecycle (default 24 hours, configurable up to 7 days max) once delivered.
+### 3.3 Bi-Directional Client Exchange Rooms (`/app/rooms` & `/r/[id]`)
+- Multi-day temporary workspaces (up to 7 days max) where hosts and accountless guests exchange encrypted notes and chunked files under a shared `roomKey` (kept in `#<roomKey>` for bookmarkable/refreshable guest access per `P1-10`).
+- Protected by Knowledge-of-Key `access_verifier`, optional 2FA PIN with 5-strike auto-burn, 30-minute stateless `X-Gateward-Room-Token`, host/team X25519 vault envelopes, and one-click burn + Ed25519 room shredding receipts.
 
-### 3.4 Verified Contacts (Account-to-Account)
-- **Persistent Trust Channels:** Recurring users can pair accounts via X25519 public key exchange to establish a verified contact relationship.
-- **Direct Encrypted Drops:** Senders can drop encrypted secrets or files directly into a verified contact's Gateward inbox without manually copying `#key` links.
-- **Separation of Lifecycle:** The *contact connection* persists until revoked, while every individual *payload* sent through it still auto-expires on schedule.
+### 3.4 Client Matters, Templates & Bulk Dispatch
+- **Zero-Knowledge Client Matters (`/app/matters`):** Client-encrypted matter metadata folders linking outbound transfers, dropboxes, rooms, and batches, with one-click cascade **Close & Burn**.
+- **Reusable Request Templates:** Pre-configured send and dropbox defaults (TTL, PIN, burn, attestation, watermark, intake prompts, checklist slots) automatically clamped against active Org Security Policies.
+- **Bulk Dispatch (`dispatch_batches`):** CSV-driven batch creation of up to 5–50 isolated transfers or dropbox invites (per plan tier) with unique keys per recipient and one-click batch revocation.
 
-### 3.5 Authentication & Zero-Knowledge Account Recovery
-- **Passkey-First Login:** Support WebAuthn Passkeys alongside standard email/password authentication.
-- **Optional WebAuthn PRF Enhancement:** Support WebAuthn PRF key derivation where available to unlock client-side account keys seamlessly, treated strictly as an enhancement rather than a hard dependency.
-- **Mandatory Recovery Key:** Because the server cannot reset encrypted private keys, every user creating an account with asymmetric keys (Dropboxes / Verified Contacts) must download and confirm a Recovery Key during onboarding.
+### 3.5 Browser-Local Privacy Tools
+- **PII & Secret Preflight Scanner:** Best-effort local linear-time scanner (`MAX_PII_SCAN_BYTES = 256 KiB`) flagging PEM private keys, API tokens, SSNs, payment card numbers, and ABA routing numbers before upload, with one-click text masking or security hardening.
+- **Local Image Redaction & EXIF/GPS Stripping:** Canvas 2D redaction tool (`toBlob()` flattening destroys underlying pixels and strips EXIF/GPS metadata on PNG, JPEG, and WebP images prior to encryption).
 
-### 3.6 B2B Controls & Branding
-- **Tamper-Evident Audit Logs:** Record transfer creation, reveal/download events, failed PIN attempts, and expiration/burn timestamps. Store **salted IP hashes only** (never raw IP addresses).
-- **Branded Handoff Portals:** Allow senders to configure a custom organization logo and accent color displayed on their outbound (`/d/[id]`) and inbound (`/u/[id]`) client pages.
-
----
-
-## 4. Strict Non-Goals (Out of Scope for v1.0)
-
-To keep Gateward focused, auditable, and legally safe, the following are explicitly **excluded** from v1.0:
-- **No Password Manager / Vault:** Users cannot save, organize, or autofill persistent passwords in Gateward.
-- **No Permanent Cloud Storage:** No file or secret may live on Gateward servers beyond the 7-day maximum TTL.
-- **No HIPAA / PHI Compliance:** Gateward will not market to healthcare providers or sign Business Associate Agreements (BAAs) in v1.0; uploading Protected Health Information (PHI) will be explicitly prohibited in the Terms of Service.
-- **No Mandatory Recipient Accounts:** Recipients must never be forced to sign up to receive a magic link or upload to an inbound dropbox.
+### 3.6 Identity, Security Governance, Developer Platform & CLI
+- **Auth & Key Lifecycle:** WebAuthn Passkeys + optional PRF biometric vault unlock, PBKDF2-600k split-key password auth, mandatory 256-bit Base32 Recovery Key (`GW-XXXX-...`), versioned X25519 key rotation (`user_keys`), active session revocation, password reset, email change verification, and self-service account deletion.
+- **Organizations & Governance:** RBAC (`owner`, `admin`, `member`), Org Security Policies (`require_pin`, `require_split_key_email`, `force_burn_after_view`, `enforce_watermark_preview`, `max_ttl_seconds`, `allowed_recipient_domains`), **BYOS S3/R2 storage**, DNS-verified **Custom Domains**, SHA-256 **Transfer & Governance Hash Chains**, Ed25519 **Shredding Receipts**, **Auditor Compliance Packs**, and **Offline `/verify` Inspector**.
+- **Developer Platform & CLI:** Scoped `gw_live_` API keys, HMAC-SHA-256 signed webhooks with SSRF protection, official Node.js CLI (`bin/gateward.mjs`), and expiry reminder emails (`reminder_offset_hours` 6h/24h).
 
 ---
 
-## 5. Non-Functional Requirements
+## 4. Plan Tier Entitlements (`src/lib/entitlements/plans.ts`)
 
-- **Zero-Knowledge Boundary:** Plaintext data, original filenames, MIME types, and decryption keys must never reach Gateward servers. All cryptographic operations use the native browser **Web Crypto API**.
-- **Memory Safety & Streaming:** Large files must be encrypted and decrypted in fixed chunks (5 MB) so multi-gigabyte transfers do not crash browser tabs.
-- **Abuse & Orphan Prevention:** Unfinished uploads (e.g., closed browser tabs) must be automatically purged via scheduled background cleanup jobs and short-lived presigned URLs.
-- **XSS & Supply Chain Hardening:** Enforce strict Content Security Policy (CSP) headers, HTTPS/HSTS, and minimal third-party frontend dependencies.
-- **Legal & Copy Discipline:** Operate under Pineforge Digital LLC with a clickwrap Terms of Service (liability cap, "as-is" disclaimer, Acceptable Use Policy). Marketing copy must accurately describe technical controls (e.g., *"Client-side AES-256-GCM encryption"*) and never claim *"100% unhackable."*
+| Capability | Free (`\$0`) | Pro (`\$15/mo` · `\$12/mo` annual) | Team (`\$39/mo` · `\$32/mo` annual) |
+| :--- | :--- | :--- | :--- |
+| Max transfer size | `100 MiB` | `5 GiB` | `10 GiB` |
+| Max active transfers / dropboxes / rooms / matters / templates | `5` / `1` / `1` / `3` / `3` | Unlimited | Unlimited |
+| Max TTL | `24h` (Burn allows up to `7d` unopened) | `7 days` | `7 days` |
+| Max files per bundle / room items / bulk recipients | `5` / `25` / `5` | `50` / `100` / `25` | `50` / `100` / `50` |
+| Custom branding & audit exports | No | Yes | Yes |
+| Team seats included | `1` | `1` | `10` |
 
 ---
 
-## 6. Release Roadmap Summary
+## 5. Strict Non-Goals (Permanent Product Boundaries)
 
-- **Q1 (Months 1–3):** Local Docker stack (Postgres + MinIO), Web Crypto chunked AES-256-GCM engine, Accountless Magic Links, 24h default + custom 1h–7d / Burn-After-Viewing timers, bot-proof Reveal page.
-- **Q2 (Months 4–6):** User accounts, Passkeys + Recovery Key flow, Sender Dashboard with Kill Switch, Audit Logs, Inbound Encrypted Dropboxes.
-- **Q3 (Months 7–9):** X25519 Verified Contacts, optional 2FA PINs with lockout, Branded Portals.
-- **Q4 (Months 10–12):** Threat model audit, automated E2E crypto test suite, legal/ToS review, production deployment to `gateward.dev` (Cloudflare R2 + managed Postgres + hybrid PQC TLS).
+- **No Password Manager / Persistent Vault:** Gateward never stores or autofills long-term passwords; all payloads expire on or before 7 days.
+- **No Permanent Cloud Storage:** Ciphertext blobs and room/transfer records are never backed up or versioned and are purged on expiration or manual burn.
+- **No HIPAA / PHI Compliance:** Gateward does not sign BAAs or support healthcare PHI workflows; PHI is explicitly prohibited in the Terms of Service.
+- **No Mandatory Recipient Accounts:** External recipients, dropbox uploaders, and exchange room guests must never be required to create an account.
+- **No Unverified Security Claims:** Public copy describes concrete cryptographic controls accurately and never claims *"100% unhackable."*
+
+---
+
+## 6. Remaining v1.0 Public Launch Scope
+
+Core product engineering (M2–M21) is implemented and verified. Remaining pre-launch items tracked in [`docs/DEVELOPMENT-LOG.md`](DEVELOPMENT-LOG.md) are operational and governance readiness tasks:
+- CI parity (`db:migrate` idempotency + full E2E suite in GitHub Actions)
+- Production deployment runbook (Docker standalone web + worker, managed Postgres, R2 without versioning, Resend/Postmark SMTP)
+- Production environment startup hardening checks & secret rotation runbooks
+- Observability alerting, rate-limit load testing, independent security review, and legal review.
