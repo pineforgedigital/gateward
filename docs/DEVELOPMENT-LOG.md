@@ -1,0 +1,127 @@
+# Gateward — Development Log & Next-Steps Backlog
+
+- **Purpose:** One running document to track what has shipped, what's in flight, what needs work next, and every change made along the way.
+- **How to use:** Update the **Change Log** (section 7) on *every* add / change / removal. When a backlog item ships, change its status and link the log entry.
+- **Status legend:** `Open` · `In progress` · `Done` · `Blocked` · `Needs decision`
+- **Priority legend:** **P0** = fix before anything else · **P1** = before production launch · **P2** = next milestone or two · **P3** = nice to have / later
+
+---
+
+## 1. Current snapshot (as of 2026-11-29)
+
+| Item | State |
+| :--- | :--- |
+| Last commit on `main` | `feat(m20c)` — M20C (public pages, docs, help center, `AGENTS.md`, Strict Mode `#fragment`/token fixes) |
+| Milestones shipped | M2 → M20C (29 milestone/fix commits) |
+| Uncommitted work | None (clean tree; M20C & P0 fixes landed) |
+| Unit tests | 61 files / 230 tests passing (incl. `security-audit.test.ts` & `fragment-key-cache.test.ts`) |
+| Typecheck / lint | 0 errors / 0 errors, 0 warnings |
+| E2E suite | 29 Node `fetch`-based sections in `scripts/e2e-verify.mjs` (all 29 passing; real-browser Playwright smoke suite approved for P1) |
+| DB migrations | `0001` → `0020` |
+| API routes | ~120 `route.ts` handlers |
+| App pages | 43 `page.tsx` routes (public, auth, `/app/*`, `/d`, `/u`, `/r`, `/p`) |
+| CI | GitHub Actions: `npm test`, typecheck, lint, build (no DB, no e2e) |
+
+---
+
+## 2. P0 — Fix / finish now
+
+| # | Item | Why | Status |
+| :--- | :--- | :--- | :--- |
+| P0-1 | **Password reset link has the same Strict Mode bug** (`src/components/auth/ResetPasswordForm.tsx`) | Fixed via `consumeUrlToken` in `fragment-key-cache.ts` (preserves `#fragment`/`?token=` in RAM before scrubbing, clears on `pagehide`/clean unmount). Migrated `VerifyEmailForm.tsx` to `consumeUrlToken` too and added regression tests. | Done |
+| P0-2 | **Finish the verification gate for the `/d/[id]` fix** | Automated gate passed (`typecheck`, `lint`, 61/230 `test`, `build`, 29/29 `test:e2e`) and committed. | Done |
+| P0-3 | **Land M20C** | Copy audit passed (zero "unhackable" claims; all HIPAA/PHI mentions are explicit prohibition disclaimers), full automated gate passed, and landed on `main`. | Done |
+| P0-4 | **Audit every hash/query scrubber for the same pattern** | Audited all `history.replaceState` calls in `src/`. All 3 scrubbers (`RevealTransferClient`, `ResetPasswordForm`, `VerifyEmailForm`) now go through `fragment-key-cache.ts`, and `security-audit.test.ts` fails if raw `history.replaceState(` appears anywhere else in non-test `src/`. | Done |
+
+---
+
+## 3. P1 — Before production launch
+
+### 3.1 Testing & quality gaps
+| # | Item | Notes | Status |
+| :--- | :--- | :--- | :--- |
+| P1-1 | **Real-browser E2E smoke tests** | **Approved:** `@playwright/test` approved as a `devDependency` for a focused real-browser smoke suite (send → reveal, dropbox upload, room guest unlock, password reset, signup + recovery kit). | Open |
+| P1-2 | **CI parity with the local verification gate** | CI skips `db:migrate` (run twice for idempotency) and `test:e2e`. Add a Postgres + MinIO + Mailpit service job so the full gate runs on every PR. | Open |
+| P1-3 | **Component-level tests** | **Skipped for now:** skip adding a Vitest DOM environment (`jsdom`); revisit only if a specific hook/UI gap arises beyond Playwright smoke tests. | Skipped |
+| P1-4 | **Break up monolith components** | Largest: `BulkDispatchTab.tsx` (~49 KB), `TeamConsole.tsx` (~38 KB), `AuditLogConsole.tsx` (~37 KB), `AccountSecurityPanel.tsx` (~36 KB), `DropboxesConsole.tsx`, `SendTransferForm.tsx`, `TransferDetailDrawer.tsx`, `PublicDropboxUploader.tsx`, `RevealTransferClient.tsx` (~940 lines). Split into hooks + presentational parts. This makes reviews and testing easier. | Open |
+
+### 3.2 Documentation drift (docs no longer match the product)
+| # | Item | Notes | Status |
+| :--- | :--- | :--- | :--- |
+| P1-5 | **`06-SITEMAP-UI.md` is out of date** | Still says "Dark-First", Emerald/Teal accent, and lists ~15 routes. Product is now Crisp Light with an Indigo `#4F46E5` accent and 43 routes (`/app/matters`, `/app/rooms`, `/app/team`, `/app/developer`, `/app/billing`, `/r/[id]`, `/p/[slug]`, `/compare/*`, `/help`, `/docs`, `/changelog`, etc.). | Open |
+| P1-6 | **`01-PRD.md` still "Draft v1" with the Q1–Q4 roadmap** | Most of the roadmap has shipped plus a lot more (rooms, matters, Shamir quorum, BYOS, bulk dispatch, attestations, compliance pack). Rewrite as a v1.x PRD that matches reality and states the remaining v1.0 launch scope. | Open |
+| P1-7 | **`03-THREAT-MODEL.md` misses newer surfaces** | No entries for: exchange rooms (`/r/[id]#roomKey`), BYOS storage, custom domains/tenant isolation, API keys + webhooks (SSRF), PoW anti-abuse, bulk dispatch abuse, image redaction/PII scanner limits, compliance pack exports, Strict Mode fragment caching. | Open |
+| P1-8 | **`04-ARCHITECTURE.md` / `05-DATABASE-API.md`** | Verify they cover migrations `0013`–`0020`, the job worker, and the ~120 routes. `PROTOCOL.md` (22 KB) seems to be the most current spec and should be the source of truth others link to. | Open |
+| P1-9 | **`README.md` is just `# gateward`** | Needs a README: what it is, local setup (Docker Postgres/MinIO/Mailpit), env vars (`.env.example`), scripts, verification gate, project layout, links to `/docs`. | Open |
+| P1-10 | **Room key fragment policy is undocumented** | **Decision locked:** keep `#roomKey` in the address bar on `/r/[id]` so guests can refresh/bookmark multi-day rooms; document this trade-off in `docs/03-THREAT-MODEL.md` during P1. | Open |
+
+### 3.3 Production readiness
+| # | Item | Notes | Status |
+| :--- | :--- | :--- | :--- |
+| P1-11 | **Production deployment plan** | **Decision locked:** Docker standalone containers (web + worker) on Railway or Fly.io, managed Postgres, Cloudflare R2 (versioning disabled), and Resend/Postmark SMTP. Write the deployment runbook and DNS/TLS/secrets setup in P1. | Open |
+| P1-12 | **Production env hardening checklist** | Make sure dev-only flags are off and enforced at boot: `ENABLE_DEV_BILLING_SIMULATOR`, `ALLOW_DEV_LOOPBACK_WEBHOOKS`, `ALLOW_DEV_LOOPBACK_STORAGE`, `ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE`. Required secrets present (`RECEIPT_SIGNING_PRIVATE_KEY`, `POW_HMAC_SECRET`, `BYOS_CREDENTIAL_ENCRYPTION_KEY`, …). Consider a startup self-check that refuses to boot if these are wrong. | Open |
+| P1-13 | **Key rotation runbooks** | How to rotate `IP_HASH_PEPPER`, `POW_HMAC_SECRET`, webhook/BYOS envelope keys, and the Ed25519 receipt signing key without breaking existing receipts or `/verify`. | Open |
+| P1-14 | **Observability & alerting** | `/health` + `/metrics` exist (M11). Still needed: dashboards/alerts for reaper lag, job dead-letter queue, storage growth, 5xx rate, rate-limit spikes. Make sure no PII or IDs leak into metrics labels. | Open |
+| P1-15 | **Backups vs. ephemerality** | **Decision locked:** zero backups/versioning on R2 ciphertext blobs; 7-day rolling Postgres backups (metadata only, zero plaintext/keys). Document transparently in the Privacy Policy. | Open |
+| P1-16 | **Independent security review** | PRD Q4 calls for a threat-model audit. Consider an external crypto/app-sec review of `PROTOCOL.md` + implementation before public launch. | Open |
+| P1-17 | **Legal review** | ToS / Privacy / AUP under Pineforge Digital LLC, the no-PHI clause, and the BYOS / custom domain / compliance-pack terms. All public marketing copy (M20B/M20C) checked against "accurate technical claims" rules. | Open |
+| P1-18 | **Rate-limit storage scaling** | Rate limits are Postgres-backed (good for multi-instance) but write on every limited request. Load-test the hot paths (`reveal`, `pow_challenge`, `dropbox_public`, `room_info`) and make sure old rate-limit rows are reaped. | Open |
+
+---
+
+## 4. P2 — Next milestones (product & UX ideas)
+
+| # | Idea | Notes | Status |
+| :--- | :--- | :--- | :--- |
+| P2-1 | **Accessibility pass (WCAG AA)** | Only ~47 `aria-` uses across all components. Audit keyboard navigation, focus traps in drawers/modals (Cmd+K palette, QR, capture, redaction), live regions for encryption/decryption progress, colour contrast in the Crisp Light tokens. | Open |
+| P2-2 | **Recipient experience polish** | Recipient pages (`/d`, `/u`, `/r`) are the most important for first impressions. Mobile layout check, slow-network/large-file messaging, clearer "link expired" vs "incomplete link" help text, an "ask the sender for a new link" path. | Open |
+| P2-3 | **Internationalisation groundwork** | Recipients are often non-technical clients. Pull recipient-facing strings into one place so they can be translated later. | Open |
+| P2-4 | **Onboarding / first-run guide in `/app`** | Mature feature set (matters, templates, rooms, dropboxes, bulk) can overwhelm new senders. A short checklist or empty-state guidance per console. | Open |
+| P2-5 | **Notification preferences** | Per-user control over email notifications (viewed, uploaded, expiring soon, attestation done) — check what's already covered by M15 reminders first. | Open |
+| P2-6 | **Integrations** | Slack/Teams "send securely" shortcut, Zapier/n8n via the existing webhooks + scoped API keys, browser extension "share via Gateward". Must keep keys client-side. | Needs decision |
+| P2-7 | **CLI distribution** | `bin/gateward.mjs` exists. Publish to npm, version it against the frozen wire protocol (M7), add docs on `/docs`. | Open |
+| P2-8 | **Admin / operator console** | Internal-only view for abuse reports, takedown (burn by ID), plan overrides, domain verification, without breaking zero-knowledge. | Open |
+| P2-9 | **Abuse reporting flow** | Public "report this link" path on `/d`, `/u`, `/r` that feeds the operator console (P2-8) and burns on confirmed abuse. | Open |
+| P2-10 | **Status page & changelog automation** | `/changelog` is hand-written in M20C. Consider generating it from milestone commits/log entries; add a public status page. | Open |
+
+## 5. P3 — Later / exploratory
+
+| # | Idea | Notes |
+| :--- | :--- | :--- |
+| P3-1 | Hybrid post-quantum key exchange for X25519 paths (contacts, dropboxes, rooms) | PRD mentions "hybrid PQC TLS". App-layer PQC would need a vetted library → explicit approval. |
+| P3-2 | Desktop/mobile share-sheet apps | Wrap the web flow; key handling stays the same. |
+| P3-3 | SSO / SAML / SCIM for Team plans | Enterprise ask. Must coexist with zero-knowledge key wrapping. |
+| P3-4 | Data residency (EU/US buckets) | BYOS partly covers it; a managed regional option could be a paid tier. |
+| P3-5 | Reproducible builds / signed bundle hashes | Lets security-minded users verify the JS served matches the published source (the main remaining trust gap in the threat model). |
+
+---
+
+## 6. Decisions & Open Questions
+
+### Locked-in decisions (2026-11-29)
+1. **Room key fragment policy (`P1-10`):** Keep `#roomKey` in the address bar on `/r/[id]` so guests can refresh and bookmark multi-day rooms; document this trade-off in `docs/03-THREAT-MODEL.md` during P1.
+2. **Real-browser & DOM testing (`P1-1` / `P1-3`):** Approved `@playwright/test` as a `devDependency` for a focused real-browser smoke suite (to be added in P1). Skip adding a Vitest DOM environment (`jsdom`) for now.
+3. **Production hosting stack (`P1-11`):** Target Docker standalone containers (web + worker) on Railway or Fly.io, managed Postgres, Cloudflare R2 (versioning disabled), and Resend/Postmark SMTP.
+4. **Backups vs. ephemerality (`P1-15`):** Zero backups/versioning on R2 ciphertext blobs; 7-day rolling Postgres backups (metadata only, zero plaintext/keys), to be documented transparently in the Privacy Policy.
+5. **Commit split (`P0-3`):** Ship as two separate commits — `fix:` for the Strict Mode scrubbing fixes, then `feat(m20c):` for the public pages, `AGENTS.md`, and `docs/DEVELOPMENT-LOG.md`.
+
+### Remaining open questions
+- `P2-6`: Which external integrations (Slack/Teams shortcut, browser extension, Zapier/n8n recipes) to prioritize post-launch?
+
+---
+
+## 7. Change Log
+
+> Add a new row **at the top** for every change (code, docs, config, dependency, removal). Keep entries short; link backlog IDs.
+
+| Date | Type | Change | Files | Backlog | Verified |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-11-29 | Verify | Ran full verification gate after P0-1 & P0-4 changes and M20C copy check: `typecheck` (0 errors), `lint` (0 errors/warnings), `npm test` (61 files / 230 tests), `npm run build` (clean), and `npm run test:e2e` (29/29 passing). | — | P0-2, P0-3 | ✅ full gate |
+| 2026-11-29 | Docs | Locked in the 5 Section 6 decisions (`P1-10`, `P1-1`/`P1-3`, `P1-11`, `P1-15`, `P0-3`), audited M20C copy (zero "unhackable" claims; all HIPAA/PHI references are explicit prohibitions), and updated P0/P1 statuses. | `docs/DEVELOPMENT-LOG.md` | P0-3, P1-1, P1-3, P1-10, P1-11, P1-15 | n/a |
+| 2026-11-29 | Security / Test | Added static guardrail in `security-audit.test.ts` banning raw `history.replaceState(` calls outside `fragment-key-cache.ts`, plus 3 `consumeUrlToken` Strict Mode / eviction regression tests. | `src/lib/security/__tests__/security-audit.test.ts`, `src/lib/security/__tests__/fragment-key-cache.test.ts` | P0-1, P0-4 | ✅ full gate |
+| 2026-11-29 | Fix | **Strict Mode auth token scrubbing fix (`P0-1`, `P0-4`).** Added `consumeUrlToken` to `fragment-key-cache.ts` (reads `#fragment` or `?token=`, caches in RAM before scrubbing to `cleanPath`, preserves `history.state`, evicts on `pagehide` / clean unmount). Fixed `ResetPasswordForm.tsx` and migrated `VerifyEmailForm.tsx` onto the same helper. | `src/lib/security/fragment-key-cache.ts`, `src/components/auth/ResetPasswordForm.tsx`, `src/components/auth/VerifyEmailForm.tsx` | P0-1, P0-4 | ✅ full gate |
+| 2026-11-29 | Docs | Created this development log and next-steps backlog (brainstorm only, no code changes). | `docs/DEVELOPMENT-LOG.md` | — | n/a |
+| 2026-11-29 | Fix | **Strict Mode `#fragment` bug on `/d/[id]`.** Mount #1 was scrubbing the hash, so mount #2 showed "Incomplete link". Added a module-level `Map` cache keyed by scope (`transfer:<id>`); the key is stored before `history.replaceState`, cleared synchronously on `pagehide` and deferred-cleared on a real unmount. Removed the `hasInitializedRef` guard so the key is re-decoded on remount (also fixes the MTK being zeroed by the simulated unmount). `replaceState` now keeps `history.state` instead of `null`. | `src/lib/security/fragment-key-cache.ts` (new), `src/components/reveal/RevealTransferClient.tsx` | P0-2, P0-4 | ✅ full gate |
+| 2026-11-29 | Test | Added 5 unit tests simulating Strict Mode double-mount, real unmount, `pagehide`, scope isolation, and the no-hash case. | `src/lib/security/__tests__/fragment-key-cache.test.ts` (new) | P0-2 | ✅ |
+| 2026-11-29 | Review | Checked `GuestRoomPortal.tsx` (`/r/[id]`): doesn't scrub the hash and already skips the first Strict Mode run, so it's not affected. Checked `src/proxy.ts` and `src/app/d/[id]/page.tsx`: no redirects. | — | P1-10 | n/a |
+| (pre-log) | Milestones | M2 → M20B shipped (see `git log`). M20C public pages in progress, uncommitted. | — | P0-3 | — |

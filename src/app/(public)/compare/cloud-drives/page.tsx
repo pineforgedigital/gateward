@@ -1,0 +1,174 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import { CheckIcon } from "@/components/ui";
+import { getCurrentSession } from "@/lib/auth/session";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Gateward vs. Google Drive & Dropbox — Honest Comparison",
+  description:
+    "Cloud drives excel at long-term team storage. Gateward is built for temporary, browser-encrypted handoffs with zero client login and automatic deletion.",
+  openGraph: {
+    title: "Gateward vs. Google Drive & Dropbox — Honest Comparison",
+    description:
+      "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and client dropboxes.",
+    type: "website",
+  },
+};
+
+const COMPARISON_ROWS = [
+  {
+    dimension: "Core purpose",
+    drives: "Permanent team workspace and real-time file co-editing",
+    gateward: "Temporary encrypted handoffs & client document collection",
+  },
+  {
+    dimension: "Server-side encryption privacy",
+    drives: "Provider holds encryption keys and can scan/index files",
+    gateward: "Files, filenames & notes lock inside your browser before upload",
+  },
+  {
+    dimension: "Forgotten public link risk",
+    drives: "Shared folders often stay public indefinitely unless manually audited",
+    gateward: "Mandatory countdown timer (1 open or 1 hour to 7 days max)",
+  },
+  {
+    dimension: "Collecting files from external clients",
+    drives: "Often pushes clients to sign into Google/Microsoft or hit quota walls",
+    gateward: "Accountless /u/[id] checklist & phone QR scan",
+  },
+  {
+    dimension: "Sensitive preview controls",
+    drives: "Downloads are unwatermarked unless Enterprise controls are configured",
+    gateward: "Watermarked browser memory previews, local redaction & EXIF scrub",
+  },
+  {
+    dimension: "Tamper-proof cleanup record",
+    drives: "Files sit in Trash/version history for 30+ days",
+    gateward: "Cryptographic purge + Verified Deletion Certificate",
+  },
+] as const;
+
+export default async function CompareCloudDrivesPage() {
+  const session = await getCurrentSession();
+
+  return (
+    <div>
+      <MarketingHero
+        eyebrow="Comparison · Gateward vs. Cloud Drives"
+        title="Cloud drives are file cabinets. Gateward is an armored truck."
+        description="Google Drive, OneDrive, and Dropbox are unbeatable when teams collaborate on working drafts for months. Gateward handles the risky moment files cross company boundaries."
+        primaryCta={{
+          href: session ? "/app/send" : "/signup",
+          label: session ? "Open workspace" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/how-it-works",
+          label: "How Gateward works",
+        }}
+      />
+
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Different tools for different jobs"
+        title="When to keep a cloud drive vs. use Gateward"
+        description="You shouldn't replace Google Drive with Gateward — you should stop leaving tax IDs and credentials in shared Drive links."
+      >
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-lg font-semibold text-fg">
+              Where Google Drive &amp; Dropbox win
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  Multi-person live co-editing in Docs, Sheets, and shared team libraries.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  Long-term desktop sync and multi-year version history across internal teams.
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-lg font-semibold text-fg">
+              Where Gateward replaces risky shared links
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  Collecting IDs, bank statements, and W-2s from external clients with zero login friction.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  Ensuring temporary handoffs self-destruct cleanly instead of lingering with stale link permissions.
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
+                <th className="px-5 py-3.5">Capability</th>
+                <th className="px-5 py-3.5">Google Drive / Dropbox</th>
+                <th className="px-5 py-3.5 text-accent">Gateward</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {COMPARISON_ROWS.map((row) => (
+                <tr key={row.dimension}>
+                  <td className="px-5 py-3.5 font-medium text-fg">
+                    {row.dimension}
+                  </td>
+                  <td className="px-5 py-3.5 text-fg-secondary">{row.drives}</td>
+                  <td className="px-5 py-3.5 font-medium text-fg">
+                    {row.gateward}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </MarketingSection>
+
+      <MarketingSection tone="white" eyebrow="Other comparisons" title="Keep exploring">
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/compare/email" className="font-medium text-accent hover:underline">
+            Compare Gateward vs. Email Attachments
+          </Link>
+          <span className="text-muted">·</span>
+          <Link href="/compare/client-portals" className="font-medium text-accent hover:underline">
+            Compare Gateward vs. Traditional Client Portals
+          </Link>
+        </div>
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Stop leaving sensitive client links open in shared folders"
+        description="Switch client handoffs to zero-login transfers that delete themselves on schedule."
+        primaryCta={{
+          href: session ? "/app/dropboxes" : "/signup",
+          label: session ? "Open Dropboxes" : "Get started free",
+        }}
+        secondaryCta={{ href: "/product/dropboxes", label: "Explore Dropboxes" }}
+      />
+    </div>
+  );
+}

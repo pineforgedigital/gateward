@@ -1,158 +1,257 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertBanner, Badge, buttonStyles, Card } from "@/components/ui";
+import {
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import {
+  AlertBanner,
+  ArrowRightIcon,
+  Badge,
+  BuildingIcon,
+  CheckIcon,
+  CodeIcon,
+  FolderLockIcon,
+  ShieldIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-const SOLUTIONS = [
+export const metadata: Metadata = {
+  title: "Solutions by Industry — Gateward",
+  description:
+    "Explore how CPA & tax firms, law firms, agencies, and IT security teams use Gateward for zero-login client handoffs, checklists, and verifiable deletion.",
+  openGraph: {
+    title: "Solutions by Industry — Gateward",
+    description:
+      "Browser-encrypted workflows built for accounting, legal, consulting, and security teams.",
+    type: "website",
+  },
+};
+
+const INDUSTRY_HUBS = [
   {
+    href: "/solutions/accounting",
     segment: "CPA & Tax Advisory Firms",
-    headline: "Zero-onboarding client tax, K-1 & document exchange",
+    headline: "Zero-onboarding tax returns, W-9s & client intake",
     summary:
-      "Replace insecure email attachments and bloated client portals. Send branded /u/[id] intake links or bi-directional /r/[id] Exchange Rooms so clients encrypt W-2s, 1099s, and schedules directly in their browser.",
-    workflow: [
-      "Create a Branded Team Dropbox or Exchange Room scoped to your advisory org and verified custom domain.",
-      "Client browsers encrypt structured intake answers and files locally (wrapping independently to every partner's X25519 key).",
-      "Inspect PDFs and tax scans inside Zero-Disk RAM Previews without leaving temp downloads behind.",
-      "Revoke departing staff immediately so they lose decryption access on future drops and pending quorum approvals.",
+      "Replace clunky client portals and unencrypted attachments with branded upload checklists, local phone QR scanning, and bulk tax-season dispatches.",
+    highlights: [
+      "Checklist document slots with review & replacements",
+      "Bulk client dispatch from CSV",
+      "Branded firm portals without client passwords",
     ],
-    features: [
-      "Branded Team Dropboxes",
-      "Exchange Rooms (/r/[id])",
-      "Structured Encrypted Intake",
-    ],
+    icon: "accounting" as const,
   },
   {
-    segment: "Dev Agencies & Managed Service Providers",
-    headline: "Air-gapped credential, .env & SSH key handoffs",
+    href: "/solutions/legal",
+    segment: "Law Firms & Legal Operations",
+    headline: "Confidential matter folders & multi-signer confirmations",
     summary:
-      "Stop pasting database passwords and production API keys into chat history. Deliver credentials via Two-Key Turn Split-Key Email, #fragment links, or automated CLI workflows with automatic self-destruct.",
-    workflow: [
-      "Compose a secret or multi-file .env bundle with Burn After Viewing, download budgets, or scheduled release embargos.",
-      "Share via Split-Key Email Delivery: #KeyA travels in the link while KeyB unlocks only after a 6-digit recipient email OTP.",
-      "Rely on the 15-second Undo-Send buffer before dispatch and instant Kill Switch burning + Ed25519 receipt if plans change.",
-      "Automate deployments via scoped SHA-256 API keys, signed webhooks, and the zero-knowledge gateward CLI.",
+      "Keep client names private with encrypted Matter folders, require sequential signed delivery confirmations, and shred closing rooms cleanly.",
+    highlights: [
+      "Private client matters & temporary exchange rooms",
+      "1–5 signer signed delivery confirmations",
+      "One-click Close & Burn with deletion certificates",
     ],
-    features: [
-      "Split-Key Email + OTP",
-      "5-Strike 2FA PIN Auto-Burn",
-      "CLI & Signed Webhooks",
-    ],
+    icon: "legal" as const,
   },
   {
-    segment: "Legal, Finance & M&A Teams",
-    headline: "Quorum-governed diligence exchanges with verifiable proof",
+    href: "/solutions/agencies",
+    segment: "Agencies, MSPs & Consultants",
+    headline: "Safer credential, .env & deliverable handoffs",
     summary:
-      "Exchange diligence packages, board memos, and wire instructions with M-of-N Shamir quorum approvals, BYOS S3/R2 buckets, strict 7-day retention ceilings, and signed shredding proof.",
-    workflow: [
-      "Require M-of-N GF(256) Shamir quorum approval on high-risk Team Dropboxes before any partner can unwrap the payload key.",
-      "Verify coworker identities out-of-band using SHA-256 X25519 key fingerprints and versioned key rotation.",
-      "Route ciphertext directly to your org's AES-GCM wrapped BYOS S3/R2 bucket behind a custom domain.",
-      "Export Ed25519 shredding receipts and SHA-256 transfer/governance audit chains for offline verification in /verify.",
+      "Stop leaving database passwords and client IDs in Slack or email threads. Share 6-digit email-verified links with automatic self-destruct.",
+    highlights: [
+      "Split-Key Email + 6-digit verification code",
+      "In-browser image redaction & PII pre-flight warnings",
+      "15-second Undo-Send before external delivery",
     ],
-    features: [
-      "M-of-N Shamir Quorum",
-      "BYOS S3/R2 & Custom Domains",
-      "Ed25519 Shredding Receipts",
+    icon: "agencies" as const,
+  },
+  {
+    href: "/solutions/it-security",
+    segment: "IT & Security Teams",
+    headline: "BYOS storage isolation, quorums & auditor packs",
+    summary:
+      "Route ciphertext to your own S3 or Cloudflare R2 bucket, enforce team-wide rules, automate with scoped API keys & webhooks, and verify audit chains offline.",
+    highlights: [
+      "AES-256-GCM wrapped BYOS S3/R2 storage",
+      "Team approval quorums & policy guardrails",
+      "Scoped API keys, HMAC webhooks & compliance packs",
     ],
+    icon: "security" as const,
   },
 ] as const;
+
+const COMPARE_LINKS = [
+  {
+    href: "/compare/email",
+    title: "Gateward vs. Email Attachments",
+    description:
+      "See why email leaves permanent copies across relays and how Split-Key links prevent inbox leaks.",
+  },
+  {
+    href: "/compare/cloud-drives",
+    title: "Gateward vs. Google Drive & Dropbox",
+    description:
+      "Compare permanent shared folders with automatic-burn handoffs requiring zero client logins.",
+  },
+  {
+    href: "/compare/client-portals",
+    title: "Gateward vs. Traditional Client Portals",
+    description:
+      "Understand when a permanent portal makes sense — and why password-free dropboxes boost completion rates.",
+  },
+] as const;
+
+function renderIndustryIcon(icon: (typeof INDUSTRY_HUBS)[number]["icon"]) {
+  if (icon === "accounting") {
+    return <BuildingIcon className="h-5 w-5 text-accent" />;
+  }
+  if (icon === "legal") {
+    return <FolderLockIcon className="h-5 w-5 text-accent" />;
+  }
+  if (icon === "agencies") return <CodeIcon className="h-5 w-5 text-accent" />;
+  return <ShieldIcon className="h-5 w-5 text-accent" />;
+}
 
 export default async function SolutionsPage() {
   const session = await getCurrentSession();
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
-      <Card padding="lg" className="sm:p-10">
-        <Badge variant="accent" size="sm" dot>
-          B2B Workflows
-        </Badge>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-          Zero-knowledge handoffs built for client-facing teams.
-        </h1>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-fg-secondary sm:text-base">
-          Gateward removes friction for external clients and recipients while
-          keeping plaintext, keys, and filenames strictly inside the browser.
-        </p>
+    <div>
+      <MarketingHero
+        eyebrow="Industry workflows"
+        title="Zero-knowledge handoffs built for client-facing teams."
+        description="Gateward removes sign-up friction for your external clients while keeping files, filenames, and matter titles unreadable to our servers."
+        primaryCta={{
+          href: session ? "/app" : "/signup",
+          label: session ? "Open workspace" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/how-it-works",
+          label: "See how it works",
+        }}
+      />
 
-        <div className="mt-7 flex flex-wrap items-center gap-3">
-          <Link
-            href={session ? "/app" : "/signup"}
-            className={buttonStyles({ variant: "primary", size: "lg" })}
-          >
-            {session ? "Open Workspace" : "Start Free"}
-          </Link>
-          <Link
-            href="/verify"
-            className={buttonStyles({ variant: "secondary", size: "lg" })}
-          >
-            Inspect Crypto Live (/verify)
-          </Link>
-          <Link
-            href="/pricing"
-            className={buttonStyles({ variant: "outline", size: "lg" })}
-          >
-            Compare Plans
-          </Link>
-        </div>
-      </Card>
-
-      <section className="space-y-6">
-        {SOLUTIONS.map((sol) => (
-          <Card key={sol.segment} padding="lg">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Pick your team workflow"
+        title="Tailored solutions across tax, legal, agency, and security teams"
+        description="Choose a workflow guide below to see recommended templates, security rules, and real client flows."
+      >
+        <div className="grid gap-6 md:grid-cols-2">
+          {INDUSTRY_HUBS.map((sol) => (
+            <Link
+              key={sol.href}
+              href={sol.href}
+              className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+            >
               <div>
-                <p className="font-mono text-xs font-medium tracking-widest text-accent uppercase">
-                  {sol.segment}
-                </p>
-                <h2 className="mt-1 text-xl font-semibold text-fg">
-                  {sol.headline}
-                </h2>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {sol.features.map((feat) => (
-                  <Badge key={feat} variant="accent" size="sm">
-                    {feat}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-relaxed text-fg-secondary">
-              {sol.summary}
-            </p>
-
-            <ol className="mt-5 grid gap-3 sm:grid-cols-2">
-              {sol.workflow.map((step, idx) => (
-                <li
-                  key={step}
-                  className="rounded-md border border-border bg-surface-subtle p-4 text-xs leading-relaxed text-fg-secondary"
-                >
-                  <span className="font-mono text-[11px] font-semibold text-accent">
-                    0{idx + 1} ·{" "}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft">
+                    {renderIndustryIcon(sol.icon)}
                   </span>
-                  {step}
-                </li>
-              ))}
-            </ol>
-          </Card>
-        ))}
-      </section>
+                  <Badge variant="accent" size="sm">
+                    {sol.segment}
+                  </Badge>
+                </div>
 
-      <AlertBanner variant="info" title="Honest Architectural Scope">
-        Gateward is an ephemeral armored truck for active file and secret
-        transfers — every payload auto-expires within 7 days max. It is
-        intentionally not a long-term password vault or HIPAA-certified
-        electronic health record store. Review full cryptographic boundaries on{" "}
-        <Link href="/security" className="text-accent underline">
-          /security
-        </Link>{" "}
-        or test every primitive live inside{" "}
-        <Link href="/verify" className="text-accent underline">
-          /verify
-        </Link>
-        .
-      </AlertBanner>
+                <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-fg">
+                  {sol.headline}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
+                  {sol.summary}
+                </p>
+              </div>
+
+              <div className="mt-6 space-y-4 border-t border-border pt-5">
+                <ul className="space-y-2 text-xs text-fg-secondary">
+                  {sol.highlights.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent transition-transform group-hover:translate-x-0.5">
+                  <span>View {sol.segment} guide</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </MarketingSection>
+
+      <MarketingSection
+        tone="white"
+        eyebrow="Honest comparisons"
+        title="How Gateward compares to what you use today"
+        description="Gateward is an ephemeral armored truck — not a general-purpose cloud drive. Compare trade-offs openly before switching."
+      >
+        <div className="grid gap-5 md:grid-cols-3">
+          {COMPARE_LINKS.map((cmp) => (
+            <Link
+              key={cmp.href}
+              href={cmp.href}
+              className="group flex flex-col justify-between rounded-2xl border border-border bg-canvas p-6 transition-colors hover:border-accent/50 hover:bg-surface"
+            >
+              <div>
+                <h3 className="font-display text-base font-semibold text-fg">
+                  {cmp.title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                  {cmp.description}
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1 text-xs font-medium text-accent">
+                <span>Read honest comparison</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+
+        <AlertBanner
+          variant="info"
+          title="Honest architectural scope"
+          className="mt-8"
+        >
+          Every file, request, and exchange room automatically expires within 7
+          days max. Gateward is intentionally not a permanent password manager or
+          HIPAA-certified electronic health record store. Review{" "}
+          <Link href="/security" className="text-accent underline">
+            Security Architecture
+          </Link>{" "}
+          or test cryptography live inside{" "}
+          <Link href="/verify" className="text-accent underline">
+            Live Verify Lab
+          </Link>
+          .
+        </AlertBanner>
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Put zero-login encrypted handoffs in front of your next client"
+        description="Start free or set up a Team workspace with custom branding, client matters, and verified domains."
+        primaryCta={{
+          href: session ? "/app" : "/signup",
+          label: session ? "Open workspace" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/pricing",
+          label: "View pricing",
+        }}
+        tertiaryCta={{
+          href: "/verify",
+          label: "Verify live",
+        }}
+      />
     </div>
   );
 }

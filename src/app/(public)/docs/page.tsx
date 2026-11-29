@@ -1,0 +1,419 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import { getCurrentSession } from "@/lib/auth/session";
+import { API_KEY_SCOPES } from "@/lib/auth/api-keys";
+import { WEBHOOK_EVENTS } from "@/lib/webhooks/validation";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Developer Docs — API Keys, Webhooks, CLI & BYOS — Gateward",
+  description:
+    "Grounded technical reference for Gateward scoped API keys (gw_live_*), HMAC-SHA-256 webhook verification, the zero-knowledge CLI, BYOS S3/R2 buckets, and offline Ed25519 receipts.",
+  openGraph: {
+    title: "Developer Docs — API Keys, Webhooks, CLI & BYOS — Gateward",
+    description:
+      "Exact scopes, HMAC signature verification, CLI commands, and offline compliance verification.",
+    type: "website",
+  },
+};
+
+const API_SCOPE_DESCRIPTIONS: Readonly<Record<(typeof API_KEY_SCOPES)[number], string>> = {
+  "transfers:write": "Initialize, finalize, and burn transfers via API and CLI.",
+  "transfers:read": "List active, viewed, burned, or expired transfers for automation.",
+  "dropboxes:manage": "Manage dropboxes and intake metadata programmatically.",
+  "audit:read": "Fetch hash-chained audit logs, receipts, and Auditor Compliance Packs.",
+  "orgs:manage": "Administer organization settings, policies, domains, and storage.",
+};
+
+const CLI_COMMANDS = [
+  {
+    cmd: "gateward send [files...] [--burn] [--max-downloads <1..25>] [--available-at <iso>] [--pin <pin>] [--ttl <duration>] [--stdin] [--json]",
+    desc: "Encrypts files or stdin inside local Node Web Crypto and creates a private #fragment link (key never sent to the server).",
+  },
+  {
+    cmd: "gateward receive <url> [--pin <pin>] [--out <dir>] [--stdout]",
+    desc: "Splits the #fragment MTK locally, verifies any 2FA PIN locally, decrypts chunks in order, and verifies AES-GCM AAD.",
+  },
+  {
+    cmd: "gateward dropbox upload <url> <files...> [--intake key=value] [--json]",
+    desc: "Solves Proof-of-Work and encrypts files + intake answers directly to the dropbox's X25519 or Shamir public envelope.",
+  },
+  {
+    cmd: "gateward transfers list [--status all|active|burned|expired] [--limit <1..100>] [--json]",
+    desc: "Lists your recent deliveries using a scoped bearer key with transfers:read.",
+  },
+  {
+    cmd: "gateward burn <transfer-uuid> [--json]",
+    desc: "Immediately shreds storage chunks and marks a transfer burned.",
+  },
+  {
+    cmd: "gateward audit verify <file.json> [--json]",
+    desc: "Verifies SHA-256 hash continuity across an exported audit chain offline.",
+  },
+  {
+    cmd: "gateward receipt verify <file.json> [--pubkey <b64url>] [--json]",
+    desc: "Verifies Ed25519 signatures on a downloaded transfer, room, or compliance receipt offline.",
+  },
+] as const;
+
+const WEBHOOK_SAMPLE = `import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verifyGatewardWebhook(
+  secret: string,
+  rawBody: string,
+  signatureHeader: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): boolean {
+  const parts = Object.fromEntries(
+    signatureHeader.split(",").map((p) => p.trim().split("=", 2)),
+  );
+  const ts = Number(parts.t);
+  const candidateHex = parts.v1 ?? "";
+  if (!Number.isFinite(ts) || Math.abs(nowSec - ts) > 300) return false;
+
+  const expectedHex = createHmac("sha256", secret)
+    .update(\`\${ts}.\${rawBody}\`, "utf8")
+    .digest("hex");
+
+  const a = Buffer.from(candidateHex, "hex");
+  const b = Buffer.from(expectedHex, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}`;
+
+export default async function DocsPage() {
+  const session = await getCurrentSession();
+
+  return (
+    <div>
+      <MarketingHero
+        eyebrow="Developer documentation"
+        title="Automate zero-knowledge handoffs without weakening the trust boundary."
+        description="All payloads still encrypt and decrypt strictly client-side when driven by our CLI or API. Servers manage metadata, signed receipts, and presigned storage URLs."
+        primaryCta={{
+          href: session ? "/app/developer" : "/signup",
+          label: session ? "Manage API Keys & Webhooks" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/verify",
+          label: "Live Verify Lab",
+        }}
+      />
+
+      {/* Guardrail #2: Pure-HTML sticky jump index bar */}
+      <div className="border-b border-border bg-surface-subtle">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2.5 px-4 py-3.5 text-xs sm:px-6">
+          <span className="font-medium text-muted">Jump to:</span>
+          <a
+            href="#api-keys"
+            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+          >
+            API keys &amp; scopes
+          </a>
+          <a
+            href="#webhooks"
+            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+          >
+            HMAC webhooks
+          </a>
+          <a
+            href="#cli"
+            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+          >
+            CLI commands
+          </a>
+          <a
+            href="#byos"
+            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+          >
+            BYOS S3 / R2
+          </a>
+          <a
+            href="#verification"
+            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+          >
+            Receipts &amp; Compliance Packs
+          </a>
+        </div>
+      </div>
+
+      {/* 1. API Keys */}
+      <MarketingSection
+        id="api-keys"
+        tone="canvas"
+        eyebrow="Authentication"
+        title="Scoped developer API keys"
+        description="Create bearer keys in Settings → Developer API Keys (up to 25 active keys per user, 1 to 365 day expiration). Raw keys use the gw_live_ prefix and only their SHA-256 digest is stored."
+      >
+        <div className="scroll-mt-24 space-y-6">
+          <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card">
+            <p className="text-xs font-medium text-muted">
+              HTTP Bearer header format
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-4 font-mono text-xs text-fg">
+              Authorization: Bearer gw_live_...
+            </pre>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
+                  <th className="px-5 py-3">Scope</th>
+                  <th className="px-5 py-3">Permitted operations</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {API_KEY_SCOPES.map((scope) => (
+                  <tr key={scope}>
+                    <td className="px-5 py-3 font-mono text-xs font-semibold text-accent">
+                      {scope}
+                    </td>
+                    <td className="px-5 py-3 text-fg-secondary">
+                      {API_SCOPE_DESCRIPTIONS[scope]}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </MarketingSection>
+
+      {/* 2. Webhooks */}
+      <MarketingSection
+        id="webhooks"
+        tone="white"
+        eyebrow="Event notifications"
+        title="Signed HMAC-SHA-256 webhooks"
+        description="Subscribe up to 10 HTTPS endpoints per workspace. Outbound deliveries validate target hosts against SSRF private-IP rules, disable automatic redirects, and retry up to 5 times (30s, 2m, 10m, 1h, 6h)."
+      >
+        <div className="scroll-mt-24 space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-border bg-canvas p-5">
+              <h3 className="font-display text-base font-semibold text-fg">
+                Outgoing HTTP headers
+              </h3>
+              <ul className="mt-3 space-y-2 text-xs text-fg-secondary">
+                <li>
+                  <span className="font-mono font-medium text-fg">
+                    User-Agent
+                  </span>
+                  : <span className="font-mono">Gateward-Webhooks/1.0</span>
+                </li>
+                <li>
+                  <span className="font-mono font-medium text-fg">
+                    X-Gateward-Event
+                  </span>
+                  : Event name (e.g.{" "}
+                  <span className="font-mono">transfer.revealed</span>)
+                </li>
+                <li>
+                  <span className="font-mono font-medium text-fg">
+                    X-Gateward-Delivery
+                  </span>
+                  : Unique delivery UUID
+                </li>
+                <li>
+                  <span className="font-mono font-medium text-fg">
+                    X-Gateward-Timestamp
+                  </span>
+                  : Unix seconds timestamp
+                </li>
+                <li>
+                  <span className="font-mono font-medium text-fg">
+                    X-Gateward-Signature
+                  </span>
+                  : <span className="font-mono">t=&lt;unix_sec&gt;,v1=&lt;hex&gt;</span>{" "}
+                  (300s replay tolerance over{" "}
+                  <span className="font-mono">{`\${timestamp}.\${rawBody}`}</span>)
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-canvas p-5">
+              <h3 className="font-display text-base font-semibold text-fg">
+                Subscribed event types ({WEBHOOK_EVENTS.length})
+              </h3>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {WEBHOOK_EVENTS.map((ev) => (
+                  <span
+                    key={ev}
+                    className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[11px] text-fg-secondary"
+                  >
+                    {ev}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card">
+            <p className="text-xs font-medium text-muted">
+              Node.js HMAC-SHA-256 verification example
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-4 font-mono text-xs leading-relaxed text-fg">
+              {WEBHOOK_SAMPLE}
+            </pre>
+          </div>
+        </div>
+      </MarketingSection>
+
+      {/* 3. CLI */}
+      <MarketingSection
+        id="cli"
+        tone="canvas"
+        eyebrow="Command-line tool"
+        title="Zero-knowledge gateward CLI"
+        description="Configure GATEWARD_API_KEY and GATEWARD_SERVER_URL in your environment or pass --api-key and --server flags."
+      >
+        <div className="scroll-mt-24 space-y-3">
+          {CLI_COMMANDS.map((entry) => (
+            <div
+              key={entry.cmd}
+              className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card"
+            >
+              <pre className="overflow-x-auto font-mono text-xs font-semibold text-accent">
+                {entry.cmd}
+              </pre>
+              <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                {entry.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+      </MarketingSection>
+
+      {/* 4. BYOS S3 / R2 */}
+      <MarketingSection
+        id="byos"
+        tone="white"
+        eyebrow="Bring your own storage"
+        title="BYOS S3 & Cloudflare R2 isolation"
+        description="Organization owners and admins can configure a dedicated S3-compatible bucket in Team settings. Access credentials are encrypted at rest with AES-256-GCM before storage."
+      >
+        <div className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-border bg-canvas p-5">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Required configuration fields
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs text-fg-secondary">
+              <li>
+                <span className="font-mono font-medium text-fg">endpoint</span> — HTTPS S3 or Cloudflare R2 endpoint URL
+              </li>
+              <li>
+                <span className="font-mono font-medium text-fg">region</span> — Bucket region identifier (e.g.{" "}
+                <span className="font-mono">auto</span> or{" "}
+                <span className="font-mono">us-east-1</span>)
+              </li>
+              <li>
+                <span className="font-mono font-medium text-fg">bucket</span> — DNS-compatible bucket name
+              </li>
+              <li>
+                <span className="font-mono font-medium text-fg">
+                  force_path_style
+                </span>{" "}
+                — Path-style routing flag (default <span className="font-mono">true</span>)
+              </li>
+              <li>
+                <span className="font-mono font-medium text-fg">
+                  access_key_id
+                </span>{" "}
+                &amp;{" "}
+                <span className="font-mono font-medium text-fg">
+                  secret_access_key
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-canvas p-5">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Live connectivity &amp; purge test
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+              Run <span className="font-mono text-fg">POST /api/orgs/[id]/storage/test</span>{" "}
+              (or click Test Connection in Team settings) to validate signed PUT/GET/DELETE round-trips before routing production ciphertext to your bucket.
+            </p>
+          </div>
+        </div>
+      </MarketingSection>
+
+      {/* 5. Verification & Compliance Packs */}
+      <MarketingSection
+        id="verification"
+        tone="canvas"
+        eyebrow="Offline verification"
+        title="Ed25519 receipts, public keys & gateward-compliance-pack-v1"
+        description="Verify deletion receipts, signed delivery attestations, and full compliance exports locally without querying Gateward at audit time."
+      >
+        <div className="scroll-mt-24 grid gap-5 md:grid-cols-3">
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Public verification keys
+            </h3>
+            <p className="mt-2 font-mono text-xs text-accent">
+              GET /api/well-known/receipt-keys
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+              Returns the active Ed25519 key identifier alongside Base64URL raw and SPKI public keys.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Transfer &amp; room receipts
+            </h3>
+            <p className="mt-2 font-mono text-xs text-accent">
+              GET /api/transfers/[id]/receipt
+            </p>
+            <p className="mt-2 font-mono text-xs text-accent">
+              GET /api/rooms/[id]/receipt
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+              Exports Ed25519 signed lifecycle receipts documenting creation, opens, and erasure.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Auditor Compliance Pack
+            </h3>
+            <p className="mt-2 font-mono text-xs text-accent">
+              GET /api/audit/compliance-pack
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+              Exports <span className="font-mono">gateward-compliance-pack-v1</span> JSON bundles (up to 2,000 events and 500 attestations) verifiable offline in{" "}
+              <Link href="/verify" className="text-accent underline">
+                Live Verify Lab
+              </Link>
+              .
+            </p>
+          </div>
+        </div>
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Inspect signatures and cipher framing interactively"
+        description="Launch our browser-only Verify Lab or generate scoped API keys in your workspace."
+        primaryCta={{
+          href: "/verify",
+          label: "Launch Live Verify Lab",
+        }}
+        secondaryCta={{
+          href: session ? "/app/developer" : "/signup",
+          label: session ? "Open Developer Settings" : "Get started free",
+        }}
+        tertiaryCta={{
+          href: "/security",
+          label: "Security Architecture",
+        }}
+      />
+    </div>
+  );
+}

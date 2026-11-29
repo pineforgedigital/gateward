@@ -29,17 +29,80 @@ export function PublicFooter() {
                   Client matters
                 </Link>
               </li>
+              <li>
+                <Link href="/pricing" className="hover:text-fg">
+                  Pricing &amp; plans
+                </Link>
+              </li>
             </ul>
           </div>
 
           <div className="space-y-2.5">
             <p className="text-xs font-semibold text-fg">
-              Trust &amp; verification
+              Solutions &amp; compare
+            </p>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/solutions" className="hover:text-fg">
+                  All industry solutions
+                </Link>
+              </li>
+              <li>
+                <Link href="/solutions/accounting" className="hover:text-fg">
+                  Accounting &amp; CPA firms
+                </Link>
+              </li>
+              <li>
+                <Link href="/solutions/legal" className="hover:text-fg">
+                  Law firms &amp; legal ops
+                </Link>
+              </li>
+              <li>
+                <Link href="/solutions/agencies" className="hover:text-fg">
+                  Agencies &amp; MSPs
+                </Link>
+              </li>
+              <li>
+                <Link href="/solutions/it-security" className="hover:text-fg">
+                  IT &amp; security teams
+                </Link>
+              </li>
+              <li>
+                <Link href="/compare/email" className="hover:text-fg">
+                  Gateward vs. Email
+                </Link>
+              </li>
+              <li>
+                <Link href="/compare/cloud-drives" className="hover:text-fg">
+                  Gateward vs. Cloud Drives
+                </Link>
+              </li>
+              <li>
+                <Link href="/compare/client-portals" className="hover:text-fg">
+                  Gateward vs. Client Portals
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold text-fg">
+              Resources &amp; trust
             </p>
             <ul className="space-y-2">
               <li>
                 <Link href="/how-it-works" className="hover:text-fg">
                   How it works
+                </Link>
+              </li>
+              <li>
+                <Link href="/help" className="hover:text-fg">
+                  Help center
+                </Link>
+              </li>
+              <li>
+                <Link href="/docs" className="hover:text-fg">
+                  Developer docs
                 </Link>
               </li>
               <li>
@@ -56,18 +119,16 @@ export function PublicFooter() {
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-fg">
-              Solutions &amp; pricing
-            </p>
+            <p className="text-xs font-semibold text-fg">Company &amp; legal</p>
             <ul className="space-y-2">
               <li>
-                <Link href="/solutions" className="hover:text-fg">
-                  Solutions
+                <Link href="/about" className="hover:text-fg">
+                  About Gateward
                 </Link>
               </li>
               <li>
-                <Link href="/pricing" className="hover:text-fg">
-                  Pricing &amp; plans
+                <Link href="/changelog" className="hover:text-fg">
+                  Changelog
                 </Link>
               </li>
               <li>
@@ -80,12 +141,6 @@ export function PublicFooter() {
                   Sign in
                 </Link>
               </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-fg">Legal</p>
-            <ul className="space-y-2">
               <li>
                 <Link href="/legal/terms" className="hover:text-fg">
                   Terms of Service

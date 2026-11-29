@@ -2814,7 +2814,7 @@ async function main() {
       "[13/29] Organizations, RBAC, multi-recipient X25519 Team Dropboxes & revocation passed",
     );
 
-    // 14. Public Growth Site (/, /how-it-works, /product/*, /verify, /solutions, /sitemap.xml) & Passkey PRF Vault APIs
+    // 14. Public Growth Site (/, /how-it-works, /product/*, /solutions/*, /compare/*, /help, /docs, /about, /changelog, /verify, /sitemap.xml) & Passkey PRF Vault APIs
     for (const [pubPath, marker] of [
       ["/", "Split-Key Email"],
       ["/how-it-works", "What Gateward never sees"],
@@ -2822,8 +2822,19 @@ async function main() {
       ["/product/dropboxes", "Checklist-style named file slots"],
       ["/product/rooms", "Two-way back-and-forth without logins"],
       ["/product/matters", "Private encrypted matter folders"],
-      ["/verify", "Cryptographic Inspector Lab"],
       ["/solutions", "CPA & Tax Advisory Firms"],
+      ["/solutions/accounting", "Collect tax documents in seconds"],
+      ["/solutions/legal", "Confidential closing rooms"],
+      ["/solutions/agencies", "production secrets into Slack"],
+      ["/solutions/it-security", "BYOS S3 & Cloudflare R2 isolation"],
+      ["/compare/email", "Standard email attachments"],
+      ["/compare/cloud-drives", "Google Drive & Dropbox"],
+      ["/compare/client-portals", "Traditional client portals"],
+      ["/help", "How do I open a private link"],
+      ["/docs", "Scoped developer API keys"],
+      ["/about", "Complex engine, simple surface"],
+      ["/changelog", "Auditor Compliance Packs"],
+      ["/verify", "Cryptographic Inspector Lab"],
     ]) {
       const pubR1 = await fetch(`${BASE_URL}${pubPath}`);
       const pubR2 = await fetch(`${BASE_URL}${pubPath}`);
@@ -2848,12 +2859,23 @@ async function main() {
     const sitemapRes = await fetch(`${BASE_URL}/sitemap.xml`);
     assert.equal(sitemapRes.status, 200, "/sitemap.xml expected 200");
     const sitemapXml = await sitemapRes.text();
-    assert.ok(
-      sitemapXml.includes("/how-it-works") &&
-        sitemapXml.includes("/product/send") &&
-        sitemapXml.includes("/product/matters"),
-      "/sitemap.xml missing M20B public routes",
-    );
+    for (const expectedSitemapPath of [
+      "/how-it-works",
+      "/product/send",
+      "/product/matters",
+      "/solutions/accounting",
+      "/solutions/it-security",
+      "/compare/email",
+      "/help",
+      "/docs",
+      "/about",
+      "/changelog",
+    ]) {
+      assert.ok(
+        sitemapXml.includes(expectedSitemapPath),
+        `/sitemap.xml missing expected route ${expectedSitemapPath}`,
+      );
+    }
     assert.equal(
       sitemapXml.includes("localhost"),
       false,

@@ -1,0 +1,174 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import { CheckIcon } from "@/components/ui";
+import { getCurrentSession } from "@/lib/auth/session";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Gateward vs. Traditional Client Portals — Honest Comparison",
+  description:
+    "Traditional portals force clients to remember yet another password. Gateward gives clients guided checklists and two-way rooms with zero account creation.",
+  openGraph: {
+    title: "Gateward vs. Traditional Client Portals — Honest Comparison",
+    description:
+      "Compare legacy password-gated client portals with Gateward's accountless checklists, QR scanning, and zero-knowledge privacy.",
+    type: "website",
+  },
+};
+
+const COMPARISON_ROWS = [
+  {
+    dimension: "Client onboarding experience",
+    portals: "Invite email -> password creation -> MFA setup -> forgotten password resets",
+    gateward: "Zero account signup — click link or enter 6-digit email code",
+  },
+  {
+    dimension: "Paper-to-digital scanning",
+    portals: "Clients photograph docs, email to themselves, then upload",
+    gateward: "Built-in phone QR scanner uploads pages straight into checklist slots",
+  },
+  {
+    dimension: "Vendor access to client files",
+    portals: "Portal vendor stores plaintext or holds server decryption keys",
+    gateward: "Browser-only encryption — Gateward never holds unlock keys",
+  },
+  {
+    dimension: "Long-term tax/legal archiving",
+    portals: "Designed for multi-year document retrieval & billing",
+    gateward: "Intentionally ephemeral (max 7 days) so old liabilities disappear",
+  },
+  {
+    dimension: "Firm branding & domain",
+    portals: "Often locked to expensive enterprise tiers",
+    gateward: "Branded Firm Portals (/p/[slug]) and custom hostnames built in",
+  },
+  {
+    dimension: "Support tickets from clients",
+    portals: "High password-reset load ahead of tax and closing deadlines",
+    gateward: "Minimal friction across desktop and mobile browsers",
+  },
+] as const;
+
+export default async function CompareClientPortalsPage() {
+  const session = await getCurrentSession();
+
+  return (
+    <div>
+      <MarketingHero
+        eyebrow="Comparison · Gateward vs. Client Portals"
+        title="Your clients don't want another portal login."
+        description="Traditional client portals work well for multi-year tax archives, yet half of clients still email attachments because they forgot their portal password. Gateward removes the login wall."
+        primaryCta={{
+          href: session ? "/app/dropboxes" : "/signup",
+          label: session ? "Create a checklist link" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/solutions/accounting",
+          label: "See CPA & Accounting workflow",
+        }}
+      />
+
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Side-by-side"
+        title="Traditional portals vs. zero-login encrypted collection"
+        description="Keep long-term records inside your practice archive, and use Gateward to collect and deliver documents effortlessly."
+      >
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-lg font-semibold text-fg">
+              When traditional portals make sense
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  Clients expect to log in years later to download prior tax returns or billing statements.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  Tight integration with legacy practice-management billing or e-signature suites is required.
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+            <h3 className="font-display text-lg font-semibold text-fg">
+              Why teams add or switch to Gateward
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  New prospects, elderly clients, and busy executives finish uploads in seconds without registration.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                <span>
+                  End-of-engagement cleanup is automatic — reducing breach blast radius permanently.
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
+                <th className="px-5 py-3.5">Capability</th>
+                <th className="px-5 py-3.5">Traditional client portals</th>
+                <th className="px-5 py-3.5 text-accent">Gateward</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {COMPARISON_ROWS.map((row) => (
+                <tr key={row.dimension}>
+                  <td className="px-5 py-3.5 font-medium text-fg">
+                    {row.dimension}
+                  </td>
+                  <td className="px-5 py-3.5 text-fg-secondary">{row.portals}</td>
+                  <td className="px-5 py-3.5 font-medium text-fg">
+                    {row.gateward}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </MarketingSection>
+
+      <MarketingSection tone="white" eyebrow="Other comparisons" title="Keep exploring">
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/compare/email" className="font-medium text-accent hover:underline">
+            Compare Gateward vs. Email Attachments
+          </Link>
+          <span className="text-muted">·</span>
+          <Link href="/compare/cloud-drives" className="font-medium text-accent hover:underline">
+            Compare Gateward vs. Google Drive &amp; Dropbox
+          </Link>
+        </div>
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Send your first checklist upload link with zero client passwords"
+        description="Clients see your branding, slot list, and QR phone scanner immediately — and never get stuck on a login prompt."
+        primaryCta={{
+          href: session ? "/app/dropboxes" : "/signup",
+          label: session ? "Create checklist dropbox" : "Get started free",
+        }}
+        secondaryCta={{ href: "/product/dropboxes", label: "Explore Dropboxes" }}
+      />
+    </div>
+  );
+}

@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRightIcon,
+  BuildingIcon,
   buttonStyles,
   CodeIcon,
   Drawer,
   FolderLockIcon,
   InboxIcon,
+  InfoIcon,
   LockIcon,
   MenuIcon,
   MessageSquareLockIcon,
@@ -17,7 +19,7 @@ import {
   ShieldIcon,
 } from "@/components/ui";
 
-type DropdownKind = "product" | "resources";
+type DropdownKind = "product" | "solutions" | "resources";
 
 const PRODUCT_ITEMS = [
   {
@@ -46,30 +48,94 @@ const PRODUCT_ITEMS = [
   },
 ] as const;
 
-const RESOURCE_ITEMS = [
+const INDUSTRY_ITEMS = [
+  {
+    href: "/solutions",
+    label: "All solutions",
+    description: "Overview of B2B workflows",
+  },
+  {
+    href: "/solutions/accounting",
+    label: "Accounting & tax",
+    description: "Checklists, W-9s & phone QR scans",
+  },
+  {
+    href: "/solutions/legal",
+    label: "Law firms & legal ops",
+    description: "Private matters & signed receipts",
+  },
+  {
+    href: "/solutions/agencies",
+    label: "Agencies & MSPs",
+    description: "Credentials, .env files & PII scrub",
+  },
+  {
+    href: "/solutions/it-security",
+    label: "IT & security teams",
+    description: "BYOS storage, quorums & compliance",
+  },
+] as const;
+
+const COMPARE_ITEMS = [
+  {
+    href: "/compare/email",
+    label: "vs. Email attachments",
+    description: "Why inbox copies linger",
+  },
+  {
+    href: "/compare/cloud-drives",
+    label: "vs. Google Drive & Dropbox",
+    description: "Temporary handoff vs. file cabinets",
+  },
+  {
+    href: "/compare/client-portals",
+    label: "vs. Traditional portals",
+    description: "Zero passwords for clients",
+  },
+] as const;
+
+const RESOURCE_LEARN_ITEMS = [
   {
     href: "/how-it-works",
     label: "How it works",
-    description: "Plain-English walkthrough & honesty transparency table",
+    description: "Plain-English lifecycle & privacy table",
     icon: "lock" as const,
   },
   {
     href: "/security",
     label: "Security architecture",
-    description: "Threat model, Web Crypto specification & CSP boundaries",
+    description: "Threat model, Web Crypto & CSP",
     icon: "shield" as const,
   },
   {
     href: "/verify",
     label: "Live Verify Lab",
-    description: "Test encryption, tampering detection & certificates live",
+    description: "Test encryption & receipts live",
     icon: "code" as const,
   },
 ] as const;
 
-const TOP_LEVEL_LINKS = [
-  { href: "/solutions", label: "Solutions" },
-  { href: "/pricing", label: "Pricing" },
+const RESOURCE_GUIDE_ITEMS = [
+  {
+    href: "/help",
+    label: "Help center",
+    description: "Guides for clients & team owners",
+  },
+  {
+    href: "/docs",
+    label: "Developer docs",
+    description: "API keys, HMAC webhooks & CLI",
+  },
+  {
+    href: "/about",
+    label: "About Gateward",
+    description: "Philosophy & honest boundaries",
+  },
+  {
+    href: "/changelog",
+    label: "Changelog",
+    description: "What's shipped across releases",
+  },
 ] as const;
 
 function renderProductIcon(icon: (typeof PRODUCT_ITEMS)[number]["icon"]) {
@@ -81,7 +147,7 @@ function renderProductIcon(icon: (typeof PRODUCT_ITEMS)[number]["icon"]) {
   return <FolderLockIcon className="h-4 w-4 text-accent" />;
 }
 
-function renderResourceIcon(icon: (typeof RESOURCE_ITEMS)[number]["icon"]) {
+function renderLearnIcon(icon: (typeof RESOURCE_LEARN_ITEMS)[number]["icon"]) {
   if (icon === "lock") return <LockIcon className="h-4 w-4 text-accent" />;
   if (icon === "shield") return <ShieldIcon className="h-4 w-4 text-accent" />;
   return <CodeIcon className="h-4 w-4 text-accent" />;
@@ -118,6 +184,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
 
   const navContainerRef = useRef<HTMLDivElement | null>(null);
   const productTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const solutionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resourcesTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const activeDropdown: DropdownKind | null =
@@ -142,6 +209,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
         setOpenMenu(null);
         if (currentKind === "product") {
           productTriggerRef.current?.focus();
+        } else if (currentKind === "solutions") {
+          solutionsTriggerRef.current?.focus();
         } else if (currentKind === "resources") {
           resourcesTriggerRef.current?.focus();
         }
@@ -165,13 +234,21 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
   }
 
   const productActive = pathname.startsWith("/product/");
+  const solutionsActive =
+    pathname === "/solutions" ||
+    pathname.startsWith("/solutions/") ||
+    pathname.startsWith("/compare/");
   const resourcesActive =
     pathname === "/how-it-works" ||
     pathname.startsWith("/how-it-works/") ||
+    pathname === "/help" ||
+    pathname === "/docs" ||
     pathname === "/security" ||
-    pathname.startsWith("/security/") ||
     pathname === "/verify" ||
-    pathname.startsWith("/verify/");
+    pathname === "/about" ||
+    pathname === "/changelog";
+  const pricingActive =
+    pathname === "/pricing" || pathname.startsWith("/pricing/");
 
   return (
     <>
@@ -215,7 +292,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                 <div
                   role="menu"
                   aria-label="Product menu"
-                  className="absolute left-0 top-full mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
+                  className="absolute left-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
                 >
                   {PRODUCT_ITEMS.map((item) => {
                     const isItemActive = pathname === item.href;
@@ -249,7 +326,92 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               )}
             </div>
 
-            {/* Resources Dropdown */}
+            {/* Solutions & Compare Dropdown (Guardrail #1: viewport-safe 2-col panel) */}
+            <div className="relative">
+              <button
+                ref={solutionsTriggerRef}
+                type="button"
+                aria-expanded={activeDropdown === "solutions"}
+                aria-haspopup="menu"
+                onClick={() => toggleDropdown("solutions")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                  solutionsActive || activeDropdown === "solutions"
+                    ? "bg-accent-soft/75 text-accent"
+                    : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                }`}
+              >
+                <span>Solutions</span>
+                <ChevronDownIcon rotated={activeDropdown === "solutions"} />
+              </button>
+
+              {activeDropdown === "solutions" && (
+                <div
+                  role="menu"
+                  aria-label="Solutions menu"
+                  className="absolute left-1/2 top-full mt-2 grid w-[34rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-3 rounded-2xl border border-border bg-surface p-3 gw-shadow-elevated sm:grid-cols-2"
+                >
+                  <div className="space-y-1">
+                    <p className="px-2.5 py-1 text-xs font-semibold text-muted">
+                      By industry
+                    </p>
+                    {INDUSTRY_ITEMS.map((item) => {
+                      const isItemActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={() => setOpenMenu(null)}
+                          className={`block rounded-xl px-2.5 py-2 transition-colors ${
+                            isItemActive
+                              ? "bg-accent-soft/60 text-accent"
+                              : "hover:bg-surface-subtle"
+                          }`}
+                        >
+                          <span className="block text-sm font-medium text-fg">
+                            {item.label}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {item.description}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-1 border-t border-border pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+                    <p className="px-2.5 py-1 text-xs font-semibold text-muted">
+                      Compare Gateward
+                    </p>
+                    {COMPARE_ITEMS.map((item) => {
+                      const isItemActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={() => setOpenMenu(null)}
+                          className={`block rounded-xl px-2.5 py-2 transition-colors ${
+                            isItemActive
+                              ? "bg-accent-soft/60 text-accent"
+                              : "hover:bg-surface-subtle"
+                          }`}
+                        >
+                          <span className="block text-sm font-medium text-fg">
+                            {item.label}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {item.description}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Resources Dropdown (Guardrail #1: viewport-safe 2-col panel) */}
             <div className="relative">
               <button
                 ref={resourcesTriggerRef}
@@ -271,65 +433,92 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                 <div
                   role="menu"
                   aria-label="Resources menu"
-                  className="absolute left-0 top-full mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
+                  className="absolute left-1/2 top-full mt-2 grid w-[34rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-3 rounded-2xl border border-border bg-surface p-3 gw-shadow-elevated sm:grid-cols-2"
                 >
-                  {RESOURCE_ITEMS.map((item) => {
-                    const isItemActive = pathname === item.href;
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        role="menuitem"
-                        onClick={() => setOpenMenu(null)}
-                        className={`flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors ${
-                          isItemActive
-                            ? "bg-accent-soft/60 text-accent"
-                            : "hover:bg-surface-subtle"
-                        }`}
-                      >
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
-                          {renderResourceIcon(item.icon)}
-                        </span>
-                        <span className="min-w-0">
+                  <div className="space-y-1">
+                    <p className="px-2.5 py-1 text-xs font-semibold text-muted">
+                      Trust &amp; verification
+                    </p>
+                    {RESOURCE_LEARN_ITEMS.map((item) => {
+                      const isItemActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={() => setOpenMenu(null)}
+                          className={`flex items-start gap-2.5 rounded-xl px-2.5 py-2 transition-colors ${
+                            isItemActive
+                              ? "bg-accent-soft/60 text-accent"
+                              : "hover:bg-surface-subtle"
+                          }`}
+                        >
+                          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
+                            {renderLearnIcon(item.icon)}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-fg">
+                              {item.label}
+                            </span>
+                            <span className="block text-xs text-muted">
+                              {item.description}
+                            </span>
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-1 border-t border-border pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+                    <p className="px-2.5 py-1 text-xs font-semibold text-muted">
+                      Guides &amp; company
+                    </p>
+                    {RESOURCE_GUIDE_ITEMS.map((item) => {
+                      const isItemActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={() => setOpenMenu(null)}
+                          className={`block rounded-xl px-2.5 py-2 transition-colors ${
+                            isItemActive
+                              ? "bg-accent-soft/60 text-accent"
+                              : "hover:bg-surface-subtle"
+                          }`}
+                        >
                           <span className="block text-sm font-medium text-fg">
                             {item.label}
                           </span>
-                          <span className="mt-0.5 block text-xs leading-snug text-muted">
+                          <span className="block text-xs text-muted">
                             {item.description}
                           </span>
-                        </span>
-                      </Link>
-                    );
-                  })}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
 
-            {TOP_LEVEL_LINKS.map((item) => {
-              const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setOpenMenu(null)}
-                  className={`relative rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-accent-soft/75 text-accent"
-                      : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-accent"
-                    />
-                  )}
-                </Link>
-              );
-            })}
+            <Link
+              href="/pricing"
+              aria-current={pricingActive ? "page" : undefined}
+              onClick={() => setOpenMenu(null)}
+              className={`relative rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                pricingActive
+                  ? "bg-accent-soft/75 text-accent"
+                  : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+              }`}
+            >
+              <span>Pricing</span>
+              {pricingActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-accent"
+                />
+              )}
+            </Link>
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
@@ -422,7 +611,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
           </div>
         }
       >
-        <nav aria-label="Mobile navigation" className="space-y-6">
+        <nav aria-label="Mobile navigation" className="space-y-5">
           <div className="space-y-1">
             <p className="px-3 text-xs font-semibold text-muted">Product</p>
             {PRODUCT_ITEMS.map((item) => {
@@ -447,8 +636,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
           </div>
 
           <div className="space-y-1">
-            <p className="px-3 text-xs font-semibold text-muted">Resources</p>
-            {RESOURCE_ITEMS.map((item) => {
+            <p className="px-3 text-xs font-semibold text-muted">Solutions</p>
+            {INDUSTRY_ITEMS.map((item) => {
               const active = pathname === item.href;
               return (
                 <Link
@@ -462,7 +651,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                       : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                   }`}
                 >
-                  {renderResourceIcon(item.icon)}
+                  <BuildingIcon className="h-4 w-4 text-accent" />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -470,26 +659,52 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
           </div>
 
           <div className="space-y-1">
-            <p className="px-3 text-xs font-semibold text-muted">Explore</p>
-            {TOP_LEVEL_LINKS.map((item) => {
-              const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+            <p className="px-3 text-xs font-semibold text-muted">Compare</p>
+            {COMPARE_ITEMS.map((item) => {
+              const active = pathname === item.href;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setMobileOpenPath(null)}
-                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                     active
                       ? "bg-accent-soft text-accent"
                       : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                   }`}
                 >
+                  <InfoIcon className="h-4 w-4 text-accent" />
                   <span>{item.label}</span>
                 </Link>
               );
             })}
+          </div>
+
+          <div className="space-y-1">
+            <p className="px-3 text-xs font-semibold text-muted">
+              Resources &amp; pricing
+            </p>
+            {[...RESOURCE_LEARN_ITEMS, ...RESOURCE_GUIDE_ITEMS, { href: "/pricing", label: "Pricing" }].map(
+              (item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMobileOpenPath(null)}
+                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-accent-soft text-accent"
+                        : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              },
+            )}
           </div>
         </nav>
       </Drawer>
