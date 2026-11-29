@@ -2,20 +2,20 @@
 
 - **Document:** `05-DATABASE-API.md`
 - **Version:** 2.0
-- **Database:** PostgreSQL 18 (`src/lib/db/schema.sql`, `migrations/0001`–`0020`)
+- **Database:** PostgreSQL 18 (`src/lib/db/schema.sql`, `migrations/0001`–`0021`)
 - **Wire Protocol Source of Truth:** [`docs/PROTOCOL.md`](PROTOCOL.md)
-- **Scope:** Migration history (`0001`–`0020`), catalog of all 41 relational tables, all 120 REST API endpoints, standard status/cache semantics, and all 31 rate-limit policies.
+- **Scope:** Migration history (`0001`–`0021`), catalog of all 42 relational tables, all 121 REST API endpoints, standard status/cache semantics, and all 32 rate-limit policies.
 
 ---
 
 ## 1. Zero-Knowledge & Idempotency Rules
 
 1. **Zero-Knowledge Boundary:** PostgreSQL stores only opaque ciphertexts (`encrypted_metadata`, `wrapped_mtk`, `encrypted_sender_label`, `encrypted_matter_meta`, `encrypted_room_meta`, `encrypted_note`), public keys, Argon2id/SHA-256 verifiers, and HMAC-salted IP hashes (`IP_HASH_PEPPER`). Plaintext filenames, secrets, matter titles, and decryption keys are **never** stored.
-2. **Schema Parity:** Every migration in `migrations/` (`0001`–`0020`) is idempotent and synced verbatim into `src/lib/db/schema.sql`. Run `npm run db:migrate` twice after any schema change to verify idempotency.
+2. **Schema Parity:** Every migration in `migrations/` (`0001`–`0021`) is idempotent and synced verbatim into `src/lib/db/schema.sql`. Run `npm run db:migrate` twice after any schema change to verify idempotency.
 
 ---
 
-## 2. Migration History (`0001`–`0020`)
+## 2. Migration History (`0001`–`0021`)
 
 | Migration | Milestone / Capability Added |
 | :--- | :--- |
@@ -39,23 +39,24 @@
 | `0018_smart_client_intake.sql` | `dropbox_checklist_slots` and `transfers.checklist_slot_id` for named document slots & staff review. |
 | `0019_privacy_tools.sql` | `watermark_preview` flags on `transfers`, `request_templates`, and `enforce_watermark_preview` on `org_policies`. |
 | `0020_compliance_and_multi_attestation.sql` | Sequential multi-party attestations (`1..5` steps, `previous_attestation_hash`) and `compliance.pack_exported` governance event. |
+| `0021_smart_intake_auto_chase.sql` | Per-slot `instructions`, `accepted_extensions`, `strict_extensions`, local `rename_pattern`, `dropbox_reminder_schedules`, `dropboxes` chase lifecycle controls (`chase_enabled`, `chase_paused_at`, `chase_cancelled_at`, `(48, 24, 6, 4)` offset check), and `dropbox.chase_updated` governance event. |
 
 ---
 
-## 3. PostgreSQL Table Catalog (41 Tables in `src/lib/db/schema.sql`)
+## 3. PostgreSQL Table Catalog (42 Tables in `src/lib/db/schema.sql`)
 
 | Domain | Tables | Key Notes |
 | :--- | :--- | :--- |
 | **Identity, Auth & Keys** | `users`, `user_keys`, `passkeys`, `sessions`, `webauthn_challenges`, `recovery_challenges`, `password_reset_tokens`, `email_change_tokens` | Argon2id password/PIN verifiers, X25519 public keys, wrapped private keys, monotonic `user_keys` (`active` / `decrypt_only` / `retired`), opaque SHA-256 session tokens, 30-min single-use lifecycle tokens. |
 | **Organizations & Multi-Tenancy** | `organizations`, `organization_members`, `org_policies`, `org_storage_configs`, `org_custom_domains` | RBAC (`owner`/`admin`/`member`), portal branding (`/p/[slug]`), security policy ceilings, AES-GCM envelope-encrypted BYOS credentials, DNS TXT verified hostnames. |
-| **Transfers & Dropboxes** | `dropboxes`, `dropbox_checklist_slots`, `transfers`, `transfer_chunks`, `transfer_key_envelopes`, `quorum_ceremonies`, `quorum_ceremony_approvals`, `transfer_otps`, `transfer_acknowledgements`, `transfer_attestations`, `contacts` | 5 MiB chunk manifests, `KeyB` transient `server_key_share`, team/Shamir `share_index` envelopes, OTP hashes, one-shot X25519 acks, chained Ed25519 attestations (`1..5`), checklist slot review state. |
+| **Transfers & Dropboxes** | `dropboxes`, `dropbox_checklist_slots`, `dropbox_reminder_schedules`, `transfers`, `transfer_chunks`, `transfer_key_envelopes`, `quorum_ceremonies`, `quorum_ceremony_approvals`, `transfer_otps`, `transfer_acknowledgements`, `transfer_attestations`, `contacts` | 5 MiB chunk manifests, `KeyB` transient `server_key_share`, team/Shamir `share_index` envelopes, OTP hashes, one-shot X25519 acks, chained Ed25519 attestations (`1..5`), checklist slot instructions/format hints/review state, and multi-checkpoint Auto-Chase reminder schedules (`pending`/`sent`/`cancelled`/`suppressed`). |
 | **Exchange Rooms** | `exchange_rooms`, `room_key_envelopes`, `room_items`, `room_item_chunks` | Bi-directional `/r/[id]` rooms (`active`/`burned`/`expired`), Argon2id `access_verifier_hash`, 5-strike PIN lockout, host/team X25519 envelopes, per-item chunk manifests. |
 | **Matters, Templates & Bulk** | `matters`, `matter_key_envelopes`, `request_templates`, `dispatch_batches` | Encrypted client matter folders with cascade burn, reusable policy-clamped send/dropbox/room templates, and CSV bulk dispatch containers (`1..50` recipients). |
 | **Audit, Developer, Billing & Ops** | `audit_events`, `governance_audit_events`, `api_keys`, `webhooks`, `webhook_deliveries`, `background_jobs`, `billing_webhook_events`, `rate_limits`, `pow_consumed_nonces` | Dual SHA-256 hash chains, `gw_live_` SHA-256 key hashes, SSRF-guarded webhook outbox, `FOR UPDATE SKIP LOCKED` job queue, Stripe event idempotency, sliding-window rate limits, single-use PoW nonces. |
 
 ---
 
-## 4. REST API Surface (120 Route Handlers under `src/app/api/`)
+## 4. REST API Surface (121 Route Handlers under `src/app/api/`)
 
 Every `route.ts` handler exports `export const dynamic = "force-dynamic"` and returns `Cache-Control: no-store` responses via `jsonNoStore` / `unavailableResponse` / `rateLimitExceededResponse` (enforced statically by `security-audit.test.ts`).
 
@@ -66,9 +67,9 @@ Every `route.ts` handler exports `export const dynamic = "force-dynamic"` and re
 - **Recovery & Reset (7):** `POST /api/auth/recovery/init`, `POST /api/auth/recovery/complete`, `POST /api/auth/recovery-key/init`, `POST /api/auth/recovery-key/rotate`, `POST /api/auth/password-reset/request`, `POST /api/auth/password-reset/validate`, `POST /api/auth/password-reset/complete`
 - **WebAuthn Passkeys & PRF (7):** `GET|DELETE /api/auth/passkeys`, `POST /api/auth/passkeys/register/options`, `POST /api/auth/passkeys/register/verify`, `POST /api/auth/passkeys/login/options`, `POST /api/auth/passkeys/login/verify`, `GET /api/auth/passkeys/prf/credentials`, `POST /api/auth/passkeys/prf/enroll`
 
-### 4.2 Transfers, Dropboxes, Contacts & Rooms (42 routes)
+### 4.2 Transfers, Dropboxes, Contacts & Rooms (43 routes)
 - **Transfers (21):** `GET /api/transfers`, `POST /api/transfers/init`, `POST /api/transfers/[id]/complete`, `POST /api/transfers/[id]/resume`, `GET /api/transfers/[id]/info`, `POST /api/transfers/[id]/reveal`, `POST /api/transfers/[id]/confirm-burn`, `POST /api/transfers/[id]/burn`, `POST /api/transfers/[id]/send-email`, `POST /api/transfers/[id]/otp/request`, `PATCH /api/transfers/[id]/label`, `POST /api/transfers/[id]/ack`, `GET|POST /api/transfers/[id]/attest`, `GET /api/transfers/[id]/attestation`, `GET /api/transfers/[id]/receipt`, `POST /api/transfers/[id]/decrypt-inbound`, `GET|POST /api/transfers/[id]/quorum/ceremonies`, `POST /api/transfers/[id]/quorum/ceremonies/[ceremonyId]/approve`, `POST /api/transfers/[id]/quorum/ceremonies/[ceremonyId]/finalize`, `POST /api/transfers/contact-drop/init`, `POST /api/transfers/contact-drop/[id]/complete`
-- **Dropboxes (7):** `GET|POST /api/dropboxes`, `GET /api/dropboxes/[id]/public`, `POST /api/dropboxes/[id]/init`, `POST /api/dropboxes/[id]/complete`, `POST /api/dropboxes/[id]/close`, `PATCH /api/dropboxes/[id]/portal-listing`, `POST /api/dropboxes/[id]/slots/[slotId]/review`
+- **Dropboxes (8):** `GET|POST /api/dropboxes`, `GET /api/dropboxes/[id]/public`, `POST /api/dropboxes/[id]/init`, `POST /api/dropboxes/[id]/complete`, `POST /api/dropboxes/[id]/close`, `PATCH /api/dropboxes/[id]/portal-listing`, `POST /api/dropboxes/[id]/slots/[slotId]/review`, `PATCH /api/dropboxes/[id]/chase`
 - **Exchange Rooms (9):** `GET|POST /api/rooms`, `GET /api/rooms/[id]/info`, `POST /api/rooms/[id]/access`, `POST /api/rooms/[id]/burn`, `GET /api/rooms/[id]/receipt`, `POST /api/rooms/[id]/items/note`, `POST /api/rooms/[id]/items/init`, `POST /api/rooms/[id]/items/[itemId]/complete`, `GET /api/rooms/[id]/items/[itemId]/download`
 - **Contacts (5):** `GET /api/contacts`, `POST /api/contacts/request`, `POST /api/contacts/[id]/accept`, `POST /api/contacts/[id]/verify`, `POST /api/contacts/[id]/revoke`
 
@@ -98,7 +99,7 @@ Every `route.ts` handler exports `export const dynamic = "force-dynamic"` and re
 
 ## 5. PostgreSQL Sliding-Window Rate Limits (`src/lib/security/rate-limit.ts`)
 
-All 31 rate-limit policies serialize per `bucketKey` via `pg_advisory_xact_lock` inside a transaction and store only hashed IP/user buckets (`rate_limits` rows are swept by `reaper.sweep`):
+All 32 rate-limit policies serialize per `bucketKey` via `pg_advisory_xact_lock` inside a transaction and store only hashed IP/user buckets (`rate_limits` rows are swept by `reaper.sweep`):
 
 | Policy Key | Max Requests | Window | Policy Key | Max Requests | Window |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -117,4 +118,4 @@ All 31 rate-limit policies serialize per `bucketKey` via `pg_advisory_xact_lock`
 | `developerManage` | `30` | `300s` | `compliancePackExport` | `10` | `300s` |
 | `transferInfo` | `60` | `60s` | `dropboxPublic` | `120` | `60s` |
 | `transferAck` | `10` | `300s` | `dropboxSlotReview` | `120` | `300s` |
-| `powChallengeIp` | `120` | `60s` | | | |
+| `powChallengeIp` | `120` | `60s` | `dropboxChaseManage` | `30` | `300s` |

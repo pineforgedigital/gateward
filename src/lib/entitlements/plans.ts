@@ -18,6 +18,7 @@ export interface PlanLimits {
   readonly maxVerifiedContacts: number | null;
   readonly maxFilesPerBundle: number;
   readonly maxBatchRecipients: number;
+  readonly maxReminderCheckpoints: number;
   readonly customBranding: boolean;
   readonly auditExport: boolean;
   readonly teamSeatAllowance: number;
@@ -40,6 +41,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxVerifiedContacts: 3,
     maxFilesPerBundle: 5,
     maxBatchRecipients: 5,
+    maxReminderCheckpoints: 1,
     customBranding: false,
     auditExport: false,
     teamSeatAllowance: 1,
@@ -60,6 +62,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxVerifiedContacts: null,
     maxFilesPerBundle: 50,
     maxBatchRecipients: 25,
+    maxReminderCheckpoints: 3,
     customBranding: true,
     auditExport: true,
     teamSeatAllowance: 1,
@@ -80,6 +83,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxVerifiedContacts: null,
     maxFilesPerBundle: 50,
     maxBatchRecipients: 50,
+    maxReminderCheckpoints: 3,
     customBranding: true,
     auditExport: true,
     teamSeatAllowance: 10,

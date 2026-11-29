@@ -23,6 +23,10 @@ import type {
   ChecklistSlotStatus,
   DropboxChecklistSlotPublic,
 } from "@/lib/dropboxes/validation";
+import {
+  checkFilesAgainstSlotExtensions,
+  formatAcceptAttribute,
+} from "@/lib/dropboxes/format-hints";
 import { buildPowHeaders } from "@/lib/security/pow-client";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
@@ -75,12 +79,23 @@ export function usePublicDropboxUpload({
     url: string;
   } | null>(null);
   const [showCaptureModal, setShowCaptureModal] = useState(false);
+  const [allowFormatMismatchOverride, setAllowFormatMismatchOverride] =
+    useState(false);
 
   const intakeFields = dropbox?.intakeSchema ?? [];
   const hasChecklist = slots.length > 0;
   const selectedSlot = selectedSlotId
     ? slots.find((s) => s.id === selectedSlotId) ?? null
     : null;
+  const acceptedSlotExtensions = selectedSlot?.acceptedExtensions ?? [];
+  const extensionCheck = checkFilesAgainstSlotExtensions(
+    selectedFiles,
+    acceptedSlotExtensions,
+  );
+  const acceptAttribute = formatAcceptAttribute(acceptedSlotExtensions);
+  const blockedByExtensionMismatch =
+    !extensionCheck.allMatch &&
+    (Boolean(selectedSlot?.strictExtensions) || !allowFormatMismatchOverride);
   const totalSelectedBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
   const isQuorum = Boolean(
     dropbox &&
@@ -119,6 +134,9 @@ export function usePublicDropboxUpload({
         slot_key: string;
         label: string;
         description: string | null;
+        instructions?: string | null;
+        accepted_extensions?: string[];
+        strict_extensions?: boolean;
         required: boolean;
         sort_order: number;
         status: ChecklistSlotStatus;
@@ -131,6 +149,9 @@ export function usePublicDropboxUpload({
       slotKey: s.slot_key,
       label: s.label,
       description: s.description,
+      instructions: s.instructions ?? null,
+      acceptedExtensions: s.accepted_extensions ?? [],
+      strictExtensions: Boolean(s.strict_extensions),
       required: s.required,
       sortOrder: s.sort_order,
       status: s.status,
@@ -153,6 +174,18 @@ export function usePublicDropboxUpload({
     if (selectedFiles.length === 0 || isUploading) return;
     if (hasChecklist && !selectedSlot) {
       setErrorMessage("Select an unapproved document checklist slot first.");
+      return;
+    }
+    if (!extensionCheck.allMatch && selectedSlot?.strictExtensions) {
+      setErrorMessage(
+        `This document slot only accepts: ${acceptedSlotExtensions.map((e) => `.${e}`).join(", ")}.`,
+      );
+      return;
+    }
+    if (!extensionCheck.allMatch && !allowFormatMismatchOverride) {
+      setErrorMessage(
+        "Confirm the format mismatch warning below or choose a matching file format.",
+      );
       return;
     }
 
@@ -400,6 +433,7 @@ export function usePublicDropboxUpload({
       setLastDeliveredSlotLabel(selectedSlot?.label ?? null);
       setDeliveredTransferId(initData.transfer_uuid);
       setSelectedFiles([]);
+      setAllowFormatMismatchOverride(false);
       setIntakeValues({});
       setProgress(null);
       if (hasChecklist) {
@@ -442,6 +476,12 @@ export function usePublicDropboxUpload({
     setQrModalTarget,
     showCaptureModal,
     setShowCaptureModal,
+    allowFormatMismatchOverride,
+    setAllowFormatMismatchOverride,
+    acceptedSlotExtensions,
+    extensionCheck,
+    acceptAttribute,
+    blockedByExtensionMismatch,
     intakeFields,
     hasChecklist,
     selectedSlot,

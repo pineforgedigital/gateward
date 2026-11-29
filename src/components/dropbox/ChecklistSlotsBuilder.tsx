@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import type { ChecklistSlotDraft } from "@/components/dropbox/types";
+import { Button, Checkbox, Input, PlusIcon, Textarea } from "@/components/ui";
+import { EXTENSION_PRESETS } from "@/lib/dropboxes/format-hints";
+import { validateRenamePattern } from "@/lib/dropboxes/rename-pattern";
 import { MAX_CHECKLIST_SLOTS } from "@/lib/dropboxes/validation";
-import { Button, Checkbox, Input, PlusIcon } from "@/components/ui";
 
 interface ChecklistSlotsBuilderProps {
   slots: readonly ChecklistSlotDraft[];
@@ -23,6 +26,10 @@ export function ChecklistSlotsBuilder({
   title = "Document checklist slots (optional)",
   helperText = "Define named file slots so clients upload the exact documents requested and see live review status.",
 }: ChecklistSlotsBuilderProps) {
+  const [expandedDetailsByIdx, setExpandedDetailsByIdx] = useState<
+    Record<number, boolean>
+  >({});
+
   return (
     <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -46,74 +53,177 @@ export function ChecklistSlotsBuilder({
 
       {slots.length > 0 && (
         <div className="space-y-2.5">
-          {slots.map((slot, idx) => (
-            <div
-              key={`checklist-slot-draft-${idx}`}
-              className="grid gap-2.5 rounded-lg border border-border bg-surface p-3 sm:grid-cols-12 sm:items-center"
-            >
-              <div className="sm:col-span-4">
-                <Input
-                  type="text"
-                  maxLength={80}
-                  value={slot.label}
-                  onChange={(e) => onUpdate(idx, { label: e.target.value })}
-                  placeholder={`Slot #${idx + 1} (e.g., W-2 Statements)`}
-                  aria-label={`Checklist slot #${idx + 1} label`}
-                  className="py-1.5 text-xs"
-                />
+          {slots.map((slot, idx) => {
+            const hasDetails = Boolean(
+              slot.instructions?.trim() ||
+                slot.acceptedExtensionsInput?.trim() ||
+                slot.strictExtensions ||
+                slot.renamePattern?.trim(),
+            );
+            const isExpanded = expandedDetailsByIdx[idx] ?? hasDetails;
+            const renameCheck = validateRenamePattern(slot.renamePattern);
+
+            return (
+              <div
+                key={`checklist-slot-draft-${idx}`}
+                className="space-y-2.5 rounded-lg border border-border bg-surface p-3"
+              >
+                <div className="grid gap-2.5 sm:grid-cols-12 sm:items-center">
+                  <div className="sm:col-span-4">
+                    <Input
+                      type="text"
+                      maxLength={80}
+                      value={slot.label}
+                      onChange={(e) => onUpdate(idx, { label: e.target.value })}
+                      placeholder={`Slot #${idx + 1} (e.g., W-2 Statements)`}
+                      aria-label={`Checklist slot #${idx + 1} label`}
+                      className="py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Input
+                      type="text"
+                      maxLength={200}
+                      value={slot.description}
+                      onChange={(e) =>
+                        onUpdate(idx, { description: e.target.value })
+                      }
+                      placeholder="Short summary (optional)"
+                      aria-label={`Checklist slot #${idx + 1} description`}
+                      className="py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Checkbox
+                      label="Required"
+                      checked={slot.required}
+                      onChange={(e) =>
+                        onUpdate(idx, { required: e.target.checked })
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-1 sm:col-span-3">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setExpandedDetailsByIdx((prev) => ({
+                          ...prev,
+                          [idx]: !isExpanded,
+                        }))
+                      }
+                    >
+                      {isExpanded ? "Hide hints" : "Format & rename"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={idx === 0}
+                      onClick={() => onMove(idx, -1)}
+                    >
+                      Up
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={idx === slots.length - 1}
+                      onClick={() => onMove(idx, 1)}
+                    >
+                      Down
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={() => onRemove(idx)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <Textarea
+                        id={`slot-instructions-${idx}`}
+                        label="Client upload instructions (optional)"
+                        rows={2}
+                        maxLength={400}
+                        value={slot.instructions ?? ""}
+                        onChange={(e) =>
+                          onUpdate(idx, { instructions: e.target.value })
+                        }
+                        placeholder="e.g., Upload front and back together as a single PDF or clear JPG photo."
+                        className="text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Input
+                        id={`slot-extensions-${idx}`}
+                        type="text"
+                        maxLength={120}
+                        value={slot.acceptedExtensionsInput ?? ""}
+                        onChange={(e) =>
+                          onUpdate(idx, {
+                            acceptedExtensionsInput: e.target.value,
+                          })
+                        }
+                        label="Accepted file formats (optional)"
+                        placeholder="pdf, jpg, png"
+                        className="py-1.5 font-mono text-xs"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {EXTENSION_PRESETS.map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              onUpdate(idx, {
+                                acceptedExtensionsInput:
+                                  preset.extensions.join(", "),
+                              })
+                            }
+                            className="cursor-pointer rounded border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-fg-secondary transition-colors hover:border-accent hover:text-fg"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      <Checkbox
+                        label="Block non-matching formats strictly"
+                        checked={Boolean(slot.strictExtensions)}
+                        onChange={(e) =>
+                          onUpdate(idx, { strictExtensions: e.target.checked })
+                        }
+                      />
+                    </div>
+
+                    <div>
+                      <Input
+                        id={`slot-rename-${idx}`}
+                        type="text"
+                        maxLength={80}
+                        value={slot.renamePattern ?? ""}
+                        onChange={(e) =>
+                          onUpdate(idx, { renamePattern: e.target.value })
+                        }
+                        label="Download rename pattern (optional, browser-only)"
+                        placeholder="{matter}_{slot}_{date}_{index}"
+                        error={!renameCheck.ok ? renameCheck.error : undefined}
+                        hint="Tokens: {matter}, {slot}, {dropbox}, {date}, {index}, {orig}. Use tokens only — avoid client names."
+                        className="py-1.5 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="sm:col-span-4">
-                <Input
-                  type="text"
-                  maxLength={200}
-                  value={slot.description}
-                  onChange={(e) =>
-                    onUpdate(idx, { description: e.target.value })
-                  }
-                  placeholder="Optional instructions for client"
-                  aria-label={`Checklist slot #${idx + 1} description`}
-                  className="py-1.5 text-xs"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Checkbox
-                  label="Required"
-                  checked={slot.required}
-                  onChange={(e) =>
-                    onUpdate(idx, { required: e.target.checked })
-                  }
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-1 sm:col-span-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={idx === 0}
-                  onClick={() => onMove(idx, -1)}
-                >
-                  Up
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={idx === slots.length - 1}
-                  onClick={() => onMove(idx, 1)}
-                >
-                  Down
-                </Button>
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={() => onRemove(idx)}
-                >
-                  Remove
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

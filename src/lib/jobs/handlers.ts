@@ -5,6 +5,7 @@ import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderExpiryReminderEmail } from "@/lib/email/templates";
 import {
+  evaluateChecklistChaseState,
   isDropboxReminderEligible,
   isTransferReminderEligible,
   scrubReminderEmailOnTarget,
@@ -250,6 +251,30 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
   );
 
   await query(`DELETE FROM quorum_ceremonies WHERE expires_at <= NOW()`);
+
+  // Cancel any pending dropbox reminder schedules for closed/expired dropboxes & scrub PII
+  await query(
+    `WITH cancelled_boxes AS (
+       UPDATE dropbox_reminder_schedules drs
+       SET status = 'cancelled',
+           cancelled_at = COALESCE(drs.cancelled_at, NOW())
+       FROM dropboxes d
+       WHERE drs.dropbox_id = d.id
+         AND drs.status = 'pending'
+         AND (d.status <> 'active' OR d.expires_at <= NOW() OR d.chase_cancelled_at IS NOT NULL)
+       RETURNING d.id AS dropbox_id
+     )
+     UPDATE dropboxes d
+     SET reminder_email = NULL,
+         reminder_scrubbed_at = COALESCE(d.reminder_scrubbed_at, NOW())
+     WHERE d.reminder_email IS NOT NULL
+       AND (
+         d.status <> 'active'
+         OR d.expires_at <= NOW()
+         OR d.chase_cancelled_at IS NOT NULL
+         OR d.id IN (SELECT dropbox_id FROM cancelled_boxes)
+       )`,
+  );
 
   // Purge expired/burned exchange rooms & >24h abandoned pending room file items.
   const roomCandidates = await query<{
@@ -580,6 +605,7 @@ export async function runEmailSendJob(payload: unknown): Promise<void> {
 const reminderSendPayloadSchema = z.object({
   target_kind: z.enum(["transfer", "dropbox"]),
   target_id: z.string().uuid(),
+  schedule_id: z.string().uuid().optional(),
 });
 
 async function resolveReminderBaseOrigin(
@@ -619,7 +645,11 @@ export async function runReminderSendJob(payload: unknown): Promise<void> {
     throw new Error("Invalid reminder.send job payload.");
   }
 
-  const { target_kind: targetKind, target_id: targetId } = parsed.data;
+  const {
+    target_kind: targetKind,
+    target_id: targetId,
+    schedule_id: scheduleId,
+  } = parsed.data;
 
   if (targetKind === "transfer") {
     const res = await query<{
@@ -728,6 +758,237 @@ export async function runReminderSendJob(payload: unknown): Promise<void> {
           target_kind: "transfer",
           target_id: row.id,
           organization_id: row.org_id,
+          expires_at: row.expires_at.toISOString(),
+        },
+      });
+    });
+    return;
+  }
+
+  if (scheduleId) {
+    const schedState = await withTransaction(async (client) => {
+      const schedRes = await client.query<{
+        schedule_id: string;
+        offset_hours: number;
+        schedule_status: string;
+        dropbox_id: string;
+        owner_id: string;
+        organization_id: string | null;
+        dropbox_status: string;
+        submission_count: number;
+        expires_at: Date;
+        reminder_email: string | null;
+        chase_paused_at: Date | null;
+        chase_cancelled_at: Date | null;
+        org_name: string | null;
+        brand_accent_hex: string | null;
+        total_slots: number;
+        total_required: number;
+        remaining_required: number;
+        other_pending_count: number;
+      }>(
+        `SELECT
+           drs.id AS schedule_id,
+           drs.offset_hours,
+           drs.status AS schedule_status,
+           d.id AS dropbox_id,
+           d.owner_id,
+           d.organization_id,
+           d.status AS dropbox_status,
+           d.submission_count,
+           d.expires_at,
+           d.reminder_email,
+           d.chase_paused_at,
+           d.chase_cancelled_at,
+           o.name AS org_name,
+           o.brand_accent_hex,
+           (SELECT COUNT(*)::int FROM dropbox_checklist_slots s WHERE s.dropbox_id = d.id) AS total_slots,
+           (SELECT COUNT(*)::int FROM dropbox_checklist_slots s WHERE s.dropbox_id = d.id AND s.required = TRUE) AS total_required,
+           (SELECT COUNT(*)::int FROM dropbox_checklist_slots s WHERE s.dropbox_id = d.id AND s.required = TRUE AND s.status IN ('pending', 'replacement_requested')) AS remaining_required,
+           (SELECT COUNT(*)::int FROM dropbox_reminder_schedules s2 WHERE s2.dropbox_id = d.id AND s2.status = 'pending' AND s2.id <> drs.id) AS other_pending_count
+         FROM dropbox_reminder_schedules drs
+         JOIN dropboxes d ON d.id = drs.dropbox_id
+         LEFT JOIN organizations o ON o.id = d.organization_id
+         WHERE drs.id = $1
+           AND drs.dropbox_id = $2
+         FOR UPDATE OF drs`,
+        [scheduleId, targetId],
+      );
+
+      const row = schedRes.rows[0];
+      if (!row || row.schedule_status !== "pending") {
+        return null;
+      }
+
+      const decision = evaluateChecklistChaseState({
+        dropboxStatus: row.dropbox_status,
+        expiresAt: row.expires_at,
+        reminderEmail: row.reminder_email,
+        chasePausedAt: row.chase_paused_at,
+        chaseCancelledAt: row.chase_cancelled_at,
+        hasChecklist: row.total_slots > 0,
+        remainingRequiredSlots: row.remaining_required,
+        submissionCount: row.submission_count,
+      });
+
+      if (decision === "suppress_fulfilled") {
+        await client.query(
+          `UPDATE dropbox_reminder_schedules
+           SET status = 'suppressed'
+           WHERE dropbox_id = $1
+             AND status = 'pending'`,
+          [row.dropbox_id],
+        );
+        await client.query(
+          `UPDATE dropboxes
+           SET reminder_email = NULL,
+               reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+           WHERE id = $1
+             AND reminder_email IS NOT NULL`,
+          [row.dropbox_id],
+        );
+        return { decision, row } as const;
+      }
+
+      if (decision === "cancel_inactive") {
+        await client.query(
+          `UPDATE dropbox_reminder_schedules
+           SET status = 'cancelled',
+               cancelled_at = COALESCE(cancelled_at, NOW())
+           WHERE dropbox_id = $1
+             AND status = 'pending'`,
+          [row.dropbox_id],
+        );
+        await client.query(
+          `UPDATE dropboxes
+           SET reminder_email = NULL,
+               reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+           WHERE id = $1
+             AND reminder_email IS NOT NULL`,
+          [row.dropbox_id],
+        );
+        return { decision, row } as const;
+      }
+
+      if (decision === "skip_paused") {
+        await client.query(
+          `UPDATE dropbox_reminder_schedules
+           SET status = 'suppressed'
+           WHERE id = $1
+             AND status = 'pending'`,
+          [row.schedule_id],
+        );
+        if (row.other_pending_count === 0) {
+          await client.query(
+            `UPDATE dropboxes
+             SET reminder_email = NULL,
+                 reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+             WHERE id = $1
+               AND reminder_email IS NOT NULL`,
+            [row.dropbox_id],
+          );
+        }
+        return { decision, row } as const;
+      }
+
+      return { decision, row } as const;
+    });
+
+    if (!schedState || schedState.decision !== "send") {
+      return;
+    }
+
+    const row = schedState.row;
+    if (!row.reminder_email) {
+      return;
+    }
+
+    const origin = await resolveReminderBaseOrigin(row.organization_id);
+    const targetUrl = `${origin}/u/${row.dropbox_id}`;
+    const emailMsg = renderExpiryReminderEmail({
+      to: row.reminder_email,
+      targetKind: "dropbox",
+      targetUrl,
+      expiresAtIso: row.expires_at.toISOString(),
+      orgName: row.org_name,
+      brandAccentHex: row.brand_accent_hex,
+      checklistProgress:
+        row.total_required > 0
+          ? {
+              remainingRequired: row.remaining_required,
+              totalRequired: row.total_required,
+              checkpointHours: row.offset_hours,
+              hasMoreReminders: row.other_pending_count > 0,
+            }
+          : null,
+    });
+
+    try {
+      await sendEmail(emailMsg);
+    } catch {
+      throw new Error("SMTP reminder email delivery failed.");
+    }
+
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE dropbox_reminder_schedules
+         SET status = 'sent',
+             sent_at = NOW()
+         WHERE id = $1
+           AND status = 'pending'`,
+        [row.schedule_id],
+      );
+
+      const remainingRes = await client.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt
+         FROM dropbox_reminder_schedules
+         WHERE dropbox_id = $1
+           AND status = 'pending'`,
+        [row.dropbox_id],
+      );
+      const remainingPending = remainingRes.rows[0]?.cnt ?? 0;
+
+      if (remainingPending === 0) {
+        await client.query(
+          `UPDATE dropboxes
+           SET reminder_email = NULL,
+               reminder_sent_at = NOW(),
+               reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+           WHERE id = $1`,
+          [row.dropbox_id],
+        );
+      } else {
+        await client.query(
+          `UPDATE dropboxes
+           SET reminder_sent_at = NOW()
+           WHERE id = $1`,
+          [row.dropbox_id],
+        );
+      }
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: row.organization_id ? "org" : "user",
+        scopeId: row.organization_id ?? row.owner_id,
+        actorUserId: null,
+        eventType: "reminder.sent",
+        targetId: row.dropbox_id,
+        metadata: {
+          target_kind: "dropbox",
+          offset_hours: row.offset_hours,
+          remaining_required: row.remaining_required,
+        },
+        ipHash: "system",
+      });
+
+      await enqueueWebhookEvent(client, {
+        userId: row.organization_id ? null : row.owner_id,
+        organizationId: row.organization_id,
+        eventType: "reminder.sent",
+        data: {
+          target_kind: "dropbox",
+          target_id: row.dropbox_id,
+          organization_id: row.organization_id,
+          offset_hours: row.offset_hours,
           expires_at: row.expires_at.toISOString(),
         },
       });

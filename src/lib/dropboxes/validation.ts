@@ -10,6 +10,9 @@ import {
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
 import type { OrgRole } from "@/lib/orgs/validation";
+import { normalizeAcceptedExtensions } from "@/lib/dropboxes/format-hints";
+import { validateRenamePattern } from "@/lib/dropboxes/rename-pattern";
+import type { DropboxReminderScheduleSummary } from "@/lib/reminders/constants";
 import {
   completeTransferSchema,
   DEFAULT_TTL_SECONDS,
@@ -27,6 +30,7 @@ export const MAX_CHECKLIST_SLOTS = 20;
 export const MAX_CHECKLIST_SLOT_KEY_CHARS = 40;
 export const MAX_CHECKLIST_SLOT_LABEL_CHARS = 80;
 export const MAX_CHECKLIST_SLOT_DESC_CHARS = 200;
+export const MAX_CHECKLIST_SLOT_INSTRUCTIONS_CHARS = 400;
 export const MAX_REVIEW_NOTE_CHARS = 240;
 
 export const CHECKLIST_SLOT_STATUSES = [
@@ -41,6 +45,10 @@ export interface ChecklistSlotDefinition {
   slot_key: string;
   label: string;
   description?: string;
+  instructions?: string;
+  accepted_extensions?: string[];
+  strict_extensions?: boolean;
+  rename_pattern?: string;
   required: boolean;
 }
 
@@ -49,6 +57,9 @@ export interface DropboxChecklistSlotPublic {
   slotKey: string;
   label: string;
   description: string | null;
+  instructions?: string | null;
+  acceptedExtensions?: string[];
+  strictExtensions?: boolean;
   required: boolean;
   sortOrder: number;
   status: ChecklistSlotStatus;
@@ -56,6 +67,7 @@ export interface DropboxChecklistSlotPublic {
 }
 
 export interface DropboxChecklistSlotOwner extends DropboxChecklistSlotPublic {
+  renamePattern?: string | null;
   latestTransferId: string | null;
   reviewedAt: string | null;
   updatedAt: string;
@@ -82,6 +94,11 @@ export interface DropboxSummaryItem {
   organizationName: string | null;
   memberRole: OrgRole | null;
   listedOnPortal: boolean;
+  renamePattern?: string | null;
+  chaseEnabled?: boolean;
+  chasePausedAt?: string | null;
+  chaseCancelledAt?: string | null;
+  reminderSchedules?: DropboxReminderScheduleSummary[];
   activeRecipientCount: number | null;
   quorumThreshold: number | null;
   maxSizeBytes: number;
@@ -99,8 +116,12 @@ export interface InboundTransferSummaryItem {
   id: string;
   dropboxId: string | null;
   dropboxTitle: string | null;
+  matterId?: string | null;
+  dropboxRenamePattern?: string | null;
   checklistSlotId?: string | null;
+  checklistSlotKey?: string | null;
   checklistSlotLabel?: string | null;
+  checklistSlotRenamePattern?: string | null;
   checklistSlotStatus?: ChecklistSlotStatus | null;
   organizationId: string | null;
   organizationName: string | null;
@@ -240,6 +261,37 @@ export const checklistSlotDefinitionSchema = z.object({
       "Document slot description contains invalid control characters.",
     )
     .optional(),
+  instructions: z
+    .string()
+    .trim()
+    .max(
+      MAX_CHECKLIST_SLOT_INSTRUCTIONS_CHARS,
+      `Document slot instructions must be ${MAX_CHECKLIST_SLOT_INSTRUCTIONS_CHARS} characters or fewer.`,
+    )
+    .regex(
+      NO_CONTROL_CHARS_REGEX,
+      "Document slot instructions contain invalid control characters.",
+    )
+    .optional(),
+  accepted_extensions: z
+    .array(z.string().trim().max(16))
+    .max(12, "At most 12 accepted extensions are allowed per slot.")
+    .optional(),
+  strict_extensions: z.boolean().optional(),
+  rename_pattern: z
+    .string()
+    .trim()
+    .max(80, "Rename pattern must be 80 characters or fewer.")
+    .superRefine((value, ctx) => {
+      const checked = validateRenamePattern(value);
+      if (!checked.ok) {
+        ctx.addIssue({
+          code: "custom",
+          message: checked.error,
+        });
+      }
+    })
+    .optional(),
   required: z.boolean().default(true),
 });
 
@@ -278,15 +330,33 @@ export function parseStoredChecklistSlots(
   if (!parsed.success || parsed.data.length === 0) {
     return null;
   }
-  return parsed.data.map((slot) => ({
-    slot_key: slot.slot_key,
-    label: slot.label,
-    ...(slot.description && slot.description.length > 0
-      ? { description: slot.description }
-      : {}),
-    required: slot.required,
-  }));
+  return parsed.data.map((slot) => {
+    const normalizedExts = normalizeAcceptedExtensions(slot.accepted_extensions);
+    const renameCheck = validateRenamePattern(slot.rename_pattern);
+    return {
+      slot_key: slot.slot_key,
+      label: slot.label,
+      ...(slot.description && slot.description.length > 0
+        ? { description: slot.description }
+        : {}),
+      ...(slot.instructions && slot.instructions.length > 0
+        ? { instructions: slot.instructions }
+        : {}),
+      ...(normalizedExts.length > 0
+        ? { accepted_extensions: normalizedExts }
+        : {}),
+      ...(slot.strict_extensions ? { strict_extensions: true } : {}),
+      ...(renameCheck.ok && renameCheck.pattern
+        ? { rename_pattern: renameCheck.pattern }
+        : {}),
+      required: slot.required,
+    };
+  });
 }
+
+export const updateDropboxChaseSchema = z.object({
+  action: z.enum(["pause", "resume", "cancel"]),
+});
 
 export const reviewChecklistSlotSchema = z.object({
   decision: z.enum(["approved", "replacement_requested"]),
@@ -317,8 +387,28 @@ export const createDropboxSchema = z
     batch_id: z.string().uuid().nullable().optional(),
     quorum_threshold: z.number().int().min(2).max(10).nullable().optional(),
     listed_on_portal: z.boolean().default(false),
+    rename_pattern: z
+      .string()
+      .trim()
+      .max(80, "Rename pattern must be 80 characters or fewer.")
+      .superRefine((value, ctx) => {
+        const checked = validateRenamePattern(value);
+        if (!checked.ok) {
+          ctx.addIssue({
+            code: "custom",
+            message: checked.error,
+          });
+        }
+      })
+      .nullable()
+      .optional(),
     reminder_email: z.string().trim().max(320).nullable().optional(),
     reminder_offset_hours: z.number().int().nullable().optional(),
+    reminder_offsets_hours: z
+      .array(z.number().int())
+      .max(3, "At most 3 reminder checkpoints are allowed.")
+      .nullable()
+      .optional(),
     max_size_bytes: z
       .number()
       .int()

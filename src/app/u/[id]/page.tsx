@@ -121,6 +121,9 @@ export default async function PublicDropboxPage({
         slot_key: string;
         label: string;
         description: string | null;
+        instructions: string | null;
+        accepted_extensions: string[] | null;
+        strict_extensions: boolean;
         required: boolean;
         sort_order: number;
         status: ChecklistSlotStatus;
@@ -131,6 +134,9 @@ export default async function PublicDropboxPage({
            slot_key,
            label,
            description,
+           instructions,
+           accepted_extensions,
+           strict_extensions,
            required,
            sort_order,
            status,
@@ -145,6 +151,9 @@ export default async function PublicDropboxPage({
         slotKey: s.slot_key,
         label: s.label,
         description: s.description,
+        instructions: s.instructions,
+        acceptedExtensions: s.accepted_extensions ?? [],
+        strictExtensions: s.strict_extensions,
         required: s.required,
         sortOrder: s.sort_order,
         status: s.status,

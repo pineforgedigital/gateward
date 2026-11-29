@@ -1,4 +1,6 @@
 import type { BundleFileEntry, IntakeResponseEntry } from "@/lib/crypto";
+import { parseExtensionInputCsv } from "@/lib/dropboxes/format-hints";
+import { validateRenamePattern } from "@/lib/dropboxes/rename-pattern";
 import type { ChecklistSlotDefinition } from "@/lib/dropboxes/validation";
 
 export const SIZE_OPTIONS = [
@@ -27,6 +29,10 @@ export interface ChecklistSlotDraft {
   slotKey?: string;
   label: string;
   description: string;
+  instructions?: string;
+  acceptedExtensionsInput?: string;
+  strictExtensions?: boolean;
+  renamePattern?: string;
   required: boolean;
 }
 
@@ -56,10 +62,24 @@ export function normalizeChecklistDraftsToPayload(
     seenKeys.add(slotKey);
 
     const description = draft.description.trim();
+    const instructions = draft.instructions?.trim() ?? "";
+    const acceptedExtensions = parseExtensionInputCsv(
+      draft.acceptedExtensionsInput ?? "",
+    );
+    const renameCheck = validateRenamePattern(draft.renamePattern);
+
     result.push({
       slot_key: slotKey,
       label,
       ...(description ? { description } : {}),
+      ...(instructions ? { instructions } : {}),
+      ...(acceptedExtensions.length > 0
+        ? { accepted_extensions: acceptedExtensions }
+        : {}),
+      ...(draft.strictExtensions ? { strict_extensions: true } : {}),
+      ...(renameCheck.ok && renameCheck.pattern
+        ? { rename_pattern: renameCheck.pattern }
+        : {}),
       required: draft.required,
     });
   }
@@ -105,4 +125,11 @@ export interface DecryptedDropboxBundle {
   totalSizeBytes: number;
   chunks: Uint8Array<ArrayBuffer>[];
   intakeResponses?: IntakeResponseEntry[];
+  matterId?: string | null;
+  dropboxTitle?: string | null;
+  dropboxRenamePattern?: string | null;
+  checklistSlotKey?: string | null;
+  checklistSlotLabel?: string | null;
+  checklistSlotRenamePattern?: string | null;
+  submittedAtIso?: string;
 }

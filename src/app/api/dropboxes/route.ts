@@ -1,5 +1,6 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
+import { normalizeAcceptedExtensions } from "@/lib/dropboxes/format-hints";
 import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
 import {
   type ChecklistSlotStatus,
@@ -9,6 +10,7 @@ import {
   parseStoredIntakeSchema,
 } from "@/lib/dropboxes/validation";
 import {
+  checkDropboxChaseEntitlement,
   checkDropboxCreateEntitlement,
   checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
@@ -22,8 +24,10 @@ import {
 import { validateMatterAttachment } from "@/lib/matters/server";
 import type { OrgRole } from "@/lib/orgs/validation";
 import {
-  enqueueExpiryReminderJob,
-  validateReminderConfig,
+  type DropboxReminderScheduleStatus,
+  type DropboxReminderScheduleSummary,
+  enqueueDropboxScheduleReminderJob,
+  validateDropboxReminderSchedule,
 } from "@/lib/reminders";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -45,6 +49,10 @@ interface CreatedDropboxRow {
   organization_id: string | null;
   quorum_threshold: number | null;
   listed_on_portal: boolean;
+  rename_pattern: string | null;
+  chase_enabled: boolean;
+  chase_paused_at: Date | null;
+  chase_cancelled_at: Date | null;
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
@@ -110,8 +118,10 @@ export async function POST(request: Request): Promise<Response> {
     batch_id = null,
     quorum_threshold,
     listed_on_portal = false,
+    rename_pattern = null,
     reminder_email = null,
     reminder_offset_hours = null,
+    reminder_offsets_hours = null,
     max_size_bytes,
     max_submissions,
     ttl_seconds,
@@ -119,9 +129,10 @@ export async function POST(request: Request): Promise<Response> {
     checklist_slots,
   } = parsed.data;
 
-  const reminderConfig = validateReminderConfig({
+  const reminderConfig = validateDropboxReminderSchedule({
     reminderEmail: reminder_email,
-    reminderOffsetHours: reminder_offset_hours,
+    reminderOffsetsHours: reminder_offsets_hours,
+    legacyOffsetHours: reminder_offset_hours,
     ttlSeconds: ttl_seconds,
   });
   if (!reminderConfig.ok) {
@@ -133,6 +144,7 @@ export async function POST(request: Request): Promise<Response> {
       400,
     );
   }
+  const normalizedDropboxRenamePattern = rename_pattern?.trim() || null;
 
   const normalizedIntakeJson =
     intake_schema && intake_schema.length > 0
@@ -214,6 +226,16 @@ export async function POST(request: Request): Promise<Response> {
       return planUpgradeRequiredResponse(boxViolation);
     }
 
+    if (reminderConfig.enabled) {
+      const chaseViolation = checkDropboxChaseEntitlement(
+        ownerTier,
+        reminderConfig.offsetsHours.length,
+      );
+      if (chaseViolation) {
+        return planUpgradeRequiredResponse(chaseViolation);
+      }
+    }
+
     const orgPolicy = await getOrgPolicy(orgId);
     const policyCheck = evaluateDropboxAgainstPolicy(orgPolicy, ttl_seconds);
     if (!policyCheck.ok) {
@@ -253,6 +275,16 @@ export async function POST(request: Request): Promise<Response> {
     if (violation) {
       return planUpgradeRequiredResponse(violation);
     }
+
+    if (reminderConfig.enabled) {
+      const chaseViolation = checkDropboxChaseEntitlement(
+        session.user.planTier,
+        reminderConfig.offsetsHours.length,
+      );
+      if (chaseViolation) {
+        return planUpgradeRequiredResponse(chaseViolation);
+      }
+    }
   }
 
   let resolvedMatterId: string | null = null;
@@ -274,6 +306,7 @@ export async function POST(request: Request): Promise<Response> {
     | {
         row: CreatedDropboxRow;
         checklistSlots: DropboxChecklistSlotOwner[];
+        reminderSchedules: DropboxReminderScheduleSummary[];
       }
     | undefined;
   try {
@@ -349,6 +382,8 @@ export async function POST(request: Request): Promise<Response> {
            batch_id,
            quorum_threshold,
            listed_on_portal,
+           rename_pattern,
+           chase_enabled,
            title,
            max_size_bytes,
            max_submissions,
@@ -368,11 +403,13 @@ export async function POST(request: Request): Promise<Response> {
            $7,
            $8,
            $9,
-           $10::jsonb,
+           $10,
            $11,
-           $12,
+           $12::jsonb,
+           $13,
+           $14,
            'active',
-           NOW() + make_interval(secs => $13)
+           NOW() + make_interval(secs => $15)
          )
          RETURNING
            id,
@@ -381,6 +418,10 @@ export async function POST(request: Request): Promise<Response> {
            organization_id,
            quorum_threshold,
            listed_on_portal,
+           rename_pattern,
+           chase_enabled,
+           chase_paused_at,
+           chase_cancelled_at,
            max_size_bytes,
            max_submissions,
            submission_count,
@@ -395,12 +436,14 @@ export async function POST(request: Request): Promise<Response> {
           resolvedBatchId,
           normalizedQuorumThreshold,
           effectiveListedOnPortal,
+          normalizedDropboxRenamePattern,
+          reminderConfig.enabled,
           title,
           max_size_bytes,
           max_submissions,
           normalizedIntakeJson,
           reminderConfig.email,
-          reminderConfig.offsetHours,
+          reminderConfig.enabled ? reminderConfig.offsetsHours[0] ?? null : null,
           ttl_seconds,
         ],
       );
@@ -418,6 +461,10 @@ export async function POST(request: Request): Promise<Response> {
             slot_key: string;
             label: string;
             description: string | null;
+            instructions: string | null;
+            accepted_extensions: string[] | null;
+            strict_extensions: boolean;
+            rename_pattern: string | null;
             required: boolean;
             sort_order: number;
             status: ChecklistSlotStatus;
@@ -431,15 +478,23 @@ export async function POST(request: Request): Promise<Response> {
                slot_key,
                label,
                description,
+               instructions,
+               accepted_extensions,
+               strict_extensions,
+               rename_pattern,
                required,
                sort_order
              )
-             VALUES ($1, $2, $3, $4, $5, $6)
+             VALUES ($1, $2, $3, $4, $5, $6::text[], $7, $8, $9, $10)
              RETURNING
                id,
                slot_key,
                label,
                description,
+               instructions,
+               accepted_extensions,
+               strict_extensions,
+               rename_pattern,
                required,
                sort_order,
                status,
@@ -452,6 +507,10 @@ export async function POST(request: Request): Promise<Response> {
               slot.slot_key,
               slot.label,
               slot.description?.trim() ? slot.description.trim() : null,
+              slot.instructions?.trim() ? slot.instructions.trim() : null,
+              normalizeAcceptedExtensions(slot.accepted_extensions),
+              Boolean(slot.strict_extensions),
+              slot.rename_pattern?.trim() ? slot.rename_pattern.trim() : null,
               slot.required,
               idx,
             ],
@@ -463,6 +522,10 @@ export async function POST(request: Request): Promise<Response> {
               slotKey: s.slot_key,
               label: s.label,
               description: s.description,
+              instructions: s.instructions,
+              acceptedExtensions: s.accepted_extensions ?? [],
+              strictExtensions: s.strict_extensions,
+              renamePattern: s.rename_pattern,
               required: s.required,
               sortOrder: s.sort_order,
               status: s.status,
@@ -475,7 +538,51 @@ export async function POST(request: Request): Promise<Response> {
         }
       }
 
-      return { row: insertedRow, checklistSlots: insertedSlots };
+      const insertedSchedules: DropboxReminderScheduleSummary[] = [];
+      if (reminderConfig.enabled) {
+        for (const offsetHours of reminderConfig.offsetsHours) {
+          const scheduledFor = new Date(
+            insertedRow.expires_at.getTime() - offsetHours * 3600 * 1000,
+          );
+          const schedRes = await client.query<{
+            id: string;
+            offset_hours: number;
+            scheduled_for: Date;
+            status: DropboxReminderScheduleStatus;
+            sent_at: Date | null;
+            cancelled_at: Date | null;
+          }>(
+            `INSERT INTO dropbox_reminder_schedules (
+               dropbox_id,
+               offset_hours,
+               scheduled_for,
+               status
+             )
+             VALUES ($1, $2, $3, 'pending')
+             RETURNING id, offset_hours, scheduled_for, status, sent_at, cancelled_at`,
+            [insertedRow.id, offsetHours, scheduledFor.toISOString()],
+          );
+          const sched = schedRes.rows[0];
+          if (sched) {
+            insertedSchedules.push({
+              id: sched.id,
+              offsetHours: sched.offset_hours,
+              scheduledFor: sched.scheduled_for.toISOString(),
+              status: sched.status,
+              sentAt: sched.sent_at ? sched.sent_at.toISOString() : null,
+              cancelledAt: sched.cancelled_at
+                ? sched.cancelled_at.toISOString()
+                : null,
+            });
+          }
+        }
+      }
+
+      return {
+        row: insertedRow,
+        checklistSlots: insertedSlots,
+        reminderSchedules: insertedSchedules,
+      };
     });
   } catch (err) {
     if (err instanceof DropboxBatchError) {
@@ -485,16 +592,16 @@ export async function POST(request: Request): Promise<Response> {
   }
   const row = createdData?.row;
   const createdChecklistSlots = createdData?.checklistSlots ?? [];
+  const createdSchedules = createdData?.reminderSchedules ?? [];
   if (!row) {
     return jsonNoStore({ error: "Failed to create dropbox." }, 500);
   }
 
-  if (reminderConfig.enabled) {
-    await enqueueExpiryReminderJob({
-      targetKind: "dropbox",
-      targetId: row.id,
-      expiresAt: row.expires_at,
-      offsetHours: reminderConfig.offsetHours,
+  for (const sched of createdSchedules) {
+    await enqueueDropboxScheduleReminderJob({
+      dropboxId: row.id,
+      scheduleId: sched.id,
+      scheduledFor: new Date(sched.scheduledFor),
     }).catch(() => undefined);
   }
 
@@ -508,6 +615,15 @@ export async function POST(request: Request): Promise<Response> {
         organizationName,
         memberRole,
         listedOnPortal: row.listed_on_portal,
+        renamePattern: row.rename_pattern,
+        chaseEnabled: row.chase_enabled,
+        chasePausedAt: row.chase_paused_at
+          ? row.chase_paused_at.toISOString()
+          : null,
+        chaseCancelledAt: row.chase_cancelled_at
+          ? row.chase_cancelled_at.toISOString()
+          : null,
+        reminderSchedules: createdSchedules,
         activeRecipientCount,
         quorumThreshold: row.quorum_threshold,
         maxSizeBytes: Number(row.max_size_bytes),

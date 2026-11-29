@@ -16,6 +16,7 @@ interface MultiFileDropzoneProps {
   maxFiles?: number;
   disabled?: boolean;
   inputId: string;
+  accept?: string;
   onChange: (nextFiles: File[]) => void;
   onValidationError?: (message: string | null) => void;
   caption?: string;
@@ -27,6 +28,7 @@ export function MultiFileDropzone({
   maxFiles = MAX_BUNDLE_FILES,
   disabled = false,
   inputId,
+  accept,
   onChange,
   onValidationError,
   caption = "Select or drop 1 file, or bundle up to 50 files into a streaming AES-256-GCM transfer.",
@@ -134,6 +136,7 @@ export function MultiFileDropzone({
         id={inputId}
         type="file"
         multiple
+        accept={accept}
         disabled={disabled}
         onChange={(e) => appendCandidateFiles(e.target.files)}
         className="sr-only"

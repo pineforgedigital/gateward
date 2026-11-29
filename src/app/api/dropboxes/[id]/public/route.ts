@@ -38,6 +38,9 @@ interface PublicChecklistSlotRow {
   slot_key: string;
   label: string;
   description: string | null;
+  instructions: string | null;
+  accepted_extensions: string[] | null;
+  strict_extensions: boolean;
   required: boolean;
   sort_order: number;
   status: ChecklistSlotStatus;
@@ -123,6 +126,9 @@ export async function GET(
        slot_key,
        label,
        description,
+       instructions,
+       accepted_extensions,
+       strict_extensions,
        required,
        sort_order,
        status,
@@ -132,12 +138,15 @@ export async function GET(
      ORDER BY sort_order ASC, created_at ASC`,
     [row.id],
   );
-  // Zero-knowledge guardrail: expose non-secret slot status & replacement reason only; never latest_transfer_id or filenames.
+  // Zero-knowledge guardrail: expose non-secret slot status & format hints only; never latest_transfer_id, filenames, or rename_pattern.
   const checklistSlots = slotsRes.rows.map((s) => ({
     id: s.id,
     slot_key: s.slot_key,
     label: s.label,
     description: s.description,
+    instructions: s.instructions,
+    accepted_extensions: s.accepted_extensions ?? [],
+    strict_extensions: s.strict_extensions,
     required: s.required,
     sort_order: s.sort_order,
     status: s.status,

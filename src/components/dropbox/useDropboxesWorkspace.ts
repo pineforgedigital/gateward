@@ -25,6 +25,10 @@ import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
 import type { MatterListItem } from "@/lib/matters/validation";
 import type { ActiveOrgOption } from "@/lib/orgs/validation";
 import {
+  type DropboxReminderScheduleSummary,
+  filterValidChaseOffsetsForTtl,
+} from "@/lib/reminders/constants";
+import {
   clampTemplateDefaultsWithPolicy,
   type RequestTemplateItem,
 } from "@/lib/templates/validation";
@@ -135,9 +139,10 @@ export function useDropboxesWorkspace({
     initClamped?.quorumThreshold ?? null,
   );
   const [listedOnPortal, setListedOnPortal] = useState(false);
-  const [reminderOffsetHours, setReminderOffsetHours] = useState<
-    "" | "6" | "24"
-  >("");
+  const [renamePattern, setRenamePattern] = useState("");
+  const [reminderOffsetsHours, setReminderOffsetsHours] = useState<number[]>(
+    [],
+  );
   const [reminderEmail, setReminderEmail] = useState("");
   const [ttlSeconds, setTtlSeconds] = useState<number>(
     initClamped
@@ -161,6 +166,10 @@ export function useDropboxesWorkspace({
           slotKey: s.slot_key,
           label: s.label,
           description: s.description ?? "",
+          instructions: s.instructions ?? "",
+          acceptedExtensionsInput: s.accepted_extensions?.join(", ") ?? "",
+          strictExtensions: Boolean(s.strict_extensions),
+          renamePattern: s.rename_pattern ?? "",
           required: s.required,
         }))
       : [],
@@ -174,6 +183,9 @@ export function useDropboxesWorkspace({
     ),
   );
   const [reviewBusySlotId, setReviewBusySlotId] = useState<string | null>(null);
+  const [chaseBusyDropboxId, setChaseBusyDropboxId] = useState<string | null>(
+    null,
+  );
   const [replacementModalTarget, setReplacementModalTarget] = useState<{
     dropboxId: string;
     slotId: string;
@@ -186,10 +198,13 @@ export function useDropboxesWorkspace({
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const effectiveDecryptedMatters = keysUnlocked ? decryptedMattersById : {};
+
   const decryption = useDropboxDecryption({
     userId,
     keysUnlocked,
     getPrivateKey,
+    decryptedMattersById: effectiveDecryptedMatters,
     setInboundTransfers,
     setErrorMessage,
   });
@@ -231,8 +246,6 @@ export function useDropboxesWorkspace({
     };
   }, [keysUnlocked, userId, initialMatters, getKek, getPrivateKey]);
 
-  const effectiveDecryptedMatters = keysUnlocked ? decryptedMattersById : {};
-
   function applyDropboxTemplate(tpl: RequestTemplateItem | null) {
     if (!tpl) {
       setSelectedTemplateId("");
@@ -268,9 +281,15 @@ export function useDropboxesWorkspace({
     }
     const nextTtl = Math.min(clamped.ttlSeconds, targetPlanLimits.maxTtlSeconds);
     setTtlSeconds(nextTtl);
-    if (reminderOffsetHours && nextTtl <= Number(reminderOffsetHours) * 3600) {
-      setReminderOffsetHours("");
-      setReminderEmail("");
+    const validOffsets = filterValidChaseOffsetsForTtl(
+      reminderOffsetsHours,
+      nextTtl,
+    );
+    if (validOffsets.length !== reminderOffsetsHours.length) {
+      setReminderOffsetsHours(validOffsets);
+      if (validOffsets.length === 0) {
+        setReminderEmail("");
+      }
     }
     setMaxSubmissions(
       Math.max(
@@ -291,6 +310,10 @@ export function useDropboxesWorkspace({
         slotKey: s.slot_key,
         label: s.label,
         description: s.description ?? "",
+        instructions: s.instructions ?? "",
+        acceptedExtensionsInput: s.accepted_extensions?.join(", ") ?? "",
+        strictExtensions: Boolean(s.strict_extensions),
+        renamePattern: s.rename_pattern ?? "",
         required: s.required,
       })),
     );
@@ -341,10 +364,29 @@ export function useDropboxesWorkspace({
 
   function handleTtlSecondsChange(nextTtl: number) {
     setTtlSeconds(nextTtl);
-    if (reminderOffsetHours && nextTtl <= Number(reminderOffsetHours) * 3600) {
-      setReminderOffsetHours("");
-      setReminderEmail("");
+    const validOffsets = filterValidChaseOffsetsForTtl(
+      reminderOffsetsHours,
+      nextTtl,
+    );
+    if (validOffsets.length !== reminderOffsetsHours.length) {
+      setReminderOffsetsHours(validOffsets);
+      if (validOffsets.length === 0) {
+        setReminderEmail("");
+      }
     }
+  }
+
+  function handleToggleReminderOffset(offsetHours: number) {
+    setReminderOffsetsHours((prev) => {
+      const exists = prev.includes(offsetHours);
+      const next = exists
+        ? prev.filter((o) => o !== offsetHours)
+        : [...prev, offsetHours].sort((a, b) => b - a);
+      if (next.length === 0) {
+        setReminderEmail("");
+      }
+      return next;
+    });
   }
 
   function handleAddIntakeDraft() {
@@ -370,7 +412,15 @@ export function useDropboxesWorkspace({
   function handleAddChecklistDraft() {
     setChecklistDrafts((prev) => [
       ...prev,
-      { label: "", description: "", required: true },
+      {
+        label: "",
+        description: "",
+        instructions: "",
+        acceptedExtensionsInput: "",
+        strictExtensions: false,
+        renamePattern: "",
+        required: true,
+      },
     ]);
   }
 
@@ -443,9 +493,12 @@ export function useDropboxesWorkspace({
             ? { quorum_threshold: quorumThreshold }
             : {}),
           ...(scopeOrgId && listedOnPortal ? { listed_on_portal: true } : {}),
-          ...(reminderOffsetHours !== "" && reminderEmail.trim()
+          ...(renamePattern.trim()
+            ? { rename_pattern: renamePattern.trim() }
+            : {}),
+          ...(reminderOffsetsHours.length > 0 && reminderEmail.trim()
             ? {
-                reminder_offset_hours: Number(reminderOffsetHours),
+                reminder_offsets_hours: reminderOffsetsHours,
                 reminder_email: reminderEmail.trim(),
               }
             : {}),
@@ -485,7 +538,8 @@ export function useDropboxesWorkspace({
       setTitle("");
       setQuorumThreshold(null);
       setListedOnPortal(false);
-      setReminderOffsetHours("");
+      setRenamePattern("");
+      setReminderOffsetsHours([]);
       setReminderEmail("");
       setIntakeDrafts([]);
       setChecklistDrafts([]);
@@ -546,7 +600,16 @@ export function useDropboxesWorkspace({
       setDropboxes((prev) =>
         prev.map((d) =>
           d.id === dropboxId
-            ? { ...d, status: "closed", liveStatus: "closed" }
+            ? {
+                ...d,
+                status: "closed",
+                liveStatus: "closed",
+                reminderSchedules: (d.reminderSchedules ?? []).map((s) =>
+                  s.status === "pending"
+                    ? { ...s, status: "cancelled" }
+                    : s,
+                ),
+              }
             : d,
         ),
       );
@@ -554,6 +617,57 @@ export function useDropboxesWorkspace({
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to close file request.",
       );
+    }
+  }
+
+  async function handleUpdateChase(
+    dropboxId: string,
+    action: "pause" | "resume" | "cancel",
+  ) {
+    setChaseBusyDropboxId(dropboxId);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`/api/dropboxes/${dropboxId}/chase`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+        chase_enabled?: boolean;
+        chase_paused_at?: string | null;
+        chase_cancelled_at?: string | null;
+        reminder_schedules?: DropboxReminderScheduleSummary[];
+      } | null;
+
+      if (!res.ok || !payload) {
+        throw new Error(
+          payload?.error ?? "Failed to update Auto-Chase reminders.",
+        );
+      }
+
+      setDropboxes((prev) =>
+        prev.map((d) =>
+          d.id === dropboxId
+            ? {
+                ...d,
+                chaseEnabled: payload.chase_enabled ?? d.chaseEnabled,
+                chasePausedAt: payload.chase_paused_at ?? null,
+                chaseCancelledAt: payload.chase_cancelled_at ?? null,
+                reminderSchedules:
+                  payload.reminder_schedules ?? d.reminderSchedules,
+              }
+            : d,
+        ),
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to update Auto-Chase reminders.",
+      );
+    } finally {
+      setChaseBusyDropboxId(null);
     }
   }
 
@@ -766,8 +880,10 @@ export function useDropboxesWorkspace({
     setQuorumThreshold,
     listedOnPortal,
     setListedOnPortal,
-    reminderOffsetHours,
-    setReminderOffsetHours,
+    renamePattern,
+    setRenamePattern,
+    reminderOffsetsHours,
+    handleToggleReminderOffset,
     reminderEmail,
     setReminderEmail,
     intakeDrafts,
@@ -775,6 +891,7 @@ export function useDropboxesWorkspace({
     showMoreOptions,
     setShowMoreOptions,
     reviewBusySlotId,
+    chaseBusyDropboxId,
     replacementModalTarget,
     replacementNoteInput,
     setReplacementNoteInput,
@@ -786,6 +903,7 @@ export function useDropboxesWorkspace({
     errorMessage,
     setErrorMessage,
     quorumItems,
+    effectiveDecryptedMatters,
     decryption,
     applyDropboxTemplate,
     handleScopeOrgChange,
@@ -801,6 +919,7 @@ export function useDropboxesWorkspace({
     handleCreateDropbox,
     handleTogglePortalListing,
     handleCloseDropbox,
+    handleUpdateChase,
     handleUnlockPrivateKey,
     handleLockKeys,
     handleOpenQuorumTab,

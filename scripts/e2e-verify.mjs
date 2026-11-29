@@ -10148,6 +10148,454 @@ async function main() {
       );
     }
 
+    // =========================================================================
+    // 30. M22 Smarter Client Intake & Automated Chasing (Format Hints, Zero-Knowledge Boundary, Multi-Checkpoint Auto-Chase, Short-TTL & Resume Guardrails)
+    // =========================================================================
+    {
+      const m22Suffix = `${suffix}-m22`;
+      const m22OwnerJar = new ClientJar("198.51.100.249");
+      const m22OwnerBundle = await createAccountBundle(
+        `e2e-m22-owner-${m22Suffix}@example.com`,
+        "M22OwnerPass!2026#",
+      );
+      const m22SignupRes = await m22OwnerJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.249")),
+        },
+        body: JSON.stringify({
+          email: m22OwnerBundle.email,
+          kdf_salt: b64uEncode(m22OwnerBundle.kdfSalt),
+          auth_verifier: b64uEncode(m22OwnerBundle.authVerifier),
+          public_key: b64uEncode(m22OwnerBundle.publicKey),
+          encrypted_private_key: b64uEncode(m22OwnerBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m22OwnerBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m22SignupRes.status, 201);
+      m22OwnerBundle.id = m22SignupRes.json.user.id;
+      createdUserIds.push(m22OwnerBundle.id);
+
+      assert.equal(
+        (
+          await m22OwnerJar.req("/api/billing/dev-switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tier: "team" }),
+          })
+        ).status,
+        200,
+      );
+
+      const m22ChaseEmail = `chase-client-${m22Suffix}@example.com`;
+
+      // Guardrail 1: Short-TTL checkpoint rejection (24h dropbox cannot schedule 48h or 24h reminders)
+      const shortTtl48 = await m22OwnerJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M22 Short TTL 48h",
+          ttl_seconds: 86400,
+          reminder_email: m22ChaseEmail,
+          reminder_offsets_hours: [48],
+        }),
+      });
+      assert.equal(shortTtl48.status, 400);
+      assert.match(
+        String(shortTtl48.json.error),
+        /15 minutes before the 48h reminder checkpoint/i,
+      );
+
+      const shortTtl24 = await m22OwnerJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M22 Short TTL 24h",
+          ttl_seconds: 86400,
+          reminder_email: m22ChaseEmail,
+          reminder_offsets_hours: [24],
+        }),
+      });
+      assert.equal(shortTtl24.status, 400);
+      assert.match(
+        String(shortTtl24.json.error),
+        /15 minutes before the 24h reminder checkpoint/i,
+      );
+
+      // Create 7-day smart-intake dropbox with 2 required checklist slots + multi-checkpoint Auto-Chase [48, 24, 4]
+      const m22BoxRes = await m22OwnerJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M22 Smart Tax Intake",
+          max_size_bytes: 50 * 1024 * 1024,
+          max_submissions: 4,
+          ttl_seconds: 7 * 86400,
+          rename_pattern: "{slot}_{date}_{index}",
+          reminder_email: m22ChaseEmail,
+          reminder_offsets_hours: [48, 24, 4],
+          checklist_slots: [
+            {
+              slot_key: "slot_1",
+              label: "Signed Tax Form 1040",
+              instructions: "Upload PDF only",
+              accepted_extensions: [".PDF", "pdf"],
+              strict_extensions: false,
+              rename_pattern: "{slot}_{orig}",
+              required: true,
+            },
+            {
+              slot_key: "slot_2",
+              label: "Employer W-2 Statement",
+              instructions: "Upload W-2",
+              accepted_extensions: ["pdf", "jpg"],
+              strict_extensions: true,
+              required: true,
+            },
+          ],
+        }),
+      });
+      assert.equal(m22BoxRes.status, 201);
+      const m22DropboxId = m22BoxRes.json.dropbox.id;
+      createdDropboxIds.push(m22DropboxId);
+      assert.equal(m22BoxRes.json.dropbox.renamePattern, "{slot}_{date}_{index}");
+      assert.equal(m22BoxRes.json.dropbox.chaseEnabled, true);
+      assert.equal(m22BoxRes.json.dropbox.reminderSchedules.length, 3);
+      assert.deepEqual(
+        m22BoxRes.json.dropbox.reminderSchedules.map((s) => s.offsetHours),
+        [48, 24, 4],
+      );
+
+      // Verify dropbox_reminder_schedules + background_jobs contain zero email PII
+      const schedDb = await pool.query(
+        `SELECT id, offset_hours, status
+         FROM dropbox_reminder_schedules
+         WHERE dropbox_id = $1
+         ORDER BY offset_hours DESC`,
+        [m22DropboxId],
+      );
+      assert.equal(schedDb.rows.length, 3);
+      assert.deepEqual(
+        schedDb.rows.map((r) => [r.offset_hours, r.status]),
+        [
+          [48, "pending"],
+          [24, "pending"],
+          [4, "pending"],
+        ],
+      );
+      const sched48Id = schedDb.rows[0].id;
+      const sched24Id = schedDb.rows[1].id;
+      const sched4Id = schedDb.rows[2].id;
+
+      const jobsDb = await pool.query(
+        `SELECT id, payload_json
+         FROM background_jobs
+         WHERE job_type = 'reminder.send'
+           AND payload_json->>'target_id' = $1`,
+        [m22DropboxId],
+      );
+      assert.equal(jobsDb.rows.length, 3);
+      for (const jr of jobsDb.rows) {
+        createdJobIds.push(jr.id);
+        assert.equal(JSON.stringify(jr.payload_json).includes(m22ChaseEmail), false);
+      }
+
+      // Zero-knowledge public endpoint check: exposes hints, omits rename_pattern and reminder_email
+      const pubRes = await fetch(
+        `${BASE_URL}/api/dropboxes/${m22DropboxId}/public`,
+      );
+      assert.equal(pubRes.status, 200);
+      const pubJson = await pubRes.json();
+      assert.equal(pubJson.rename_pattern, undefined);
+      assert.equal(pubJson.reminder_email, undefined);
+      assert.equal(pubJson.checklist_slots.length, 2);
+      const m22Slot1 = pubJson.checklist_slots[0];
+      const m22Slot2 = pubJson.checklist_slots[1];
+      assert.equal(m22Slot1.instructions, "Upload PDF only");
+      assert.deepEqual(m22Slot1.accepted_extensions, ["pdf"]);
+      assert.equal(m22Slot1.strict_extensions, false);
+      assert.equal(m22Slot1.rename_pattern, undefined);
+      assert.equal(m22Slot2.instructions, "Upload W-2");
+      assert.deepEqual(m22Slot2.accepted_extensions, ["pdf", "jpg"]);
+      assert.equal(m22Slot2.strict_extensions, true);
+
+      async function uploadM22Slot(slotId, secretContent, secretFilename) {
+        const plainBytes = textEncoder.encode(secretContent);
+        const initRes = await fetch(
+          `${BASE_URL}/api/dropboxes/${m22DropboxId}/init`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-forwarded-for": "198.51.100.248",
+              ...(await solvePowHeaders("dropbox_init", "198.51.100.248")),
+            },
+            body: JSON.stringify({
+              chunk_count: 1,
+              total_size_bytes: plainBytes.byteLength,
+              checklist_slot_id: slotId,
+            }),
+          },
+        );
+        assert.equal(initRes.status, 201);
+        const initJson = await initRes.json();
+        const tid = initJson.transfer_uuid;
+        createdTransferIds.push(tid);
+
+        const mtk = webcrypto.getRandomValues(new Uint8Array(32));
+        const keys = await deriveTransferKeys(mtk, tid);
+        const wrapped = await wrapMtkForRecipient(
+          mtk,
+          m22OwnerBundle.publicKey,
+          tid,
+        );
+        const encMeta = await encryptAesGcm(
+          keys.metadataKey,
+          textEncoder.encode(
+            JSON.stringify({
+              version: 1,
+              kind: "file",
+              filename: secretFilename,
+              mimeType: "application/pdf",
+              originalSizeBytes: plainBytes.byteLength,
+              chunkCount: 1,
+              chunkSizeBytes: 5 * 1024 * 1024,
+            }),
+          ),
+          textEncoder.encode(tid),
+        );
+        const encChunk = await encryptAesGcm(
+          keys.payloadKey,
+          plainBytes,
+          buildChunkAad(tid, 0, true),
+        );
+        assert.equal(
+          (
+            await fetch(initJson.upload_urls[0], {
+              method: "PUT",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: encChunk,
+            })
+          ).status,
+          200,
+        );
+        const compRes = await fetch(
+          `${BASE_URL}/api/dropboxes/${m22DropboxId}/complete`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              transfer_uuid: tid,
+              ephemeral_public_key: b64uEncode(wrapped.ephemeralPublicKey),
+              wrapped_mtk: b64uEncode(wrapped.wrappedMtk),
+              recipient_key_version: 1,
+              encrypted_metadata: b64uEncode(encMeta),
+            }),
+          },
+        );
+        assert.equal(compRes.status, 200);
+      }
+
+      // Partial upload (1 of 2 required slots): reminder_email must remain intact and schedules pending
+      await uploadM22Slot(
+        m22Slot1.id,
+        "M22-Secret-1040-Payload",
+        "confidential_1040_alice.pdf",
+      );
+      const afterPartialBox = await pool.query(
+        `SELECT reminder_email, reminder_scrubbed_at FROM dropboxes WHERE id = $1`,
+        [m22DropboxId],
+      );
+      assert.equal(afterPartialBox.rows[0].reminder_email, m22ChaseEmail);
+      assert.equal(afterPartialBox.rows[0].reminder_scrubbed_at, null);
+
+      // Trigger first escalating reminder (48h) via internal job runner
+      await clearMailpitMessages();
+      await pool.query(
+        `UPDATE background_jobs
+         SET run_at = NOW() - INTERVAL '1 minute'
+         WHERE job_type = 'reminder.send'
+           AND payload_json->>'target_id' = $1
+           AND payload_json->>'schedule_id' = $2`,
+        [m22DropboxId, sched48Id],
+      );
+      const chaseRun1 = await fetch(`${BASE_URL}/api/internal/jobs/run`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${CRON_SECRET}`,
+        },
+        body: JSON.stringify({ job_types: ["reminder.send"] }),
+      });
+      assert.equal(chaseRun1.status, 200);
+
+      const sched48After = await pool.query(
+        `SELECT status, sent_at FROM dropbox_reminder_schedules WHERE id = $1`,
+        [sched48Id],
+      );
+      assert.equal(sched48After.rows[0].status, "sent");
+      assert.ok(sched48After.rows[0].sent_at);
+
+      const chaseMail1 = await waitForMailpitMessage(
+        m22ChaseEmail,
+        "1 of 2 requested items remaining",
+      );
+      const chaseBody1 = `${chaseMail1.HTML ?? ""}\n${chaseMail1.Text ?? ""}`;
+      assert.ok(chaseBody1.includes("1 of 2 requested items remaining"));
+      assert.ok(chaseBody1.includes(`/u/${m22DropboxId}`));
+      // Zero slot notes, slot labels, or filenames leaked
+      assert.equal(chaseBody1.includes("Upload PDF only"), false);
+      assert.equal(chaseBody1.includes("Upload W-2"), false);
+      assert.equal(chaseBody1.includes("Signed Tax Form 1040"), false);
+      assert.equal(chaseBody1.includes("Employer W-2 Statement"), false);
+      assert.equal(chaseBody1.includes("confidential_1040_alice"), false);
+
+      // Guardrail 2: Pause -> overdue 24h schedule -> Resume suppresses overdue without burst
+      const pauseRes = await m22OwnerJar.req(
+        `/api/dropboxes/${m22DropboxId}/chase`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "pause" }),
+        },
+      );
+      assert.equal(pauseRes.status, 200);
+      assert.ok(pauseRes.json.chase_paused_at);
+
+      await pool.query(
+        `UPDATE dropbox_reminder_schedules
+         SET scheduled_for = NOW() - INTERVAL '5 minutes'
+         WHERE id = $1`,
+        [sched24Id],
+      );
+
+      await clearMailpitMessages();
+      const resumeRes = await m22OwnerJar.req(
+        `/api/dropboxes/${m22DropboxId}/chase`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "resume" }),
+        },
+      );
+      assert.equal(resumeRes.status, 200);
+      assert.equal(resumeRes.json.chase_paused_at, null);
+      const resumeSchedMap = new Map(
+        resumeRes.json.reminder_schedules.map((s) => [s.id, s.status]),
+      );
+      assert.equal(resumeSchedMap.get(sched24Id), "suppressed");
+
+      const sched244AfterResume = await pool.query(
+        `SELECT id, status FROM dropbox_reminder_schedules WHERE id = ANY($1::uuid[])`,
+        [[sched24Id, sched4Id]],
+      );
+      const byIdResume = new Map(
+        sched244AfterResume.rows.map((r) => [r.id, r.status]),
+      );
+      assert.equal(byIdResume.get(sched24Id), "suppressed");
+      assert.equal(byIdResume.get(sched4Id), "pending");
+
+      // Make the suppressed 24h job due and trigger runner -> zero emails sent
+      await pool.query(
+        `UPDATE background_jobs
+         SET run_at = NOW() - INTERVAL '1 minute'
+         WHERE job_type = 'reminder.send'
+           AND payload_json->>'target_id' = $1
+           AND payload_json->>'schedule_id' = $2`,
+        [m22DropboxId, sched24Id],
+      );
+      const chaseRunAfterResume = await fetch(`${BASE_URL}/api/internal/jobs/run`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${CRON_SECRET}`,
+        },
+        body: JSON.stringify({ job_types: ["reminder.send"] }),
+      });
+      assert.equal(chaseRunAfterResume.status, 200);
+      const mailAfterResume = await listMailpitMessages();
+      assert.equal(mailAfterResume.length, 0);
+
+      // Upload Slot 2 (2 of 2 required fulfilled) -> auto-suppresses 4h schedule & scrubs reminder_email
+      await uploadM22Slot(
+        m22Slot2.id,
+        "M22-Secret-W2-Payload",
+        "w2_secret_alice.pdf",
+      );
+      const sched4AfterFulfill = await pool.query(
+        `SELECT status FROM dropbox_reminder_schedules WHERE id = $1`,
+        [sched4Id],
+      );
+      assert.equal(sched4AfterFulfill.rows[0].status, "suppressed");
+
+      const fulfilledBoxDb = await pool.query(
+        `SELECT reminder_email, reminder_scrubbed_at FROM dropboxes WHERE id = $1`,
+        [m22DropboxId],
+      );
+      assert.equal(fulfilledBoxDb.rows[0].reminder_email, null);
+      assert.ok(fulfilledBoxDb.rows[0].reminder_scrubbed_at);
+
+      // Cancel action immediately cancels pending schedules & scrubs reminder_email
+      const m22Box2Res = await m22OwnerJar.req("/api/dropboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "M22 Cancel Chase Test",
+          ttl_seconds: 7 * 86400,
+          reminder_email: `cancel-${m22ChaseEmail}`,
+          reminder_offsets_hours: [4],
+        }),
+      });
+      assert.equal(m22Box2Res.status, 201);
+      const m22DropboxId2 = m22Box2Res.json.dropbox.id;
+      createdDropboxIds.push(m22DropboxId2);
+
+      const cancelJobsDb = await pool.query(
+        `SELECT id FROM background_jobs WHERE job_type = 'reminder.send' AND payload_json->>'target_id' = $1`,
+        [m22DropboxId2],
+      );
+      for (const r of cancelJobsDb.rows) createdJobIds.push(r.id);
+
+      const cancelRes = await m22OwnerJar.req(
+        `/api/dropboxes/${m22DropboxId2}/chase`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "cancel" }),
+        },
+      );
+      assert.equal(cancelRes.status, 200);
+      assert.ok(cancelRes.json.chase_cancelled_at);
+
+      const cancelledBoxDb = await pool.query(
+        `SELECT reminder_email, chase_cancelled_at FROM dropboxes WHERE id = $1`,
+        [m22DropboxId2],
+      );
+      assert.equal(cancelledBoxDb.rows[0].reminder_email, null);
+      assert.ok(cancelledBoxDb.rows[0].chase_cancelled_at);
+
+      const cancelledSchedDb = await pool.query(
+        `SELECT status FROM dropbox_reminder_schedules WHERE dropbox_id = $1`,
+        [m22DropboxId2],
+      );
+      assert.equal(cancelledSchedDb.rows[0].status, "cancelled");
+
+      const govChaseAudit = await pool.query(
+        `SELECT event_type FROM governance_audit_events
+         WHERE scope_id = $1 AND event_type = 'dropbox.chase_updated'`,
+        [m22OwnerBundle.id],
+      );
+      assert.ok(govChaseAudit.rows.length >= 3);
+
+      console.log(
+        "[30/30] M22 Smarter Client Intake & Automated Chasing (Format Hints, Zero-Knowledge Public Boundary, Multi-Checkpoint Auto-Chase, Short-TTL & Resume Guardrails, Fulfillment Scrub & Cancel) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {

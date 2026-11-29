@@ -94,8 +94,12 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   matter_id UUID,
   batch_id UUID,
   listed_on_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  rename_pattern TEXT,
+  chase_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  chase_paused_at TIMESTAMPTZ,
+  chase_cancelled_at TIMESTAMPTZ,
   reminder_email TEXT,
-  reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
+  reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (48, 24, 6, 4)),
   reminder_sent_at TIMESTAMPTZ,
   reminder_scrubbed_at TIMESTAMPTZ,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
@@ -441,6 +445,7 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'webhook.deleted',
       'dropbox.closed',
       'dropbox.slot_reviewed',
+      'dropbox.chase_updated',
       'session.revoked',
       'password.changed',
       'password.reset_email',
@@ -808,13 +813,17 @@ CREATE INDEX IF NOT EXISTS idx_dropboxes_batch_id
   ON dropboxes(batch_id, created_at ASC)
   WHERE batch_id IS NOT NULL;
 
--- 27. M17 Smart Client Intake Checklist Slots
+-- 27. M17 & M22 Smart Client Intake Checklist Slots & Auto-Chase Schedules
 CREATE TABLE IF NOT EXISTS dropbox_checklist_slots (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   dropbox_id UUID NOT NULL REFERENCES dropboxes(id) ON DELETE CASCADE,
   slot_key TEXT NOT NULL,
   label TEXT NOT NULL,
   description TEXT,
+  instructions TEXT,
+  accepted_extensions TEXT[] NOT NULL DEFAULT '{}',
+  strict_extensions BOOLEAN NOT NULL DEFAULT FALSE,
+  rename_pattern TEXT,
   required BOOLEAN NOT NULL DEFAULT TRUE,
   sort_order INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'submitted', 'approved', 'replacement_requested')),
@@ -826,6 +835,25 @@ CREATE TABLE IF NOT EXISTS dropbox_checklist_slots (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (dropbox_id, slot_key)
 );
+
+CREATE TABLE IF NOT EXISTS dropbox_reminder_schedules (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dropbox_id UUID NOT NULL REFERENCES dropboxes(id) ON DELETE CASCADE,
+  offset_hours INT NOT NULL CHECK (offset_hours IN (48, 24, 6, 4)),
+  scheduled_for TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'cancelled', 'suppressed')),
+  sent_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (dropbox_id, offset_hours)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dropbox_reminder_schedules_due
+  ON dropbox_reminder_schedules(scheduled_for ASC)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_dropbox_reminder_schedules_dropbox
+  ON dropbox_reminder_schedules(dropbox_id, scheduled_for ASC);
 
 CREATE INDEX IF NOT EXISTS idx_dropbox_checklist_slots_dropbox_order
   ON dropbox_checklist_slots(dropbox_id, sort_order ASC);

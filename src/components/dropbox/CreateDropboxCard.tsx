@@ -25,9 +25,17 @@ import {
   Select,
 } from "@/components/ui";
 import { MAX_INTAKE_FIELDS } from "@/lib/crypto";
+import {
+  DEFAULT_RENAME_PATTERN_PRESETS,
+  validateRenamePattern,
+} from "@/lib/dropboxes/rename-pattern";
 import type { PlanLimits } from "@/lib/entitlements/plans";
 import type { MatterListItem } from "@/lib/matters/validation";
 import type { ActiveOrgOption } from "@/lib/orgs/validation";
+import {
+  CHASE_CHECKPOINT_OPTIONS,
+  MIN_REMINDER_LEAD_SECONDS,
+} from "@/lib/reminders/constants";
 import type { RequestTemplateItem } from "@/lib/templates/validation";
 import { formatBytes } from "@/lib/transfers/format";
 
@@ -62,8 +70,10 @@ interface CreateDropboxCardProps {
   onQuorumThresholdChange: (threshold: number | null) => void;
   listedOnPortal: boolean;
   onListedOnPortalChange: (listed: boolean) => void;
-  reminderOffsetHours: "" | "6" | "24";
-  onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
+  renamePattern: string;
+  onRenamePatternChange: (value: string) => void;
+  reminderOffsetsHours: number[];
+  onToggleReminderOffset: (offsetHours: number) => void;
   reminderEmail: string;
   onReminderEmailChange: (value: string) => void;
   intakeDrafts: DropboxIntakeDraft[];
@@ -108,8 +118,10 @@ export function CreateDropboxCard({
   onQuorumThresholdChange,
   listedOnPortal,
   onListedOnPortalChange,
-  reminderOffsetHours,
-  onReminderOffsetHoursChange,
+  renamePattern,
+  onRenamePatternChange,
+  reminderOffsetsHours,
+  onToggleReminderOffset,
   reminderEmail,
   onReminderEmailChange,
   intakeDrafts,
@@ -150,11 +162,20 @@ export function CreateDropboxCard({
       `Team approval: ${quorumThreshold} of ${selectedOrg.activeMemberCount}`,
     );
   }
+  const renameValidation = validateRenamePattern(renamePattern);
+  const effectiveRenameEnabled =
+    Boolean(renamePattern.trim()) && renameValidation.ok;
+
   if (listedOnPortal) {
     activeChips.push("Listed on public portal");
   }
-  if (reminderOffsetHours !== "") {
-    activeChips.push(`Reminder (${reminderOffsetHours}h)`);
+  if (effectiveRenameEnabled) {
+    activeChips.push("Auto-rename downloads");
+  }
+  if (reminderOffsetsHours.length > 0) {
+    activeChips.push(
+      `Auto-chase (${reminderOffsetsHours.map((h) => `${h}h`).join(", ")})`,
+    );
   }
   if (intakeDrafts.length > 0) {
     activeChips.push(
@@ -380,41 +401,88 @@ export function CreateDropboxCard({
                     </div>
                   )}
 
-                <div className="grid gap-4 sm:col-span-4 sm:grid-cols-2 rounded-md border border-border bg-canvas p-3.5">
-                  <Select
-                    id="dropbox-reminder-offset"
-                    label="Unopened request reminder (optional)"
-                    disabled={ttlSeconds <= 6 * 3600}
-                    value={reminderOffsetHours}
-                    onChange={(e) => {
-                      const val = e.target.value as "" | "6" | "24";
-                      onReminderOffsetHoursChange(val);
-                      if (!val) {
-                        onReminderEmailChange("");
-                      }
-                    }}
-                  >
-                    <option value="">Off</option>
-                    <option value="6" disabled={ttlSeconds <= 6 * 3600}>
-                      6 hours before expiry (if 0 uploads)
-                    </option>
-                    <option value="24" disabled={ttlSeconds <= 24 * 3600}>
-                      24 hours before expiry (if 0 uploads)
-                    </option>
-                  </Select>
+                <div className="sm:col-span-4 space-y-3 rounded-md border border-border bg-canvas p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-fg">
+                        Automated checklist reminders (Auto-Chase)
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        Sends privacy-safe count reminders only while required
+                        items remain missing.
+                      </p>
+                    </div>
+                    {limits.maxReminderCheckpoints === 1 && (
+                      <Badge variant="neutral" size="sm">
+                        Free: 1 checkpoint max
+                      </Badge>
+                    )}
+                  </div>
 
-                  {reminderOffsetHours !== "" && (
+                  <div className="flex flex-wrap items-center gap-4">
+                    {CHASE_CHECKPOINT_OPTIONS.map((offsetHours) => {
+                      const disabledForTtl =
+                        ttlSeconds <
+                        offsetHours * 3600 + MIN_REMINDER_LEAD_SECONDS;
+                      const isChecked =
+                        reminderOffsetsHours.includes(offsetHours);
+                      const disabledForPlan =
+                        !isChecked &&
+                        reminderOffsetsHours.length >=
+                          limits.maxReminderCheckpoints;
+                      return (
+                        <Checkbox
+                          key={offsetHours}
+                          label={`${offsetHours}h before expiry`}
+                          checked={isChecked}
+                          disabled={disabledForTtl || disabledForPlan}
+                          onChange={() => onToggleReminderOffset(offsetHours)}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {reminderOffsetsHours.length > 0 && (
                     <Input
                       id="dropbox-reminder-email"
                       type="email"
-                      label="Reminder email address"
+                      label="Client reminder email address"
                       autoComplete="email"
                       value={reminderEmail}
                       onChange={(e) => onReminderEmailChange(e.target.value)}
                       placeholder="client@example.com"
-                      hint="Deleted automatically once sent or after upload."
+                      hint="Cleared automatically once all required items are uploaded, cancelled, or finished."
                     />
                   )}
+                </div>
+
+                <div className="sm:col-span-4 space-y-2 rounded-md border border-border bg-canvas p-3.5">
+                  <Input
+                    id="dropbox-rename-pattern"
+                    type="text"
+                    maxLength={80}
+                    value={renamePattern}
+                    onChange={(e) => onRenamePatternChange(e.target.value)}
+                    label="Clean download rename pattern (optional, browser-only)"
+                    placeholder="{matter}_{slot}_{date}_{index}"
+                    error={
+                      !renameValidation.ok ? renameValidation.error : undefined
+                    }
+                    hint="Applied locally when you decrypt downloads. Supported tokens: {matter}, {slot}, {dropbox}, {date}, {index}, {orig}. Avoid typing client names."
+                    className="py-1.5 font-mono text-xs"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {DEFAULT_RENAME_PATTERN_PRESETS.map((preset) => (
+                      <button
+                        key={preset.pattern}
+                        type="button"
+                        onClick={() => onRenamePatternChange(preset.pattern)}
+                        className="cursor-pointer rounded border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-fg-secondary transition-colors hover:border-accent hover:text-fg"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="sm:col-span-4 space-y-2.5 rounded-md border border-border bg-canvas p-3.5">
@@ -503,7 +571,8 @@ export function CreateDropboxCard({
               loading={isCreating}
               disabled={
                 !title.trim() ||
-                (reminderOffsetHours !== "" &&
+                !renameValidation.ok ||
+                (reminderOffsetsHours.length > 0 &&
                   !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reminderEmail.trim()))
               }
             >

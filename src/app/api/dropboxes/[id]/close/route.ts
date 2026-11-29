@@ -60,6 +60,15 @@ export async function POST(
       return null;
     }
 
+    await client.query(
+      `UPDATE dropbox_reminder_schedules
+       SET status = 'cancelled',
+           cancelled_at = COALESCE(cancelled_at, NOW())
+       WHERE dropbox_id = $1
+         AND status = 'pending'`,
+      [closed.id],
+    );
+
     await insertGovernanceAuditEvent(client, {
       scopeType: closed.organization_id ? "org" : "user",
       scopeId: closed.organization_id ?? session.user.id,

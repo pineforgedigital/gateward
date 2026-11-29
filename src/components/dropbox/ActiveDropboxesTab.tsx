@@ -22,10 +22,12 @@ interface ActiveDropboxesTabProps {
   origin: string;
   nowMs: number;
   reviewBusySlotId?: string | null;
+  chaseBusyDropboxId?: string | null;
   onCloseDropbox: (dropboxId: string) => void;
   onTogglePortalListing: (dropboxId: string, listed: boolean) => void;
   onApproveSlot?: (dropboxId: string, slotId: string) => void;
   onRequestReplacementSlot?: (dropboxId: string, slotId: string, slotLabel: string) => void;
+  onUpdateChase?: (dropboxId: string, action: "pause" | "resume" | "cancel") => void;
   onCopyError: (msg: string) => void;
   onSwitchToInbound: () => void;
 }
@@ -45,10 +47,12 @@ export function ActiveDropboxesTab({
   origin,
   nowMs,
   reviewBusySlotId = null,
+  chaseBusyDropboxId = null,
   onCloseDropbox,
   onTogglePortalListing,
   onApproveSlot,
   onRequestReplacementSlot,
+  onUpdateChase,
   onCopyError,
   onSwitchToInbound,
 }: ActiveDropboxesTabProps) {
@@ -76,6 +80,12 @@ export function ActiveDropboxesTab({
             !d.organizationId ||
             d.memberRole === "owner" ||
             d.memberRole === "admin";
+          const schedules = d.reminderSchedules ?? [];
+          const pendingSchedules = schedules.filter(
+            (s) => s.status === "pending",
+          );
+          const hasChase = Boolean(d.chaseEnabled) || schedules.length > 0;
+          const isChaseBusy = chaseBusyDropboxId === d.id;
           const isExpanded = expandedBoxId === d.id;
 
           return (
@@ -118,6 +128,27 @@ export function ActiveDropboxesTab({
                         }
                       >
                         {approvedCount} of {slots.length} approved
+                      </Badge>
+                    )}
+                    {hasChase && (
+                      <Badge
+                        variant={
+                          d.chaseCancelledAt
+                            ? "neutral"
+                            : d.chasePausedAt
+                              ? "warning"
+                              : pendingSchedules.length > 0
+                                ? "info"
+                                : "success"
+                        }
+                      >
+                        {d.chaseCancelledAt
+                          ? "Reminders cancelled"
+                          : d.chasePausedAt
+                            ? "Auto-chase paused"
+                            : pendingSchedules.length > 0
+                              ? `Auto-chase (${pendingSchedules.length} left)`
+                              : "Auto-chase complete"}
                       </Badge>
                     )}
                   </div>
@@ -184,6 +215,40 @@ export function ActiveDropboxesTab({
                       </Button>
                     )}
                   {isOpen &&
+                    canManageSlots &&
+                    hasChase &&
+                    !d.chaseCancelledAt &&
+                    pendingSchedules.length > 0 &&
+                    onUpdateChase && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isChaseBusy}
+                          onClick={() =>
+                            onUpdateChase(
+                              d.id,
+                              d.chasePausedAt ? "resume" : "pause",
+                            )
+                          }
+                        >
+                          {d.chasePausedAt
+                            ? "Resume chasing"
+                            : "Pause chasing"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isChaseBusy}
+                          onClick={() => onUpdateChase(d.id, "cancel")}
+                        >
+                          Cancel reminders
+                        </Button>
+                      </>
+                    )}
+                  {isOpen &&
                     (!d.organizationId ||
                       d.memberRole === "owner" ||
                       d.memberRole === "admin") && (
@@ -227,10 +292,24 @@ export function ActiveDropboxesTab({
                                 Optional
                               </Badge>
                             )}
+                            {slot.acceptedExtensions &&
+                              slot.acceptedExtensions.length > 0 && (
+                                <Badge size="sm" variant="neutral">
+                                  {slot.acceptedExtensions
+                                    .map((e) => `.${e}`)
+                                    .join(", ")}
+                                  {slot.strictExtensions ? " (strict)" : ""}
+                                </Badge>
+                              )}
                           </div>
                           {slot.description && (
                             <p className="text-xs text-muted">
                               {slot.description}
+                            </p>
+                          )}
+                          {slot.instructions && (
+                            <p className="text-xs text-fg-secondary">
+                              {slot.instructions}
                             </p>
                           )}
                           {slot.status === "replacement_requested" &&

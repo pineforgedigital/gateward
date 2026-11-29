@@ -12,6 +12,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Input,
   ProgressBar,
   ShieldIcon,
@@ -152,10 +153,12 @@ export function PublicDropboxUploader({
             isUploading={uploader.isUploading}
             onSelectSlot={(slotId) => {
               uploader.setSelectedSlotId(slotId);
+              uploader.setAllowFormatMismatchOverride(false);
               uploader.setErrorMessage(null);
             }}
             onTakePhotoForSlot={(slotId) => {
               uploader.setSelectedSlotId(slotId);
+              uploader.setAllowFormatMismatchOverride(false);
               uploader.setShowCaptureModal(true);
             }}
             onOpenQrForSlot={uploader.openQrForSlot}
@@ -237,14 +240,46 @@ export function PublicDropboxUploader({
             inputId="dropbox-file-input"
             files={uploader.selectedFiles}
             maxTotalBytes={activeDropbox.maxSizeBytes}
+            accept={uploader.acceptAttribute}
             disabled={uploader.isUploading}
             onChange={(nextFiles) => {
               uploader.setSelectedFiles(nextFiles);
+              uploader.setAllowFormatMismatchOverride(false);
               uploader.setErrorMessage(null);
             }}
             onValidationError={(msg) => uploader.setErrorMessage(msg)}
             caption="Encrypted in 5 MiB chunks directly in browser RAM (single file or up to 50 bundled files)"
           />
+
+          {uploader.selectedFiles.length > 0 &&
+            !uploader.extensionCheck.allMatch &&
+            uploader.selectedSlot && (
+              <AlertBanner
+                variant={
+                  uploader.selectedSlot.strictExtensions ? "danger" : "warning"
+                }
+              >
+                <div className="space-y-2">
+                  <p>
+                    {uploader.selectedSlot.strictExtensions
+                      ? `This document slot requires ${uploader.acceptedSlotExtensions.map((e) => `.${e}`).join(", ")} files. Please replace: ${uploader.extensionCheck.mismatched.map((f) => f.name).join(", ")}.`
+                      : `Expected ${uploader.acceptedSlotExtensions.map((e) => `.${e}`).join(", ")} for "${uploader.selectedSlot.label}". Selected file(s) may not match: ${uploader.extensionCheck.mismatched.map((f) => f.name).join(", ")}.`}
+                  </p>
+                  {!uploader.selectedSlot.strictExtensions && (
+                    <Checkbox
+                      id="dropbox-format-override"
+                      label="Upload anyway despite format mismatch"
+                      checked={uploader.allowFormatMismatchOverride}
+                      onChange={(e) =>
+                        uploader.setAllowFormatMismatchOverride(
+                          e.target.checked,
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              </AlertBanner>
+            )}
         </div>
 
         {uploader.progress && (
@@ -279,7 +314,8 @@ export function PublicDropboxUploader({
             disabled={
               uploader.selectedFiles.length === 0 ||
               uploader.isUploading ||
-              (uploader.hasChecklist && !uploader.selectedSlot)
+              (uploader.hasChecklist && !uploader.selectedSlot) ||
+              uploader.blockedByExtensionMismatch
             }
           >
             {uploader.selectedSlot

@@ -682,27 +682,54 @@ export function renderExpiryReminderEmail(params: {
   expiresAtIso: string;
   orgName?: string | null;
   brandAccentHex?: string | null;
+  checklistProgress?: {
+    remainingRequired: number;
+    totalRequired: number;
+    checkpointHours?: number;
+    hasMoreReminders?: boolean;
+  } | null;
 }): EmailMessage {
   const safeUrl = assertSafeHttpUrl(params.targetUrl);
   const expiryText = formatExpiryUtc(params.expiresAtIso);
   const isTransfer = params.targetKind === "transfer";
+  const checklistProgress =
+    !isTransfer &&
+    params.checklistProgress &&
+    params.checklistProgress.totalRequired > 0
+      ? params.checklistProgress
+      : null;
+
   const subject = isTransfer
     ? "Gateward — Reminder: Unviewed private transfer expiring soon"
-    : "Gateward — Reminder: File upload link expiring soon";
+    : checklistProgress
+      ? `Gateward — Reminder: ${checklistProgress.remainingRequired} of ${checklistProgress.totalRequired} requested items remaining`
+      : "Gateward — Reminder: File upload link expiring soon";
   const heading = isTransfer
     ? "Private delivery waiting to be opened"
-    : "File upload request waiting";
+    : checklistProgress
+      ? `${checklistProgress.remainingRequired} of ${checklistProgress.totalRequired} requested items remaining`
+      : "File upload request waiting";
   const intro = isTransfer
     ? "A private transfer sent to you has not been opened yet and is scheduled for automatic deletion."
-    : "A private file upload request linked to this email has not received a submission yet and is approaching its deadline.";
-  const ctaLabel = isTransfer ? "Open delivery page" : "Open upload page";
+    : checklistProgress
+      ? `Your private upload checklist still has ${checklistProgress.remainingRequired} of ${checklistProgress.totalRequired} required ${checklistProgress.totalRequired === 1 ? "item" : "items"} remaining before the upload link closes.`
+      : "A private file upload request linked to this email has not received a submission yet and is approaching its deadline.";
+  const ctaLabel = isTransfer
+    ? "Open delivery page"
+    : checklistProgress
+      ? "Upload remaining documents"
+      : "Open upload page";
   const safeAccent =
     sanitizeBrandAccentHex(params.brandAccentHex ?? null) ?? DEFAULT_BRAND_ACCENT;
+
+  const footerNote = checklistProgress?.hasMoreReminders
+    ? "Reminders stop automatically as soon as all required items are uploaded."
+    : "Your reminder email address has been cleared from Gateward after sending this notice.";
 
   const html = wrapLightEmailLayout({
     orgName: params.orgName ?? null,
     brandAccentHex: params.brandAccentHex ?? null,
-    eyebrow: "Expiration reminder",
+    eyebrow: checklistProgress ? "Document checklist reminder" : "Expiration reminder",
     heading,
     bodyHtml: `
       <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
@@ -719,8 +746,7 @@ export function renderExpiryReminderEmail(params: {
       <p style="margin:18px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;">
         Privacy notice: Gateward cannot see filenames, contents, or your browser link key, so this reminder intentionally contains no details.
       </p>`,
-    footerNote:
-      "Your reminder email address has been cleared from Gateward after sending this notice.",
+    footerNote,
   });
 
   const text = [

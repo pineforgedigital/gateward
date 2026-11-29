@@ -17,6 +17,7 @@ import {
   parseStoredChecklistSlots,
   parseStoredIntakeSchema,
   reviewChecklistSlotSchema,
+  updateDropboxChaseSchema,
 } from "@/lib/dropboxes/validation";
 import {
   DEFAULT_TTL_SECONDS,
@@ -224,5 +225,80 @@ describe("Dropbox validation schemas & status", () => {
         review_note: "Bad\u0007Note",
       }).success,
     ).toBe(false);
+  });
+
+  it("validates smart-intake slot hints, rename patterns, and chase actions", () => {
+    const smartSlots = [
+      {
+        slot_key: "signed_w2",
+        label: "Signed W-2",
+        instructions: "Upload front and back as a clear PDF.",
+        accepted_extensions: [".PDF", "jpg", "pdf"],
+        strict_extensions: true,
+        rename_pattern: "{matter}_{slot}_{date}_{index}",
+        required: true,
+      },
+    ];
+
+    const created = createDropboxSchema.parse({
+      title: "Smart Tax Dropbox",
+      ttl_seconds: MAX_TTL_SECONDS,
+      rename_pattern: "{dropbox}_{date}_{orig}",
+      reminder_email: "client@example.com",
+      reminder_offsets_hours: [48, 24, 4],
+      checklist_slots: smartSlots,
+    });
+    expect(created.rename_pattern).toBe("{dropbox}_{date}_{orig}");
+    expect(created.reminder_offsets_hours).toEqual([48, 24, 4]);
+    expect(created.checklist_slots?.[0]).toEqual({
+      slot_key: "signed_w2",
+      label: "Signed W-2",
+      instructions: "Upload front and back as a clear PDF.",
+      accepted_extensions: [".PDF", "jpg", "pdf"],
+      strict_extensions: true,
+      rename_pattern: "{matter}_{slot}_{date}_{index}",
+      required: true,
+    });
+
+    expect(parseStoredChecklistSlots(created.checklist_slots)).toEqual([
+      {
+        slot_key: "signed_w2",
+        label: "Signed W-2",
+        required: true,
+        instructions: "Upload front and back as a clear PDF.",
+        accepted_extensions: ["pdf", "jpg"],
+        strict_extensions: true,
+        rename_pattern: "{matter}_{slot}_{date}_{index}",
+      },
+    ]);
+
+    // Rejects unsafe rename pattern on slot or dropbox
+    expect(
+      createDropboxSchema.safeParse({
+        title: "Bad Rename Dropbox",
+        rename_pattern: "../{unknown}",
+      }).success,
+    ).toBe(false);
+
+    // Rejects more than 3 reminder checkpoints
+    expect(
+      createDropboxSchema.safeParse({
+        title: "Too Many Checkpoints",
+        reminder_offsets_hours: [48, 24, 6, 4],
+      }).success,
+    ).toBe(false);
+
+    expect(updateDropboxChaseSchema.safeParse({ action: "pause" }).success).toBe(
+      true,
+    );
+    expect(
+      updateDropboxChaseSchema.safeParse({ action: "resume" }).success,
+    ).toBe(true);
+    expect(
+      updateDropboxChaseSchema.safeParse({ action: "cancel" }).success,
+    ).toBe(true);
+    expect(updateDropboxChaseSchema.safeParse({ action: "reset" }).success).toBe(
+      false,
+    );
   });
 });

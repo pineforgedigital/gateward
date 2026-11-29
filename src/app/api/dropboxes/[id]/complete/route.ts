@@ -170,23 +170,14 @@ export async function POST(
         quorum_threshold: number | null;
       }>(
         isReplacementUpload
-          ? `UPDATE dropboxes
-             SET reminder_email = NULL,
-                 reminder_scrubbed_at = CASE
-                   WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
-                   ELSE reminder_scrubbed_at
-                 END
+          ? `SELECT id, owner_id, organization_id, quorum_threshold
+             FROM dropboxes
              WHERE id = $1
                AND status = 'active'
                AND expires_at > NOW()
-             RETURNING id, owner_id, organization_id, quorum_threshold`
+             FOR UPDATE`
           : `UPDATE dropboxes
-             SET submission_count = submission_count + 1,
-                 reminder_email = NULL,
-                 reminder_scrubbed_at = CASE
-                   WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
-                   ELSE reminder_scrubbed_at
-                 END
+             SET submission_count = submission_count + 1
              WHERE id = $1
                AND status = 'active'
                AND expires_at > NOW()
@@ -351,6 +342,34 @@ export async function POST(
             [pendingTransfer.checklist_slot_id, row.id, dropboxId],
           );
         }
+
+        const checklistRemainingRes = await client.query<{
+          remaining_required: number;
+        }>(
+          `SELECT COUNT(*)::int AS remaining_required
+           FROM dropbox_checklist_slots
+           WHERE dropbox_id = $1
+             AND required = TRUE
+             AND status IN ('pending', 'replacement_requested')`,
+          [dropboxId],
+        );
+        if ((checklistRemainingRes.rows[0]?.remaining_required ?? 0) === 0) {
+          await client.query(
+            `UPDATE dropbox_reminder_schedules
+             SET status = 'suppressed'
+             WHERE dropbox_id = $1
+               AND status = 'pending'`,
+            [dropboxId],
+          );
+          await client.query(
+            `UPDATE dropboxes
+             SET reminder_email = NULL,
+                 reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+             WHERE id = $1
+               AND reminder_email IS NOT NULL`,
+            [dropboxId],
+          );
+        }
         await insertAuditEvent(client, {
           transferId: row.id,
           eventType: "created",
@@ -434,6 +453,34 @@ export async function POST(
            WHERE id = $1
              AND dropbox_id = $3`,
           [pendingTransfer.checklist_slot_id, row.id, dropboxId],
+        );
+      }
+
+      const checklistRemainingRes = await client.query<{
+        remaining_required: number;
+      }>(
+        `SELECT COUNT(*)::int AS remaining_required
+         FROM dropbox_checklist_slots
+         WHERE dropbox_id = $1
+           AND required = TRUE
+           AND status IN ('pending', 'replacement_requested')`,
+        [dropboxId],
+      );
+      if ((checklistRemainingRes.rows[0]?.remaining_required ?? 0) === 0) {
+        await client.query(
+          `UPDATE dropbox_reminder_schedules
+           SET status = 'suppressed'
+           WHERE dropbox_id = $1
+             AND status = 'pending'`,
+          [dropboxId],
+        );
+        await client.query(
+          `UPDATE dropboxes
+           SET reminder_email = NULL,
+               reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+           WHERE id = $1
+             AND reminder_email IS NOT NULL`,
+          [dropboxId],
         );
       }
       await insertAuditEvent(client, {

@@ -20,6 +20,7 @@ export const GOVERNANCE_EVENT_TYPES = [
   "webhook.deleted",
   "dropbox.closed",
   "dropbox.slot_reviewed",
+  "dropbox.chase_updated",
   "session.revoked",
   "password.changed",
   "password.reset_email",

@@ -89,10 +89,23 @@ export function PublicDropboxChecklistSection({
                     <Badge size="sm" variant="neutral">
                       {slot.required ? "Required" : "Optional"}
                     </Badge>
+                    {slot.acceptedExtensions &&
+                      slot.acceptedExtensions.length > 0 && (
+                        <Badge size="sm" variant="info">
+                          Accepted:{" "}
+                          {slot.acceptedExtensions.map((e) => `.${e}`).join(", ")}
+                          {slot.strictExtensions ? " (required)" : ""}
+                        </Badge>
+                      )}
                   </div>
                   {slot.description && (
                     <p className="text-xs text-fg-secondary">
                       {slot.description}
+                    </p>
+                  )}
+                  {slot.instructions && (
+                    <p className="text-xs leading-relaxed text-fg-secondary">
+                      {slot.instructions}
                     </p>
                   )}
                   {slot.status === "replacement_requested" &&

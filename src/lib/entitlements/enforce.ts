@@ -15,7 +15,8 @@ export type EntitlementDenialCode =
   | "AUDIT_EXPORT_REQUIRED"
   | "TEAM_PLAN_REQUIRED"
   | "TEAM_SEAT_LIMIT_EXCEEDED"
-  | "MAX_BATCH_RECIPIENTS";
+  | "MAX_BATCH_RECIPIENTS"
+  | "MAX_REMINDER_CHECKPOINTS";
 
 export interface EntitlementViolation {
   readonly code: EntitlementDenialCode;
@@ -188,6 +189,24 @@ export function checkDropboxCreateEntitlement(
     };
   }
 
+  return null;
+}
+
+export function checkDropboxChaseEntitlement(
+  tier: PlanTier,
+  checkpointCount: number,
+): EntitlementViolation | null {
+  const limits = getPlanLimits(tier);
+  if (checkpointCount > limits.maxReminderCheckpoints) {
+    return {
+      code: "MAX_REMINDER_CHECKPOINTS",
+      message: `Your ${limits.displayName} plan supports ${limits.maxReminderCheckpoints} reminder checkpoint per dropbox. Upgrade to Pro for escalating multi-step reminders.`,
+      requiredTier: "pro",
+      currentTier: tier,
+      limit: limits.maxReminderCheckpoints,
+      currentUsage: checkpointCount,
+    };
+  }
   return null;
 }
 

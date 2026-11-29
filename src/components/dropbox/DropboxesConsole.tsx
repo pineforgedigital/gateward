@@ -94,6 +94,7 @@ export function DropboxesConsole({
           origin={ws.origin}
           nowMs={ws.nowMs}
           reviewBusySlotId={ws.reviewBusySlotId}
+          chaseBusyDropboxId={ws.chaseBusyDropboxId}
           onCloseDropbox={(id) => void ws.handleCloseDropbox(id)}
           onTogglePortalListing={(id, listed) =>
             void ws.handleTogglePortalListing(id, listed)
@@ -102,6 +103,9 @@ export function DropboxesConsole({
             void ws.handleReviewChecklistSlot(dId, sId, "approved")
           }
           onRequestReplacementSlot={ws.openReplacementModal}
+          onUpdateChase={(dId, action) =>
+            void ws.handleUpdateChase(dId, action)
+          }
           onCopyError={ws.setErrorMessage}
           onSwitchToInbound={() => ws.setActiveTab("inbound")}
         />
@@ -247,8 +251,10 @@ export function DropboxesConsole({
         onQuorumThresholdChange={ws.setQuorumThreshold}
         listedOnPortal={ws.listedOnPortal}
         onListedOnPortalChange={ws.setListedOnPortal}
-        reminderOffsetHours={ws.reminderOffsetHours}
-        onReminderOffsetHoursChange={ws.setReminderOffsetHours}
+        renamePattern={ws.renamePattern}
+        onRenamePatternChange={ws.setRenamePattern}
+        reminderOffsetsHours={ws.reminderOffsetsHours}
+        onToggleReminderOffset={ws.handleToggleReminderOffset}
         reminderEmail={ws.reminderEmail}
         onReminderEmailChange={ws.setReminderEmail}
         intakeDrafts={ws.intakeDrafts}
@@ -305,6 +311,11 @@ export function DropboxesConsole({
         keysUnlocked={ws.keysUnlocked}
         decryptedBundle={decryption.decryptedBundle}
         previewEntry={decryption.previewEntry}
+        autoRenameEnabled={decryption.autoRenameEnabled}
+        activeRenamePattern={decryption.activeRenamePattern}
+        resolvedDownloadNames={decryption.resolvedDownloadNames}
+        onToggleAutoRename={decryption.setAutoRenameEnabled}
+        onCustomRenamePatternChange={decryption.setCustomRenamePattern}
         onSelectPreview={decryption.setPreviewEntry}
         onDownloadEntry={decryption.handleDownloadEntry}
         onDownloadAll={decryption.handleDownloadAllEntries}

@@ -10,6 +10,10 @@ import {
 } from "@/lib/dropboxes/validation";
 import { loadUserActiveOrganizations } from "@/lib/orgs/queries";
 import type { ActiveOrgOption, OrgRole } from "@/lib/orgs/validation";
+import type {
+  DropboxReminderScheduleStatus,
+  DropboxReminderScheduleSummary,
+} from "@/lib/reminders";
 import { computeLiveTransferStatus } from "@/lib/transfers/status";
 
 interface DropboxRow {
@@ -20,6 +24,10 @@ interface DropboxRow {
   organization_name: string | null;
   member_role: OrgRole | null;
   listed_on_portal: boolean;
+  rename_pattern: string | null;
+  chase_enabled: boolean;
+  chase_paused_at: Date | null;
+  chase_cancelled_at: Date | null;
   active_recipient_count: number | null;
   quorum_threshold: number | null;
   max_size_bytes: string;
@@ -35,8 +43,12 @@ interface InboundTransferRow {
   id: string;
   dropbox_id: string | null;
   dropbox_title: string | null;
+  matter_id: string | null;
+  dropbox_rename_pattern: string | null;
   checklist_slot_id: string | null;
+  checklist_slot_key: string | null;
   checklist_slot_label: string | null;
+  checklist_slot_rename_pattern: string | null;
   checklist_slot_status: ChecklistSlotStatus | null;
   organization_id: string | null;
   organization_name: string | null;
@@ -86,6 +98,10 @@ export async function loadOwnerDropboxesWorkspace(
            o.name AS organization_name,
            om.role AS member_role,
            d.listed_on_portal,
+           d.rename_pattern,
+           d.chase_enabled,
+           d.chase_paused_at,
+           d.chase_cancelled_at,
            CASE
              WHEN d.organization_id IS NULL THEN NULL
              ELSE (
@@ -120,8 +136,12 @@ export async function loadOwnerDropboxesWorkspace(
            t.id,
            t.dropbox_id,
            d.title AS dropbox_title,
+           d.matter_id,
+           d.rename_pattern AS dropbox_rename_pattern,
            t.checklist_slot_id,
+           dcs.slot_key AS checklist_slot_key,
            dcs.label AS checklist_slot_label,
+           dcs.rename_pattern AS checklist_slot_rename_pattern,
            dcs.status AS checklist_slot_status,
            d.organization_id,
            o.name AS organization_name,
@@ -173,39 +193,72 @@ export async function loadOwnerDropboxesWorkspace(
 
   const dropboxIds = dropboxesRes.rows.map((r) => r.id);
   const slotsByDropboxId = new Map<string, DropboxChecklistSlotOwner[]>();
+  const schedulesByDropboxId = new Map<string, DropboxReminderScheduleSummary[]>();
   if (dropboxIds.length > 0) {
-    const slotsRes = await query<{
-      id: string;
-      dropbox_id: string;
-      slot_key: string;
-      label: string;
-      description: string | null;
-      required: boolean;
-      sort_order: number;
-      status: ChecklistSlotStatus;
-      latest_transfer_id: string | null;
-      review_note: string | null;
-      reviewed_at: Date | null;
-      updated_at: Date;
-    }>(
-      `SELECT
-         id,
-         dropbox_id,
-         slot_key,
-         label,
-         description,
-         required,
-         sort_order,
-         status,
-         latest_transfer_id,
-         review_note,
-         reviewed_at,
-         updated_at
-       FROM dropbox_checklist_slots
-       WHERE dropbox_id = ANY($1::uuid[])
-       ORDER BY sort_order ASC, created_at ASC`,
-      [dropboxIds],
-    );
+    const [slotsRes, schedulesRes] = await Promise.all([
+      query<{
+        id: string;
+        dropbox_id: string;
+        slot_key: string;
+        label: string;
+        description: string | null;
+        instructions: string | null;
+        accepted_extensions: string[] | null;
+        strict_extensions: boolean;
+        rename_pattern: string | null;
+        required: boolean;
+        sort_order: number;
+        status: ChecklistSlotStatus;
+        latest_transfer_id: string | null;
+        review_note: string | null;
+        reviewed_at: Date | null;
+        updated_at: Date;
+      }>(
+        `SELECT
+           id,
+           dropbox_id,
+           slot_key,
+           label,
+           description,
+           instructions,
+           accepted_extensions,
+           strict_extensions,
+           rename_pattern,
+           required,
+           sort_order,
+           status,
+           latest_transfer_id,
+           review_note,
+           reviewed_at,
+           updated_at
+         FROM dropbox_checklist_slots
+         WHERE dropbox_id = ANY($1::uuid[])
+         ORDER BY sort_order ASC, created_at ASC`,
+        [dropboxIds],
+      ),
+      query<{
+        id: string;
+        dropbox_id: string;
+        offset_hours: number;
+        scheduled_for: Date;
+        status: DropboxReminderScheduleStatus;
+        sent_at: Date | null;
+        cancelled_at: Date | null;
+      }>(
+        `SELECT
+           id,
+           dropbox_id,
+           offset_hours,
+           scheduled_for,
+           status,
+           sent_at,
+           cancelled_at
+         FROM dropbox_reminder_schedules
+         WHERE dropbox_id = ANY($1::uuid[])
+         ORDER BY offset_hours DESC`,
+        [dropboxIds],
+      ),
+    ]);
     for (const s of slotsRes.rows) {
       const list = slotsByDropboxId.get(s.dropbox_id) ?? [];
       list.push({
@@ -213,6 +266,10 @@ export async function loadOwnerDropboxesWorkspace(
         slotKey: s.slot_key,
         label: s.label,
         description: s.description,
+        instructions: s.instructions,
+        acceptedExtensions: s.accepted_extensions ?? [],
+        strictExtensions: s.strict_extensions,
+        renamePattern: s.rename_pattern,
         required: s.required,
         sortOrder: s.sort_order,
         status: s.status,
@@ -222,6 +279,18 @@ export async function loadOwnerDropboxesWorkspace(
         updatedAt: s.updated_at.toISOString(),
       });
       slotsByDropboxId.set(s.dropbox_id, list);
+    }
+    for (const sched of schedulesRes.rows) {
+      const list = schedulesByDropboxId.get(sched.dropbox_id) ?? [];
+      list.push({
+        id: sched.id,
+        offsetHours: sched.offset_hours,
+        scheduledFor: sched.scheduled_for.toISOString(),
+        status: sched.status,
+        sentAt: sched.sent_at ? sched.sent_at.toISOString() : null,
+        cancelledAt: sched.cancelled_at ? sched.cancelled_at.toISOString() : null,
+      });
+      schedulesByDropboxId.set(sched.dropbox_id, list);
     }
   }
 
@@ -235,6 +304,15 @@ export async function loadOwnerDropboxesWorkspace(
     organizationName: row.organization_name,
     memberRole: row.member_role,
     listedOnPortal: row.listed_on_portal,
+    renamePattern: row.rename_pattern,
+    chaseEnabled: row.chase_enabled,
+    chasePausedAt: row.chase_paused_at
+      ? row.chase_paused_at.toISOString()
+      : null,
+    chaseCancelledAt: row.chase_cancelled_at
+      ? row.chase_cancelled_at.toISOString()
+      : null,
+    reminderSchedules: schedulesByDropboxId.get(row.id) ?? [],
     activeRecipientCount: row.active_recipient_count,
     quorumThreshold: row.quorum_threshold,
     maxSizeBytes: Number(row.max_size_bytes),
@@ -256,8 +334,12 @@ export async function loadOwnerDropboxesWorkspace(
       id: row.id,
       dropboxId: row.dropbox_id,
       dropboxTitle: row.dropbox_title,
+      matterId: row.matter_id,
+      dropboxRenamePattern: row.dropbox_rename_pattern,
       checklistSlotId: row.checklist_slot_id,
+      checklistSlotKey: row.checklist_slot_key,
       checklistSlotLabel: row.checklist_slot_label,
+      checklistSlotRenamePattern: row.checklist_slot_rename_pattern,
       checklistSlotStatus: row.checklist_slot_status,
       organizationId: row.organization_id,
       organizationName: row.organization_name,

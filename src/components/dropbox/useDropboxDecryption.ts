@@ -18,6 +18,7 @@ import {
   encodeBase64Url,
   extractFileSlices,
   generateIdentityKeyPair,
+  type MatterMetadataPayload,
   normalizeTransferFiles,
   rewrapQuorumShareForCeremony,
   type ShamirShare,
@@ -27,6 +28,7 @@ import {
   unwrapQuorumShareForMember,
   zeroByteBuffers,
 } from "@/lib/crypto";
+import { resolveBundleDownloadFilenames } from "@/lib/dropboxes/rename-pattern";
 import type { InboundTransferSummaryItem } from "@/lib/dropboxes/validation";
 import type {
   DecryptedDropboxBundle,
@@ -37,6 +39,7 @@ interface UseDropboxDecryptionParams {
   userId: string | null;
   keysUnlocked: boolean;
   getPrivateKey: (version?: number) => Uint8Array<ArrayBuffer> | null;
+  decryptedMattersById?: Record<string, MatterMetadataPayload>;
   setInboundTransfers: Dispatch<SetStateAction<InboundTransferSummaryItem[]>>;
   setErrorMessage: Dispatch<SetStateAction<string | null>>;
   onCeremonyStarted?: () => void;
@@ -46,6 +49,7 @@ export function useDropboxDecryption({
   userId,
   keysUnlocked,
   getPrivateKey,
+  decryptedMattersById = {},
   setInboundTransfers,
   setErrorMessage,
 }: UseDropboxDecryptionParams) {
@@ -69,6 +73,10 @@ export function useDropboxDecryption({
   const [decryptedBundle, setDecryptedBundle] =
     useState<DecryptedDropboxBundle | null>(null);
   const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
+    null,
+  );
+  const [autoRenameEnabled, setAutoRenameEnabled] = useState(true);
+  const [customRenamePattern, setCustomRenamePattern] = useState<string | null>(
     null,
   );
 
@@ -116,10 +124,44 @@ export function useDropboxDecryption({
     }
     setPreviewEntry(null);
     setDecryptedBundle(null);
+    setCustomRenamePattern(null);
+    setAutoRenameEnabled(true);
   }, []);
 
-  function handleDownloadEntry(entry: BundleFileEntry) {
+  const configuredRenamePattern =
+    decryptedBundle?.checklistSlotRenamePattern ??
+    decryptedBundle?.dropboxRenamePattern ??
+    null;
+  const activeRenamePattern =
+    customRenamePattern !== null
+      ? customRenamePattern
+      : configuredRenamePattern;
+
+  const resolvedDownloadNames = decryptedBundle
+    ? autoRenameEnabled && activeRenamePattern
+      ? resolveBundleDownloadFilenames(decryptedBundle.files, {
+          pattern: activeRenamePattern,
+          matterLabel: decryptedBundle.matterId
+            ? decryptedMattersById[decryptedBundle.matterId]?.title ?? null
+            : null,
+          slotKey: decryptedBundle.checklistSlotKey ?? null,
+          slotLabel: decryptedBundle.checklistSlotLabel ?? null,
+          dropboxTitle: decryptedBundle.dropboxTitle ?? null,
+          submittedAtIso: decryptedBundle.submittedAtIso ?? null,
+        })
+      : decryptedBundle.files.map((entry) => entry.name)
+    : [];
+
+  function handleDownloadEntry(entry: BundleFileEntry, explicitIndex?: number) {
     if (!decryptedBundle) return;
+    const entryIndex =
+      explicitIndex !== undefined
+        ? explicitIndex
+        : decryptedBundle.files.indexOf(entry);
+    const downloadName =
+      (entryIndex >= 0 ? resolvedDownloadNames[entryIndex] : undefined) ??
+      entry.name;
+
     const slices = extractFileSlices(
       decryptedBundle.chunks,
       entry.byteOffset,
@@ -133,7 +175,7 @@ export function useDropboxDecryption({
 
     const anchor = document.createElement("a");
     anchor.href = objectUrl;
-    anchor.download = entry.name;
+    anchor.download = downloadName;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -145,8 +187,8 @@ export function useDropboxDecryption({
 
   function handleDownloadAllEntries() {
     if (!decryptedBundle) return;
-    for (const entry of decryptedBundle.files) {
-      handleDownloadEntry(entry);
+    for (let i = 0; i < decryptedBundle.files.length; i++) {
+      handleDownloadEntry(decryptedBundle.files[i]!, i);
     }
   }
 
@@ -454,6 +496,13 @@ export function useDropboxDecryption({
         files,
         totalSizeBytes: metadata.originalSizeBytes,
         chunks: parts,
+        matterId: item.matterId ?? null,
+        dropboxTitle: item.dropboxTitle ?? null,
+        dropboxRenamePattern: item.dropboxRenamePattern ?? null,
+        checklistSlotKey: item.checklistSlotKey ?? null,
+        checklistSlotLabel: item.checklistSlotLabel ?? null,
+        checklistSlotRenamePattern: item.checklistSlotRenamePattern ?? null,
+        submittedAtIso: item.createdAt,
         ...(metadata.intakeResponses && metadata.intakeResponses.length > 0
           ? { intakeResponses: metadata.intakeResponses }
           : {}),
@@ -605,6 +654,13 @@ export function useDropboxDecryption({
         files,
         totalSizeBytes: metadata.originalSizeBytes,
         chunks: parts,
+        matterId: item.matterId ?? null,
+        dropboxTitle: item.dropboxTitle ?? null,
+        dropboxRenamePattern: item.dropboxRenamePattern ?? null,
+        checklistSlotKey: item.checklistSlotKey ?? null,
+        checklistSlotLabel: item.checklistSlotLabel ?? null,
+        checklistSlotRenamePattern: item.checklistSlotRenamePattern ?? null,
+        submittedAtIso: item.createdAt,
         ...(metadata.intakeResponses && metadata.intakeResponses.length > 0
           ? { intakeResponses: metadata.intakeResponses }
           : {}),
@@ -634,6 +690,11 @@ export function useDropboxDecryption({
     decryptedBundle,
     previewEntry,
     setPreviewEntry,
+    autoRenameEnabled,
+    setAutoRenameEnabled,
+    activeRenamePattern,
+    setCustomRenamePattern,
+    resolvedDownloadNames,
     wipeDecryptedRam,
     handleDownloadEntry,
     handleDownloadAllEntries,

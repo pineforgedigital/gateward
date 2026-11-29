@@ -609,7 +609,15 @@ export function TemplatesManager({
                     onAdd={() =>
                       setChecklistDrafts((prev) => [
                         ...prev,
-                        { label: "", description: "", required: true },
+                        {
+                          label: "",
+                          description: "",
+                          instructions: "",
+                          acceptedExtensionsInput: "",
+                          strictExtensions: false,
+                          renamePattern: "",
+                          required: true,
+                        },
                       ])
                     }
                     onUpdate={(idx, patch) =>
