@@ -13,10 +13,10 @@
 | :--- | :--- |
 | Last commit on `main` | `feat(m20c)` — M20C (public pages, docs, help center, `AGENTS.md`, Strict Mode `#fragment`/token fixes) |
 | Milestones shipped | M2 → M20C (29 milestone/fix commits) |
-| Uncommitted work | None (clean tree; M20C & P0 fixes landed) |
+| Uncommitted work | **M21A** Playwright real-browser smoke suite (`e2e/`, `playwright.config.ts`, `scripts/run-playwright-dev.mjs`) + 2 fixes found during smoke testing (`POST /api/rooms` Free-tier `max_items`, local HTTP MinIO CSP in `next start`) |
 | Unit tests | 61 files / 230 tests passing (incl. `security-audit.test.ts` & `fragment-key-cache.test.ts`) |
 | Typecheck / lint | 0 errors / 0 errors, 0 warnings |
-| E2E suite | 29 Node `fetch`-based sections in `scripts/e2e-verify.mjs` (all 29 passing; real-browser Playwright smoke suite approved for P1) |
+| E2E suite | 29 Node `fetch`-based sections (`scripts/e2e-verify.mjs`) + 5 Playwright real-browser smoke specs (`e2e/*.spec.ts`, verified in both `next start` and `next dev` Strict Mode) |
 | DB migrations | `0001` → `0020` |
 | API routes | ~120 `route.ts` handlers |
 | App pages | 43 `page.tsx` routes (public, auth, `/app/*`, `/d`, `/u`, `/r`, `/p`) |
@@ -40,7 +40,7 @@
 ### 3.1 Testing & quality gaps
 | # | Item | Notes | Status |
 | :--- | :--- | :--- | :--- |
-| P1-1 | **Real-browser E2E smoke tests** | **Approved:** `@playwright/test` approved as a `devDependency` for a focused real-browser smoke suite (send → reveal, dropbox upload, room guest unlock, password reset, signup + recovery kit). | Open |
+| P1-1 | **Real-browser E2E smoke tests** | **M21A complete:** Added `@playwright/test`, `playwright.config.ts`, `scripts/run-playwright-dev.mjs`, strict-CSP/console-error guard fixtures (`e2e/fixtures.ts`), and 5 real-browser smoke specs (`e2e/01-*.spec.ts` → `e2e/05-*.spec.ts`). Verified 5/5 in both `test:browser` (`next start`) and `test:browser:dev` (`next dev` Strict Mode). | Done |
 | P1-2 | **CI parity with the local verification gate** | CI skips `db:migrate` (run twice for idempotency) and `test:e2e`. Add a Postgres + MinIO + Mailpit service job so the full gate runs on every PR. | Open |
 | P1-3 | **Component-level tests** | **Skipped for now:** skip adding a Vitest DOM environment (`jsdom`); revisit only if a specific hook/UI gap arises beyond Playwright smoke tests. | Skipped |
 | P1-4 | **Break up monolith components** | Largest: `BulkDispatchTab.tsx` (~49 KB), `TeamConsole.tsx` (~38 KB), `AuditLogConsole.tsx` (~37 KB), `AccountSecurityPanel.tsx` (~36 KB), `DropboxesConsole.tsx`, `SendTransferForm.tsx`, `TransferDetailDrawer.tsx`, `PublicDropboxUploader.tsx`, `RevealTransferClient.tsx` (~940 lines). Split into hooks + presentational parts. This makes reviews and testing easier. | Open |
@@ -116,6 +116,7 @@
 
 | Date | Type | Change | Files | Backlog | Verified |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-11-29 | Test / Fix | **M21A: Real-Browser Playwright Smoke Suite & 2 smoke-test bug fixes.** Installed `@playwright/test`, configured `playwright.config.ts` (`reuseExistingServer` gated on `PW_REUSE_SERVER=1`) and `scripts/run-playwright-dev.mjs`, added strict-CSP/console-error fixtures (`e2e/fixtures.ts`), and implemented 5 real-browser flows (`01-signup-recovery`, `02-send-reveal`, `03-dropbox-upload`, `04-exchange-room`, `05-password-reset`). Fixed two bugs surfaced by the first browser run: (1) `POST /api/rooms` now defaults omitted `max_items` to `min(DEFAULT_ROOM_MAX_ITEMS, limits.maxRoomItems)` before `checkRoomCreateEntitlement` so Free-tier room creation succeeds; (2) `csp.ts`/`proxy.ts` skip `upgrade-insecure-requests` & HSTS only when `isDevLoopbackStorageAllowed()` is true so `next start` can reach local HTTP MinIO (`http://localhost:9000`). | `playwright.config.ts`, `scripts/run-playwright-dev.mjs`, `e2e/*`, `package.json`, `eslint.config.mjs`, `.gitignore`, `src/lib/rooms/validation.ts`, `src/app/api/rooms/route.ts`, `src/lib/security/csp.ts`, `src/proxy.ts`, `src/lib/security/__tests__/security-audit.test.ts` | P1-1 | ✅ full gate |
 | 2026-11-29 | Verify | Ran full verification gate after P0-1 & P0-4 changes and M20C copy check: `typecheck` (0 errors), `lint` (0 errors/warnings), `npm test` (61 files / 230 tests), `npm run build` (clean), and `npm run test:e2e` (29/29 passing). | — | P0-2, P0-3 | ✅ full gate |
 | 2026-11-29 | Docs | Locked in the 5 Section 6 decisions (`P1-10`, `P1-1`/`P1-3`, `P1-11`, `P1-15`, `P0-3`), audited M20C copy (zero "unhackable" claims; all HIPAA/PHI references are explicit prohibitions), and updated P0/P1 statuses. | `docs/DEVELOPMENT-LOG.md` | P0-3, P1-1, P1-3, P1-10, P1-11, P1-15 | n/a |
 | 2026-11-29 | Security / Test | Added static guardrail in `security-audit.test.ts` banning raw `history.replaceState(` calls outside `fragment-key-cache.ts`, plus 3 `consumeUrlToken` Strict Mode / eviction regression tests. | `src/lib/security/__tests__/security-audit.test.ts`, `src/lib/security/__tests__/fragment-key-cache.test.ts` | P0-1, P0-4 | ✅ full gate |

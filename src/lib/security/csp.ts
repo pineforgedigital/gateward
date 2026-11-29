@@ -4,6 +4,7 @@ export interface CspOptions {
   storageOrigin: string | null;
   additionalConnectOrigins?: readonly string[];
   allowByosHttpsConnect?: boolean;
+  allowInsecureLocalStorage?: boolean;
 }
 
 /**
@@ -71,6 +72,7 @@ export function buildContentSecurityPolicy({
   storageOrigin,
   additionalConnectOrigins = [],
   allowByosHttpsConnect = false,
+  allowInsecureLocalStorage = false,
 }: CspOptions): string {
   const scriptSrc = isDev
     ? `'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
@@ -113,7 +115,7 @@ export function buildContentSecurityPolicy({
     "form-action 'self'",
   ];
 
-  if (!isDev) {
+  if (!isDev && !allowInsecureLocalStorage) {
     directives.push("upgrade-insecure-requests");
   }
 
@@ -132,7 +134,7 @@ export function buildSecurityHeaders(options: CspOptions): Record<string, string
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   };
 
-  if (!options.isDev) {
+  if (!options.isDev && !options.allowInsecureLocalStorage) {
     headers["Strict-Transport-Security"] =
       "max-age=63072000; includeSubDomains; preload";
   }

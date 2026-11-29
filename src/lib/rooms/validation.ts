@@ -92,7 +92,7 @@ export const createRoomSchema = z
       .int()
       .min(1)
       .max(MAX_ROOM_ITEMS)
-      .default(DEFAULT_ROOM_MAX_ITEMS),
+      .optional(),
     max_total_bytes: z
       .number()
       .int()

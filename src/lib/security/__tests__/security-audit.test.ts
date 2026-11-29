@@ -150,6 +150,20 @@ describe("Gateward static security & threat-model audit", () => {
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("worker-src 'self'");
     expect(csp).toContain("https:");
+    expect(csp).toContain("upgrade-insecure-requests");
+
+    const localLoopbackCsp = buildContentSecurityPolicy({
+      nonce: "testNonce123",
+      isDev: false,
+      storageOrigin: null,
+      additionalConnectOrigins: ["http://localhost:9000"],
+      allowByosHttpsConnect: true,
+      allowInsecureLocalStorage: true,
+    });
+    expect(localLoopbackCsp).toContain("default-src 'none'");
+    expect(localLoopbackCsp).toContain("object-src 'none'");
+    expect(localLoopbackCsp).toContain("http://localhost:9000");
+    expect(localLoopbackCsp).not.toContain("upgrade-insecure-requests");
   });
 
   it("restricts history.replaceState calls to the Strict-Mode-safe fragment-key-cache helper", () => {

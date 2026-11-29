@@ -27,7 +27,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     process.env.BYOS_ALLOWED_STORAGE_ORIGINS,
     isDev,
   );
-  if (isDevLoopbackStorageAllowed()) {
+  const allowLoopbackStorage = isDevLoopbackStorageAllowed();
+  if (allowLoopbackStorage) {
     additionalConnectOrigins.push("http://localhost:9000", "http://127.0.0.1:9000");
   }
   const pathname = request.nextUrl.pathname;
@@ -43,6 +44,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     storageOrigin,
     additionalConnectOrigins,
     allowByosHttpsConnect,
+    allowInsecureLocalStorage: allowLoopbackStorage,
   });
 
   const requestHeaders = new Headers(request.headers);

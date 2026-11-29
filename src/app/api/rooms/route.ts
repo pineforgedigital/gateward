@@ -200,7 +200,7 @@ export async function POST(request: Request): Promise<Response> {
     encrypted_room_meta,
     access_verifier,
     ttl_seconds,
-    max_items = DEFAULT_ROOM_MAX_ITEMS,
+    max_items,
     max_total_bytes,
     pin_salt,
     pin_auth_verifier,
@@ -210,7 +210,8 @@ export async function POST(request: Request): Promise<Response> {
   const planTier = normalizePlanTier(auth.user.planTier);
   const limits = getPlanLimits(planTier);
   const resolvedMaxTotalBytes = max_total_bytes ?? limits.maxTransferSizeBytes;
-  const resolvedMaxItems = Math.min(max_items, limits.maxRoomItems);
+  const resolvedMaxItems =
+    max_items ?? Math.min(DEFAULT_ROOM_MAX_ITEMS, limits.maxRoomItems);
 
   const activeCountRes = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count
@@ -225,7 +226,7 @@ export async function POST(request: Request): Promise<Response> {
   const entitlementViolation = checkRoomCreateEntitlement(planTier, {
     maxTotalBytes: resolvedMaxTotalBytes,
     ttlSeconds: ttl_seconds,
-    maxItems: max_items,
+    maxItems: resolvedMaxItems,
     currentActiveRooms,
   });
   if (entitlementViolation) {
