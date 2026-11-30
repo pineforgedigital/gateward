@@ -3,6 +3,7 @@
 import { PublicDropboxChecklistSection } from "@/components/dropbox/PublicDropboxChecklistSection";
 import { PublicDropboxDeliveredCard } from "@/components/dropbox/PublicDropboxDeliveredCard";
 import { usePublicDropboxUpload } from "@/components/dropbox/usePublicDropboxUpload";
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
@@ -24,6 +25,7 @@ import type {
   DropboxChecklistSlotPublic,
   DropboxIntakeField,
 } from "@/lib/dropboxes/validation";
+import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import { formatBytes } from "@/lib/transfers/format";
 
 export interface PublicDropboxInfo {
@@ -55,6 +57,8 @@ export function PublicDropboxUploader({
   dropbox,
   initialSlotKey = null,
 }: PublicDropboxUploaderProps) {
+  const { t } = useRecipientLocale();
+  const d = t.dropbox;
   const uploader = usePublicDropboxUpload({
     dropbox,
     initialSlotKey,
@@ -65,19 +69,18 @@ export function PublicDropboxUploader({
       <Card padding="lg" className="space-y-4">
         <div>
           <Badge variant="neutral" size="sm">
-            Upload portal unavailable
+            {d.unavailableBadge}
           </Badge>
           <h1 className="mt-3 text-xl font-semibold text-fg">
-            No longer accepting files
+            {d.unavailableHeading}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-            This upload link is no longer active. That usually happens for one
-            of these reasons:
+            {d.unavailableIntro}
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-fg-secondary">
-            <li>The request reached its scheduled expiration time.</li>
-            <li>The maximum number of submissions was received.</li>
-            <li>The sender closed this upload portal manually.</li>
+            <li>{d.unavailableBulletExpired}</li>
+            <li>{d.unavailableBulletLimit}</li>
+            <li>{d.unavailableBulletClosed}</li>
           </ul>
         </div>
         <RequestNewLinkHelper
@@ -106,6 +109,13 @@ export function PublicDropboxUploader({
     );
   }
 
+  const formattedExtList = uploader.acceptedSlotExtensions
+    .map((e) => `.${e}`)
+    .join(", ");
+  const mismatchedNames = uploader.extensionCheck.mismatched
+    .map((f) => f.name)
+    .join(", ");
+
   return (
     <Card padding="lg">
       <form
@@ -116,18 +126,23 @@ export function PublicDropboxUploader({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="accent" size="sm" dot>
-                Private upload request
+                {d.headerBadge}
               </Badge>
               {uploader.isQuorum ? (
                 <Badge variant="info" size="sm">
-                  {activeDropbox.quorumThreshold} of{" "}
-                  {activeDropbox.recipients?.length ?? "?"} team members must
-                  approve before opening
+                  {formatRecipientMessage(d.quorumBadge, {
+                    threshold: activeDropbox.quorumThreshold ?? "?",
+                    count: activeDropbox.recipients?.length ?? "?",
+                  })}
                 </Badge>
               ) : activeDropbox.isTeam && activeDropbox.recipients ? (
                 <Badge variant="neutral" size="sm">
-                  Shared with {activeDropbox.recipients.length} team{" "}
-                  {activeDropbox.recipients.length === 1 ? "member" : "members"}
+                  {formatRecipientMessage(
+                    activeDropbox.recipients.length === 1
+                      ? d.teamSharedSingle
+                      : d.teamSharedPlural,
+                    { count: activeDropbox.recipients.length },
+                  )}
                 </Badge>
               ) : null}
             </div>
@@ -137,13 +152,11 @@ export function PublicDropboxUploader({
             </h1>
 
             <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-              No account needed. Select files or scan pages below — everything
-              is protected directly inside your browser before it uploads. Up
-              to{" "}
+              {d.introBeforeLimit}{" "}
               <span className="font-medium text-fg">
                 {formatBytes(activeDropbox.maxSizeBytes)}
               </span>
-              .
+              {d.introAfterLimit}
             </p>
           </div>
 
@@ -153,7 +166,7 @@ export function PublicDropboxUploader({
             size="sm"
             onClick={() => uploader.openQrForSlot()}
           >
-            Scan with phone
+            {t.common.scanWithPhone}
           </Button>
         </div>
 
@@ -183,7 +196,7 @@ export function PublicDropboxUploader({
         {uploader.intakeFields.length > 0 && (
           <div className="space-y-4 rounded-xl border border-border bg-surface-subtle p-4">
             <p className="text-xs font-semibold text-fg-secondary">
-              Questions from the sender (protected end-to-end)
+              {d.intakeHeading}
             </p>
             {uploader.intakeFields.map((field) => {
               const inputId = `intake-${field.key}`;
@@ -234,8 +247,10 @@ export function PublicDropboxUploader({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-fg-secondary">
               {uploader.selectedSlot
-                ? `Files for "${uploader.selectedSlot.label}"`
-                : "Select or scan files to encrypt"}
+                ? formatRecipientMessage(d.filesForSlot, {
+                    label: uploader.selectedSlot.label,
+                  })
+                : d.selectFilesToEncrypt}
             </span>
             <Button
               type="button"
@@ -247,7 +262,7 @@ export function PublicDropboxUploader({
               }
               onClick={() => uploader.setShowCaptureModal(true)}
             >
-              Take photo / scan pages
+              {t.common.takePhotoScan}
             </Button>
           </div>
 
@@ -263,7 +278,7 @@ export function PublicDropboxUploader({
               uploader.setErrorMessage(null);
             }}
             onValidationError={(msg) => uploader.setErrorMessage(msg)}
-            caption="Encrypted in 5 MiB chunks directly in browser RAM (single file or up to 50 bundled files)"
+            caption={d.dropzoneCaption}
           />
 
           {uploader.selectedFiles.length > 0 &&
@@ -277,13 +292,20 @@ export function PublicDropboxUploader({
                 <div className="space-y-2">
                   <p>
                     {uploader.selectedSlot.strictExtensions
-                      ? `This document slot requires ${uploader.acceptedSlotExtensions.map((e) => `.${e}`).join(", ")} files. Please replace: ${uploader.extensionCheck.mismatched.map((f) => f.name).join(", ")}.`
-                      : `Expected ${uploader.acceptedSlotExtensions.map((e) => `.${e}`).join(", ")} for "${uploader.selectedSlot.label}". Selected file(s) may not match: ${uploader.extensionCheck.mismatched.map((f) => f.name).join(", ")}.`}
+                      ? formatRecipientMessage(d.strictMismatchError, {
+                          extensions: formattedExtList,
+                          files: mismatchedNames,
+                        })
+                      : formatRecipientMessage(d.softMismatchWarning, {
+                          extensions: formattedExtList,
+                          label: uploader.selectedSlot.label,
+                          files: mismatchedNames,
+                        })}
                   </p>
                   {!uploader.selectedSlot.strictExtensions && (
                     <Checkbox
                       id="dropbox-format-override"
-                      label="Upload anyway despite format mismatch"
+                      label={d.overrideFormatMismatch}
                       checked={uploader.allowFormatMismatchOverride}
                       onChange={(e) =>
                         uploader.setAllowFormatMismatchOverride(
@@ -325,7 +347,7 @@ export function PublicDropboxUploader({
                   disabled={uploader.isUploading}
                   onClick={() => void uploader.handleRetryRemainingUpload()}
                 >
-                  Retry remaining chunks
+                  {t.common.retryRemainingChunks}
                 </Button>
               ) : undefined
             }
@@ -337,14 +359,14 @@ export function PublicDropboxUploader({
         <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
             <ShieldIcon className="h-3.5 w-3.5 text-accent" />
-            <span>Files auto-delete 24h after receipt</span>
+            <span>{d.autoDeleteNotice}</span>
           </span>
           <Button
             type="submit"
             variant="primary"
             size="lg"
             loading={uploader.isUploading}
-            loadingLabel="Encrypting & uploading..."
+            loadingLabel={d.encryptingUploading}
             disabled={
               uploader.selectedFiles.length === 0 ||
               uploader.isUploading ||
@@ -354,21 +376,26 @@ export function PublicDropboxUploader({
             className="w-full sm:w-auto"
           >
             {uploader.selectedSlot
-              ? `Send files for "${uploader.selectedSlot.label}"`
-              : "Send files securely"}
+              ? formatRecipientMessage(d.submitForSlot, {
+                  label: uploader.selectedSlot.label,
+                })
+              : d.submitGeneral}
           </Button>
         </div>
 
         <SecurityDetailsDisclosure
-          title="How this is protected"
-          summaryHint="Technical details"
+          title={t.common.howProtected}
+          summaryHint={t.common.technicalDetails}
           items={[
-            { label: "Upload portal ID", value: activeDropbox.id, mono: true },
+            { label: t.common.uploadPortalId, value: activeDropbox.id, mono: true },
             {
-              label: "Encryption",
+              label: t.common.encryption,
               value: uploader.isQuorum
-                ? `X25519 + ${activeDropbox.quorumThreshold}-of-${activeDropbox.recipients?.length ?? "?"} team approval threshold`
-                : "End-to-end X25519 + AES-256-GCM (5 MiB chunks)",
+                ? formatRecipientMessage(d.encryptionQuorum, {
+                    threshold: activeDropbox.quorumThreshold ?? "?",
+                    count: activeDropbox.recipients?.length ?? "?",
+                  })
+                : d.encryptionStandard,
             },
           ]}
         />
@@ -377,10 +404,9 @@ export function PublicDropboxUploader({
       <PhoneScanQrModal
         isOpen={uploader.qrModalTarget !== null}
         onClose={() => uploader.setQrModalTarget(null)}
-        title={uploader.qrModalTarget?.title ?? "Scan with phone"}
+        title={uploader.qrModalTarget?.title ?? d.qrDefaultTitle}
         description={
-          uploader.qrModalTarget?.description ??
-          "Scan this QR code with your phone camera."
+          uploader.qrModalTarget?.description ?? d.qrDefaultDescription
         }
         targetUrl={uploader.qrModalTarget?.url ?? ""}
       />
@@ -391,8 +417,10 @@ export function PublicDropboxUploader({
         maxBytes={activeDropbox.maxSizeBytes}
         title={
           uploader.selectedSlot
-            ? `Capture pages for "${uploader.selectedSlot.label}"`
-            : "Scan or photograph document pages"
+            ? formatRecipientMessage(d.captureForSlotTitle, {
+                label: uploader.selectedSlot.label,
+              })
+            : d.captureGeneralTitle
         }
         onConfirmFiles={(capturedFiles) => {
           uploader.setSelectedFiles((prev) =>

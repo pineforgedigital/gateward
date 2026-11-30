@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
+  Badge,
   Button,
   buttonStyles,
   Card,
@@ -43,6 +44,12 @@ export function OnboardingChecklist({
     status.passkeyEnrolled,
     status.firstTransferSent,
   ].filter(Boolean).length;
+
+  const nextStepKey = !status.emergencyKitSaved
+    ? "kit"
+    : !status.passkeyEnrolled
+      ? "passkey"
+      : "transfer";
 
   async function handleDismiss() {
     setBusy(true);
@@ -92,90 +99,166 @@ export function OnboardingChecklist({
         </button>
       </CardHeader>
 
-      <CardContent className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className="flex flex-col justify-between rounded-xl border border-border bg-canvas p-4">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-              <CheckCircleIcon
-                className={`h-4 w-4 shrink-0 ${
-                  status.emergencyKitSaved ? "text-success" : "text-muted"
-                }`}
-              />
-              <span>Save Emergency Kit</span>
+      <CardContent className="mt-4 space-y-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div
+            className={`flex flex-col justify-between rounded-xl border bg-canvas p-4 ${
+              nextStepKey === "kit" ? "border-accent/50" : "border-border"
+            }`}
+          >
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                  <CheckCircleIcon
+                    className={`h-4 w-4 shrink-0 ${
+                      status.emergencyKitSaved ? "text-success" : "text-muted"
+                    }`}
+                  />
+                  <span>Save Emergency Kit</span>
+                </div>
+                {nextStepKey === "kit" && (
+                  <Badge variant="accent" size="sm">
+                    Next step
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                Back up your 256-bit Recovery Key offline or print a fresh copy.
+              </p>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-              Back up your 256-bit Recovery Key offline or print a fresh copy.
-            </p>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link
-              href="/app/settings?tab=security"
-              className={buttonStyles({ variant: "secondary", size: "sm" })}
-            >
-              {status.emergencyKitSaved ? "View options" : "Open Recovery Kit"}
-            </Link>
-            {!status.emergencyKitSaved && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleMarkKitSaved()}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                href="/app/settings?tab=security"
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
               >
-                Already saved
-              </Button>
-            )}
+                {status.emergencyKitSaved ? "View options" : "Open Recovery Kit"}
+              </Link>
+              {!status.emergencyKitSaved && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void handleMarkKitSaved()}
+                >
+                  Already saved
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div
+            className={`flex flex-col justify-between rounded-xl border bg-canvas p-4 ${
+              nextStepKey === "passkey" ? "border-accent/50" : "border-border"
+            }`}
+          >
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                  <CheckCircleIcon
+                    className={`h-4 w-4 shrink-0 ${
+                      status.passkeyEnrolled ? "text-success" : "text-muted"
+                    }`}
+                  />
+                  <span>Enable Passkey / Touch ID</span>
+                </div>
+                {nextStepKey === "passkey" && (
+                  <Badge variant="accent" size="sm">
+                    Next step
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                Sign in and unlock your vault keys with biometrics or hardware
+                keys.
+              </p>
+            </div>
+            <div className="mt-3">
+              <Link
+                href="/app/settings?tab=passkeys"
+                className={buttonStyles({ variant: "secondary", size: "sm" })}
+              >
+                {status.passkeyEnrolled ? "Manage Passkeys" : "Add Passkey"}
+              </Link>
+            </div>
+          </div>
+
+          <div
+            className={`flex flex-col justify-between rounded-xl border bg-canvas p-4 ${
+              nextStepKey === "transfer" ? "border-accent/50" : "border-border"
+            }`}
+          >
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                  <CheckCircleIcon
+                    className={`h-4 w-4 shrink-0 ${
+                      status.firstTransferSent ? "text-success" : "text-muted"
+                    }`}
+                  />
+                  <span>Send First Encrypted Transfer</span>
+                </div>
+                {nextStepKey === "transfer" && (
+                  <Badge variant="accent" size="sm">
+                    Next step
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                Encrypt a file or note in your browser with auto-shredding rules.
+              </p>
+            </div>
+            <div className="mt-3">
+              <Link
+                href="/app/send"
+                className={buttonStyles({
+                  variant: status.firstTransferSent ? "secondary" : "primary",
+                  size: "sm",
+                })}
+              >
+                {status.firstTransferSent ? "Send another" : "New Transfer"}
+              </Link>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-xl border border-border bg-canvas p-4">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-              <CheckCircleIcon
-                className={`h-4 w-4 shrink-0 ${
-                  status.passkeyEnrolled ? "text-success" : "text-muted"
-                }`}
-              />
-              <span>Enable Passkey / Touch ID</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-              Sign in and unlock your vault keys with biometrics or hardware
-              keys.
-            </p>
-          </div>
-          <div className="mt-3">
+        <div className="rounded-xl border border-border bg-surface-subtle p-3.5">
+          <p className="text-xs font-semibold text-fg">
+            Or start in 10 seconds with another workflow
+          </p>
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
             <Link
-              href="/app/settings?tab=passkeys"
-              className={buttonStyles({ variant: "secondary", size: "sm" })}
+              href="/app/dropboxes?tab=templates"
+              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong hover:bg-canvas"
             >
-              {status.passkeyEnrolled ? "Manage Passkeys" : "Add Passkey"}
+              <span className="block font-semibold text-fg">
+                Collect client documents
+              </span>
+              <span className="mt-0.5 block text-muted">
+                Launch a checklist dropbox from a starter pack
+              </span>
             </Link>
-          </div>
-        </div>
-
-        <div className="flex flex-col justify-between rounded-xl border border-border bg-canvas p-4">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-              <CheckCircleIcon
-                className={`h-4 w-4 shrink-0 ${
-                  status.firstTransferSent ? "text-success" : "text-muted"
-                }`}
-              />
-              <span>Send First Encrypted Transfer</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-              Encrypt a file or note in your browser with auto-shredding rules.
-            </p>
-          </div>
-          <div className="mt-3">
             <Link
-              href="/app/send"
-              className={buttonStyles({
-                variant: status.firstTransferSent ? "secondary" : "primary",
-                size: "sm",
-              })}
+              href="/app/rooms"
+              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong hover:bg-canvas"
             >
-              {status.firstTransferSent ? "Send another" : "New Transfer"}
+              <span className="block font-semibold text-fg">
+                Start an Exchange Room
+              </span>
+              <span className="mt-0.5 block text-muted">
+                Two-way encrypted space for back-and-forth handoffs
+              </span>
+            </Link>
+            <Link
+              href="/app/matters"
+              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong hover:bg-canvas"
+            >
+              <span className="block font-semibold text-fg">
+                Organize Client Matters
+              </span>
+              <span className="mt-0.5 block text-muted">
+                Group transfers, dropboxes, and rooms under one shred lifecycle
+              </span>
             </Link>
           </div>
         </div>

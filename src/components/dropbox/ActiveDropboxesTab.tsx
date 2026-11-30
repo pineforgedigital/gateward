@@ -30,6 +30,7 @@ interface ActiveDropboxesTabProps {
   onUpdateChase?: (dropboxId: string, action: "pause" | "resume" | "cancel") => void;
   onCopyError: (msg: string) => void;
   onSwitchToInbound: () => void;
+  onOpenTemplates?: () => void;
 }
 
 const SLOT_STATUS_BADGE: Record<
@@ -55,6 +56,7 @@ export function ActiveDropboxesTab({
   onUpdateChase,
   onCopyError,
   onSwitchToInbound,
+  onOpenTemplates,
 }: ActiveDropboxesTabProps) {
   const [expandedBoxId, setExpandedBoxId] = useState<string | null>(null);
   if (dropboxes.length === 0) {
@@ -62,7 +64,19 @@ export function ActiveDropboxesTab({
       <EmptyState
         icon={<InboxIcon className="h-5 w-5" />}
         title="No file requests created yet"
-        description="Create a file request above to collect documents from clients without requiring them to sign in."
+        description="Create a file request above or start in 10 seconds from a Tax, Legal, or Vendor starter template pack so clients can upload documents without an account."
+        action={
+          onOpenTemplates ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onOpenTemplates}
+            >
+              Browse starter template packs
+            </Button>
+          ) : undefined
+        }
       />
     );
   }

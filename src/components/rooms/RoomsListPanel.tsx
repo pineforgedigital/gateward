@@ -40,7 +40,7 @@ export function RoomsListPanel({
         <EmptyState
           icon={<MessageSquareLockIcon className="h-5 w-5" />}
           title="No exchange rooms yet"
-          description="Create a room above to share files and notes privately with a client."
+          description="Create an Exchange Room above when you and a client need a temporary two-way space to trade notes and files back and forth without creating client accounts."
         />
       ) : (
         <div className="space-y-2.5">

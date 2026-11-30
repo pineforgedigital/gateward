@@ -143,6 +143,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             role={item.variant === "error" ? "alert" : "status"}
+            aria-atomic="true"
             className={`pointer-events-auto flex items-start justify-between gap-3 rounded-xl border bg-surface p-4 text-xs gw-shadow-elevated ${TOAST_BORDER[item.variant]}`}
           >
             <div className="flex min-w-0 items-start gap-2.5">

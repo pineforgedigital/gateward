@@ -7,6 +7,7 @@ export interface ProgressBarProps {
   max?: number;
   indeterminate?: boolean;
   variant?: ProgressBarVariant;
+  live?: "off" | "polite";
   className?: string;
 }
 
@@ -23,6 +24,7 @@ export function ProgressBar({
   max = 100,
   indeterminate = false,
   variant = "accent",
+  live = "off",
   className = "",
 }: ProgressBarProps) {
   const safeMax = max > 0 ? max : 100;
@@ -35,7 +37,11 @@ export function ProgressBar({
 
   return (
     <div className={`space-y-1.5 ${className}`}>
-      <div className="flex items-center justify-between gap-2 text-xs">
+      <div
+        role={live === "polite" ? "status" : undefined}
+        aria-live={live === "polite" ? "polite" : undefined}
+        className="flex items-center justify-between gap-2 text-xs"
+      >
         <span className="font-medium text-fg-secondary">{label}</span>
         {computedDetail ? (
           <span className="font-mono text-[11px] text-muted">

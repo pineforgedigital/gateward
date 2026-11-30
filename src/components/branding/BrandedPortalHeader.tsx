@@ -1,18 +1,27 @@
+"use client";
+
+import type { ReactNode } from "react";
 import Link from "next/link";
+import { useOptionalRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { Badge, ShieldIcon } from "@/components/ui";
+import { formatRecipientMessage, RECIPIENT_MESSAGES } from "@/lib/i18n/recipient";
 import type { BrandingConfig } from "@/lib/settings/branding";
 
 interface BrandedPortalHeaderProps {
   branding: BrandingConfig | null;
   badgeLabel: string;
   customHostname?: string | null;
+  rightSlot?: ReactNode;
 }
 
 export function BrandedPortalHeader({
   branding,
   badgeLabel,
   customHostname = null,
+  rightSlot,
 }: BrandedPortalHeaderProps) {
+  const localeCtx = useOptionalRecipientLocale();
+  const t = localeCtx?.t ?? RECIPIENT_MESSAGES.en;
   const hasCustomIdentity = Boolean(
     branding && (branding.orgName || branding.brandLogoUrl),
   );
@@ -28,8 +37,10 @@ export function BrandedPortalHeader({
                 src={branding.brandLogoUrl}
                 alt={
                   branding.orgName
-                    ? `${branding.orgName} logo`
-                    : "Organization logo"
+                    ? formatRecipientMessage(t.shell.orgLogoAlt, {
+                        orgName: branding.orgName,
+                      })
+                    : t.shell.orgLogoAltFallback
                 }
                 className="h-9 w-auto max-w-[140px] shrink-0 rounded-lg border border-border bg-surface object-contain p-1 shadow-2xs"
               />
@@ -42,10 +53,11 @@ export function BrandedPortalHeader({
 
           <div className="min-w-0">
             <p className="truncate font-display text-sm font-semibold tracking-tight text-fg">
-              {branding.orgName ?? "Encrypted Transfer"}
+              {branding.orgName ?? t.shell.encryptedTransferFallback}
             </p>
             <p className="text-[11px] text-muted">
-              Secured by <span className="font-medium text-accent">Gateward</span>
+              {t.shell.securedBy}{" "}
+              <span className="font-medium text-accent">Gateward</span>
             </p>
           </div>
         </div>
@@ -63,12 +75,15 @@ export function BrandedPortalHeader({
       <div className="flex flex-wrap items-center gap-2">
         {customHostname && (
           <Badge variant="info" size="sm" dot>
-            Verified domain · {customHostname}
+            {formatRecipientMessage(t.shell.verifiedDomain, {
+              hostname: customHostname,
+            })}
           </Badge>
         )}
         <Badge variant="neutral" size="sm">
           {badgeLabel}
         </Badge>
+        {rightSlot}
       </div>
     </header>
   );

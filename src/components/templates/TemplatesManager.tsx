@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   AlertBanner,
@@ -95,6 +96,7 @@ export function TemplatesManager({
   onTemplatesChanged,
   onUseTemplate,
 }: TemplatesManagerProps) {
+  const router = useRouter();
   const [templates, setTemplates] = useState<readonly RequestTemplateItem[]>(
     initialTemplates,
   );
@@ -241,9 +243,14 @@ export function TemplatesManager({
     }
   }
 
-  async function handleClonePreset(preset: StarterTemplatePreset) {
+  async function handleClonePreset(
+    preset: StarterTemplatePreset,
+    launchAfter = false,
+  ) {
     if (busyKey) return;
-    setBusyKey(`preset-${preset.slug}`);
+    setBusyKey(
+      launchAfter ? `preset-use-${preset.slug}` : `preset-${preset.slug}`,
+    );
     setErrorMsg(null);
     setUpgradeNotice(null);
 
@@ -259,6 +266,13 @@ export function TemplatesManager({
           default_ttl_seconds: preset.default_ttl_seconds,
           require_pin: preset.require_pin,
           burn_after_view: preset.burn_after_view,
+          ...(preset.require_attestation ? { require_attestation: true } : {}),
+          ...(preset.required_attestation_count
+            ? {
+                required_attestation_count: preset.required_attestation_count,
+              }
+            : {}),
+          ...(preset.watermark_preview ? { watermark_preview: true } : {}),
           ...(preset.max_downloads !== null
             ? { max_downloads: preset.max_downloads }
             : {}),
@@ -292,7 +306,16 @@ export function TemplatesManager({
         throw new Error(payload?.error ?? "Failed to save starter preset.");
       }
 
-      updateTemplates([payload.template, ...templates]);
+      const nextList = [payload.template, ...templates];
+      updateTemplates(nextList);
+
+      if (launchAfter) {
+        if (onUseTemplate && payload.template.target_kind === defaultTargetKind) {
+          onUseTemplate(payload.template);
+        } else {
+          router.push(buildTemplateLaunchHref(payload.template, activeMatterId));
+        }
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to save starter preset.",
@@ -745,51 +768,94 @@ export function TemplatesManager({
 
       <Card>
         <CardHeader>
-          <CardTitle>Starter Blueprints</CardTitle>
+          <CardTitle>One-click starter template packs</CardTitle>
           <CardDescription>
-            Clone vetted B2B workflow defaults into your Personal or Team
-            template library in one click.
+            Launch pre-built tax, legal, vendor, and credential workflows with
+            guided client instructions, file format hints, and browser-only
+            auto-rename rules in 10 seconds.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 md:grid-cols-2">
-            {STARTER_TEMPLATE_PRESETS.map((preset) => (
-              <div
-                key={preset.slug}
-                className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface-subtle p-4"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-semibold text-fg">
-                      {preset.name}
-                    </span>
-                    <Badge variant="info" size="sm">
-                      {TARGET_LABEL[preset.target_kind]}
-                    </Badge>
-                    <Badge variant="neutral" size="sm">
-                      {CATEGORY_LABEL[preset.category]}
-                    </Badge>
+            {STARTER_TEMPLATE_PRESETS.map((preset) => {
+              const alreadySaved = templates.some(
+                (t) =>
+                  t.name === preset.name &&
+                  t.target_kind === preset.target_kind,
+              );
+              const hasFormatHints = preset.checklist_slots.some(
+                (s) => s.accepted_extensions && s.accepted_extensions.length > 0,
+              );
+              const hasAutoRename = preset.checklist_slots.some(
+                (s) => Boolean(s.rename_pattern),
+              );
+
+              return (
+                <div
+                  key={preset.slug}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-semibold text-fg">
+                        {preset.name}
+                      </span>
+                      <Badge variant="info" size="sm">
+                        {TARGET_LABEL[preset.target_kind]}
+                      </Badge>
+                      <Badge variant="neutral" size="sm">
+                        {CATEGORY_LABEL[preset.category]}
+                      </Badge>
+                      {alreadySaved && (
+                        <Badge variant="success" size="sm">
+                          In library
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs leading-relaxed text-fg-secondary">
+                      {preset.description}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] text-muted">
+                      <span>TTL {formatTtlShort(preset.default_ttl_seconds)}</span>
+                      {preset.require_pin && <span>· PIN required</span>}
+                      {preset.burn_after_view && <span>· Burn after view</span>}
+                      {preset.watermark_preview && (
+                        <span>· Watermarked preview</span>
+                      )}
+                      {preset.checklist_slots.length > 0 && (
+                        <span>
+                          · {preset.checklist_slots.length} guided slots
+                        </span>
+                      )}
+                      {hasFormatHints && <span>· Format hints</span>}
+                      {hasAutoRename && <span>· Auto-rename</span>}
+                    </div>
                   </div>
-                  <p className="text-xs text-muted">{preset.description}</p>
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={busyKey === `preset-${preset.slug}`}
+                      disabled={busyKey !== null}
+                      onClick={() => void handleClonePreset(preset, false)}
+                    >
+                      Add to Library
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      loading={busyKey === `preset-use-${preset.slug}`}
+                      disabled={busyKey !== null}
+                      onClick={() => void handleClonePreset(preset, true)}
+                    >
+                      Add &amp; Use
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] text-muted">
-                    TTL {formatTtlShort(preset.default_ttl_seconds)}
-                    {preset.require_pin ? " · PIN" : ""}
-                    {preset.burn_after_view ? " · Burn" : ""}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    loading={busyKey === `preset-${preset.slug}`}
-                    onClick={() => void handleClonePreset(preset)}
-                  >
-                    Clone to Library
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </CardContent>
       </Card>

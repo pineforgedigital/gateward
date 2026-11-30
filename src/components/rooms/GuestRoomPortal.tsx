@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
 import { RequestNewLinkHelper } from "@/components/shared/RequestNewLinkHelper";
@@ -36,6 +37,7 @@ import {
   sanitizeBundleFilename,
 } from "@/lib/crypto";
 import { buildPowHeaders } from "@/lib/security/pow-client";
+import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import { formatBytes } from "@/lib/transfers/format";
 import {
   fetchChunkWithRetry,
@@ -90,6 +92,8 @@ export function GuestRoomPortal({
   pinSaltB64,
   expiresAtIso,
 }: GuestRoomPortalProps) {
+  const { t } = useRecipientLocale();
+  const r = t.room;
   const [fragmentKey, setFragmentKey] = useState<Uint8Array<ArrayBuffer> | null>(
     null,
   );
@@ -622,14 +626,13 @@ export function GuestRoomPortal({
     return (
       <Card padding="lg" className="space-y-4">
         <Badge variant="neutral" size="sm">
-          Room unavailable
+          {r.unavailableBadge}
         </Badge>
         <h1 className="text-xl font-semibold text-fg">
-          This exchange room is no longer available
+          {r.unavailableHeading}
         </h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
-          This private room has closed. It may have reached its scheduled
-          expiration time or been permanently deleted by the host.
+          {r.unavailableBody}
         </p>
         <RequestNewLinkHelper
           kind="room"
@@ -644,18 +647,15 @@ export function GuestRoomPortal({
     return (
       <Card variant="warning" padding="lg" className="space-y-4">
         <Badge variant="warning" size="sm">
-          Incomplete link
+          {r.incompleteBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">
-          Room encryption key missing from link
-        </h1>
+        <h1 className="text-xl font-semibold text-fg">{r.missingKeyHeading}</h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
-          Some messaging apps trim everything after the{" "}
+          {r.missingKeyBeforeHash}{" "}
           <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
             #
           </code>{" "}
-          symbol. Because Gateward never receives the room key, this page cannot
-          unlock notes or files without the complete link.
+          {r.missingKeyAfterHash}
         </p>
         <RequestNewLinkHelper
           kind="room"
@@ -671,17 +671,13 @@ export function GuestRoomPortal({
       <Card padding="lg" className="space-y-5">
         <div>
           <Badge variant="accent" size="sm" dot>
-            Private exchange room
+            {r.headerBadge}
           </Badge>
           <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
-            {pinRequired
-              ? "Enter access PIN to open room"
-              : "Opening private exchange room..."}
+            {pinRequired ? r.pinGateHeading : r.openingHeading}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-            {pinRequired
-              ? "Enter the PIN shared by the host to unlock messages and files (5 incorrect attempts close this room)."
-              : "Everything unlocks right inside your browser."}
+            {pinRequired ? r.pinGateSubtitle : r.openingSubtitle}
           </p>
         </div>
 
@@ -709,12 +705,12 @@ export function GuestRoomPortal({
               <Input
                 id="guest-room-pin"
                 type="password"
-                label="Access PIN"
+                label={r.pinLabel}
                 required
                 monospace
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter room PIN"
+                placeholder={r.pinPlaceholder}
               />
             </div>
             <Button
@@ -723,22 +719,22 @@ export function GuestRoomPortal({
               size="lg"
               className="w-full sm:w-auto"
               loading={isBusy}
-              loadingLabel="Opening room..."
+              loadingLabel={r.openingButtonLabel}
               leftIcon={<UnlockIcon className="h-4 w-4" />}
             >
-              Enter exchange room
+              {r.enterRoomButton}
             </Button>
           </form>
         )}
 
         <SecurityDetailsDisclosure
-          title="How this is protected"
-          summaryHint="Technical details"
+          title={t.common.howProtected}
+          summaryHint={t.common.technicalDetails}
           items={[
-            { label: "Room ID", value: roomId, mono: true },
+            { label: t.common.roomId, value: roomId, mono: true },
             {
-              label: "Encryption",
-              value: "End-to-end AES-256-GCM with browser URL #fragment key",
+              label: t.common.encryption,
+              value: r.encryptionGateValue,
             },
           ]}
         />
@@ -752,12 +748,12 @@ export function GuestRoomPortal({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="accent" size="sm" dot>
-              Private exchange room
+              {r.headerBadge}
             </Badge>
             {pinRequired && (
               <Badge variant="info" size="sm">
                 <LockIcon className="mr-1 inline h-3 w-3" />
-                PIN verified
+                {r.pinVerifiedBadge}
               </Badge>
             )}
           </div>
@@ -782,10 +778,10 @@ export function GuestRoomPortal({
               }
             }}
           >
-            Scan with phone
+            {t.common.scanWithPhone}
           </Button>
           <div className="text-right text-[11px] text-muted">
-            <p className="font-medium">Closes automatically</p>
+            <p className="font-medium">{r.closesAutomatically}</p>
             <p className="mt-0.5 text-fg-secondary">
               {new Date(expiresAtIso).toLocaleString()}
             </p>
@@ -808,14 +804,13 @@ export function GuestRoomPortal({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-fg-secondary">
-            Shared notes &amp; files ({items.length})
+            {formatRecipientMessage(r.sharedHeading, { count: items.length })}
           </p>
         </div>
 
         {items.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle px-4 py-6 text-center text-xs text-muted">
-            No messages or files yet. Send a private note or upload a file
-            below.
+            {r.emptyItems}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -834,10 +829,11 @@ export function GuestRoomPortal({
                       variant={item.authorRole === "host" ? "neutral" : "accent"}
                       size="sm"
                     >
-                      {item.authorRole === "host" ? "Host" : "Guest"}
+                      {item.authorRole === "host" ? r.hostBadge : r.guestBadge}
                     </Badge>
                     <span className="text-[11px] text-muted">
-                      #{item.seq} · {item.kind === "file" ? "File" : "Note"} ·{" "}
+                      #{item.seq} ·{" "}
+                      {item.kind === "file" ? r.fileLabel : r.noteLabel} ·{" "}
                       {formatBytes(item.originalSizeBytes)}
                     </span>
                   </div>
@@ -863,7 +859,7 @@ export function GuestRoomPortal({
                     onClick={() => void handleDownloadFile(item)}
                     leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                   >
-                    Download
+                    {t.common.download}
                   </Button>
                 )}
               </div>
@@ -880,10 +876,10 @@ export function GuestRoomPortal({
           <Input
             id="guest-room-note"
             type="text"
-            label="Send a private note"
+            label={r.sendNoteLabel}
             value={noteInput}
             onChange={(e) => setNoteInput(e.target.value)}
-            placeholder="Write a note..."
+            placeholder={r.sendNotePlaceholder}
           />
         </div>
         <Button
@@ -894,7 +890,7 @@ export function GuestRoomPortal({
           disabled={isBusy || !noteInput.trim()}
           leftIcon={<SendIcon className="h-3.5 w-3.5" />}
         >
-          Send note
+          {r.sendNoteButton}
         </Button>
       </form>
 
@@ -904,7 +900,7 @@ export function GuestRoomPortal({
             htmlFor="guest-room-file-input"
             className="block text-xs font-medium text-fg-secondary"
           >
-            Share a file privately
+            {r.shareFileLabel}
           </label>
           <input
             id="guest-room-file-input"
@@ -922,7 +918,7 @@ export function GuestRoomPortal({
             disabled={isBusy}
             onClick={() => setShowCaptureModal(true)}
           >
-            Take photo / scan pages
+            {t.common.takePhotoScan}
           </Button>
           <Button
             type="button"
@@ -931,19 +927,19 @@ export function GuestRoomPortal({
             disabled={isBusy || !selectedFile}
             onClick={() => void handleUploadFile()}
           >
-            Upload file
+            {r.uploadFileButton}
           </Button>
         </div>
       </div>
 
       <SecurityDetailsDisclosure
-        title="How this is protected"
-        summaryHint="Technical details"
+        title={t.common.howProtected}
+        summaryHint={t.common.technicalDetails}
         items={[
-          { label: "Room ID", value: roomId, mono: true },
+          { label: t.common.roomId, value: roomId, mono: true },
           {
-            label: "Encryption",
-            value: "End-to-end AES-256-GCM (5 MiB chunks, #fragment key)",
+            label: t.common.encryption,
+            value: r.encryptionActiveValue,
           },
         ]}
       />
@@ -951,8 +947,8 @@ export function GuestRoomPortal({
       <PhoneScanQrModal
         isOpen={showQrModal}
         onClose={() => setShowQrModal(false)}
-        title="Open this Exchange Room on your phone"
-        description="Scan to jump straight into this encrypted room on your phone camera and scan pages directly."
+        title={r.qrTitle}
+        description={r.qrDescription}
         targetUrl={qrUrl}
         hasSecretFragment
       />
@@ -961,7 +957,7 @@ export function GuestRoomPortal({
         isOpen={showCaptureModal}
         onClose={() => setShowCaptureModal(false)}
         maxBytes={100 * 1024 * 1024}
-        title="Scan pages directly into Exchange Room"
+        title={r.captureTitle}
         onConfirmFiles={(captured) => {
           void handleUploadFiles(captured);
         }}

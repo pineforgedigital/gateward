@@ -30,7 +30,7 @@ export function ContactsPairingTab({
       <EmptyState
         icon={<UsersIcon className="h-5 w-5" />}
         title="No accepted contacts yet"
-        description="Send a pairing request above or accept an incoming request to exchange X25519 encrypted drops."
+        description="Pair with recurring clients or teammates above to verify X25519 key fingerprints once and send zero-knowledge Direct Drops anytime without sharing new link secrets."
       />
     );
   }

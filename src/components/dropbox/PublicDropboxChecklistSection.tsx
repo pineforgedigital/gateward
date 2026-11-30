@@ -1,20 +1,12 @@
 "use client";
 
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { AlertBanner, Badge, Button } from "@/components/ui";
 import type {
   ChecklistSlotStatus,
   DropboxChecklistSlotPublic,
 } from "@/lib/dropboxes/validation";
-
-const PUBLIC_SLOT_BADGE: Record<
-  ChecklistSlotStatus,
-  { variant: "neutral" | "info" | "success" | "warning"; label: string }
-> = {
-  pending: { variant: "neutral", label: "Needed" },
-  submitted: { variant: "info", label: "Uploaded" },
-  approved: { variant: "success", label: "Approved" },
-  replacement_requested: { variant: "warning", label: "Replacement requested" },
-};
+import { formatRecipientMessage } from "@/lib/i18n/recipient";
 
 interface PublicDropboxChecklistSectionProps {
   slots: readonly DropboxChecklistSlotPublic[];
@@ -41,28 +33,49 @@ export function PublicDropboxChecklistSection({
   onTakePhotoForSlot,
   onOpenQrForSlot,
 }: PublicDropboxChecklistSectionProps) {
+  const { t } = useRecipientLocale();
+  const d = t.dropbox;
+
+  const badgeMeta: Record<
+    ChecklistSlotStatus,
+    { variant: "neutral" | "info" | "success" | "warning"; label: string }
+  > = {
+    pending: { variant: "neutral", label: d.slotStatusNeeded },
+    submitted: { variant: "info", label: d.slotStatusUploaded },
+    approved: { variant: "success", label: d.slotStatusApproved },
+    replacement_requested: {
+      variant: "warning",
+      label: d.slotStatusReplacement,
+    },
+  };
+
   return (
     <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-fg">
-            Requested documents checklist
+            {d.checklistHeading}
           </h2>
           <p className="text-xs text-muted">
-            {submittedOrApprovedCount} of {slots.length} uploaded ·{" "}
-            {approvedSlotCount} of {slots.length} approved
+            {formatRecipientMessage(d.checklistCounts, {
+              uploaded: submittedOrApprovedCount,
+              approved: approvedSlotCount,
+              total: slots.length,
+            })}
           </p>
         </div>
         {selectedSlot && (
           <Badge variant="accent" size="sm">
-            Selected: {selectedSlot.label}
+            {formatRecipientMessage(d.checklistSelected, {
+              label: selectedSlot.label,
+            })}
           </Badge>
         )}
       </div>
 
       <div className="space-y-2">
         {slots.map((slot) => {
-          const badge = PUBLIC_SLOT_BADGE[slot.status];
+          const badge = badgeMeta[slot.status];
           const isSelected = selectedSlotId === slot.id;
           const canSelect =
             slot.status !== "approved" &&
@@ -87,14 +100,17 @@ export function PublicDropboxChecklistSection({
                       {badge.label}
                     </Badge>
                     <Badge size="sm" variant="neutral">
-                      {slot.required ? "Required" : "Optional"}
+                      {slot.required ? d.slotRequired : d.slotOptional}
                     </Badge>
                     {slot.acceptedExtensions &&
                       slot.acceptedExtensions.length > 0 && (
                         <Badge size="sm" variant="info">
-                          Accepted:{" "}
-                          {slot.acceptedExtensions.map((e) => `.${e}`).join(", ")}
-                          {slot.strictExtensions ? " (required)" : ""}
+                          {formatRecipientMessage(d.slotAccepted, {
+                            extensions: slot.acceptedExtensions
+                              .map((e) => `.${e}`)
+                              .join(", "),
+                          })}
+                          {slot.strictExtensions ? d.slotAcceptedStrict : ""}
                         </Badge>
                       )}
                   </div>
@@ -111,7 +127,9 @@ export function PublicDropboxChecklistSection({
                   {slot.status === "replacement_requested" &&
                     slot.reviewNote && (
                       <AlertBanner variant="warning" className="mt-2">
-                        Staff note: {slot.reviewNote}
+                        {formatRecipientMessage(d.staffNotePrefix, {
+                          note: slot.reviewNote,
+                        })}
                       </AlertBanner>
                     )}
                 </div>
@@ -125,12 +143,12 @@ export function PublicDropboxChecklistSection({
                     onClick={() => onSelectSlot(slot.id)}
                   >
                     {slot.status === "approved"
-                      ? "Approved"
+                      ? d.slotStatusApproved
                       : isSelected
-                        ? "Selected for upload"
+                        ? d.selectedForUpload
                         : slot.status === "replacement_requested"
-                          ? "Upload replacement"
-                          : "Select slot"}
+                          ? d.uploadReplacement
+                          : d.selectSlot}
                   </Button>
                   {canSelect && (
                     <>
@@ -141,7 +159,7 @@ export function PublicDropboxChecklistSection({
                         disabled={isUploading}
                         onClick={() => onTakePhotoForSlot(slot.id)}
                       >
-                        Take photo
+                        {d.takePhoto}
                       </Button>
                       <Button
                         type="button"
@@ -150,7 +168,7 @@ export function PublicDropboxChecklistSection({
                         disabled={isUploading}
                         onClick={() => onOpenQrForSlot(slot.slotKey, slot.label)}
                       >
-                        Phone QR
+                        {d.phoneQr}
                       </Button>
                     </>
                   )}

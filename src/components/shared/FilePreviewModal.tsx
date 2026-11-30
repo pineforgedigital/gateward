@@ -6,11 +6,11 @@ import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
 import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
 import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear";
 import { AlertBanner, Badge, Button, CloseIcon } from "@/components/ui";
-import { acquireBodyScrollLock } from "@/components/ui/scroll-lock";
 import { type BundleFileEntry, extractFileSlices } from "@/lib/crypto";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
 import { bakeImagePreviewWatermark } from "@/lib/privacy/watermark";
 import { formatBytes } from "@/lib/transfers/format";
+import { useDialogFocusTrap } from "@/lib/ui/focus-trap";
 
 interface FilePreviewModalProps {
   file: BundleFileEntry | null;
@@ -33,11 +33,6 @@ export function FilePreviewModal({
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const clipboard = useClipboardAutoClear(30);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
 
   const previewData = useMemo(() => {
     if (!file || !decryptedChunks) return null;
@@ -143,36 +138,12 @@ export function FilePreviewModal({
 
   const isOpen = Boolean(file && decryptedChunks && previewData);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const previousFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const releaseScrollLock = acquireBodyScrollLock();
-
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) {
-      panel.focus();
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      releaseScrollLock();
-      if (previousFocused && previousFocused.isConnected) {
-        previousFocused.focus();
-      }
-    };
-  }, [isOpen]);
+  useDialogFocusTrap({
+    isOpen,
+    containerRef: panelRef,
+    closeOnEscape: true,
+    onClose,
+  });
 
   if (!file || !decryptedChunks || !previewData) {
     return null;

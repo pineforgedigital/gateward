@@ -1,3 +1,9 @@
+import {
+  formatRecipientMessage,
+  RECIPIENT_MESSAGES,
+  type RecipientLocale,
+} from "@/lib/i18n/recipient";
+
 export type RecoveryResourceKind = "transfer" | "dropbox" | "room";
 export type RecoveryReason =
   | "missing_key"
@@ -14,48 +20,45 @@ function sanitizeResourceId(id: string | null | undefined): string | null {
 }
 
 /**
- * Generates a calm, plain-English message referencing only the safe public UUID
- * so guests can ask the sender for a fresh link without Gateward ever learning
- * sender email addresses, filenames, or secret `#fragment` keys.
+ * Generates a calm, plain-English (or localized) message referencing only the
+ * safe public UUID so guests can ask the sender for a fresh link without
+ * Gateward ever learning sender email addresses, filenames, or `#fragment` keys.
  */
 export function buildRequestNewLinkMessage(params: {
   kind: RecoveryResourceKind;
   resourceId?: string | null;
   reason: Exclude<RecoveryReason, "network_interrupted">;
+  locale?: RecipientLocale;
 }): string {
   const safeId = sanitizeResourceId(params.resourceId);
+  const dict = RECIPIENT_MESSAGES[params.locale ?? "en"].recovery.messages;
 
   if (params.kind === "transfer") {
-    const refPart = safeId ? ` (Transfer ID: ${safeId})` : "";
-    if (params.reason === "missing_key") {
-      return (
-        `Hi — the Gateward link you shared${refPart} looks incomplete because the secret key at the end of the URL (after "#") was cut off. ` +
-        `Could you please resend the full link (including everything after "#")?`
-      );
-    }
-    return (
-      `Hi — this Gateward delivery link${refPart} is no longer available (it may have expired or already been opened). ` +
-      `Could you please send a fresh link when you have a moment?`
+    const ref = safeId
+      ? formatRecipientMessage(dict.transferRef, { id: safeId })
+      : "";
+    return formatRecipientMessage(
+      params.reason === "missing_key"
+        ? dict.transferMissingKey
+        : dict.transferUnavailable,
+      { ref },
     );
   }
 
   if (params.kind === "dropbox") {
-    const refPart = safeId ? ` (Upload request ID: ${safeId})` : "";
-    return (
-      `Hi — the Gateward upload portal${refPart} is no longer accepting files (it may have expired, reached its limit, or been closed). ` +
-      `Could you please send a fresh upload link?`
-    );
+    const ref = safeId
+      ? formatRecipientMessage(dict.dropboxRef, { id: safeId })
+      : "";
+    return formatRecipientMessage(dict.dropboxUnavailable, { ref });
   }
 
-  const refPart = safeId ? ` (Room ID: ${safeId})` : "";
-  if (params.reason === "missing_key") {
-    return (
-      `Hi — the Gateward exchange room link${refPart} appears incomplete because the secret key after "#" was cut off. ` +
-      `Could you please resend the full room link?`
-    );
-  }
-  return (
-    `Hi — this Gateward exchange room${refPart} is no longer available (it may have expired or been closed). ` +
-    `Could you please share a new room link?`
+  const ref = safeId
+    ? formatRecipientMessage(dict.roomRef, { id: safeId })
+    : "";
+  return formatRecipientMessage(
+    params.reason === "missing_key"
+      ? dict.roomMissingKey
+      : dict.roomUnavailable,
+    { ref },
   );
 }

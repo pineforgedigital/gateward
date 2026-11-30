@@ -42,6 +42,7 @@ export interface UseDropboxesWorkspaceParams {
   policiesSummary?: UserOrgPoliciesSummary;
   initialTemplateId: string | null;
   initialMatterId: string | null;
+  initialTab?: DropboxTabId;
   accountKeys: {
     kdfSalt: string | null;
     encryptedPrivateKey: string;
@@ -59,6 +60,7 @@ export function useDropboxesWorkspace({
   policiesSummary,
   initialTemplateId,
   initialMatterId,
+  initialTab = "active",
   accountKeys,
   initialNowMs,
   planTier,
@@ -119,7 +121,7 @@ export function useDropboxesWorkspace({
     lockKeys,
   } = useVaultKey();
 
-  const [activeTab, setActiveTab] = useState<DropboxTabId>("active");
+  const [activeTab, setActiveTab] = useState<DropboxTabId>(initialTab);
   const [origin, setOrigin] = useState("");
   const [dropboxes, setDropboxes] =
     useState<DropboxSummaryItem[]>(initialDropboxes);

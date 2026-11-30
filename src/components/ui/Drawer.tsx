@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { CloseIcon } from "@/components/ui/icons";
-import { acquireBodyScrollLock } from "@/components/ui/scroll-lock";
+import { useDialogFocusTrap } from "@/lib/ui/focus-trap";
 
 const DRAWER_SIZE_CLASSES = {
   sm: "max-w-xs",
@@ -40,42 +40,13 @@ export function Drawer({
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const onCloseRef = useRef(onClose);
 
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const previousFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const releaseScrollLock = acquireBodyScrollLock();
-
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) {
-      panel.focus();
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && closeOnEscape) {
-        event.preventDefault();
-        onCloseRef.current();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      releaseScrollLock();
-      if (previousFocused && previousFocused.isConnected) {
-        previousFocused.focus();
-      }
-    };
-  }, [isOpen, closeOnEscape]);
+  useDialogFocusTrap({
+    isOpen,
+    containerRef: panelRef,
+    closeOnEscape,
+    onClose,
+  });
 
   if (!isOpen) {
     return null;

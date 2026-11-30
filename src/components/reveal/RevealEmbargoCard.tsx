@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { AlertBanner, Badge, Card } from "@/components/ui";
 
 interface RevealEmbargoCardProps {
@@ -11,6 +12,8 @@ export function RevealEmbargoCard({
   availableAt,
   nowMs,
 }: RevealEmbargoCardProps) {
+  const { t } = useRecipientLocale();
+  const e = t.reveal.embargo;
   const remainingSec = Math.max(
     0,
     Math.ceil((new Date(availableAt).getTime() - nowMs) / 1000),
@@ -19,21 +22,21 @@ export function RevealEmbargoCard({
   return (
     <Card variant="warning" padding="lg">
       <Badge variant="warning" size="sm" dot>
-        Scheduled delivery · Opens soon
+        {e.badge}
       </Badge>
       <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
-        This delivery opens at its scheduled time
+        {e.heading}
       </h1>
       <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-        The sender scheduled this delivery to unlock at{" "}
+        {e.bodyBeforeDate}{" "}
         <span className="font-medium text-fg">
           {new Date(availableAt).toLocaleString()}
         </span>
-        . It will open automatically once that time arrives.
+        {e.bodyAfterDate}
       </p>
       <AlertBanner variant="warning" className="mt-5">
         <span>
-          Time remaining until unlock:{" "}
+          {e.timeRemaining}{" "}
           <strong className="font-mono text-fg">{remainingSec}s</strong>
         </span>
       </AlertBanner>

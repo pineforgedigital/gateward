@@ -1,6 +1,8 @@
 "use client";
 
+import { useOptionalRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { AlertBanner, Badge, Button, ProgressBar } from "@/components/ui";
+import { formatRecipientMessage, RECIPIENT_MESSAGES } from "@/lib/i18n/recipient";
 import {
   formatTelemetryDetail,
   type TransferTelemetrySnapshot,
@@ -29,6 +31,9 @@ export function TransferProgressPanel({
   onResume,
   onCancel,
 }: TransferProgressPanelProps) {
+  const localeCtx = useOptionalRecipientLocale();
+  const t = localeCtx?.t ?? RECIPIENT_MESSAGES.en;
+
   const isPaused = Boolean(telemetry?.paused);
   const isOffline = Boolean(telemetry?.offline);
   const isRetrying =
@@ -46,25 +51,29 @@ export function TransferProgressPanel({
     <div
       className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4"
       aria-live="polite"
+      aria-atomic="false"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {isOffline ? (
             <Badge variant="warning" size="sm">
-              Offline — waiting to reconnect
+              {t.progress.offlineBadge}
             </Badge>
           ) : isPaused ? (
             <Badge variant="warning" size="sm">
-              Paused
+              {t.progress.pausedBadge}
             </Badge>
           ) : isRetrying ? (
             <Badge variant="warning" size="sm">
-              Retrying part {(telemetry?.retryingChunkIndex ?? 0) + 1} (
-              {telemetry?.retryAttempt}/{telemetry?.maxRetries})
+              {formatRecipientMessage(t.progress.retryingBadge, {
+                part: (telemetry?.retryingChunkIndex ?? 0) + 1,
+                attempt: telemetry?.retryAttempt ?? 1,
+                max: telemetry?.maxRetries ?? 1,
+              })}
             </Badge>
           ) : telemetry?.isSlowNetwork ? (
             <Badge variant="info" size="sm">
-              Slow connection
+              {t.progress.slowConnectionBadge}
             </Badge>
           ) : null}
         </div>
@@ -79,7 +88,7 @@ export function TransferProgressPanel({
                   size="sm"
                   onClick={onResume}
                 >
-                  Resume
+                  {t.common.resume}
                 </Button>
               ) : (
                 <Button
@@ -88,7 +97,7 @@ export function TransferProgressPanel({
                   size="sm"
                   onClick={onPause}
                 >
-                  Pause
+                  {t.common.pause}
                 </Button>
               ))}
             {onCancel && (
@@ -98,7 +107,7 @@ export function TransferProgressPanel({
                 size="sm"
                 onClick={onCancel}
               >
-                Cancel
+                {t.common.cancel}
               </Button>
             )}
           </div>
@@ -115,20 +124,11 @@ export function TransferProgressPanel({
       />
 
       {isOffline ? (
-        <AlertBanner variant="warning">
-          Connection lost — your progress is safely paused in memory and will
-          resume automatically as soon as your network reconnects.
-        </AlertBanner>
+        <AlertBanner variant="warning">{t.progress.offlineAlert}</AlertBanner>
       ) : isPaused ? (
-        <p className="text-xs text-muted">
-          Transfer paused. Keep this tab open and click Resume whenever
-          you&apos;re ready to finish remaining parts.
-        </p>
+        <p className="text-xs text-muted">{t.progress.pausedHint}</p>
       ) : telemetry?.isSlowNetwork ? (
-        <p className="text-xs text-muted">
-          Slow network detected — large files stay encrypted in your browser
-          while parts finish. Keep this tab open until complete.
-        </p>
+        <p className="text-xs text-muted">{t.progress.slowHint}</p>
       ) : null}
     </div>
   );

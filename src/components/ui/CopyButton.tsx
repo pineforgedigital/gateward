@@ -97,9 +97,16 @@ export function CopyButton({
         {showCopied ? copiedLabel : label}
       </Button>
 
+      {!sensitive && (
+        <span className="sr-only" role="status" aria-live="polite">
+          {showCopied ? copiedLabel : ""}
+        </span>
+      )}
+
       {sensitive && status === "counting" && (
         <span
           role="status"
+          aria-live="polite"
           className="inline-flex items-center gap-2 rounded border border-accent/40 bg-accent/10 px-2 py-1 font-mono text-[11px] text-accent"
         >
           <span>Clearing in {secondsLeft}s</span>
@@ -116,6 +123,7 @@ export function CopyButton({
       {sensitive && status === "cleared" && (
         <span
           role="status"
+          aria-live="polite"
           className="inline-flex rounded border border-border bg-elevated px-2 py-1 font-mono text-[11px] text-muted"
         >
           Clipboard cleared
@@ -125,6 +133,7 @@ export function CopyButton({
       {sensitive && status === "focus_blocked" && (
         <span
           role="status"
+          aria-live="polite"
           className="inline-flex items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[11px] text-warning-fg"
         >
           <span>Focus window to wipe clipboard</span>

@@ -142,7 +142,7 @@ export function VaultUnlockModal({
               type="password"
               label="Account Password"
               required
-              autoFocus={!canUnlockWithPasskeyPrf}
+              data-dialog-autofocus={!canUnlockWithPasskeyPrf ? "true" : undefined}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

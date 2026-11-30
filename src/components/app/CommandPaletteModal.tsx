@@ -10,11 +10,11 @@ import {
 } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { Badge, Button, useToast } from "@/components/ui";
-import { acquireBodyScrollLock } from "@/components/ui/scroll-lock";
 import type { MatterMetadataPayload } from "@/lib/crypto";
 import { decryptAccessibleMatterLabels } from "@/lib/matters/client";
 import type { MatterListItem } from "@/lib/matters/validation";
 import type { RequestTemplateItem } from "@/lib/templates/validation";
+import { useDialogFocusTrap } from "@/lib/ui/focus-trap";
 
 interface PaletteItem {
   readonly id: string;
@@ -82,15 +82,16 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
   >({});
   const [templates, setTemplates] = useState<readonly RequestTemplateItem[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(true);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    const releaseLock = acquireBodyScrollLock();
-    inputRef.current?.focus();
-    return () => {
-      releaseLock();
-    };
-  }, []);
+  useDialogFocusTrap({
+    isOpen: true,
+    containerRef: panelRef,
+    initialFocusRef: inputRef,
+    closeOnEscape: true,
+    onClose,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -313,11 +314,6 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
       : Math.min(selectedIndex, filteredItems.length - 1);
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-      return;
-    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (filteredItems.length > 0) {
@@ -354,10 +350,12 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
       onKeyDown={handleKeyDown}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Workspace command palette"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-elevated shadow-xl"
+        tabIndex={-1}
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-elevated shadow-xl focus:outline-none"
       >
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <svg

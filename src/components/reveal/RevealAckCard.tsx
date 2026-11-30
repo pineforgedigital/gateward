@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import {
   AlertBanner,
   Badge,
@@ -27,6 +28,9 @@ interface RevealAckCardProps {
 }
 
 export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
+  const { t } = useRecipientLocale();
+  const a = t.reveal.ack;
+
   const [ackMessage, setAckMessage] = useState("");
   const [isSendingAck, setIsSendingAck] = useState(false);
   const [ackStatus, setAckStatus] = useState<"idle" | "sent" | "error">(
@@ -79,13 +83,8 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
 
   if (ackConfig.alreadySubmitted || ackStatus === "sent") {
     return (
-      <AlertBanner
-        variant="success"
-        title="Private confirmation note sent"
-        className="mt-6"
-      >
-        Your reply note was encrypted in your browser and delivered privately to
-        the sender.
+      <AlertBanner variant="success" title={a.sentTitle} className="mt-6">
+        {a.sentBody}
       </AlertBanner>
     );
   }
@@ -95,7 +94,7 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
       <form onSubmit={(e) => void handleSubmitAck(e)} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Badge variant="neutral" size="sm">
-            Optional private reply
+            {a.badge}
           </Badge>
           <span className="font-mono text-[11px] text-muted">
             {ackMessage.trim().length}/{RECIPIENT_ACK_MAX_CHARS}
@@ -104,14 +103,14 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
 
         <Textarea
           id="reveal-ack-note"
-          label="Send a private confirmation note"
-          hint="Encrypted in your browser so only the sender can read it."
+          label={a.label}
+          hint={a.hint}
           rows={2}
           maxLength={RECIPIENT_ACK_MAX_CHARS}
           disabled={isSendingAck}
           value={ackMessage}
           onChange={(e) => setAckMessage(e.target.value)}
-          placeholder="Received cleanly — thank you."
+          placeholder={a.placeholder}
         />
 
         {ackError && <AlertBanner variant="danger">{ackError}</AlertBanner>}
@@ -122,10 +121,10 @@ export function RevealAckCard({ transferId, ackConfig }: RevealAckCardProps) {
             variant="primary"
             size="sm"
             loading={isSendingAck}
-            loadingLabel="Encrypting..."
+            loadingLabel={a.encryptingLabel}
             disabled={isSendingAck || !ackMessage.trim()}
           >
-            Send private note
+            {a.submitButton}
           </Button>
         </div>
       </form>

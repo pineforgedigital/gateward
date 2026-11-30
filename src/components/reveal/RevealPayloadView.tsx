@@ -1,11 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
-import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
-import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
-import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
-import { formatPreviewWatermarkLabel } from "@/lib/privacy/watermark";
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import {
   RevealAckCard,
   type RevealAckConfig,
@@ -14,6 +10,10 @@ import {
   RevealAttestationCard,
   type RevealAttestationConfig,
 } from "@/components/reveal/RevealAttestationCard";
+import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
+import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
+import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
 import {
   AlertBanner,
   Badge,
@@ -25,7 +25,9 @@ import {
   EyeOffIcon,
 } from "@/components/ui";
 import type { BundleFileEntry, TransferMetadata } from "@/lib/crypto";
+import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import { classifyPreviewableFile } from "@/lib/preview/policy";
+import { formatPreviewWatermarkLabel } from "@/lib/privacy/watermark";
 import { formatBytes } from "@/lib/transfers/format";
 
 interface RevealedStatusHeaderProps {
@@ -45,27 +47,31 @@ function RevealedStatusHeader({
   downloadsRemaining,
   actions,
 }: RevealedStatusHeaderProps) {
+  const { t } = useRecipientLocale();
+  const p = t.reveal.payload;
+
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
       <div>
         <Badge variant="accent" size="sm" dot>
-          Verified end-to-end
+          {p.verifiedBadge}
         </Badge>
         <h1 className="mt-3 text-xl font-semibold text-fg">{title}</h1>
-        {subtitle && (
-          <p className="mt-1 text-xs text-muted">{subtitle}</p>
-        )}
+        {subtitle && <p className="mt-1 text-xs text-muted">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {burnAfterView ? (
           <Badge variant="warning" size="sm">
-            Deleted after viewing
+            {p.deletedAfterViewing}
           </Badge>
         ) : maxDownloads !== null && downloadsRemaining !== null ? (
           <Badge variant={downloadsRemaining === 0 ? "danger" : "neutral"} size="sm">
             {downloadsRemaining === 0
-              ? "Final open — now deleted"
-              : `${downloadsRemaining} of ${maxDownloads} opens left`}
+              ? p.finalOpenDeleted
+              : formatRecipientMessage(p.opensLeft, {
+                  remaining: downloadsRemaining,
+                  max: maxDownloads,
+                })}
           </Badge>
         ) : null}
         {actions}
@@ -101,6 +107,8 @@ export function RevealSecretView({
   ackConfig,
   attestConfig = null,
 }: RevealSecretViewProps) {
+  const { t } = useRecipientLocale();
+  const p = t.reveal.payload;
   const [showSecret, setShowSecret] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const watermarkLabel = watermarkPreview
@@ -110,7 +118,7 @@ export function RevealSecretView({
   return (
     <Card padding="lg">
       <RevealedStatusHeader
-        title="Private message"
+        title={p.privateMessageTitle}
         burnAfterView={burnAfterView}
         maxDownloads={maxDownloads}
         downloadsRemaining={downloadsRemaining}
@@ -119,7 +127,9 @@ export function RevealSecretView({
       <div className="mt-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted">
-            Message ({formatBytes(metadata.originalSizeBytes)})
+            {formatRecipientMessage(p.messageSize, {
+              size: formatBytes(metadata.originalSizeBytes),
+            })}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -135,12 +145,12 @@ export function RevealSecretView({
                 )
               }
             >
-              {showSecret ? "Hide" : "Show"}
+              {showSecret ? t.common.hide : t.common.show}
             </Button>
             <CopyButton
               value={secretText}
-              label="Copy to Clipboard"
-              copiedLabel="Copied"
+              label={t.common.copyToClipboard}
+              copiedLabel={t.common.copied}
               sensitive
               autoClearSeconds={30}
               variant="primary"
@@ -181,10 +191,12 @@ export function RevealSecretView({
 
       <SecurityDetailsDisclosure
         className="mt-5"
+        title={t.common.howProtected}
+        summaryHint={t.common.technicalDetails}
         items={[
-          { label: "Protection", value: "AES-256-GCM end-to-end encryption" },
-          { label: "Decryption", value: "Inside your browser only" },
-          { label: "Delivery ID", value: transferId, mono: true },
+          { label: p.protectionLabel, value: p.protectionValue },
+          { label: p.decryptionLabel, value: p.decryptionValue },
+          { label: p.deliveryIdLabel, value: transferId, mono: true },
         ]}
       />
     </Card>
@@ -230,6 +242,8 @@ export function RevealFilesView({
   onDownloadAll,
   onWipeTempStorage,
 }: RevealFilesViewProps) {
+  const { t } = useRecipientLocale();
+  const p = t.reveal.payload;
   const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
     null,
   );
@@ -237,19 +251,20 @@ export function RevealFilesView({
     ? formatPreviewWatermarkLabel(transferId, revealedAtIso)
     : null;
 
+  const formattedSize = formatBytes(metadata.originalSizeBytes);
+
   return (
     <Card padding="lg">
       <RevealedStatusHeader
         title={
           files.length === 1
-            ? "Your file is ready"
-            : `Your files are ready (${files.length} files)`
+            ? p.singleFileReady
+            : formatRecipientMessage(p.multiFilesReady, { count: files.length })
         }
-        subtitle={`Total size: ${formatBytes(metadata.originalSizeBytes)} · ${
-          storage === "opfs"
-            ? "Streamed safely to your browser without holding everything in memory"
-            : "Decrypted safely inside your browser"
-        }`}
+        subtitle={formatRecipientMessage(
+          storage === "opfs" ? p.opfsSubtitle : p.ramSubtitle,
+          { size: formattedSize },
+        )}
         burnAfterView={burnAfterView}
         maxDownloads={maxDownloads}
         downloadsRemaining={downloadsRemaining}
@@ -262,7 +277,7 @@ export function RevealFilesView({
                 size="sm"
                 onClick={onWipeTempStorage}
               >
-                Remove temporary file
+                {p.wipeTempStorage}
               </Button>
             )}
             {files.length > 1 && (
@@ -273,7 +288,9 @@ export function RevealFilesView({
                 onClick={onDownloadAll}
                 leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
               >
-                Save all files ({files.length})
+                {formatRecipientMessage(t.common.saveAllFiles, {
+                  count: files.length,
+                })}
               </Button>
             )}
           </>
@@ -307,7 +324,11 @@ export function RevealFilesView({
                 </p>
                 <p className="mt-0.5 font-mono text-[11px] text-muted">
                   {formatBytes(entry.size)}
-                  {canPreview ? ` · ${previewInfo.label} previewable` : ""}
+                  {canPreview
+                    ? formatRecipientMessage(p.previewableSuffix, {
+                        label: previewInfo.label,
+                      })
+                    : ""}
                 </p>
               </div>
 
@@ -321,7 +342,7 @@ export function RevealFilesView({
                     onClick={() => setPreviewEntry(entry)}
                     leftIcon={<EyeIcon className="h-3.5 w-3.5" />}
                   >
-                    Safe preview (nothing saved)
+                    {t.common.safePreview}
                   </Button>
                 )}
                 <Button
@@ -332,7 +353,7 @@ export function RevealFilesView({
                   onClick={() => onDownloadEntry(entry)}
                   leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                 >
-                  Save file
+                  {t.common.saveFile}
                 </Button>
               </div>
             </li>
@@ -358,10 +379,12 @@ export function RevealFilesView({
 
       <SecurityDetailsDisclosure
         className="mt-5"
+        title={t.common.howProtected}
+        summaryHint={t.common.technicalDetails}
         items={[
-          { label: "Protection", value: "AES-256-GCM end-to-end encryption" },
-          { label: "Decryption", value: "Inside your browser only" },
-          { label: "Delivery ID", value: transferId, mono: true },
+          { label: p.protectionLabel, value: p.protectionValue },
+          { label: p.decryptionLabel, value: p.decryptionValue },
+          { label: p.deliveryIdLabel, value: transferId, mono: true },
         ]}
       />
     </Card>

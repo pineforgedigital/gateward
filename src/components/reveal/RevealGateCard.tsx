@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
@@ -11,6 +12,7 @@ import {
   ProgressBar,
   UnlockIcon,
 } from "@/components/ui";
+import { formatRecipientMessage } from "@/lib/i18n/recipient";
 
 interface RevealGateCardProps {
   transferId: string;
@@ -58,6 +60,8 @@ export function RevealGateCard({
   pinError,
   onReveal,
 }: RevealGateCardProps) {
+  const { t } = useRecipientLocale();
+  const g = t.reveal.gate;
   const splitReadyToDecrypt = /^\d{6}$/.test(otpInput.trim());
 
   return (
@@ -71,34 +75,28 @@ export function RevealGateCard({
       >
         <div>
           <Badge variant="accent" size="sm" dot>
-            {isSplitKey
-              ? "Email delivery with a 6-digit code"
-              : "Private end-to-end delivery"}
+            {isSplitKey ? g.splitKeyBadge : g.privateDeliveryBadge}
           </Badge>
           <h1 className="mt-3 text-2xl font-semibold text-fg">
-            {isSplitKey
-              ? "Confirm your email to open."
-              : "Someone sent you a private message or files."}
+            {isSplitKey ? g.splitKeyHeading : g.privateDeliveryHeading}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-            {isSplitKey
-              ? "Confirm your email address below to get a 6-digit code and unlock your delivery right in your browser."
-              : "Everything opens directly inside your browser. Nothing is downloaded or marked viewed until you click below."}
+            {isSplitKey ? g.splitKeySubtitle : g.privateDeliverySubtitle}
           </p>
         </div>
 
         {burnAfterView ? (
-          <AlertBanner variant="warning" title="Deletes automatically after viewing">
-            This delivery will permanently delete right after you open it.
+          <AlertBanner variant="warning" title={g.burnAfterViewTitle}>
+            {g.burnAfterViewBody}
           </AlertBanner>
         ) : maxDownloads !== null && downloadsRemaining !== null ? (
-          <AlertBanner variant="info" title="Remaining opens">
+          <AlertBanner variant="info" title={g.remainingOpensTitle}>
             <span className="font-semibold text-fg">
-              {downloadsRemaining} of {maxDownloads}
+              {downloadsRemaining} / {maxDownloads}
             </span>{" "}
             {downloadsRemaining === 1
-              ? "open left before this delivery deletes automatically."
-              : "opens left."}
+              ? g.remainingOpensSingle
+              : g.remainingOpensPlural}
           </AlertBanner>
         ) : null}
 
@@ -110,10 +108,10 @@ export function RevealGateCard({
                   <Input
                     id="reveal-otp-email"
                     type="email"
-                    label="Step 1 · Your email address"
+                    label={g.emailLabel}
                     value={recipientEmail}
                     onChange={(e) => onRecipientEmailChange(e.target.value)}
-                    placeholder="Enter your email address"
+                    placeholder={g.emailPlaceholder}
                   />
                 </div>
                 <Button
@@ -121,17 +119,18 @@ export function RevealGateCard({
                   variant="secondary"
                   size="md"
                   loading={isSendingOtp}
-                  loadingLabel="Sending code..."
+                  loadingLabel={g.sendingCodeLabel}
                   disabled={!recipientEmail.trim() || isSendingOtp}
                   onClick={onRequestOtp}
                 >
-                  {otpRequested ? "Resend 6-digit code" : "Send 6-digit code"}
+                  {otpRequested ? g.resendCode : g.sendCode}
                 </Button>
               </div>
 
               {isSendingOtp && (
                 <ProgressBar
-                  label="Sending your verification code..."
+                  label={g.sendingCodeProgress}
+                  live="polite"
                   indeterminate
                 />
               )}
@@ -145,7 +144,7 @@ export function RevealGateCard({
               <Input
                 id="reveal-otp-code"
                 type="text"
-                label="Step 2 · Enter 6-digit code"
+                label={g.otpCodeLabel}
                 inputMode="numeric"
                 pattern="\d{6}"
                 maxLength={6}
@@ -153,18 +152,19 @@ export function RevealGateCard({
                 monospace
                 value={otpInput}
                 onChange={(e) => onOtpInputChange(e.target.value)}
-                placeholder="123456"
+                placeholder={g.otpCodePlaceholder}
                 className="w-44 text-base tracking-[0.25em]"
                 error={
                   otpError
                     ? otpError.code === "OTP_REQUIRED" ||
                       otpError.attemptsRemaining === 0
-                      ? "Request a 6-digit verification code above before opening."
-                      : `Incorrect code. ${otpError.attemptsRemaining} ${
+                      ? g.otpRequiredError
+                      : formatRecipientMessage(
                           otpError.attemptsRemaining === 1
-                            ? "attempt"
-                            : "attempts"
-                        } remaining.`
+                            ? g.otpInvalidSingle
+                            : g.otpInvalidPlural,
+                          { count: otpError.attemptsRemaining },
+                        )
                     : undefined
                 }
               />
@@ -176,23 +176,26 @@ export function RevealGateCard({
           <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
               <LockIcon className="h-3.5 w-3.5 text-accent" />
-              <span>Access PIN required</span>
+              <span>{g.pinRequiredHeading}</span>
             </div>
             <Input
               id="reveal-pin-input"
               type="password"
-              label="Enter access PIN"
+              label={g.pinLabel}
               required
               autoComplete="off"
               monospace
               value={pinInput}
               onChange={(e) => onPinInputChange(e.target.value)}
-              placeholder="Enter PIN shared by the sender"
+              placeholder={g.pinPlaceholder}
               error={
                 pinError
-                  ? `Incorrect PIN. ${pinError.attemptsRemaining} ${
-                      pinError.attemptsRemaining === 1 ? "attempt" : "attempts"
-                    } left before this delivery deletes automatically.`
+                  ? formatRecipientMessage(
+                      pinError.attemptsRemaining === 1
+                        ? g.pinErrorSingle
+                        : g.pinErrorPlural,
+                      { count: pinError.attemptsRemaining },
+                    )
                   : undefined
               }
             />
@@ -200,9 +203,7 @@ export function RevealGateCard({
         )}
 
         <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-xs text-muted">
-            Opens strictly inside your browser
-          </span>
+          <span className="text-xs text-muted">{g.opensInBrowserNote}</span>
           <Button
             type="submit"
             variant="primary"
@@ -214,20 +215,18 @@ export function RevealGateCard({
             }
             leftIcon={<UnlockIcon className="h-4 w-4" />}
           >
-            Open &amp; view
+            {t.common.openAndView}
           </Button>
         </div>
 
         <SecurityDetailsDisclosure
-          title="How this is protected"
-          summaryHint="Technical details"
+          title={t.common.howProtected}
+          summaryHint={t.common.technicalDetails}
           items={[
-            { label: "Transfer ID", value: transferId, mono: true },
+            { label: t.common.transferId, value: transferId, mono: true },
             {
-              label: "Encryption",
-              value: isSplitKey
-                ? "End-to-end AES-256-GCM split-key (URL fragment + email code)"
-                : "End-to-end AES-256-GCM via private URL #fragment key",
+              label: t.common.encryption,
+              value: isSplitKey ? g.encryptionSplitKey : g.encryptionMagicLink,
             },
           ]}
         />

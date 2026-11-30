@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import {
   SignatureStampPad,
   type SignatureStampPadHandle,
@@ -20,6 +21,7 @@ import {
   encodeBase64Url,
   encryptAttestationSignature,
 } from "@/lib/crypto";
+import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import {
   computeSignatureStampSha256Hex,
   renderAttestationReceiptPdf,
@@ -47,6 +49,8 @@ export function RevealAttestationCard({
   transferId,
   config,
 }: RevealAttestationCardProps) {
+  const { t } = useRecipientLocale();
+  const at = t.reveal.attestation;
   const padRef = useRef<SignatureStampPadHandle | null>(null);
   const localStampsByStepRef = useRef<Map<number, Blob>>(new Map());
   const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
@@ -258,28 +262,29 @@ export function RevealAttestationCard({
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={quotaMet ? "accent" : "info"} size="sm">
             {requiredCount > 1
-              ? `Signed delivery confirmation (${completedCount} of ${requiredCount} signed)`
+              ? formatRecipientMessage(at.multiSignerBadge, {
+                  completed: completedCount,
+                  required: requiredCount,
+                })
               : quotaMet
-                ? "Signed delivery confirmation recorded"
-                : "Signed delivery confirmation requested"}
+                ? at.singleRecordedBadge
+                : at.singleRequestedBadge}
           </Badge>
         </div>
-        <span className="text-xs text-muted">
-          Tamper-proof confirmation
-        </span>
+        <span className="text-xs text-muted">{at.tamperProofNote}</span>
       </div>
 
       <SecurityDetailsDisclosure
-        title="How this is protected"
-        summaryHint="Verification details"
+        title={t.common.howProtected}
+        summaryHint={t.common.verificationDetails}
         items={[
           {
-            label: "File digest (SHA-256)",
+            label: at.digestLabel,
             value: config.payloadSha256Hex,
             mono: true,
           },
           {
-            label: "Certificate format",
+            label: at.formatLabel,
             value: "gateward-attestation-v1 (Ed25519)",
             mono: true,
           },
@@ -299,16 +304,19 @@ export function RevealAttestationCard({
                 <div className="space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="neutral" size="sm">
-                      Step {stepNum} of {requiredCount}
+                      {formatRecipientMessage(at.stepLabel, {
+                        step: stepNum,
+                        total: requiredCount,
+                      })}
                     </Badge>
                     <span className="font-medium text-fg">
-                      {env.receipt.signer_label ?? "Unnamed recipient"}
+                      {env.receipt.signer_label ?? at.unnamedRecipient}
                     </span>
                     {env.receipt.signature_sha256_hex && (
                       <Badge variant="accent" size="sm">
                         {env.receipt.signature_mode === "typed"
-                          ? "Initials stamp"
-                          : "Signature stamp"}
+                          ? at.initialsStamp
+                          : at.signatureStamp}
                       </Badge>
                     )}
                   </div>
@@ -326,7 +334,7 @@ export function RevealAttestationCard({
                     leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                     onClick={() => void handleDownloadPdfReceipt(env)}
                   >
-                    Download PDF receipt
+                    {at.downloadPdf}
                   </Button>
                   <Button
                     type="button"
@@ -335,7 +343,7 @@ export function RevealAttestationCard({
                     leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                     onClick={() => handleDownloadReceipt(env)}
                   >
-                    Download JSON
+                    {at.downloadJson}
                   </Button>
                 </div>
               </li>
@@ -349,8 +357,10 @@ export function RevealAttestationCard({
           variant="success"
           title={
             requiredCount > 1
-              ? `All ${requiredCount} delivery confirmations recorded`
-              : "Signed delivery confirmation recorded"
+              ? formatRecipientMessage(at.multiCompleteTitle, {
+                  required: requiredCount,
+                })
+              : at.singleCompleteTitle
           }
           action={
             latestEnvelope ? (
@@ -366,7 +376,7 @@ export function RevealAttestationCard({
                   leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                   onClick={() => void handleDownloadPdfReceipt(latestEnvelope)}
                 >
-                  Download PDF receipt
+                  {at.downloadPdf}
                 </Button>
                 <Button
                   type="button"
@@ -375,15 +385,13 @@ export function RevealAttestationCard({
                   leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                   onClick={() => handleDownloadReceipt(latestEnvelope)}
                 >
-                  Download JSON
+                  {at.downloadJson}
                 </Button>
               </div>
             ) : undefined
           }
         >
-          <span className="text-xs">
-            Timestamped confirmation recorded against the unlocked files.
-          </span>
+          <span className="text-xs">{at.recordedSubtitle}</span>
         </AlertBanner>
       ) : config.attestToken ? (
         <form
@@ -399,12 +407,15 @@ export function RevealAttestationCard({
 
           <Input
             id="attest-signer-label"
-            label={`Signer ${completedCount + 1} of ${requiredCount} name or role (optional)`}
+            label={formatRecipientMessage(at.signerNameLabel, {
+              next: completedCount + 1,
+              total: requiredCount,
+            })}
             maxLength={80}
             disabled={isSubmitting}
             value={signerLabel}
             onChange={(e) => setSignerLabel(e.target.value)}
-            placeholder="e.g., Jane Doe, Managing Partner"
+            placeholder={at.signerNamePlaceholder}
           />
 
           <div className="space-y-2">
@@ -414,9 +425,7 @@ export function RevealAttestationCard({
               onClick={() => setShowSignaturePad((prev) => !prev)}
               className="cursor-pointer text-xs font-medium text-accent hover:underline"
             >
-              {showSignaturePad
-                ? "Hide visual signature pad"
-                : "+ Add visual signature or initials (optional)"}
+              {showSignaturePad ? at.hidePad : at.showPad}
             </button>
             {showSignaturePad && (
               <SignatureStampPad padRef={padRef} disabled={isSubmitting} />
@@ -434,8 +443,11 @@ export function RevealAttestationCard({
               disabled={!confirmed}
             >
               {requiredCount > 1
-                ? `Sign confirmation ${completedCount + 1} of ${requiredCount}`
-                : "Sign & Record Attestation"}
+                ? formatRecipientMessage(at.submitMulti, {
+                    next: completedCount + 1,
+                    total: requiredCount,
+                  })
+                : at.submitSingle}
             </Button>
           </div>
         </form>

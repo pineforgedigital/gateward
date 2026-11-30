@@ -426,8 +426,16 @@ export function TransfersDashboard({
           <div className="p-6">
             <EmptyState
               icon={<SendIcon className="h-5 w-5" />}
-              title="No transfers match this filter"
-              description="Create an encrypted secret or file transfer to track delivery status and manage instant purges here."
+              title={
+                transfers.length === 0
+                  ? "No encrypted transfers yet"
+                  : "No transfers match this filter"
+              }
+              description={
+                transfers.length === 0
+                  ? "Send an encrypted file or secret in seconds, or launch a client upload dropbox from a starter template pack."
+                  : "Try adjusting your status, channel, or search filters, or create a new encrypted transfer."
+              }
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {(activeTab !== "all" ||
@@ -452,6 +460,17 @@ export function TransfersDashboard({
                   >
                     Send Encrypted Transfer
                   </Link>
+                  {transfers.length === 0 && (
+                    <Link
+                      href="/app/dropboxes?tab=templates"
+                      className={buttonStyles({
+                        variant: "secondary",
+                        size: "sm",
+                      })}
+                    >
+                      Browse Starter Packs
+                    </Link>
+                  )}
                 </div>
               }
             />

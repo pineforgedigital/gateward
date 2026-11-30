@@ -557,7 +557,17 @@ export function MattersConsole({
             <EmptyState
               icon={<FolderLockIcon className="h-5 w-5" />}
               title="No client matters match"
-              description="Create an encrypted matter above to group transfers, dropboxes, and client exchange rooms under one zero-knowledge shred lifecycle."
+              description="Create an encrypted matter above to group transfers, dropboxes, and client exchange rooms under one zero-knowledge shred lifecycle — or explore Request Templates to reuse intake checklists."
+              action={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setActiveTab("templates")}
+                >
+                  Browse Request Templates
+                </Button>
+              }
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">

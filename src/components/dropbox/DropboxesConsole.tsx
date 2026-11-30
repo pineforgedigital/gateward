@@ -42,6 +42,7 @@ interface DropboxesConsoleProps {
   policiesSummary?: UserOrgPoliciesSummary;
   initialTemplateId?: string | null;
   initialMatterId?: string | null;
+  initialTab?: DropboxTabId;
   accountKeys: {
     kdfSalt: string | null;
     encryptedPrivateKey: string;
@@ -59,6 +60,7 @@ export function DropboxesConsole({
   policiesSummary,
   initialTemplateId = null,
   initialMatterId = null,
+  initialTab = "active",
   accountKeys,
   initialNowMs,
   planTier = "free",
@@ -72,6 +74,7 @@ export function DropboxesConsole({
     policiesSummary,
     initialTemplateId,
     initialMatterId,
+    initialTab,
     accountKeys,
     initialNowMs,
     planTier,
@@ -108,6 +111,7 @@ export function DropboxesConsole({
           }
           onCopyError={ws.setErrorMessage}
           onSwitchToInbound={() => ws.setActiveTab("inbound")}
+          onOpenTemplates={() => ws.setActiveTab("templates")}
         />
       ),
     },

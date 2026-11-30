@@ -35,6 +35,7 @@ export default async function FirmPortalSlugPage({
       brandAccentCss={accentCss}
       nonce={nonce}
       badgeLabel="Firm Portal"
+      badgeKey="portal"
       customHostname={customHostname ?? portal.verifiedHostname}
     >
       <FirmPortalHome portal={portal} />

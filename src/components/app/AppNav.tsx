@@ -305,6 +305,12 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-fg md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Left Sidebar Rail */}
       <aside
         className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-border md:bg-surface md:transition-[width] md:duration-150 ${
@@ -579,7 +585,11 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-6xl px-4 py-6 focus:outline-none sm:px-8 sm:py-8"
+          >
             {children}
           </main>
         </div>
