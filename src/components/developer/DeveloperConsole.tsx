@@ -815,39 +815,94 @@ export function DeveloperConsole({
       id: "cli",
       label: "CLI Quickstart",
       content: (
-        <Card>
-          <CardHeader>
-            <CardTitle>Gateward CLI Automation Quickstart</CardTitle>
-            <CardDescription>
-              Run client-side AES-256-GCM encryption, chunked S3/R2 uploads, and
-              offline receipt verification from CI runners or scripts.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {CLI_SNIPPETS.map((snippet) => (
-              <div
-                key={snippet.title}
-                className="space-y-2 rounded-md border border-border bg-canvas p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-fg">
-                    {snippet.title}
-                  </p>
-                  <CopyButton
-                    value={snippet.command}
-                    label="Copy Command"
-                    copiedLabel="Copied"
-                    size="sm"
-                    onError={setError}
-                  />
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Gateward CLI Automation Quickstart</CardTitle>
+              <CardDescription>
+                Run client-side AES-256-GCM encryption, chunked S3/R2 uploads, and
+                offline receipt verification from CI runners or scripts.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {CLI_SNIPPETS.map((snippet) => (
+                <div
+                  key={snippet.title}
+                  className="space-y-2 rounded-md border border-border bg-canvas p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-fg">
+                      {snippet.title}
+                    </p>
+                    <CopyButton
+                      value={snippet.command}
+                      label="Copy Command"
+                      copiedLabel="Copied"
+                      size="sm"
+                      onError={setError}
+                    />
+                  </div>
+                  <pre className="overflow-x-auto font-mono text-xs text-accent">
+                    {snippet.command}
+                  </pre>
                 </div>
-                <pre className="overflow-x-auto font-mono text-xs text-accent">
-                  {snippet.command}
-                </pre>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>Zero-Knowledge Browser Extension (MV3)</CardTitle>
+                <Badge variant="info" size="sm">
+                  Chrome · Edge · Firefox
+                </Badge>
               </div>
-            ))}
-          </CardContent>
-        </Card>
+              <CardDescription>
+                Encrypt secret snippets, highlighted page text, or up to 50 files
+                directly in browser RAM without third-party dependencies or{" "}
+                <span className="font-mono text-fg">&lt;all_urls&gt;</span>{" "}
+                access.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs text-fg-secondary">
+              <div className="rounded-md border border-border bg-canvas p-4 space-y-2">
+                <p className="font-semibold text-fg">
+                  Setup with a scoped API key
+                </p>
+                <ol className="list-decimal space-y-1.5 pl-4">
+                  <li>
+                    Load unpacked from{" "}
+                    <span className="font-mono text-fg">extensions/browser/</span>{" "}
+                    in <span className="font-mono text-fg">chrome://extensions</span>,{" "}
+                    <span className="font-mono text-fg">edge://extensions</span>, or{" "}
+                    <span className="font-mono text-fg">about:debugging</span>.
+                  </li>
+                  <li>
+                    Generate a key in the <strong>API Keys</strong> tab with{" "}
+                    <span className="font-mono text-fg">transfers:write</span>{" "}
+                    (add <span className="font-mono text-fg">transfers:read</span>{" "}
+                    for full connection checks).
+                  </li>
+                  <li>
+                    Paste your server origin and{" "}
+                    <span className="font-mono text-fg">gw_live_*</span> key in
+                    extension Settings. Only those two values are stored locally;{" "}
+                    <span className="font-mono text-fg">MTK</span> keys and
+                    plaintext never touch disk.
+                  </li>
+                </ol>
+              </div>
+              <p className="text-muted">
+                100% wire-compatible with{" "}
+                <span className="font-mono text-fg">docs/PROTOCOL.md</span> v1/v2
+                so links open natively in{" "}
+                <span className="font-mono text-fg">/d/[id]</span> and{" "}
+                <span className="font-mono text-fg">gateward receive</span>.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
       ),
     },
     {

@@ -16,6 +16,7 @@
     "test:e2e": "node scripts/e2e-verify.mjs",
     "test:browser": "playwright test",
     "test:browser:dev": "node scripts/run-playwright-dev.mjs",
+    "ext:check": "node scripts/verify-extension.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "worker": "node scripts/worker.mjs",
     "cli": "node bin/gateward.mjs"

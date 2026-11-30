@@ -136,6 +136,12 @@ export default async function DocsPage() {
             CLI commands
           </a>
           <a
+            href="#browser-extension"
+            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+          >
+            Browser extension
+          </a>
+          <a
             href="#byos"
             className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
@@ -297,10 +303,63 @@ export default async function DocsPage() {
         </div>
       </MarketingSection>
 
+      {/* 3b. Browser Extension */}
+      <MarketingSection
+        id="browser-extension"
+        tone="white"
+        eyebrow="Companion extension"
+        title="Zero-knowledge Manifest V3 browser extension"
+        description="Encrypt secret text, right-click page selections, or up to 50 files locally in Chrome, Edge, or Firefox via native Web Crypto without third-party dependencies."
+      >
+        <div className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-border bg-canvas p-5">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Protocol parity &amp; storage hygiene
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs text-fg-secondary">
+              <li>
+                <span className="font-medium text-fg">Wire format</span> — Native{" "}
+                <span className="font-mono text-fg">AES-256-GCM</span> 5 MiB chunks and{" "}
+                <span className="font-mono text-fg">HKDF-SHA-256</span> matching{" "}
+                <span className="font-mono text-fg">docs/PROTOCOL.md</span> v1/v2.
+              </li>
+              <li>
+                <span className="font-medium text-fg">RAM-only keys</span> —{" "}
+                <span className="font-mono text-fg">MTK</span>, plaintext, and generated{" "}
+                <span className="font-mono text-fg">#fragment</span> links never touch{" "}
+                <span className="font-mono text-fg">storage.local</span> and are zeroized in{" "}
+                <span className="font-mono text-fg">try / finally</span>.
+              </li>
+              <li>
+                <span className="font-medium text-fg">Minimal permissions</span> — Uses only{" "}
+                <span className="font-mono text-fg">storage</span>,{" "}
+                <span className="font-mono text-fg">contextMenus</span>, and{" "}
+                <span className="font-mono text-fg">clipboardWrite</span> with zero{" "}
+                <span className="font-mono text-fg">&lt;all_urls&gt;</span> access.
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-canvas p-5">
+            <h3 className="font-display text-base font-semibold text-fg">
+              Load unpacked &amp; verify
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+              Load <span className="font-mono text-fg">extensions/browser/</span> in{" "}
+              <span className="font-mono text-fg">chrome://extensions</span>,{" "}
+              <span className="font-mono text-fg">edge://extensions</span>, or{" "}
+              <span className="font-mono text-fg">about:debugging</span>, pair a{" "}
+              <span className="font-mono text-fg">transfers:write</span> API key, and run{" "}
+              <span className="font-mono text-fg">npm run ext:check</span> to verify strict MV3 CSP and zero-dependency rules.
+            </p>
+          </div>
+        </div>
+      </MarketingSection>
+
       {/* 4. BYOS S3 / R2 */}
       <MarketingSection
         id="byos"
-        tone="white"
+        tone="canvas"
         eyebrow="Bring your own storage"
         title="BYOS S3 & Cloudflare R2 isolation"
         description="Organization owners and admins can configure a dedicated S3-compatible bucket in Team settings. Access credentials are encrypted at rest with AES-256-GCM before storage."
@@ -355,7 +414,7 @@ export default async function DocsPage() {
       {/* 5. Verification & Compliance Packs */}
       <MarketingSection
         id="verification"
-        tone="canvas"
+        tone="white"
         eyebrow="Offline verification"
         title="Ed25519 receipts, public keys & gateward-compliance-pack-v1"
         description="Verify deletion receipts, signed delivery attestations, and full compliance exports locally without querying Gateward at audit time."

@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gateward — Zero-Knowledge Share</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div class="brand">
+          <img
+            src="icons/icon.svg"
+            alt="Gateward"
+            width="24"
+            height="24"
+            class="brand-icon"
+          />
+          <div>
+            <h1 class="brand-title">Gateward</h1>
+            <p id="status-subtitle" class="brand-subtitle">
+              Zero-knowledge encryption
+            </p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="connection-pill" class="pill pill-muted">Not connected</span>
+          <button
+            id="settings-toggle-btn"
+            type="button"
+            class="icon-btn"
+            aria-label="Open settings"
+            aria-expanded="false"
+          >
+            Settings
+          </button>
+        </div>
+      </header>
+
+      <div id="banner-unconfigured" class="banner banner-warn hidden" role="status">
+        <span>Connect your scoped API key in Settings to start encrypting.</span>
+        <button id="open-settings-inline-btn" type="button" class="link-btn">
+          Open settings
+        </button>
+      </div>
+
+      <div id="error-banner" class="banner banner-error hidden" role="alert">
+        <span id="error-message"></span>
+        <button
+          id="dismiss-error-btn"
+          type="button"
+          class="link-btn"
+          aria-label="Dismiss error"
+        >
+          Dismiss
+        </button>
+      </div>
+
+      <!-- Quick Encrypt View -->
+      <section id="encrypt-view" class="card" aria-label="Quick encrypt">
+        <div class="segmented" role="tablist" aria-label="Payload type">
+          <button
+            id="tab-secret"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            class="seg-btn seg-btn-active"
+          >
+            Secret text
+          </button>
+          <button
+            id="tab-files"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="seg-btn"
+          >
+            File(s)
+          </button>
+        </div>
+
+        <div id="panel-secret" class="panel">
+          <div id="selection-notice" class="notice-row hidden">
+            <span>Loaded from page selection (RAM only)</span>
+            <button id="clear-secret-btn" type="button" class="link-btn">
+              Clear
+            </button>
+          </div>
+          <label for="secret-textarea" class="field-label">
+            Secret text (encrypted locally before upload)
+          </label>
+          <textarea
+            id="secret-textarea"
+            class="textarea"
+            rows="5"
+            placeholder="Paste an API token, recovery note, or sensitive snippet..."
+          ></textarea>
+        </div>
+
+        <div id="panel-files" class="panel hidden">
+          <label for="file-input" class="field-label">
+            Select up to 50 files (5 MiB AES-GCM chunks)
+          </label>
+          <div class="file-picker-box">
+            <input id="file-input" type="file" multiple class="file-input" />
+            <div class="file-picker-meta">
+              <span id="file-summary" class="muted-text">
+                No files selected
+              </span>
+              <button
+                id="clear-files-btn"
+                type="button"
+                class="link-btn hidden"
+              >
+                Clear files
+              </button>
+            </div>
+            <ul id="file-list" class="file-list hidden"></ul>
+          </div>
+        </div>
+
+        <div class="options-grid">
+          <div>
+            <label for="ttl-select" class="field-label">Expiration</label>
+            <select id="ttl-select" class="select">
+              <option value="3600">1 hour</option>
+              <option value="86400" selected>24 hours</option>
+              <option value="604800">7 days</option>
+            </select>
+          </div>
+          <label class="checkbox-card" for="burn-checkbox">
+            <input id="burn-checkbox" type="checkbox" class="checkbox" />
+            <span>
+              <strong>Burn after viewing</strong>
+              <span class="help-line">Destroy after first reveal</span>
+            </span>
+          </label>
+        </div>
+
+        <button id="encrypt-btn" type="button" class="btn btn-primary btn-full">
+          Encrypt &amp; copy link
+        </button>
+
+        <div id="progress-box" class="progress-box hidden" aria-live="polite">
+          <div class="progress-row">
+            <span id="progress-label" class="progress-label">
+              Encrypting locally...
+            </span>
+            <span id="progress-percent" class="muted-text">0%</span>
+          </div>
+          <progress
+            id="progress-bar"
+            class="progress-bar"
+            max="100"
+            value="0"
+          ></progress>
+        </div>
+
+        <div
+          id="cors-permission-box"
+          class="cors-box hidden"
+          role="region"
+          aria-label="Storage upload permission required"
+        >
+          <p class="cors-title">Storage upload permission needed</p>
+          <p id="cors-origin-text" class="muted-text"></p>
+          <div class="btn-row">
+            <button
+              id="grant-storage-btn"
+              type="button"
+              class="btn btn-primary"
+            >
+              Grant upload access &amp; retry
+            </button>
+            <button
+              id="cancel-storage-btn"
+              type="button"
+              class="btn btn-secondary"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="result-box"
+          class="result-box hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <p class="result-title">Encrypted locally &amp; link copied</p>
+          <p class="muted-text">
+            Your decryption key lives only in the #fragment below and was cleared
+            from input memory.
+          </p>
+          <input
+            id="result-url-input"
+            type="text"
+            readonly
+            aria-label="Shareable Gateward link"
+            class="input mono-input"
+          />
+          <div class="btn-row">
+            <button id="copy-again-btn" type="button" class="btn btn-secondary">
+              Copy again
+            </button>
+            <button id="open-link-btn" type="button" class="btn btn-secondary">
+              Open link
+            </button>
+            <button
+              id="reset-result-btn"
+              type="button"
+              class="btn btn-ghost"
+            >
+              Send another
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings View -->
+      <section
+        id="settings-view"
+        class="card hidden"
+        aria-label="Extension settings"
+      >
+        <div class="settings-header">
+          <h2 class="section-title">Connection settings</h2>
+          <button id="back-to-encrypt-btn" type="button" class="link-btn">
+            Back
+          </button>
+        </div>
+
+        <div class="field-group">
+          <label for="server-origin-input" class="field-label">
+            Gateward server URL
+          </label>
+          <input
+            id="server-origin-input"
+            type="url"
+            class="input mono-input"
+            placeholder="https://gateward.dev"
+          />
+          <p class="help-line">
+            Default is https://gateward.dev (use http://localhost:3000 for local
+            dev).
+          </p>
+        </div>
+
+        <div class="field-group">
+          <label for="api-key-input" class="field-label">
+            Scoped API key (transfers:write)
+          </label>
+          <input
+            id="api-key-input"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            class="input mono-input"
+            placeholder="gw_live_..."
+          />
+          <p class="help-line">
+            Create one in Gateward under Developer settings.
+            <button id="open-dev-console-btn" type="button" class="link-btn">
+              Open Developer settings
+            </button>
+          </p>
+        </div>
+
+        <div class="btn-row">
+          <button id="save-settings-btn" type="button" class="btn btn-primary">
+            Save settings
+          </button>
+          <button
+            id="test-connection-btn"
+            type="button"
+            class="btn btn-secondary"
+          >
+            Test connection
+          </button>
+        </div>
+
+        <div id="settings-status" class="banner hidden" role="status"></div>
+
+        <div class="divider"></div>
+
+        <div class="wipe-row">
+          <div>
+            <p class="wipe-title">Zero-knowledge storage hygiene</p>
+            <p class="help-line">
+              Only your server URL and API key are saved locally. Keys and
+              plaintext never touch disk.
+            </p>
+          </div>
+          <button id="wipe-settings-btn" type="button" class="btn btn-danger">
+            Disconnect &amp; wipe settings
+          </button>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>AES-256-GCM · HKDF-SHA-256 · Web Crypto API</span>
+      </footer>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
