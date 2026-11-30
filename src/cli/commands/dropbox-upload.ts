@@ -1,6 +1,8 @@
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { parseDropboxPublicUrl, type ParsedDropboxUploadCommand } from "@/cli/args";
+import { resolveSendInputFiles } from "@/cli/files";
+import { createCliProgressReporter } from "@/cli/progress";
 import {
   buildBundleManifest,
   calculateChunkCount,
@@ -63,6 +65,7 @@ interface DropboxInitResponse {
 
 async function createFileHandleChunkSource(
   filePath: string,
+  bundleName?: string,
 ): Promise<{
   source: ChunkByteSource;
   close: () => Promise<void>;
@@ -77,7 +80,7 @@ async function createFileHandleChunkSource(
   const size = fileInfo.size;
 
   return {
-    name: path.basename(filePath),
+    name: bundleName ?? path.basename(filePath),
     size,
     source: {
       size,
@@ -215,16 +218,19 @@ export async function executeDropboxUploadCommand(
   const mtk = generateMasterTransferKey();
 
   try {
-    for (const filePath of cmd.files) {
-      openedFiles.push(await createFileHandleChunkSource(filePath));
-    }
-
-    const totalSizeBytes = openedFiles.reduce((sum, f) => sum + f.size, 0);
-    if (totalSizeBytes > dropboxInfo.max_size_bytes) {
-      throw new Error(
-        `Total payload (${totalSizeBytes} bytes) exceeds dropbox limit (${dropboxInfo.max_size_bytes} bytes).`,
+    const resolved = await resolveSendInputFiles(cmd.files, {
+      maxTotalBytes: dropboxInfo.max_size_bytes,
+    });
+    for (const target of resolved.files) {
+      openedFiles.push(
+        await createFileHandleChunkSource(
+          target.absolutePath,
+          target.bundleName,
+        ),
       );
     }
+
+    const totalSizeBytes = resolved.totalBytes;
 
     let chunkSource: ChunkByteSource;
     let metadata: TransferMetadata;
@@ -330,6 +336,13 @@ export async function executeDropboxUploadCommand(
       );
     }
 
+    const progress = createCliProgressReporter({
+      action: "Uploading",
+      enabled: !cmd.json && Boolean(process.stderr.isTTY),
+      totalChunks: metadata.chunkCount,
+      totalBytes: totalSizeBytes,
+    });
+
     if (chunkSource.size === 0) {
       const encrypted = await encryptChunk({
         plaintext: new Uint8Array(0),
@@ -339,6 +352,7 @@ export async function executeDropboxUploadCommand(
         isLastChunk: true,
       });
       await uploadChunkWithRetry(initData.upload_urls[0]!, encrypted);
+      progress.update(1, 0);
     } else {
       for (let chunkIndex = 0; chunkIndex < metadata.chunkCount; chunkIndex++) {
         const start = chunkIndex * CHUNK_SIZE_BYTES;
@@ -352,8 +366,10 @@ export async function executeDropboxUploadCommand(
           isLastChunk: chunkIndex === metadata.chunkCount - 1,
         });
         await uploadChunkWithRetry(initData.upload_urls[chunkIndex]!, encrypted);
+        progress.update(chunkIndex + 1, end);
       }
     }
+    progress.finish("Uploaded");
 
     const encryptedMetadata = await encryptMetadata(
       metadata,

@@ -1,4 +1,4 @@
-import type { ParsedBurnCommand } from "@/cli/args";
+import { resolveCliServerOrigin, type ParsedBurnCommand } from "@/cli/args";
 
 interface BurnResponseBody {
   readonly transfer_uuid: string;
@@ -21,11 +21,7 @@ export async function executeBurnCommand(
     );
   }
 
-  const serverOrigin = (
-    cmd.serverUrl ||
-    process.env.GATEWARD_SERVER_URL?.trim() ||
-    "http://localhost:3000"
-  ).replace(/\/+$/, "");
+  const serverOrigin = resolveCliServerOrigin(cmd.serverUrl);
 
   const res = await fetch(`${serverOrigin}/api/transfers/${cmd.transferId}/burn`, {
     method: "POST",

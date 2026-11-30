@@ -1,52 +1,60 @@
 import { parseCliArgs } from "@/cli/args";
 import { executeAuditVerifyCommand } from "@/cli/commands/audit-verify";
 import { executeBurnCommand } from "@/cli/commands/burn";
+import { executeCompletionCommand } from "@/cli/commands/completion";
 import { executeDropboxUploadCommand } from "@/cli/commands/dropbox-upload";
 import { executeReceiptVerifyCommand } from "@/cli/commands/receipt-verify";
 import { executeReceiveCommand } from "@/cli/commands/receive";
 import { executeSendCommand } from "@/cli/commands/send";
 import { executeTransfersListCommand } from "@/cli/commands/transfers-list";
+import { executeVersionCommand } from "@/cli/commands/version";
 
 const HELP_TEXT = `Gateward Zero-Knowledge CLI
 
 Usage:
-  gateward send [files...] [options]
-    --burn                   Burn After Viewing (1 reveal max)
-    --max-downloads <1..25>  Exact download budget before auto-burn
-    --available-at <iso>     Embargo release until ISO-8601 timestamp (< expires_at)
-    --pin <pin>              Protect transfer with 2FA PIN split-key KDF
-    --ttl <duration>         Lifetime (300s..7d, e.g. 1h, 24h, 7d; default 24h)
-    --api-key <key>          Developer API key (or GATEWARD_API_KEY env var)
-    --server <url>           Server origin (or GATEWARD_SERVER_URL env var)
-    --stdin                  Force reading UTF-8 secret from stdin
-    --json                   Print structured JSON result
+  gateward send [files_or_dirs...] [options]
+    --burn, --burn-after-view  Burn After Viewing (1 reveal max)
+    --max-downloads <1..25>    Exact download budget before auto-burn
+    --available-at <iso>       Embargo release until ISO-8601 timestamp (< expires_at)
+    --pin <pin>                Protect transfer with 2FA PIN split-key KDF
+    --ttl <duration>           Lifetime (300s..7d, e.g. 1h, 24h, 7d; default 24h)
+    --api-key <key>            Developer API key (or GATEWARD_API_KEY env var)
+    --server <url>             Server origin (or GATEWARD_URL / GATEWARD_SERVER_URL)
+    --stdin                    Force reading UTF-8 secret from stdin
+    --json                     Print structured JSON result
 
   gateward receive <url> [options]
-    --pin <pin>          Unlock a PIN-protected transfer
-    --out <dir>          Output directory (defaults to current directory)
-    --stdout             Stream decrypted bytes directly to stdout
+    --pin <pin>                Unlock a PIN-protected transfer
+    --out <dir>                Output directory (defaults to current directory)
+    --stdout                   Stream decrypted bytes directly to stdout
 
-  gateward dropbox upload <url> <files...> [options]
-    --intake key=value   Encrypted intake field response (repeatable)
-    --json               Print structured JSON result
+  gateward dropbox upload <url> <files_or_dirs...> [options]
+    --intake key=value         Encrypted intake field response (repeatable)
+    --json                     Print structured JSON result
 
   gateward transfers list [options]
-    --status <filter>    all | active | burned | expired (default all)
-    --limit <1..100>     Maximum transfers to return (default 50)
-    --api-key <key>      Developer API key (or GATEWARD_API_KEY env var)
-    --server <url>       Server origin (or GATEWARD_SERVER_URL env var)
-    --json               Print structured JSON result
+    --status <filter>          all | active | burned | expired (default all)
+    --limit <1..100>           Maximum transfers to return (default 50)
+    --api-key <key>            Developer API key (or GATEWARD_API_KEY env var)
+    --server <url>             Server origin (or GATEWARD_URL / GATEWARD_SERVER_URL)
+    --json                     Print structured JSON result
 
   gateward burn <transfer-uuid> [options]
-    --api-key <key>      Developer API key (or GATEWARD_API_KEY env var)
-    --server <url>       Server origin (or GATEWARD_SERVER_URL env var)
-    --json               Print structured JSON result
+    --api-key <key>            Developer API key (or GATEWARD_API_KEY env var)
+    --server <url>             Server origin (or GATEWARD_URL / GATEWARD_SERVER_URL)
+    --json                     Print structured JSON result
 
   gateward audit verify <file.json> [--json]
     Offline SHA-256 hash-chain verifier for Gateward audit logs
 
   gateward receipt verify <file.json> [--pubkey <b64url>] [--json]
     Offline Ed25519 signature verifier for Gateward shredding receipts
+
+  gateward completion <bash|zsh|powershell|fish>
+    Print shell completion script for your shell
+
+  gateward version [--json]
+    Print CLI version and docs/PROTOCOL.md compatibility matrix
 `;
 
 /**
@@ -93,6 +101,18 @@ export async function runCli(argv: readonly string[]): Promise<void> {
 
     if (cmd.kind === "burn") {
       process.exitCode = await executeBurnCommand(cmd);
+      return;
+    }
+
+    if (cmd.kind === "completion") {
+      executeCompletionCommand(cmd);
+      process.exitCode = 0;
+      return;
+    }
+
+    if (cmd.kind === "version") {
+      executeVersionCommand(cmd);
+      process.exitCode = 0;
       return;
     }
   } catch (err) {

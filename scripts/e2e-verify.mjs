@@ -10592,7 +10592,7 @@ async function main() {
       assert.ok(govChaseAudit.rows.length >= 3);
 
       console.log(
-        "[30/31] M22 Smarter Client Intake & Automated Chasing (Format Hints, Zero-Knowledge Public Boundary, Multi-Checkpoint Auto-Chase, Short-TTL & Resume Guardrails, Fulfillment Scrub & Cancel) passed",
+        "[30/32] M22 Smarter Client Intake & Automated Chasing (Format Hints, Zero-Knowledge Public Boundary, Multi-Checkpoint Auto-Chase, Short-TTL & Resume Guardrails, Fulfillment Scrub & Cancel) passed",
       );
     }
 
@@ -10934,8 +10934,178 @@ async function main() {
       );
 
       console.log(
-        "[31/31] M23 Hardened Viewing (Fence View) & Zero-Knowledge Visual Signature Stamps on Attestations passed",
+        "[31/32] M23 Hardened Viewing (Fence View) & Zero-Knowledge Visual Signature Stamps on Attestations passed",
       );
+    }
+
+    // 32. M25A: Interactive Webhook Test Event Delivery & CLI Polish (version, completion, dir send -> receive)
+    {
+      const m25Email = `m25a-dev-${Date.now()}@example.com`;
+      const m25Bundle = await createAccountBundle(m25Email, "M25aDevPass!2026#");
+      const m25Jar = new ClientJar("198.51.100.251");
+      const m25Signup = await m25Jar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", m25Jar.forwardedIp)),
+        },
+        body: JSON.stringify({
+          email: m25Bundle.email,
+          kdf_salt: b64uEncode(m25Bundle.kdfSalt),
+          auth_verifier: b64uEncode(m25Bundle.authVerifier),
+          public_key: b64uEncode(m25Bundle.publicKey),
+          encrypted_private_key: b64uEncode(m25Bundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m25Bundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m25Signup.status, 201);
+      m25Bundle.id = m25Signup.json.user.id;
+      createdUserIds.push(m25Bundle.id);
+
+      const m25KeyRes = await m25Jar.req("/api/developer/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "M25A CLI Polish Key",
+          scopes: ["transfers:write", "transfers:read"],
+        }),
+      });
+      assert.equal(m25KeyRes.status, 201);
+      const m25ApiKey = m25KeyRes.json.token;
+
+      const capturedTestDeliveries = [];
+      const m25HookServer = http.createServer((req, res) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          const rawBody = Buffer.concat(chunks).toString("utf8");
+          capturedTestDeliveries.push({
+            headers: req.headers,
+            rawBody,
+            parsed: JSON.parse(rawBody),
+          });
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ probed: true }));
+        });
+      });
+
+      const m25TempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gateward-m25a-"));
+      try {
+        await new Promise((resolve) =>
+          m25HookServer.listen(0, "127.0.0.1", resolve),
+        );
+        const hookAddr = m25HookServer.address();
+        assert.ok(hookAddr && typeof hookAddr === "object");
+
+        const hookCreate = await m25Jar.req("/api/developer/webhooks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: `http://127.0.0.1:${hookAddr.port}/test-probe`,
+            events: ["transfer.created"],
+          }),
+        });
+        assert.equal(hookCreate.status, 201);
+        const m25HookId = hookCreate.json.webhook.id;
+        const m25HookSecret = hookCreate.json.signing_secret;
+
+        const testProbeRes = await m25Jar.req(
+          `/api/developer/webhooks/${m25HookId}/test`,
+          { method: "POST" },
+        );
+        assert.equal(testProbeRes.status, 200);
+        assert.equal(testProbeRes.json.delivered, true);
+        assert.equal(testProbeRes.json.statusCode, 200);
+        assert.equal(testProbeRes.json.payload.event, "webhook.test");
+        assert.equal(capturedTestDeliveries.length, 1);
+
+        const captured = capturedTestDeliveries[0];
+        assert.equal(captured.headers["x-gateward-event"], "webhook.test");
+        const sigHeader = String(captured.headers["x-gateward-signature"] ?? "");
+        const sigMatch = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sigHeader);
+        assert.ok(sigMatch);
+        const expectedHmac = createHmac("sha256", m25HookSecret)
+          .update(`${sigMatch[1]}.${captured.rawBody}`)
+          .digest("hex");
+        assert.equal(sigMatch[2], expectedHmac);
+
+        const m25Deliveries = await m25Jar.req(
+          `/api/developer/webhooks/${m25HookId}/deliveries`,
+        );
+        assert.equal(m25Deliveries.status, 200);
+        assert.ok(
+          m25Deliveries.json.deliveries.some(
+            (d) => d.eventType === "webhook.test" && d.status === "delivered",
+          ),
+        );
+
+        // CLI version --json & completion bash
+        const verOut = execFileSync(
+          process.execPath,
+          ["bin/gateward.mjs", "version", "--json"],
+          { cwd: process.cwd(), encoding: "utf8" },
+        );
+        const verJson = JSON.parse(verOut);
+        assert.equal(verJson.cli, "gateward");
+        assert.equal(verJson.protocolSpec, "docs/PROTOCOL.md");
+
+        const compOut = execFileSync(
+          process.execPath,
+          ["bin/gateward.mjs", "completion", "bash"],
+          { cwd: process.cwd(), encoding: "utf8" },
+        );
+        assert.ok(compOut.includes("_gateward_completions"));
+
+        // CLI directory send -> receive bundle round-trip with GATEWARD_URL
+        const bundleInputDir = path.join(m25TempDir, "client-folder");
+        fs.mkdirSync(path.join(bundleInputDir, "sub"), { recursive: true });
+        fs.writeFileSync(path.join(bundleInputDir, "readme.txt"), "root-doc-m25a");
+        fs.writeFileSync(path.join(bundleInputDir, "sub", "brief.txt"), "nested-doc-m25a");
+
+        const sendDirOut = execFileSync(
+          process.execPath,
+          ["bin/gateward.mjs", "send", bundleInputDir, "--json"],
+          {
+            cwd: process.cwd(),
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              GATEWARD_URL: BASE_URL,
+              GATEWARD_API_KEY: m25ApiKey,
+            },
+          },
+        );
+        const sendDirJson = JSON.parse(sendDirOut.trim());
+        assert.ok(sendDirJson.transfer_uuid);
+        assert.ok(String(sendDirJson.url).includes("#"));
+        createdTransferIds.push(sendDirJson.transfer_uuid);
+
+        const bundleOutDir = path.join(m25TempDir, "decrypted-out");
+        execFileSync(
+          process.execPath,
+          ["bin/gateward.mjs", "receive", sendDirJson.url, "--out", bundleOutDir],
+          { cwd: process.cwd(), encoding: "utf8" },
+        );
+        assert.equal(
+          fs.readFileSync(path.join(bundleOutDir, "readme.txt"), "utf8"),
+          "root-doc-m25a",
+        );
+        assert.equal(
+          fs.readFileSync(path.join(bundleOutDir, "sub__brief.txt"), "utf8"),
+          "nested-doc-m25a",
+        );
+
+        console.log(
+          "[32/32] M25A Webhook Test Delivery (HMAC webhook.test) & CLI Polish (version, completion, dir send -> receive) passed",
+        );
+      } finally {
+        await new Promise((resolve) => m25HookServer.close(resolve));
+        fs.rmSync(m25TempDir, { recursive: true, force: true });
+      }
     }
 
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");

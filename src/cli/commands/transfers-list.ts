@@ -1,4 +1,7 @@
-import type { ParsedTransfersListCommand } from "@/cli/args";
+import {
+  resolveCliServerOrigin,
+  type ParsedTransfersListCommand,
+} from "@/cli/args";
 
 interface ListedTransferItem {
   readonly id: string;
@@ -28,11 +31,7 @@ export async function executeTransfersListCommand(
     );
   }
 
-  const serverOrigin = (
-    cmd.serverUrl ||
-    process.env.GATEWARD_SERVER_URL?.trim() ||
-    "http://localhost:3000"
-  ).replace(/\/+$/, "");
+  const serverOrigin = resolveCliServerOrigin(cmd.serverUrl);
 
   const params = new URLSearchParams({
     status: cmd.status,

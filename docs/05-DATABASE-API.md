@@ -57,7 +57,7 @@
 
 ---
 
-## 4. REST API Surface (121 Route Handlers under `src/app/api/`)
+## 4. REST API Surface (122 Route Handlers under `src/app/api/`)
 
 Every `route.ts` handler exports `export const dynamic = "force-dynamic"` and returns `Cache-Control: no-store` responses via `jsonNoStore` / `unavailableResponse` / `rateLimitExceededResponse` (enforced statically by `security-audit.test.ts`).
 
@@ -80,9 +80,9 @@ Every `route.ts` handler exports `export const dynamic = "force-dynamic"` and re
 - **Bulk Dispatch Batches (4):** `GET|POST /api/batches`, `GET /api/batches/[id]`, `POST /api/batches/[id]/invite`, `POST /api/batches/[id]/revoke`
 - **Organizations & Enterprise (14):** `GET|POST /api/orgs`, `PATCH /api/orgs/[id]/branding`, `GET|PATCH /api/orgs/[id]/policies`, `GET|PATCH /api/orgs/[id]/portal`, `GET|POST /api/orgs/[id]/members`, `PATCH|DELETE /api/orgs/[id]/members/[memberId]`, `POST /api/orgs/[id]/members/[memberId]/accept`, `POST /api/orgs/[id]/members/[memberId]/decline`, `POST /api/orgs/[id]/transfer-ownership`, `GET|PUT|DELETE /api/orgs/[id]/storage`, `POST /api/orgs/[id]/storage/test`, `GET|POST /api/orgs/[id]/domains`, `DELETE /api/orgs/[id]/domains/[domainId]`, `POST /api/orgs/[id]/domains/[domainId]/verify`
 
-### 4.4 Audit, Developer, Billing, Settings, Security & Internal Ops (23 routes)
+### 4.4 Audit, Developer, Billing, Settings, Security & Internal Ops (24 routes)
 - **Audit & Compliance (3):** `GET /api/audit`, `GET /api/audit/governance`, `GET /api/audit/compliance-pack`
-- **Developer Platform (5):** `GET|POST /api/developer/keys`, `DELETE /api/developer/keys/[id]`, `GET|POST /api/developer/webhooks`, `DELETE /api/developer/webhooks/[id]`, `GET /api/developer/webhooks/[id]/deliveries`
+- **Developer Platform (6):** `GET|POST /api/developer/keys`, `DELETE /api/developer/keys/[id]`, `GET|POST /api/developer/webhooks`, `DELETE /api/developer/webhooks/[id]`, `GET /api/developer/webhooks/[id]/deliveries`, `POST /api/developer/webhooks/[id]/test`
 - **Billing (5):** `GET /api/billing/status`, `POST /api/billing/checkout`, `POST /api/billing/portal`, `POST /api/billing/dev-switch`, `POST /api/billing/webhooks/stripe`
 - **Settings (1):** `PATCH /api/settings/branding`
 - **Public Security / Health / Keys (3):** `GET /api/security/pow-challenge`, `GET /api/health`, `GET /api/well-known/receipt-keys`
@@ -100,7 +100,7 @@ Every `route.ts` handler exports `export const dynamic = "force-dynamic"` and re
 
 ## 5. PostgreSQL Sliding-Window Rate Limits (`src/lib/security/rate-limit.ts`)
 
-All 32 rate-limit policies serialize per `bucketKey` via `pg_advisory_xact_lock` inside a transaction and store only hashed IP/user buckets (`rate_limits` rows are swept by `reaper.sweep`):
+All 33 rate-limit policies serialize per `bucketKey` via `pg_advisory_xact_lock` inside a transaction and store only hashed IP/user buckets (`rate_limits` rows are swept by `reaper.sweep`):
 
 | Policy Key | Max Requests | Window | Policy Key | Max Requests | Window |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -120,3 +120,4 @@ All 32 rate-limit policies serialize per `bucketKey` via `pg_advisory_xact_lock`
 | `transferInfo` | `60` | `60s` | `dropboxPublic` | `120` | `60s` |
 | `transferAck` | `10` | `300s` | `dropboxSlotReview` | `120` | `300s` |
 | `powChallengeIp` | `120` | `60s` | `dropboxChaseManage` | `30` | `300s` |
+| `webhookTest` | `10` | `300s` | | | |

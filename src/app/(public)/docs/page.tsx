@@ -33,20 +33,20 @@ const API_SCOPE_DESCRIPTIONS: Readonly<Record<(typeof API_KEY_SCOPES)[number], s
 
 const CLI_COMMANDS = [
   {
-    cmd: "gateward send [files...] [--burn] [--max-downloads <1..25>] [--available-at <iso>] [--pin <pin>] [--ttl <duration>] [--stdin] [--json]",
-    desc: "Encrypts files or stdin inside local Node Web Crypto and creates a private #fragment link (key never sent to the server).",
+    cmd: "gateward send [files_or_dirs...] [--burn] [--max-downloads <1..25>] [--available-at <iso>] [--pin <pin>] [--ttl <duration>] [--stdin] [--json]",
+    desc: "Encrypts single files, directories (recursive, symlink-free v2 bundles up to 50 files), or stdin inside local Node Web Crypto and creates a private #fragment link. Interactive TTY runs stream live chunk progress to stderr (suppressed under --json or pipes).",
   },
   {
     cmd: "gateward receive <url> [--pin <pin>] [--out <dir>] [--stdout]",
-    desc: "Splits the #fragment MTK locally, verifies any 2FA PIN locally, decrypts chunks in order, and verifies AES-GCM AAD.",
+    desc: "Splits the #fragment MTK locally, verifies any 2FA PIN locally, decrypts chunks in order with live TTY stderr progress, and verifies AES-GCM AAD.",
   },
   {
-    cmd: "gateward dropbox upload <url> <files...> [--intake key=value] [--json]",
-    desc: "Solves Proof-of-Work and encrypts files + intake answers directly to the dropbox's X25519 or Shamir public envelope.",
+    cmd: "gateward dropbox upload <url> <files_or_dirs...> [--intake key=value] [--json]",
+    desc: "Solves Proof-of-Work and encrypts files or directories + intake answers directly to the dropbox's X25519 or Shamir public envelope.",
   },
   {
     cmd: "gateward transfers list [--status all|active|burned|expired] [--limit <1..100>] [--json]",
-    desc: "Lists your recent deliveries using a scoped bearer key with transfers:read.",
+    desc: "Lists your recent deliveries using GATEWARD_API_KEY (transfers:read) and GATEWARD_URL.",
   },
   {
     cmd: "gateward burn <transfer-uuid> [--json]",
@@ -59,6 +59,14 @@ const CLI_COMMANDS = [
   {
     cmd: "gateward receipt verify <file.json> [--pubkey <b64url>] [--json]",
     desc: "Verifies Ed25519 signatures on a downloaded transfer, room, or compliance receipt offline.",
+  },
+  {
+    cmd: "gateward completion <bash|zsh|powershell|fish>",
+    desc: "Emits zero-dependency shell completion scripts for interactive terminal workflows.",
+  },
+  {
+    cmd: "gateward version [--json]",
+    desc: "Prints CLI version alongside frozen docs/PROTOCOL.md v1/v2 wire compatibility and cryptographic primitives.",
   },
 ] as const;
 
@@ -190,8 +198,8 @@ export default async function DocsPage() {
         id="webhooks"
         tone="white"
         eyebrow="Event notifications"
-        title="Signed HMAC-SHA-256 webhooks"
-        description="Subscribe up to 10 HTTPS endpoints per workspace. Outbound deliveries validate target hosts against SSRF private-IP rules, disable automatic redirects, and retry up to 5 times (30s, 2m, 10m, 1h, 6h)."
+        title="Signed HMAC-SHA-256 webhooks & automation recipes"
+        description="Subscribe up to 10 HTTPS endpoints per workspace, test live delivery via POST /api/developer/webhooks/[id]/test (webhook.test), and use metadata-only Automation Recipes for Slack, Microsoft Teams, Zapier, and n8n. Outbound deliveries validate target hosts against SSRF private-IP rules, disable automatic redirects, and retry up to 5 times (30s, 2m, 10m, 1h, 6h)."
       >
         <div className="scroll-mt-24 space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
@@ -270,7 +278,7 @@ export default async function DocsPage() {
         tone="canvas"
         eyebrow="Command-line tool"
         title="Zero-knowledge gateward CLI"
-        description="Configure GATEWARD_API_KEY and GATEWARD_SERVER_URL in your environment or pass --api-key and --server flags."
+        description="Configure GATEWARD_API_KEY and GATEWARD_URL (or GATEWARD_SERVER_URL) in your environment or pass --api-key and --server flags."
       >
         <div className="scroll-mt-24 space-y-3">
           {CLI_COMMANDS.map((entry) => (

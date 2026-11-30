@@ -21,7 +21,10 @@ import {
   Tabs,
   type TabItem,
 } from "@/components/ui";
+import { AutomationRecipesTab } from "@/components/developer/AutomationRecipesTab";
 import { API_KEY_SCOPES, type ApiKeyScope } from "@/lib/auth/api-keys";
+import { AUTOMATION_RECIPES, type AutomationRecipe } from "@/lib/webhooks/recipes";
+import type { WebhookTestDeliveryResult } from "@/lib/webhooks/test-delivery";
 import { WEBHOOK_EVENTS, type WebhookEventType } from "@/lib/webhooks/validation";
 
 interface OrganizationOption {
@@ -64,22 +67,28 @@ interface DeliveryItem {
   deliveredAt: string | null;
 }
 
+interface WebhookTestResponse extends WebhookTestDeliveryResult {
+  deliveryRecordId: string | null;
+  createdAt: string;
+  status: string;
+}
+
 const CLI_SNIPPETS = [
   {
-    title: "Authenticate CLI with scoped API key",
-    command: "npx @gateward/cli login --server https://gateward.dev --token gw_live_...",
+    title: "Configure endpoint and scoped API key",
+    command: 'export GATEWARD_URL="https://gateward.dev"\nexport GATEWARD_API_KEY="gw_live_..."',
   },
   {
-    title: "Encrypt locally and send a file transfer",
-    command: "npx @gateward/cli send ./quarterly-audit.pdf --ttl 24h --burn-after-view",
+    title: "Encrypt locally and send a file or directory",
+    command: "gateward send ./quarterly-audit.pdf --ttl 24h --burn-after-view",
   },
   {
     title: "Upload an encrypted file directly to an inbound dropbox",
-    command: "npx @gateward/cli dropbox upload <dropbox-id> ./tax-return.pdf",
+    command: "gateward dropbox upload <dropbox-id> ./tax-return.pdf",
   },
   {
-    title: "Verify an Ed25519 receipt or SHA-256 audit chain offline",
-    command: "npx @gateward/cli verify-receipt ./gateward-receipt.json",
+    title: "Generate shell completions or verify receipts offline",
+    command: "gateward completion bash > ~/.gateward-completion.sh\ngateward receipt verify ./gateward-receipt.json",
   },
 ] as const;
 
@@ -88,6 +97,7 @@ export function DeveloperConsole({
 }: {
   organizations: readonly OrganizationOption[];
 }) {
+  const [activeTab, setActiveTab] = useState("keys");
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,6 +130,10 @@ export function DeveloperConsole({
   );
   const [deliveries, setDeliveries] = useState<DeliveryItem[]>([]);
   const [loadingDeliveries, setLoadingDeliveries] = useState(false);
+  const [testingWebhookId, setTestingWebhookId] = useState<string | null>(null);
+  const [testResultsByWebhookId, setTestResultsByWebhookId] = useState<
+    Record<string, WebhookTestResponse>
+  >({});
 
   const loadDeveloperData = useCallback(async () => {
     try {
@@ -311,6 +325,54 @@ export function DeveloperConsole({
     } finally {
       setLoadingDeliveries(false);
     }
+  }
+
+  async function handleSendTestEvent(webhookId: string) {
+    setError(null);
+    setTestingWebhookId(webhookId);
+    try {
+      const res = await fetch(`/api/developer/webhooks/${webhookId}/test`, {
+        method: "POST",
+      });
+      const json = (await res.json()) as Partial<WebhookTestResponse> & {
+        error?: string;
+      };
+      if (typeof json.delivered === "boolean" && json.payload && json.headers) {
+        setTestResultsByWebhookId((prev) => ({
+          ...prev,
+          [webhookId]: json as WebhookTestResponse,
+        }));
+      } else if (!res.ok) {
+        throw new Error(json.error ?? "Failed to send test webhook event.");
+      }
+      if (expandedWebhookId === webhookId) {
+        const delRes = await fetch(
+          `/api/developer/webhooks/${webhookId}/deliveries`,
+        );
+        if (delRes.ok) {
+          const delJson = (await delRes.json()) as { deliveries: DeliveryItem[] };
+          setDeliveries(delJson.deliveries);
+        }
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to send test webhook event.",
+      );
+    } finally {
+      setTestingWebhookId(null);
+    }
+  }
+
+  function handleApplyRecipeEvents(recipe: AutomationRecipe) {
+    const valid = recipe.recommendedEvents.filter((ev): ev is WebhookEventType =>
+      (WEBHOOK_EVENTS as readonly string[]).includes(ev),
+    );
+    if (valid.length > 0) {
+      setSelectedEvents(valid);
+    }
+    setActiveTab("webhooks");
   }
 
   const tabItems: TabItem[] = [
@@ -603,7 +665,19 @@ export function DeveloperConsole({
                           Events: {hook.events.join(", ")}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          loading={testingWebhookId === hook.id}
+                          disabled={!hook.active}
+                          onClick={() => void handleSendTestEvent(hook.id)}
+                        >
+                          {testingWebhookId === hook.id
+                            ? "Sending test..."
+                            : "Send Test Event"}
+                        </Button>
                         <Button
                           type="button"
                           variant="secondary"
@@ -624,6 +698,79 @@ export function DeveloperConsole({
                         </Button>
                       </div>
                     </div>
+
+                    {testResultsByWebhookId[hook.id] && (
+                      <div className="space-y-3 border-t border-border pt-3">
+                        {(() => {
+                          const testResult = testResultsByWebhookId[hook.id]!;
+                          return (
+                            <>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Badge
+                                    variant={
+                                      testResult.delivered ? "success" : "danger"
+                                    }
+                                    size="sm"
+                                  >
+                                    {testResult.delivered
+                                      ? "Test delivered"
+                                      : "Test failed"}
+                                  </Badge>
+                                  <span className="text-xs text-fg-secondary">
+                                    {testResult.statusCode
+                                      ? `HTTP ${testResult.statusCode}`
+                                      : "No HTTP response"}{" "}
+                                    · {testResult.latencyMs} ms
+                                  </span>
+                                </div>
+                                <span className="font-mono text-xs text-muted">
+                                  Delivery: {testResult.deliveryId}
+                                </span>
+                              </div>
+
+                              {testResult.error && (
+                                <p className="rounded-md border border-danger/25 bg-danger-soft px-3 py-2 text-xs text-danger-fg">
+                                  {testResult.error}
+                                </p>
+                              )}
+
+                              {testResult.responseSnippet && (
+                                <div className="space-y-1">
+                                  <p className="text-xs font-medium text-fg">
+                                    Response snippet (bounded)
+                                  </p>
+                                  <pre className="overflow-x-auto rounded border border-border bg-surface p-2.5 font-mono text-xs text-fg-secondary">
+                                    {testResult.responseSnippet}
+                                  </pre>
+                                </div>
+                              )}
+
+                              <div className="grid gap-3 lg:grid-cols-2">
+                                <div className="space-y-1">
+                                  <p className="text-xs font-medium text-fg">
+                                    Signed request headers
+                                  </p>
+                                  <pre className="overflow-x-auto rounded border border-border bg-surface p-2.5 font-mono text-xs text-fg-secondary">
+                                    {Object.entries(testResult.headers)
+                                      .map(([k, v]) => `${k}: ${v}`)
+                                      .join("\n")}
+                                  </pre>
+                                </div>
+                                <div className="space-y-1">
+                                  <p className="text-xs font-medium text-fg">
+                                    Signed payload
+                                  </p>
+                                  <pre className="overflow-x-auto rounded border border-border bg-surface p-2.5 font-mono text-xs text-fg-secondary">
+                                    {JSON.stringify(testResult.payload, null, 2)}
+                                  </pre>
+                                </div>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
 
                     {expandedWebhookId === hook.id && (
                       <div className="border-t border-border pt-3">
@@ -703,6 +850,20 @@ export function DeveloperConsole({
         </Card>
       ),
     },
+    {
+      id: "recipes",
+      label: "Automation Recipes",
+      badge: (
+        <Badge variant="neutral" size="sm">
+          {AUTOMATION_RECIPES.length}
+        </Badge>
+      ),
+      content: (
+        <AutomationRecipesTab
+          onSelectRecipeEvents={handleApplyRecipeEvents}
+        />
+      ),
+    },
   ];
 
   return (
@@ -715,7 +876,8 @@ export function DeveloperConsole({
 
       <Tabs
         items={tabItems}
-        defaultValue="keys"
+        value={activeTab}
+        onChange={setActiveTab}
         ariaLabel="Developer Platform Sections"
       />
     </div>

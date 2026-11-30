@@ -1,6 +1,7 @@
 import { mkdir, open } from "node:fs/promises";
 import path from "node:path";
 import { type ParsedReceiveCommand, parseTransferMagicUrl } from "@/cli/args";
+import { createCliProgressReporter } from "@/cli/progress";
 import {
   decodeBase64Url,
   decodeMasterTransferKey,
@@ -170,6 +171,13 @@ export async function executeReceiveCommand(
         }),
       );
 
+      const progress = createCliProgressReporter({
+        action: "Downloading",
+        enabled: !writeToStdout && Boolean(process.stderr.isTTY),
+        totalChunks: revealData.chunk_count,
+        totalBytes: metadata.originalSizeBytes,
+      });
+
       try {
         let streamCursor = 0;
         for (let i = 0; i < revealData.chunk_count; i++) {
@@ -202,7 +210,9 @@ export async function executeReceiveCommand(
             }
           }
           plain.fill(0);
+          progress.update(i + 1, streamCursor);
         }
+        progress.finish("Downloaded");
       } finally {
         await Promise.all(handles.map((h) => h.fh.close().catch(() => undefined)));
       }

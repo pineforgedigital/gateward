@@ -202,5 +202,26 @@ describe("Gateward CLI argument & magic-link parsers", () => {
       json: true,
     });
     expect(() => parseCliArgs(["burn", "not-a-uuid"])).toThrow();
+
+    expect(parseCliArgs(["send", "./my-dir", "--burn-after-view"])).toMatchObject({
+      kind: "send",
+      files: ["./my-dir"],
+      burn: true,
+    });
+
+    expect(parseCliArgs(["completion", "bash"])).toEqual({
+      kind: "completion",
+      shell: "bash",
+    });
+    expect(parseCliArgs(["completion", "powershell"])).toEqual({
+      kind: "completion",
+      shell: "powershell",
+    });
+    expect(() => parseCliArgs(["completion", "cmd"])).toThrow();
+    expect(() => parseCliArgs(["completion"])).toThrow();
+
+    expect(parseCliArgs(["version"])).toEqual({ kind: "version", json: false });
+    expect(parseCliArgs(["--version", "--json"])).toEqual({ kind: "version", json: true });
+    expect(parseCliArgs(["-v"])).toEqual({ kind: "version", json: false });
   });
 });

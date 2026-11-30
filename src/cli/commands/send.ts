@@ -1,6 +1,8 @@
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
-import type { ParsedSendCommand } from "@/cli/args";
+import { resolveCliServerOrigin, type ParsedSendCommand } from "@/cli/args";
+import { resolveSendInputFiles } from "@/cli/files";
+import { createCliProgressReporter } from "@/cli/progress";
 import {
   buildBundleManifest,
   calculateChunkCount,
@@ -22,6 +24,7 @@ import {
 
 async function createFileHandleChunkSource(
   filePath: string,
+  bundleName?: string,
 ): Promise<{
   source: ChunkByteSource;
   close: () => Promise<void>;
@@ -36,7 +39,7 @@ async function createFileHandleChunkSource(
   const size = fileInfo.size;
 
   return {
-    name: path.basename(filePath),
+    name: bundleName ?? path.basename(filePath),
     size,
     source: {
       size,
@@ -110,11 +113,7 @@ export async function executeSendCommand(
     );
   }
 
-  const serverOrigin = (
-    cmd.serverUrl ||
-    process.env.GATEWARD_SERVER_URL?.trim() ||
-    "http://localhost:3000"
-  ).replace(/\/+$/, "");
+  const serverOrigin = resolveCliServerOrigin(cmd.serverUrl);
 
   const openedFiles: Awaited<ReturnType<typeof createFileHandleChunkSource>>[] =
     [];
@@ -140,36 +139,48 @@ export async function executeSendCommand(
         chunkCount,
         chunkSizeBytes: CHUNK_SIZE_BYTES,
       };
-    } else if (cmd.files.length === 1) {
-      const opened = await createFileHandleChunkSource(cmd.files[0]!);
-      openedFiles.push(opened);
-      totalSizeBytes = opened.size;
-      chunkCount = calculateChunkCount(totalSizeBytes, CHUNK_SIZE_BYTES);
-      chunkSource = opened.source;
-      metadata = {
-        version: 1,
-        kind: "file",
-        filename: sanitizeBundleFilename(opened.name),
-        mimeType: "application/octet-stream",
-        originalSizeBytes: totalSizeBytes,
-        chunkCount,
-        chunkSizeBytes: CHUNK_SIZE_BYTES,
-      };
     } else {
-      for (const filePath of cmd.files) {
-        openedFiles.push(await createFileHandleChunkSource(filePath));
+      const resolved = await resolveSendInputFiles(cmd.files);
+      if (resolved.files.length === 1) {
+        const target = resolved.files[0]!;
+        const opened = await createFileHandleChunkSource(
+          target.absolutePath,
+          target.bundleName,
+        );
+        openedFiles.push(opened);
+        totalSizeBytes = opened.size;
+        chunkCount = calculateChunkCount(totalSizeBytes, CHUNK_SIZE_BYTES);
+        chunkSource = opened.source;
+        metadata = {
+          version: 1,
+          kind: "file",
+          filename: sanitizeBundleFilename(opened.name),
+          mimeType: "application/octet-stream",
+          originalSizeBytes: totalSizeBytes,
+          chunkCount,
+          chunkSizeBytes: CHUNK_SIZE_BYTES,
+        };
+      } else {
+        for (const target of resolved.files) {
+          openedFiles.push(
+            await createFileHandleChunkSource(
+              target.absolutePath,
+              target.bundleName,
+            ),
+          );
+        }
+        const bundle = buildBundleManifest(
+          openedFiles.map((entry) => ({
+            name: entry.name,
+            size: entry.size,
+          })),
+          CHUNK_SIZE_BYTES,
+        );
+        totalSizeBytes = bundle.originalSizeBytes;
+        chunkCount = bundle.chunkCount;
+        chunkSource = fromMultiSource(openedFiles.map((entry) => entry.source));
+        metadata = bundle;
       }
-      const bundle = buildBundleManifest(
-        openedFiles.map((entry) => ({
-          name: entry.name,
-          size: entry.size,
-        })),
-        CHUNK_SIZE_BYTES,
-      );
-      totalSizeBytes = bundle.originalSizeBytes;
-      chunkCount = bundle.chunkCount;
-      chunkSource = fromMultiSource(openedFiles.map((entry) => entry.source));
-      metadata = bundle;
     }
 
     let pinSaltB64u: string | undefined;
@@ -228,6 +239,13 @@ export async function executeSendCommand(
       pinKeyCopy,
     );
 
+    const progress = createCliProgressReporter({
+      action: "Uploading",
+      enabled: !cmd.json && Boolean(process.stderr.isTTY),
+      totalChunks: chunkCount,
+      totalBytes: totalSizeBytes,
+    });
+
     if (chunkSource.size === 0) {
       const encrypted = await encryptChunk({
         plaintext: new Uint8Array(0),
@@ -237,6 +255,7 @@ export async function executeSendCommand(
         isLastChunk: true,
       });
       await uploadChunkWithRetry(initJson.upload_urls[0]!, encrypted);
+      progress.update(1, 0);
     } else {
       for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
         const start = chunkIndex * CHUNK_SIZE_BYTES;
@@ -250,8 +269,10 @@ export async function executeSendCommand(
           isLastChunk: chunkIndex === chunkCount - 1,
         });
         await uploadChunkWithRetry(initJson.upload_urls[chunkIndex]!, encrypted);
+        progress.update(chunkIndex + 1, end);
       }
     }
+    progress.finish("Uploaded");
 
     const encryptedMetadata = await encryptMetadata(
       metadata,

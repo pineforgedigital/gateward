@@ -1,3 +1,10 @@
+import {
+  COMPLETION_SHELLS,
+  type CompletionShell,
+  type ParsedCompletionCommand,
+} from "@/cli/commands/completion";
+import type { ParsedVersionCommand } from "@/cli/commands/version";
+
 export const CLI_DEFAULT_TTL_SECONDS = 86_400;
 export const CLI_MIN_TTL_SECONDS = 300;
 export const CLI_MAX_TTL_SECONDS = 604_800;
@@ -74,7 +81,21 @@ export type ParsedCliCommand =
   | ParsedDropboxUploadCommand
   | ParsedTransfersListCommand
   | ParsedBurnCommand
+  | ParsedCompletionCommand
+  | ParsedVersionCommand
   | ParsedHelpCommand;
+
+/**
+ * Resolves the Gateward server origin from CLI flag, GATEWARD_URL, or GATEWARD_SERVER_URL.
+ */
+export function resolveCliServerOrigin(flagValue: string | null): string {
+  return (
+    flagValue ||
+    process.env.GATEWARD_URL?.trim() ||
+    process.env.GATEWARD_SERVER_URL?.trim() ||
+    "http://localhost:3000"
+  ).replace(/\/+$/, "");
+}
 
 export interface ParsedMagicLink {
   readonly origin: string;
@@ -210,6 +231,51 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
   }
 
   const subcommand = argv[0];
+  if (subcommand === "version" || subcommand === "--version" || subcommand === "-v") {
+    let json = false;
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i]!;
+      if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg === "--json") {
+        json = true;
+      } else {
+        throw new Error(`Unknown option for version: ${arg}`);
+      }
+    }
+    return { kind: "version", json };
+  }
+
+  if (subcommand === "completion") {
+    let shell: CompletionShell | null = null;
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i]!;
+      if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg.startsWith("-")) {
+        throw new Error(`Unknown option for completion: ${arg}`);
+      } else if (!shell) {
+        const candidate = arg.trim().toLowerCase();
+        if (!(COMPLETION_SHELLS as readonly string[]).includes(candidate)) {
+          throw new Error(
+            `Unsupported shell "${arg}". Expected one of: ${COMPLETION_SHELLS.join(", ")}.`,
+          );
+        }
+        shell = candidate as CompletionShell;
+      } else {
+        throw new Error(`Unexpected positional argument: ${arg}`);
+      }
+    }
+
+    if (!shell) {
+      throw new Error(
+        `completion requires a shell (${COMPLETION_SHELLS.join(" | ")}).`,
+      );
+    }
+
+    return { kind: "completion", shell };
+  }
+
   if (subcommand === "send") {
     const files: string[] = [];
     let burn = false;
@@ -226,7 +292,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliCommand {
       const arg = argv[i]!;
       if (arg === "--help" || arg === "-h") {
         return { kind: "help" };
-      } else if (arg === "--burn") {
+      } else if (arg === "--burn" || arg === "--burn-after-view") {
         burn = true;
       } else if (arg === "--max-downloads") {
         const rawMax = consumeFlagValue(argv, i, arg).trim();
