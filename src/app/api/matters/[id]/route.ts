@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { decodeBase64Url, encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { matterIdSchema, updateMatterSchema } from "@/lib/matters/validation";
@@ -111,6 +114,11 @@ export async function GET(
   if (!authz.ok) {
     return jsonNoStore({ error: authz.error }, authz.status);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    authz.row.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
   const row = authz.row;
 
   const [transfersRes, dropboxesRes, roomsRes] = await Promise.all([
@@ -288,6 +296,11 @@ export async function PATCH(
   if (!authz.ok) {
     return jsonNoStore({ error: authz.error }, authz.status);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    authz.row.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   const updated = await withTransaction(async (client) => {
     const lockRes = await client.query<{ status: string }>(
@@ -354,6 +367,11 @@ export async function DELETE(
   if (!authz.ok) {
     return jsonNoStore({ error: authz.error }, authz.status);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    authz.row.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   await query(`DELETE FROM matters WHERE id = $1`, [id]);
   return jsonNoStore({ ok: true, id });

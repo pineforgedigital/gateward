@@ -15,9 +15,9 @@ Gateward is designed as an **ephemeral armored truck**, not a password manager o
 
 - **Framework:** Next.js 16 (App Router), React 19, TypeScript (strict mode)
 - **Styling:** Tailwind CSS v4 with the **Crisp Light** design system (`#F7F9FC` canvas, `#FFFFFF` cards, `#0A2540` primary ink, `#4F46E5` Indigo accent)
-- **Database:** PostgreSQL 18 (`pg`, idempotent migrations `0001`–`0020` in `migrations/` synced with `src/lib/db/schema.sql`)
+- **Database:** PostgreSQL 18 (`pg`, idempotent migrations `0001`–`0023` in `migrations/` synced with `src/lib/db/schema.sql`)
 - **Object Storage:** MinIO (local Docker dev), Cloudflare R2 (production), or organization BYOS S3/R2 buckets via presigned URLs (`@aws-sdk/client-s3`)
-- **Email:** Standard SMTP via `nodemailer` (Mailpit in local dev; Resend/Postmark SMTP in production)
+- **Email:** Standard SMTP via `nodemailer` (Mailpit in local dev; Resend SMTP in production)
 - **Authentication:** WebAuthn Passkeys (with optional PRF biometric vault unlock) and PBKDF2-600k split-key password authentication
 - **Testing:** Vitest (unit + frozen wire golden vectors + static security audit), Node E2E verification (`scripts/e2e-verify.mjs`), and Playwright real-browser smoke suite (`e2e/*.spec.ts` in both `next start` and `next dev` React Strict Mode)
 
@@ -85,10 +85,12 @@ node scripts/worker.mjs --once
 | `npm run lint` | `eslint` | Run ESLint across the repository (0 errors, 0 warnings required) |
 | `npm run typecheck` | `tsc --noEmit` | Run strict TypeScript type-checking |
 | `npm test` | `vitest run` | Run Vitest unit tests, wire golden vectors, and `security-audit.test.ts` |
-| `npm run test:e2e` | `node scripts/e2e-verify.mjs` | Run 29-section Node `fetch` E2E verification against running local stack |
+| `npm run test:e2e` | `node scripts/e2e-verify.mjs` | Run 33-section Node `fetch` E2E verification against running local stack |
 | `npm run test:browser` | `playwright test` | Run Playwright real-browser smoke suite against production build (`next start`) |
 | `npm run test:browser:dev` | `node scripts/run-playwright-dev.mjs` | Run Playwright real-browser smoke suite against `next dev` (React Strict Mode) |
-| `npm run db:migrate` | `node scripts/migrate.mjs` | Apply idempotent SQL migrations (`0001`–`0020`) |
+| `npm run ext:check` | `node scripts/verify-extension.mjs` | Validate MV3 browser extension manifest, CSP, icons, and storage hygiene |
+| `npm run env:check` | `node scripts/env-check.mjs` | Validate environment variables (pass `--strict` or `NODE_ENV=production` to enforce prod rules) |
+| `npm run db:migrate` | `node scripts/migrate.mjs` | Apply idempotent SQL migrations (`0001`–`0023`) |
 | `npm run worker` | `node scripts/worker.mjs` | Run `SKIP LOCKED` background worker daemon (reaper, webhooks, email, reminders) |
 | `npm run cli` | `node bin/gateward.mjs` | Run the Gateward CLI (`gateward`) |
 
@@ -141,5 +143,6 @@ gateward/
 - **System Architecture & Worker Topology:** [`docs/04-ARCHITECTURE.md`](docs/04-ARCHITECTURE.md)
 - **Database Schema & REST API Reference:** [`docs/05-DATABASE-API.md`](docs/05-DATABASE-API.md)
 - **Sitemap, UI States & Crisp Light Design System:** [`docs/06-SITEMAP-UI.md`](docs/06-SITEMAP-UI.md)
+- **Production Deployment & Operations Runbook:** [`docs/07-DEPLOYMENT-RUNBOOK.md`](docs/07-DEPLOYMENT-RUNBOOK.md)
 - **Development Log & Backlog:** [`docs/DEVELOPMENT-LOG.md`](docs/DEVELOPMENT-LOG.md)
 - **Agent & Contributor Guardrails:** [`AGENTS.md`](AGENTS.md)

@@ -30,6 +30,10 @@ export interface BillingProvider {
   ): Promise<BillingSubscriptionStatus>;
 }
 
+export class BillingNotConfiguredError extends Error {
+  readonly code = "BILLING_NOT_CONFIGURED";
+}
+
 /**
  * Returns true only in non-production environments or when explicitly opted in
  * via ENABLE_DEV_BILLING_SIMULATOR=true. Fails closed in production by default.
@@ -84,6 +88,11 @@ class LocalDevBillingProvider implements BillingProvider {
     userId: string,
     targetTier: PlanTier,
   ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }> {
+    if (!isDevBillingSimulatorEnabled()) {
+      throw new BillingNotConfiguredError(
+        "Billing provider is not configured in this environment.",
+      );
+    }
     await this.switchPlanDev(userId, targetTier);
     return {
       checkoutUrl: null,
@@ -95,6 +104,11 @@ class LocalDevBillingProvider implements BillingProvider {
     userId: string,
     targetTier: PlanTier,
   ): Promise<BillingSubscriptionStatus> {
+    if (!isDevBillingSimulatorEnabled()) {
+      throw new BillingNotConfiguredError(
+        "Billing provider is not configured in this environment.",
+      );
+    }
     const res = await query<UserBillingRow>(
       `UPDATE users
        SET plan_tier = $2,

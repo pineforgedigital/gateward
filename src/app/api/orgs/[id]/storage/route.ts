@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import {
@@ -64,6 +67,10 @@ async function authorizeByosAdmin(
       ok: false,
       response: jsonNoStore({ error: "Invalid organization identifier." }, 400),
     };
+  }
+  const scopeDenied = assertApiKeyOrgAccess(auth, orgId);
+  if (scopeDenied) {
+    return { ok: false, response: scopeDenied };
   }
 
   const orgRes = await query<OrgAccessRow>(

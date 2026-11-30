@@ -81,7 +81,7 @@ export default function PrivacyPolicyPage() {
 
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-fg">
-            3. Automatic Storage Purging &amp; Ephemeral Retention
+            3. Automatic Storage Purging, Ephemeral Retention &amp; Backups
           </h2>
           <p className="text-xs leading-relaxed text-fg-secondary">
             Encrypted chunks reside in object storage only until a recipient
@@ -90,6 +90,15 @@ export default function PrivacyPolicyPage() {
             configured TTL expires (maximum 7 days). A background reaper sweeps
             expired transfers, exchange rooms, and abandoned pending slots to
             permanently remove ciphertext chunks from storage.
+          </p>
+          <p className="text-xs leading-relaxed text-fg-secondary">
+            To guarantee true ephemerality, Gateward maintains{" "}
+            <strong>zero backups and zero object versioning</strong> on
+            encrypted object storage (Cloudflare R2) — once a transfer is burned
+            or expired, its ciphertext chunks cannot be restored from storage
+            snapshots. For operational reliability, metadata-only PostgreSQL
+            retains <strong>7-day rolling backups</strong> containing zero
+            plaintext files, zero filenames, and zero decryption keys.
           </p>
         </section>
 
@@ -134,11 +143,25 @@ export default function PrivacyPolicyPage() {
 
         <section className="space-y-2 border-t border-border pt-5">
           <h2 className="text-base font-semibold text-fg">
-            6. Operator &amp; Related Documentation
+            6. Operator, Contact &amp; Related Documentation
           </h2>
           <p className="text-xs leading-relaxed text-fg-secondary">
             Gateward is developed and operated by{" "}
-            <strong>Pineforge Digital LLC</strong>. See also our{" "}
+            <strong>Pineforge Digital LLC</strong>. Contact{" "}
+            <a
+              href="mailto:support@gateward.dev"
+              className="text-accent underline"
+            >
+              support@gateward.dev
+            </a>{" "}
+            for privacy or account questions, or{" "}
+            <a
+              href="mailto:security@gateward.dev"
+              className="text-accent underline"
+            >
+              security@gateward.dev
+            </a>{" "}
+            for security disclosures. See also our{" "}
             <Link href="/legal/terms" className="text-accent underline">
               Terms of Service
             </Link>{" "}

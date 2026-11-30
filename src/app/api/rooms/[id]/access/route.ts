@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { verifyAuthVerifier } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
@@ -101,6 +104,11 @@ export async function POST(
       ) {
         return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
       }
+      const scopeDenied = assertApiKeyOrgAccess(
+        authRes.auth,
+        room.organization_id,
+      );
+      if (scopeDenied) return scopeDenied;
 
       const isHost = await hasRoomHostAccess(room, authRes.auth.user.id);
       if (isHost) {

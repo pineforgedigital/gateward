@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import {
   burnAndPurgeRoom,
   isRoomOrgAdminOrCreator,
@@ -29,6 +32,11 @@ export async function POST(
   if (!room) {
     return jsonNoStore({ error: "Exchange room not found." }, 404);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    room.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   const canBurn = await isRoomOrgAdminOrCreator(room, userId);
   if (!canBurn) {

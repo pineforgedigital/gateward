@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import {
@@ -48,6 +51,8 @@ export async function DELETE(
   ) {
     return jsonNoStore({ error: "Invalid identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(auth, orgId);
+  if (scopeDenied) return scopeDenied;
 
   const orgRes = await query<OrgAccessRow>(
     `SELECT

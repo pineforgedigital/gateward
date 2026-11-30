@@ -62,3 +62,10 @@ npm test
 
 - `npm run ext:check` runs `scripts/verify-extension.mjs` to validate `manifest.json`, icons, strict CSP, zero `<all_urls>`, zero inline scripts/styles, and storage hygiene.
 - `src/lib/crypto/__tests__/extension-interop.test.ts` verifies byte-for-byte decryption compatibility between `extensions/browser/crypto.js` and `src/lib/crypto/`.
+
+---
+
+## Support & Security Contact
+
+- **Extension & Account Support:** `support@gateward.dev`
+- **Security Disclosures:** `security@gateward.dev` (see `https://gateward.dev/.well-known/security.txt`)

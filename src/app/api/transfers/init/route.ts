@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+  resolveScopedTargetOrgId,
+} from "@/lib/auth/context";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
@@ -143,7 +147,10 @@ export async function POST(request: Request): Promise<Response> {
   }
   const effectiveAvailableAt = availableCheck.availableAt;
 
-  const targetOrgId = organization_id ?? session.apiKeyOrganizationId ?? null;
+  const targetOrgId = resolveScopedTargetOrgId(session, organization_id);
+  const scopeDenied = assertApiKeyOrgAccess(session, targetOrgId);
+  if (scopeDenied) return scopeDenied;
+
   if (targetOrgId) {
     const memberCheck = await query<{ id: string }>(
       `SELECT id

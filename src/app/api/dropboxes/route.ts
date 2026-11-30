@@ -1,4 +1,8 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+  resolveScopedTargetOrgId,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { normalizeAcceptedExtensions } from "@/lib/dropboxes/format-hints";
 import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
@@ -78,10 +82,19 @@ export async function GET(request: Request): Promise<Response> {
   const session = authResult.auth;
 
   const workspace = await loadOwnerDropboxesWorkspace(session.user.id);
+  const scopedOrgId = session.apiKeyOrganizationId;
   return jsonNoStore({
-    dropboxes: workspace.dropboxes,
-    inbound_transfers: workspace.inboundTransfers,
-    active_organizations: workspace.activeOrganizations,
+    dropboxes: scopedOrgId
+      ? workspace.dropboxes.filter((d) => d.organizationId === scopedOrgId)
+      : workspace.dropboxes,
+    inbound_transfers: scopedOrgId
+      ? workspace.inboundTransfers.filter(
+          (t) => t.organizationId === scopedOrgId,
+        )
+      : workspace.inboundTransfers,
+    active_organizations: scopedOrgId
+      ? workspace.activeOrganizations.filter((o) => o.id === scopedOrgId)
+      : workspace.activeOrganizations,
     account_keys: workspace.accountKeys,
   });
 }
@@ -151,7 +164,10 @@ export async function POST(request: Request): Promise<Response> {
       ? JSON.stringify(intake_schema)
       : null;
 
-  const orgId = organization_id ?? null;
+  const orgId = resolveScopedTargetOrgId(session, organization_id);
+  const scopeDenied = assertApiKeyOrgAccess(session, orgId);
+  if (scopeDenied) return scopeDenied;
+
   const normalizedQuorumThreshold = orgId ? (quorum_threshold ?? null) : null;
   let organizationName: string | null = null;
   let memberRole: OrgRole | null = null;

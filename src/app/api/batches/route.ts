@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+  resolveScopedTargetOrgId,
+} from "@/lib/auth/context";
 import {
   type BatchStatus,
   type BatchStatusCounts,
@@ -94,11 +98,14 @@ export async function GET(request: Request): Promise<Response> {
        ON om.organization_id = b.organization_id
       AND om.user_id = $1
       AND om.status = 'active'
-     WHERE (b.organization_id IS NULL AND b.creator_user_id = $1)
-        OR (b.organization_id IS NOT NULL AND om.user_id IS NOT NULL)
+     WHERE (
+         (b.organization_id IS NULL AND b.creator_user_id = $1)
+         OR (b.organization_id IS NOT NULL AND om.user_id IS NOT NULL)
+       )
+       AND ($2::uuid IS NULL OR b.organization_id = $2)
      ORDER BY b.created_at DESC
      LIMIT 50`,
-    [session.user.id],
+    [session.user.id, session.apiKeyOrganizationId],
   );
 
   if (batchesRes.rows.length === 0) {
@@ -232,13 +239,15 @@ export async function POST(request: Request): Promise<Response> {
     id: requestedId,
     mode,
     recipient_count,
-    organization_id = null,
+    organization_id,
     matter_id = null,
     target_dropbox_id = null,
     encrypted_batch_label = null,
   } = parsed.data;
 
-  const targetOrgId = organization_id ?? session.apiKeyOrganizationId ?? null;
+  const targetOrgId = resolveScopedTargetOrgId(session, organization_id);
+  const scopeDenied = assertApiKeyOrgAccess(session, targetOrgId);
+  if (scopeDenied) return scopeDenied;
   let effectivePlanTier: PlanTier = session.user.planTier;
   let organizationName: string | null = null;
 

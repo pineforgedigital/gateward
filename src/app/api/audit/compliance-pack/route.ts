@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { AUDIT_GENESIS_HASH } from "@/lib/audit/chain";
 import { GOVERNANCE_GENESIS_HASH } from "@/lib/audit/governance";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import {
@@ -119,6 +122,9 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const { org_id, from, to, download } = parsed.data;
+  const scopeDenied = assertApiKeyOrgAccess(session, org_id ?? null);
+  if (scopeDenied) return scopeDenied;
+
   const fromIso = from ? new Date(from).toISOString() : null;
   const toIso = to ? new Date(to).toISOString() : null;
   if (fromIso && toIso && Date.parse(fromIso) > Date.parse(toIso)) {

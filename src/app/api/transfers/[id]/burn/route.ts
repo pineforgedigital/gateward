@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertTransferApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -15,6 +18,7 @@ interface OwnedTransferRow {
   recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   organization_id: string | null;
+  resolved_org_id: string | null;
   storage_org_id: string | null;
   chunk_count: number;
   status: string;
@@ -43,12 +47,15 @@ export async function POST(
        t.recipient_id,
        t.direction,
        d.organization_id,
+       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        t.storage_org_id,
        t.chunk_count,
        t.status,
        t.storage_purged_at
      FROM transfers t
      LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+     LEFT JOIN matters m ON m.id = t.matter_id
+     LEFT JOIN dispatch_batches b ON b.id = t.batch_id
      WHERE t.id = $1
        AND (
          t.sender_id = $2
@@ -73,6 +80,11 @@ export async function POST(
   if (!row) {
     return jsonNoStore({ error: "Transfer not found." }, 404);
   }
+  const scopeDenied = assertTransferApiKeyOrgAccess(session, {
+    direction: row.direction,
+    resolvedOrgId: row.resolved_org_id,
+  });
+  if (scopeDenied) return scopeDenied;
 
   if (row.status === "burned" && row.storage_purged_at !== null) {
     return jsonNoStore({

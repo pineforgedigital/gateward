@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import {
   batchIdSchema,
   type BatchDetailResponse,
@@ -102,6 +105,8 @@ export async function GET(
   if (!canAccess) {
     return jsonNoStore({ error: "Dispatch batch not found." }, 404);
   }
+  const scopeDenied = assertApiKeyOrgAccess(session, row.organization_id);
+  if (scopeDenied) return scopeDenied;
 
   const [txRes, boxRes] = await Promise.all([
     query<BatchTransferRow>(

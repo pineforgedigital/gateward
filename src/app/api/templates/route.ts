@@ -1,4 +1,8 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+  resolveScopedTargetOrgId,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import {
@@ -74,7 +78,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!authResult.ok) {
     return authResult.response;
   }
-  const userId = authResult.auth.user.id;
+  const auth = authResult.auth;
+  const userId = auth.user.id;
 
   const url = new URL(request.url);
   const rawKind = url.searchParams.get("kind");
@@ -121,9 +126,10 @@ export async function GET(request: Request): Promise<Response> {
        )
      )
        AND ($2::text IS NULL OR rt.target_kind = $2)
+       AND ($3::uuid IS NULL OR rt.organization_id = $3)
      ORDER BY rt.created_at DESC
      LIMIT 100`,
-    [userId, filterKind],
+    [userId, filterKind, auth.apiKeyOrganizationId],
   );
 
   return jsonNoStore({
@@ -158,7 +164,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const {
-    organization_id = null,
+    organization_id: requestedOrgId,
     name,
     category,
     target_kind,
@@ -174,6 +180,9 @@ export async function POST(request: Request): Promise<Response> {
     intake_schema,
     checklist_slots,
   } = parsed.data;
+  const organization_id = resolveScopedTargetOrgId(auth, requestedOrgId);
+  const scopeDenied = assertApiKeyOrgAccess(auth, organization_id);
+  if (scopeDenied) return scopeDenied;
 
   const countRes = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count

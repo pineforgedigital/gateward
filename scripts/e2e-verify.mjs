@@ -920,10 +920,13 @@ async function main() {
     assert.equal(textDecoder.decode(decMagic), magicSecret);
 
     await assertS3Present(s3, magicId);
+    assert.ok(rev1.json.burn_token);
     assert.equal(
       (
         await anonReveal.req(`/api/transfers/${magicId}/confirm-burn`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: rev1.json.burn_token }),
         })
       ).status,
       200,
@@ -1200,6 +1203,21 @@ async function main() {
       200,
     );
 
+    // Public outbound /info, /reveal, and /d/[id] must reject inbound_dropbox UUIDs with uniform 410
+    assert.equal(
+      (await fetch(`${BASE_URL}/api/transfers/${dbInit.transfer_uuid}/info`))
+        .status,
+      410,
+    );
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/transfers/${dbInit.transfer_uuid}/reveal`, {
+          method: "POST",
+        })
+      ).status,
+      410,
+    );
+
     const aliceDropboxes = await alice.req("/api/dropboxes");
     assert.equal(aliceDropboxes.status, 200);
     const alicePriv = await unwrapPrivateKeyWithKek(
@@ -1354,9 +1372,14 @@ async function main() {
       buildChunkAad(cdId, 0, true),
     );
     assert.equal(textDecoder.decode(decCdPlain), dropText);
+    assert.ok(decCd.json.burn_token);
     assert.equal(
       (
-        await bob.req(`/api/transfers/${cdId}/confirm-burn`, { method: "POST" })
+        await bob.req(`/api/transfers/${cdId}/confirm-burn`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: decCd.json.burn_token }),
+        })
       ).status,
       200,
     );
@@ -1693,11 +1716,16 @@ async function main() {
     );
     assert.equal(textDecoder.decode(splitDecryptedChunk), splitSecret);
 
+    assert.ok(splitRev.json.burn_token);
     assert.equal(
       (
         await splitRevealJar.req(
           `/api/transfers/${splitEmailId}/confirm-burn`,
-          { method: "POST" },
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ burn_token: splitRev.json.burn_token }),
+          },
         )
       ).status,
       200,
@@ -1855,10 +1883,13 @@ async function main() {
       buildChunkAad(notifyDropId, 0, true),
     );
     assert.equal(textDecoder.decode(decNotifyPlain), notifyDropText);
+    assert.ok(decNotify.json.burn_token);
     assert.equal(
       (
         await bob.req(`/api/transfers/${notifyDropId}/confirm-burn`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: decNotify.json.burn_token }),
         })
       ).status,
       200,
@@ -2139,10 +2170,13 @@ async function main() {
       buildChunkAad(bundleId, 1, true),
     );
 
+    assert.ok(bundleRev.json.burn_token);
     assert.equal(
       (
         await bundleRevJar.req(`/api/transfers/${bundleId}/confirm-burn`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: bundleRev.json.burn_token }),
         })
       ).status,
       200,
@@ -3172,7 +3206,10 @@ async function main() {
             "x-forwarded-for": `198.51.100.${150 + idx}`,
           },
           body: "{}",
-        }),
+        }).then(async (res) => ({
+          status: res.status,
+          json: await res.json().catch(() => null),
+        })),
       ),
     );
     const raceStatuses = raceResults.map((r) => r.status);
@@ -3182,6 +3219,8 @@ async function main() {
       `Expected strictly 1 winner from 8 concurrent reveals, got: ${raceStatuses.join(",")}`,
     );
     assert.equal(raceStatuses.filter((s) => s === 410).length, 7);
+    const raceWinner = raceResults.find((r) => r.status === 200);
+    assert.ok(raceWinner?.json?.burn_token);
 
     // Reaper must respect burn_grace_until lease until /confirm-burn completes
     const graceCheck = await pool.query(
@@ -3198,9 +3237,21 @@ async function main() {
     });
     await assertS3Present(s3, tRaceId);
 
-    const confirmRaceRes = await fetch(
+    // Unauthenticated /confirm-burn without valid burn_token must reject 403 and preserve S3 ciphertext
+    const unauthConfirmRaceRes = await fetch(
       `${BASE_URL}/api/transfers/${tRaceId}/confirm-burn`,
       { method: "POST" },
+    );
+    assert.equal(unauthConfirmRaceRes.status, 403);
+    await assertS3Present(s3, tRaceId);
+
+    const confirmRaceRes = await fetch(
+      `${BASE_URL}/api/transfers/${tRaceId}/confirm-burn`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ burn_token: raceWinner.json.burn_token }),
+      },
     );
     assert.equal(confirmRaceRes.status, 200);
     await assertS3Gone(s3, tRaceId, 1);
@@ -3796,13 +3847,19 @@ async function main() {
       ).status,
       200,
     );
+    const rptRevealRes = await alice.req(`/api/transfers/${receiptTxId}/reveal`, {
+      method: "POST",
+    });
+    assert.equal(rptRevealRes.status, 200);
+    assert.ok(rptRevealRes.json.burn_token);
     assert.equal(
-      (await alice.req(`/api/transfers/${receiptTxId}/reveal`, { method: "POST" })).status,
-      200,
-    );
-    assert.equal(
-      (await alice.req(`/api/transfers/${receiptTxId}/confirm-burn`, { method: "POST" }))
-        .status,
+      (
+        await alice.req(`/api/transfers/${receiptTxId}/confirm-burn`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: rptRevealRes.json.burn_token }),
+        })
+      ).status,
       200,
     );
 
@@ -4201,12 +4258,13 @@ async function main() {
       200,
     );
 
-    // Early /confirm-burn while active (before budget exhausted) must reject 409 & preserve S3 object
+    // Early /confirm-burn without valid burn_token must reject 403 & preserve S3 object
     const prematureBurn = await fetch(
       `${BASE_URL}/api/transfers/${budgetTxId}/confirm-burn`,
       { method: "POST" },
     );
-    assert.equal(prematureBurn.status, 409);
+    assert.equal(prematureBurn.status, 403);
+    await assertS3Present(s3, budgetTxId);
 
     const budgetRaceResults = await Promise.all(
       Array.from({ length: 5 }, (_, idx) =>
@@ -4242,9 +4300,19 @@ async function main() {
     assert.equal(budgetDbRow.rows[0].status, "burned");
     assert.equal(budgetDbRow.rows[0].download_count, 3);
 
+    const budgetFinalWinner = budgetOk.find(
+      (r) => r.json.is_final_download === true,
+    );
+    assert.ok(budgetFinalWinner?.json?.burn_token);
     const finalBurnConfirm = await fetch(
       `${BASE_URL}/api/transfers/${budgetTxId}/confirm-burn`,
-      { method: "POST" },
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          burn_token: budgetFinalWinner.json.burn_token,
+        }),
+      },
     );
     assert.equal(finalBurnConfirm.status, 200);
     await assertS3Gone(s3, budgetTxId);
@@ -4392,10 +4460,15 @@ async function main() {
     assert.equal(burnedOtp.status, 410);
 
     // Confirm burn on embargoTxId (S3 gone) BEFORE testing post-burn encrypted ack!
+    assert.ok(embargoRevealOpen.json.burn_token);
     assert.equal(
       (
         await fetch(`${BASE_URL}/api/transfers/${embargoTxId}/confirm-burn`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            burn_token: embargoRevealOpen.json.burn_token,
+          }),
         })
       ).status,
       200,

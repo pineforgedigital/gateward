@@ -1,4 +1,8 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+  resolveScopedTargetOrgId,
+} from "@/lib/auth/context";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { decodeBase64Url, encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
@@ -63,7 +67,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!authResult.ok) {
     return authResult.response;
   }
-  const userId = authResult.auth.user.id;
+  const auth = authResult.auth;
+  const userId = auth.user.id;
 
   const res = await query<RoomListRow>(
     `SELECT
@@ -97,20 +102,23 @@ export async function GET(request: Request): Promise<Response> {
      LEFT JOIN room_key_envelopes rke
        ON rke.room_id = er.id
       AND rke.recipient_user_id = $1
-     WHERE er.creator_user_id = $1
-        OR (
-          er.organization_id IS NOT NULL
-          AND EXISTS (
-            SELECT 1
-            FROM organization_members om
-            WHERE om.organization_id = er.organization_id
-              AND om.user_id = $1
-              AND om.status = 'active'
-          )
-        )
+     WHERE (
+         er.creator_user_id = $1
+         OR (
+           er.organization_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1
+             FROM organization_members om
+             WHERE om.organization_id = er.organization_id
+               AND om.user_id = $1
+               AND om.status = 'active'
+           )
+         )
+       )
+       AND ($2::uuid IS NULL OR er.organization_id = $2)
      ORDER BY er.created_at DESC
      LIMIT 100`,
-    [userId],
+    [userId, auth.apiKeyOrganizationId],
   );
 
   const nowMs = Date.now();
@@ -195,7 +203,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const {
     room_id,
-    organization_id = null,
+    organization_id: requestedOrgId,
     matter_id = null,
     encrypted_room_meta,
     access_verifier,
@@ -206,6 +214,9 @@ export async function POST(request: Request): Promise<Response> {
     pin_auth_verifier,
     recipient_envelopes,
   } = parsed.data;
+  const organization_id = resolveScopedTargetOrgId(auth, requestedOrgId);
+  const scopeDenied = assertApiKeyOrgAccess(auth, organization_id);
+  if (scopeDenied) return scopeDenied;
 
   const planTier = normalizePlanTier(auth.user.planTier);
   const limits = getPlanLimits(planTier);

@@ -5,13 +5,28 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 export const dynamic = "force-dynamic";
 
 const APP_VERSION = process.env.npm_package_version ?? "0.1.0";
+const DB_HEALTH_TIMEOUT_MS = 3000;
 
 async function checkDatabaseHealth(): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const res = await query<{ ok: number }>(`SELECT 1 AS ok`);
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("DB health check timed out.")),
+        DB_HEALTH_TIMEOUT_MS,
+      );
+    });
+    const res = await Promise.race([
+      query<{ ok: number }>(`SELECT 1 AS ok`),
+      timeoutPromise,
+    ]);
     return res.rows[0]?.ok === 1;
   } catch {
     return false;
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
   }
 }
 

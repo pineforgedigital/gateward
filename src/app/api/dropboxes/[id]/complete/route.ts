@@ -13,6 +13,7 @@ import {
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { dispatchDropboxSubmissionNotification } from "@/lib/email/notifications";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
   persistVerifiedChunks,
   verifyTransferChunksInStorage,
@@ -41,6 +42,12 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const limited = await enforceIpRateLimit(
+    request,
+    RATE_LIMITS.dropboxComplete,
+  );
+  if (limited) return limited;
+
   const { id: dropboxId } = await context.params;
   if (!transferIdSchema.safeParse(dropboxId).success) {
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);

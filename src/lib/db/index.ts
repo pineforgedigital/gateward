@@ -7,6 +7,39 @@ declare global {
 const DEV_FALLBACK_DATABASE_URL =
   "postgresql://gateward:gateward_dev_password@localhost:5432/gateward";
 
+function decodeSslCaPem(rawCa: string): string {
+  const trimmed = rawCa.trim();
+  if (trimmed.includes("-----BEGIN CERTIFICATE-----")) {
+    return trimmed.replace(/\\n/g, "\n");
+  }
+  const decoded = Buffer.from(trimmed, "base64").toString("utf8");
+  if (decoded.includes("-----BEGIN CERTIFICATE-----")) {
+    return decoded;
+  }
+  return trimmed.replace(/\\n/g, "\n");
+}
+
+/**
+ * Resolves explicit TLS options for PostgreSQL (used by Supabase/managed Postgres)
+ * when `DATABASE_SSL_CA` or `DATABASE_SSL_REJECT_UNAUTHORIZED` is configured;
+ * otherwise returns `undefined` so `pg` honors `DATABASE_URL` query parameters.
+ */
+export function resolveDatabaseSslConfig(
+  env: Record<string, string | undefined> = process.env,
+): { ca?: string; rejectUnauthorized: boolean } | undefined {
+  const rawCa = env.DATABASE_SSL_CA?.trim();
+  if (rawCa) {
+    return {
+      ca: decodeSslCaPem(rawCa),
+      rejectUnauthorized: true,
+    };
+  }
+  if (env.DATABASE_SSL_REJECT_UNAUTHORIZED?.trim().toLowerCase() === "false") {
+    return { rejectUnauthorized: false };
+  }
+  return undefined;
+}
+
 function resolveDatabaseUrl(): string {
   const url = process.env.DATABASE_URL?.trim();
   if (url) {
@@ -23,8 +56,10 @@ function resolveDatabaseUrl(): string {
  */
 export function getPool(): Pool {
   if (!globalThis.__gatewardPgPool) {
+    const ssl = resolveDatabaseSslConfig(process.env);
     globalThis.__gatewardPgPool = new Pool({
       connectionString: resolveDatabaseUrl(),
+      ...(ssl ? { ssl } : {}),
       max: 10,
       idleTimeoutMillis: 30_000,
     });

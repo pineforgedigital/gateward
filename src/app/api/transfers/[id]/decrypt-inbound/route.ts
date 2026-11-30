@@ -4,6 +4,7 @@ import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
+import { createBurnToken } from "@/lib/transfers/burn-token";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
@@ -313,6 +314,9 @@ export async function POST(
     chunk_count: outcome.row.chunk_count,
     total_size_bytes: Number(outcome.row.total_size_bytes),
     burn_after_view: outcome.row.burn_after_view,
+    ...(outcome.row.burn_after_view
+      ? { burn_token: createBurnToken(outcome.row.id) }
+      : {}),
     expires_at: outcome.row.expires_at.toISOString(),
     download_urls: downloadUrls,
   });

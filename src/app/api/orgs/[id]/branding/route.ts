@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import {
   checkBrandingUpdateEntitlement,
@@ -41,6 +44,8 @@ export async function PATCH(
   if (!orgIdSchema.safeParse(orgId).success) {
     return jsonNoStore({ error: "Invalid organization identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(session, orgId);
+  if (scopeDenied) return scopeDenied;
 
   let rawBody: unknown;
   try {

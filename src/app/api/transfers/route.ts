@@ -87,6 +87,9 @@ export async function GET(request: Request): Promise<Response> {
        tat.signer_label AS att_signer_label,
        tat.attested_at AS att_attested_at
      FROM transfers t
+     LEFT JOIN dropboxes d_scope ON d_scope.id = t.dropbox_id
+     LEFT JOIN matters m_scope ON m_scope.id = t.matter_id
+     LEFT JOIN dispatch_batches b_scope ON b_scope.id = t.batch_id
      LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
      LEFT JOIN LATERAL (
        SELECT
@@ -107,11 +110,21 @@ export async function GET(request: Request): Promise<Response> {
          LIMIT 1
        ) latest ON TRUE
      ) tat ON TRUE
-     WHERE t.sender_id = $1
-        OR t.recipient_id = $1
+     WHERE (t.sender_id = $1 OR t.recipient_id = $1)
+       AND (
+         $2::uuid IS NULL
+         OR (
+           t.direction <> 'contact_drop'
+           AND NOT (t.direction = 'inbound_dropbox' AND d_scope.organization_id IS NULL)
+           AND (
+             COALESCE(d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) IS NULL
+             OR COALESCE(d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) = $2
+           )
+         )
+       )
      ORDER BY t.created_at DESC
      LIMIT 200`,
-    [session.user.id],
+    [session.user.id, session.apiKeyOrganizationId],
   );
 
   const now = new Date();

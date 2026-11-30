@@ -57,7 +57,28 @@ async function runMigrations() {
     return;
   }
 
-  const pool = new Pool({ connectionString: databaseUrl });
+  const rawCa = process.env.DATABASE_SSL_CA?.trim();
+  let ssl;
+  if (rawCa) {
+    const pem = rawCa.includes("-----BEGIN CERTIFICATE-----")
+      ? rawCa.replace(/\\n/g, "\n")
+      : Buffer.from(rawCa, "base64").toString("utf8");
+    ssl = {
+      ca: pem.includes("-----BEGIN CERTIFICATE-----")
+        ? pem
+        : rawCa.replace(/\\n/g, "\n"),
+      rejectUnauthorized: true,
+    };
+  } else if (
+    process.env.DATABASE_SSL_REJECT_UNAUTHORIZED?.trim().toLowerCase() === "false"
+  ) {
+    ssl = { rejectUnauthorized: false };
+  }
+
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    ...(ssl ? { ssl } : {}),
+  });
 
   try {
     await pool.query(`

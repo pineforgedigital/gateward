@@ -60,6 +60,7 @@ export interface RevealApiResponse {
   max_downloads?: number | null;
   downloads_remaining?: number | null;
   is_final_download?: boolean;
+  burn_token?: string;
   sender_public_key?: string;
   ack_token?: string;
   ack_submitted?: boolean;

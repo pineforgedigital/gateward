@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { batchIdSchema } from "@/lib/batches/validation";
 import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
@@ -76,6 +79,12 @@ export async function POST(
         : batch.creator_user_id === session.user.id;
       if (!isAuthorized) {
         throw new RevokeAccessError(404, "Dispatch batch not found.");
+      }
+      if (assertApiKeyOrgAccess(session, batch.organization_id)) {
+        throw new RevokeAccessError(
+          403,
+          "API key is restricted to a different organization scope.",
+        );
       }
 
       if (batch.status === "revoked") {

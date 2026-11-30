@@ -8,6 +8,7 @@ import {
   roomItemIdSchema,
   UNIFORM_ROOM_UNAVAILABLE_BODY,
 } from "@/lib/rooms/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
   persistVerifiedRoomItemChunks,
   verifyRoomItemChunksInStorage,
@@ -30,6 +31,12 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string; itemId: string }> },
 ): Promise<Response> {
+  const limited = await enforceIpRateLimit(
+    request,
+    RATE_LIMITS.roomItemComplete,
+  );
+  if (limited) return limited;
+
   const { id: roomId, itemId } = await context.params;
   if (
     !roomIdSchema.safeParse(roomId).success ||

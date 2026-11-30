@@ -26,23 +26,9 @@ function isLocalAppEnvironment(
   }
 }
 
-async function deriveWebhookMasterAesKey(
-  env: Record<string, string | undefined> = process.env,
+async function importWebhookAesKeyFromMaterial(
+  secretMaterial: string,
 ): Promise<CryptoKey> {
-  const configured = env.WEBHOOK_SECRET_ENCRYPTION_KEY?.trim();
-  let secretMaterial =
-    configured && configured !== PLACEHOLDER_WEBHOOK_KEY ? configured : null;
-
-  if (!secretMaterial) {
-    if (!isLocalAppEnvironment(env)) {
-      throw new Error(
-        "WEBHOOK_SECRET_ENCRYPTION_KEY must be set in production.",
-      );
-    }
-    secretMaterial =
-      env.IP_HASH_PEPPER?.trim() || "gateward-local-dev-webhook-enc-key";
-  }
-
   const hkdfBase = await globalThis.crypto.subtle.importKey(
     "raw",
     utf8Encoder.encode(secretMaterial),
@@ -63,6 +49,40 @@ async function deriveWebhookMasterAesKey(
     false,
     ["encrypt", "decrypt"],
   );
+}
+
+async function deriveWebhookMasterAesKey(
+  env: Record<string, string | undefined> = process.env,
+): Promise<CryptoKey> {
+  const configured = env.WEBHOOK_SECRET_ENCRYPTION_KEY?.trim();
+  let secretMaterial =
+    configured && configured !== PLACEHOLDER_WEBHOOK_KEY ? configured : null;
+
+  if (!secretMaterial) {
+    if (!isLocalAppEnvironment(env)) {
+      throw new Error(
+        "WEBHOOK_SECRET_ENCRYPTION_KEY must be set in production.",
+      );
+    }
+    secretMaterial =
+      env.IP_HASH_PEPPER?.trim() || "gateward-local-dev-webhook-enc-key";
+  }
+
+  return importWebhookAesKeyFromMaterial(secretMaterial);
+}
+
+async function derivePreviousWebhookMasterAesKey(
+  env: Record<string, string | undefined> = process.env,
+): Promise<CryptoKey | null> {
+  const previous = env.WEBHOOK_SECRET_ENCRYPTION_KEY_PREVIOUS?.trim();
+  if (
+    !previous ||
+    previous === PLACEHOLDER_WEBHOOK_KEY ||
+    previous === env.WEBHOOK_SECRET_ENCRYPTION_KEY?.trim()
+  ) {
+    return null;
+  }
+  return importWebhookAesKeyFromMaterial(previous);
 }
 
 function buildWebhookSecretAad(webhookId: string): Uint8Array<ArrayBuffer> {
@@ -106,6 +126,7 @@ export async function encryptWebhookSecret(
 
 /**
  * Decrypts and authenticates an encrypted webhook signing secret bound to `webhookId`.
+ * Falls back to `WEBHOOK_SECRET_ENCRYPTION_KEY_PREVIOUS` (decrypt-only) during key rotation.
  */
 export async function decryptWebhookSecret(
   webhookId: string,
@@ -120,15 +141,35 @@ export async function decryptWebhookSecret(
   iv.set(secretCiphertext.subarray(0, AES_GCM_IV_BYTES));
   const ct = new Uint8Array(secretCiphertext.byteLength - AES_GCM_IV_BYTES);
   ct.set(secretCiphertext.subarray(AES_GCM_IV_BYTES));
-  const plaintext = await globalThis.crypto.subtle.decrypt(
-    {
-      name: "AES-GCM",
-      iv,
-      additionalData: buildWebhookSecretAad(webhookId),
-      tagLength: 128,
-    },
-    aesKey,
-    ct,
-  );
-  return utf8Decoder.decode(new Uint8Array(plaintext));
+  const aad = buildWebhookSecretAad(webhookId);
+
+  try {
+    const plaintext = await globalThis.crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv,
+        additionalData: aad,
+        tagLength: 128,
+      },
+      aesKey,
+      ct,
+    );
+    return utf8Decoder.decode(new Uint8Array(plaintext));
+  } catch (primaryErr) {
+    const previousKey = await derivePreviousWebhookMasterAesKey(env);
+    if (!previousKey) {
+      throw primaryErr;
+    }
+    const plaintext = await globalThis.crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv,
+        additionalData: aad,
+        tagLength: 128,
+      },
+      previousKey,
+      ct,
+    );
+    return utf8Decoder.decode(new Uint8Array(plaintext));
+  }
 }

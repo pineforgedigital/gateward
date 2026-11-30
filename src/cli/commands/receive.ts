@@ -106,6 +106,7 @@ export async function executeReceiveCommand(
       chunk_count: number;
       burn_after_view: boolean;
       is_final_download?: boolean;
+      burn_token?: string;
       download_urls: string[];
     };
 
@@ -223,11 +224,15 @@ export async function executeReceiveCommand(
     }
 
     if (
-      revealData.is_final_download === true ||
-      (revealData.is_final_download === undefined && revealData.burn_after_view)
+      (revealData.is_final_download === true ||
+        (revealData.is_final_download === undefined &&
+          revealData.burn_after_view)) &&
+      revealData.burn_token
     ) {
       await fetch(`${origin}/api/transfers/${transferUuid}/confirm-burn`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ burn_token: revealData.burn_token }),
       }).catch(() => undefined);
     }
 

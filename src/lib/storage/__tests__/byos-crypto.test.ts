@@ -69,4 +69,41 @@ describe("Envelope-encrypted BYOS S3/R2 credentials", () => {
       }),
     ).rejects.toThrow(/BYOS_CREDENTIAL_ENCRYPTION_KEY/);
   });
+
+  it("supports zero-downtime BYOS key rotation via BYOS_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS decrypt fallback", async () => {
+    const oldCiphertext = await encryptByosCredential(
+      ORG_ID,
+      "secret_access_key",
+      "rotated-secret-value-123",
+      TEST_ENV,
+    );
+
+    const rotatedEnv = {
+      NODE_ENV: "production",
+      NEXT_PUBLIC_APP_URL: "https://gateward.dev",
+      BYOS_CREDENTIAL_ENCRYPTION_KEY:
+        "new-byos-master-key-material-11111111111111111111111111",
+      BYOS_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS:
+        TEST_ENV.BYOS_CREDENTIAL_ENCRYPTION_KEY,
+    };
+
+    expect(
+      await decryptByosCredential(
+        ORG_ID,
+        "secret_access_key",
+        oldCiphertext,
+        rotatedEnv,
+      ),
+    ).toBe("rotated-secret-value-123");
+
+    const newCiphertext = await encryptByosCredential(
+      ORG_ID,
+      "secret_access_key",
+      "fresh-secret-value-456",
+      rotatedEnv,
+    );
+    await expect(
+      decryptByosCredential(ORG_ID, "secret_access_key", newCiphertext, TEST_ENV),
+    ).rejects.toThrow();
+  });
 });

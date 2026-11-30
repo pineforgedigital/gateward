@@ -166,6 +166,24 @@ export default async function HelpPage() {
             </details>
           ))}
         </div>
+        <p className="mt-6 text-xs text-fg-secondary">
+          Still need help with an account, billing question, or abuse report?
+          Email{" "}
+          <a
+            href="mailto:support@gateward.dev"
+            className="text-accent underline"
+          >
+            support@gateward.dev
+          </a>{" "}
+          or report security concerns to{" "}
+          <a
+            href="mailto:security@gateward.dev"
+            className="text-accent underline"
+          >
+            security@gateward.dev
+          </a>
+          .
+        </p>
       </MarketingSection>
 
       <MarketingCtaBand

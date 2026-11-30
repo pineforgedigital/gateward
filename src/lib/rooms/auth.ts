@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import type { ApiKeyScope } from "@/lib/auth/api-keys";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
@@ -178,6 +181,13 @@ export async function authorizeRoomActor(
   const authResult = await resolveAuthContext(request, requiredScope);
   if (!authResult.ok) {
     return { ok: false, response: authResult.response };
+  }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    room.organization_id,
+  );
+  if (scopeDenied) {
+    return { ok: false, response: scopeDenied };
   }
   const allowed = await hasRoomHostAccess(room, authResult.auth.user.id);
   if (!allowed) {

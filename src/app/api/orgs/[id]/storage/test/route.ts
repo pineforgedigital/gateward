@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import {
   checkOrgCreateEntitlement,
@@ -50,6 +53,8 @@ export async function POST(
   if (!orgIdSchema.safeParse(orgId).success) {
     return jsonNoStore({ error: "Invalid organization identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(auth, orgId);
+  if (scopeDenied) return scopeDenied;
 
   const orgRes = await query<{
     owner_plan_tier: string;

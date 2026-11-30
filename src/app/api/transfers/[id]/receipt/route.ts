@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertTransferApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import { signTransferReceipt } from "@/lib/receipts/ed25519";
 import { RECEIPT_VERSION } from "@/lib/receipts/verify";
@@ -10,6 +13,7 @@ export const dynamic = "force-dynamic";
 interface ReceiptTransferRow {
   id: string;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  resolved_org_id: string | null;
   status: "pending" | "active" | "expired" | "burned";
   chunk_count: number;
   created_at: Date;
@@ -43,6 +47,7 @@ export async function GET(
     `SELECT
        t.id,
        t.direction,
+       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        t.status,
        t.chunk_count,
        t.created_at,
@@ -55,6 +60,8 @@ export async function GET(
        ) AS remaining_envelopes
      FROM transfers t
      LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+     LEFT JOIN matters m ON m.id = t.matter_id
+     LEFT JOIN dispatch_batches b ON b.id = t.batch_id
      WHERE t.id = $1
        AND (
          t.sender_id = $2
@@ -79,6 +86,11 @@ export async function GET(
   if (!row) {
     return jsonNoStore({ error: "Transfer not found." }, 404);
   }
+  const scopeDenied = assertTransferApiKeyOrgAccess(session, {
+    direction: row.direction,
+    resolvedOrgId: row.resolved_org_id,
+  });
+  if (scopeDenied) return scopeDenied;
 
   const auditRes = await query<ReceiptAuditRow>(
     `SELECT event_type, event_hash, created_at

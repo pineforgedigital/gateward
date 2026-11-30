@@ -64,9 +64,17 @@ const dbMod = await import(
 const workerMod = await import(
   pathToFileURL(path.join(srcRoot, "lib", "jobs", "worker.ts")).href
 );
+const envCheckMod = await import(
+  pathToFileURL(path.join(srcRoot, "lib", "config", "env-check.ts")).href
+);
 
 const { query, closePool } = dbMod;
 const { enqueueJob, processJobBatch } = workerMod;
+const { assertProductionEnv, shouldEnforceProductionBootCheck } = envCheckMod;
+
+if (shouldEnforceProductionBootCheck(process.env)) {
+  assertProductionEnv(process.env);
+}
 
 function parseBoundedInt(raw, fallback, min, max) {
   if (!raw) return fallback;

@@ -151,6 +151,16 @@ export function PublicFooter() {
                   Privacy Policy
                 </Link>
               </li>
+              <li>
+                <a href="mailto:support@gateward.dev" className="hover:text-fg">
+                  support@gateward.dev
+                </a>
+              </li>
+              <li>
+                <a href="mailto:security@gateward.dev" className="hover:text-fg">
+                  security@gateward.dev
+                </a>
+              </li>
             </ul>
           </div>
         </div>

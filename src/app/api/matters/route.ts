@@ -1,4 +1,8 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+  resolveScopedTargetOrgId,
+} from "@/lib/auth/context";
 import { decodeBase64Url, encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
@@ -45,7 +49,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!authResult.ok) {
     return authResult.response;
   }
-  const userId = authResult.auth.user.id;
+  const auth = authResult.auth;
+  const userId = auth.user.id;
 
   const res = await query<MatterQueryRow>(
     `SELECT
@@ -74,20 +79,23 @@ export async function GET(request: Request): Promise<Response> {
      LEFT JOIN matter_key_envelopes mke
        ON mke.matter_id = m.id
       AND mke.recipient_user_id = $1
-     WHERE (m.creator_user_id = $1 AND m.organization_id IS NULL)
-        OR (
-          m.organization_id IS NOT NULL
-          AND EXISTS (
-            SELECT 1
-            FROM organization_members om
-            WHERE om.organization_id = m.organization_id
-              AND om.user_id = $1
-              AND om.status = 'active'
-          )
-        )
+     WHERE (
+         (m.creator_user_id = $1 AND m.organization_id IS NULL)
+         OR (
+           m.organization_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1
+             FROM organization_members om
+             WHERE om.organization_id = m.organization_id
+               AND om.user_id = $1
+               AND om.status = 'active'
+           )
+         )
+       )
+       AND ($2::uuid IS NULL OR m.organization_id = $2)
      ORDER BY m.created_at DESC
      LIMIT 100`,
-    [userId],
+    [userId, auth.apiKeyOrganizationId],
   );
 
   const matters: MatterListItem[] = res.rows.map((row) => ({
@@ -106,14 +114,14 @@ export async function GET(request: Request): Promise<Response> {
     key_envelope:
       row.env_ephemeral_public_key && row.env_wrapped_matter_key
         ? {
-            recipient_key_version: row.env_recipient_key_version ?? 1,
-            ephemeral_public_key: encodeBase64Url(
-              new Uint8Array(row.env_ephemeral_public_key),
-            ),
-            wrapped_matter_key: encodeBase64Url(
-              new Uint8Array(row.env_wrapped_matter_key),
-            ),
-          }
+          recipient_key_version: row.env_recipient_key_version ?? 1,
+          ephemeral_public_key: encodeBase64Url(
+            new Uint8Array(row.env_ephemeral_public_key),
+          ),
+          wrapped_matter_key: encodeBase64Url(
+            new Uint8Array(row.env_wrapped_matter_key),
+          ),
+        }
         : null,
     counts: {
       transfers: row.transfer_count,
@@ -153,10 +161,13 @@ export async function POST(request: Request): Promise<Response> {
 
   const {
     matter_id,
-    organization_id = null,
+    organization_id: requestedOrgId,
     encrypted_matter_meta,
     recipient_envelopes,
   } = parsed.data;
+  const organization_id = resolveScopedTargetOrgId(auth, requestedOrgId);
+  const scopeDenied = assertApiKeyOrgAccess(auth, organization_id);
+  if (scopeDenied) return scopeDenied;
 
   const activeCountRes = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count

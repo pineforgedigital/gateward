@@ -58,7 +58,13 @@ CREATE TABLE IF NOT EXISTS organizations (
   brand_logo_url TEXT,
   brand_accent_hex TEXT,
   portal_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  portal_slug TEXT,
+  portal_slug TEXT CONSTRAINT organizations_portal_slug_format_check CHECK (
+    portal_slug IS NULL OR (
+      char_length(portal_slug) >= 3
+      AND char_length(portal_slug) <= 48
+      AND portal_slug ~ '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$'
+    )
+  ),
   portal_headline TEXT,
   portal_description TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -252,7 +258,7 @@ CREATE TABLE IF NOT EXISTS transfer_attestations (
   key_id TEXT NOT NULL,
   ip_hash TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (transfer_id, attestation_step)
+  CONSTRAINT transfer_attestations_transfer_id_step_key UNIQUE (transfer_id, attestation_step)
 );
 
 CREATE INDEX IF NOT EXISTS idx_transfer_attestations_transfer_step
@@ -880,6 +886,64 @@ BEGIN
     ALTER TABLE transfers
       ADD CONSTRAINT transfers_checklist_slot_id_fkey
       FOREIGN KEY (checklist_slot_id) REFERENCES dropbox_checklist_slots(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'transfers'::regclass
+      AND conname = 'transfers_matter_id_fkey'
+  ) THEN
+    ALTER TABLE transfers
+      ADD CONSTRAINT transfers_matter_id_fkey
+      FOREIGN KEY (matter_id) REFERENCES matters(id) ON DELETE SET NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'dropboxes'::regclass
+      AND conname = 'dropboxes_matter_id_fkey'
+  ) THEN
+    ALTER TABLE dropboxes
+      ADD CONSTRAINT dropboxes_matter_id_fkey
+      FOREIGN KEY (matter_id) REFERENCES matters(id) ON DELETE SET NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'exchange_rooms'::regclass
+      AND conname = 'exchange_rooms_matter_id_fkey'
+  ) THEN
+    ALTER TABLE exchange_rooms
+      ADD CONSTRAINT exchange_rooms_matter_id_fkey
+      FOREIGN KEY (matter_id) REFERENCES matters(id) ON DELETE SET NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'transfers'::regclass
+      AND conname = 'transfers_batch_id_fkey'
+  ) THEN
+    ALTER TABLE transfers
+      ADD CONSTRAINT transfers_batch_id_fkey
+      FOREIGN KEY (batch_id) REFERENCES dispatch_batches(id) ON DELETE SET NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'dropboxes'::regclass
+      AND conname = 'dropboxes_batch_id_fkey'
+  ) THEN
+    ALTER TABLE dropboxes
+      ADD CONSTRAINT dropboxes_batch_id_fkey
+      FOREIGN KEY (batch_id) REFERENCES dispatch_batches(id) ON DELETE SET NULL;
   END IF;
 END $$;
 

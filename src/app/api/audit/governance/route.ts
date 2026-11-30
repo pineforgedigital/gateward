@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import {
   checkAuditExportEntitlement,
@@ -68,6 +71,12 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const { scope, org_id, verify, export: exportFormat } = parsed.data;
+  const scopeDenied = assertApiKeyOrgAccess(
+    session,
+    scope === "org" ? (org_id ?? null) : null,
+  );
+  if (scopeDenied) return scopeDenied;
+
   if (exportFormat) {
     const violation = checkAuditExportEntitlement(session.user.planTier);
     if (violation) {

@@ -72,6 +72,7 @@ export default async function RevealPage({
        FROM transfers t
        LEFT JOIN users u ON u.id = t.sender_id
        WHERE t.id = $1
+         AND t.direction = 'outbound_link'
          AND t.status = 'active'
          AND t.expires_at > NOW()
          AND (t.max_downloads IS NULL OR t.download_count < t.max_downloads)

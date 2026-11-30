@@ -28,23 +28,9 @@ function isLocalAppEnvironment(
   }
 }
 
-async function deriveByosMasterAesKey(
-  env: Record<string, string | undefined> = process.env,
+async function importByosAesKeyFromMaterial(
+  secretMaterial: string,
 ): Promise<CryptoKey> {
-  const configured = env.BYOS_CREDENTIAL_ENCRYPTION_KEY?.trim();
-  let secretMaterial =
-    configured && configured !== PLACEHOLDER_BYOS_KEY ? configured : null;
-
-  if (!secretMaterial) {
-    if (!isLocalAppEnvironment(env)) {
-      throw new Error(
-        "BYOS_CREDENTIAL_ENCRYPTION_KEY must be set in production.",
-      );
-    }
-    secretMaterial =
-      env.IP_HASH_PEPPER?.trim() || "gateward-local-dev-byos-enc-key";
-  }
-
   const hkdfBase = await globalThis.crypto.subtle.importKey(
     "raw",
     utf8Encoder.encode(secretMaterial),
@@ -65,6 +51,40 @@ async function deriveByosMasterAesKey(
     false,
     ["encrypt", "decrypt"],
   );
+}
+
+async function deriveByosMasterAesKey(
+  env: Record<string, string | undefined> = process.env,
+): Promise<CryptoKey> {
+  const configured = env.BYOS_CREDENTIAL_ENCRYPTION_KEY?.trim();
+  let secretMaterial =
+    configured && configured !== PLACEHOLDER_BYOS_KEY ? configured : null;
+
+  if (!secretMaterial) {
+    if (!isLocalAppEnvironment(env)) {
+      throw new Error(
+        "BYOS_CREDENTIAL_ENCRYPTION_KEY must be set in production.",
+      );
+    }
+    secretMaterial =
+      env.IP_HASH_PEPPER?.trim() || "gateward-local-dev-byos-enc-key";
+  }
+
+  return importByosAesKeyFromMaterial(secretMaterial);
+}
+
+async function derivePreviousByosMasterAesKey(
+  env: Record<string, string | undefined> = process.env,
+): Promise<CryptoKey | null> {
+  const previous = env.BYOS_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS?.trim();
+  if (
+    !previous ||
+    previous === PLACEHOLDER_BYOS_KEY ||
+    previous === env.BYOS_CREDENTIAL_ENCRYPTION_KEY?.trim()
+  ) {
+    return null;
+  }
+  return importByosAesKeyFromMaterial(previous);
 }
 
 export function buildByosCredentialAad(
@@ -109,6 +129,7 @@ export async function encryptByosCredential(
 
 /**
  * Decrypts and authenticates an encrypted BYOS S3/R2 credential bound to `(organizationId, fieldName)`.
+ * Falls back to `BYOS_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS` (decrypt-only) during key rotation.
  */
 export async function decryptByosCredential(
   organizationId: string,
@@ -124,17 +145,37 @@ export async function decryptByosCredential(
   iv.set(ciphertext.subarray(0, AES_GCM_IV_BYTES));
   const ct = new Uint8Array(ciphertext.byteLength - AES_GCM_IV_BYTES);
   ct.set(ciphertext.subarray(AES_GCM_IV_BYTES));
-  const plaintext = await globalThis.crypto.subtle.decrypt(
-    {
-      name: "AES-GCM",
-      iv,
-      additionalData: buildByosCredentialAad(organizationId, fieldName),
-      tagLength: 128,
-    },
-    aesKey,
-    ct,
-  );
-  return utf8Decoder.decode(new Uint8Array(plaintext));
+  const aad = buildByosCredentialAad(organizationId, fieldName);
+
+  try {
+    const plaintext = await globalThis.crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv,
+        additionalData: aad,
+        tagLength: 128,
+      },
+      aesKey,
+      ct,
+    );
+    return utf8Decoder.decode(new Uint8Array(plaintext));
+  } catch (primaryErr) {
+    const previousKey = await derivePreviousByosMasterAesKey(env);
+    if (!previousKey) {
+      throw primaryErr;
+    }
+    const plaintext = await globalThis.crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv,
+        additionalData: aad,
+        tagLength: 128,
+      },
+      previousKey,
+      ct,
+    );
+    return utf8Decoder.decode(new Uint8Array(plaintext));
+  }
 }
 
 /**

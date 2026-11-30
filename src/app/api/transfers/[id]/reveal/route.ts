@@ -11,6 +11,7 @@ import {
 import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
 import { createAckToken } from "@/lib/transfers/ack-token";
 import { createAttestToken } from "@/lib/transfers/attest-token";
+import { createBurnToken } from "@/lib/transfers/burn-token";
 import {
   dispatchTransferBurnedNotification,
   dispatchTransferViewedNotification,
@@ -179,6 +180,7 @@ export async function POST(
        LEFT JOIN users sender_u ON sender_u.id = t.sender_id
        LEFT JOIN dropboxes d ON d.id = t.dropbox_id
        WHERE t.id = $1
+         AND t.direction = 'outbound_link'
        FOR UPDATE OF t`,
       [id],
     );
@@ -444,6 +446,7 @@ export async function POST(
       row,
       downloadsRemaining,
       isFinalDownload,
+      burnGraceSeconds,
       existingAttestations: existingAttestations.map((a) => a.receipt_json),
     };
   });
@@ -569,6 +572,13 @@ export async function POST(
     max_downloads: outcome.row.max_downloads,
     downloads_remaining: outcome.downloadsRemaining,
     is_final_download: outcome.isFinalDownload,
+    ...(outcome.isFinalDownload
+      ? {
+          burn_token: createBurnToken(outcome.row.id, {
+            ttlSeconds: Math.max(900, outcome.burnGraceSeconds + 300),
+          }),
+        }
+      : {}),
     expires_at: outcome.row.expires_at.toISOString(),
     ...(outcome.row.sender_id && outcome.row.sender_public_key
       ? {

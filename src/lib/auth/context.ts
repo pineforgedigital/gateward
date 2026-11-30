@@ -181,3 +181,65 @@ export async function resolveAuthContext(
     },
   };
 }
+
+/**
+ * Enforces organization isolation for org-bound API keys (`apiKeyOrganizationId !== null`).
+ * Browser sessions and personal (unscoped) API keys pass through (`null`);
+ * org-scoped API keys targeting a different organization or personal (`null`) scope get HTTP 403.
+ */
+export function assertApiKeyOrgAccess(
+  auth: Pick<AuthContext, "authType" | "apiKeyOrganizationId">,
+  targetOrgId: string | null,
+): Response | null {
+  if (auth.authType !== "api_key" || auth.apiKeyOrganizationId === null) {
+    return null;
+  }
+  if (targetOrgId !== auth.apiKeyOrganizationId) {
+    return jsonNoStore(
+      {
+        error: "API key is restricted to a different organization scope.",
+        code: "API_KEY_ORG_SCOPE_MISMATCH",
+      },
+      403,
+    );
+  }
+  return null;
+}
+
+/**
+ * Resolves the target organization for resource creation: if the caller omitted
+ * `organization_id` (`undefined`), defaults to an org-scoped API key's bound org.
+ * Explicit `null` or another org UUID is preserved so `assertApiKeyOrgAccess` rejects it.
+ */
+export function resolveScopedTargetOrgId(
+  auth: Pick<AuthContext, "apiKeyOrganizationId">,
+  requestedOrgId: string | null | undefined,
+): string | null {
+  if (requestedOrgId !== undefined) {
+    return requestedOrgId;
+  }
+  return auth.apiKeyOrganizationId ?? null;
+}
+
+/**
+ * Enforces org-scoped API key boundaries on transfer records (`contact_drop` and
+ * personal `inbound_dropbox` are strictly personal; org-attached transfers must match `resolvedOrgId`).
+ */
+export function assertTransferApiKeyOrgAccess(
+  auth: Pick<AuthContext, "authType" | "apiKeyOrganizationId">,
+  transfer: {
+    direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+    resolvedOrgId: string | null;
+  },
+): Response | null {
+  if (
+    transfer.direction === "contact_drop" ||
+    (transfer.direction === "inbound_dropbox" && transfer.resolvedOrgId === null)
+  ) {
+    return assertApiKeyOrgAccess(auth, null);
+  }
+  if (transfer.resolvedOrgId !== null) {
+    return assertApiKeyOrgAccess(auth, transfer.resolvedOrgId);
+  }
+  return null;
+}

@@ -11,28 +11,40 @@ export interface EmailTransport {
   send(message: EmailMessage): Promise<void>;
 }
 
-interface SmtpConfig {
-  host: string;
-  port: number;
-  secure: boolean;
-  user: string | null;
-  pass: string | null;
-  from: string;
+export interface SmtpConfig {
+  readonly host: string;
+  readonly port: number;
+  readonly secure: boolean;
+  readonly requireTLS: boolean;
+  readonly user: string | null;
+  readonly pass: string | null;
+  readonly from: string;
 }
 
-function resolveSmtpConfig(): SmtpConfig {
-  const host = process.env.SMTP_HOST?.trim() || "127.0.0.1";
-  const rawPort = process.env.SMTP_PORT?.trim();
-  const port = rawPort ? Number.parseInt(rawPort, 10) : 1025;
-  const secure = process.env.SMTP_SECURE?.trim().toLowerCase() === "true";
-  const user = process.env.SMTP_USER?.trim() || null;
-  const pass = process.env.SMTP_PASS?.trim() || null;
-  const from = process.env.SMTP_FROM?.trim() || "Gateward <noreply@gateward.dev>";
+function isLoopbackSmtpHost(host: string): boolean {
+  const lower = host.trim().toLowerCase();
+  return lower === "127.0.0.1" || lower === "localhost" || lower === "::1";
+}
+
+export function resolveSmtpConfig(
+  env: Record<string, string | undefined> = process.env,
+): SmtpConfig {
+  const host = env.SMTP_HOST?.trim() || "127.0.0.1";
+  const rawPort = env.SMTP_PORT?.trim();
+  const parsedPort = rawPort ? Number.parseInt(rawPort, 10) : 1025;
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 1025;
+  const rawSecure = env.SMTP_SECURE?.trim().toLowerCase();
+  const secure = rawSecure !== undefined ? rawSecure === "true" : port === 465;
+  const requireTLS = !secure && port === 587 && !isLoopbackSmtpHost(host);
+  const user = env.SMTP_USER?.trim() || null;
+  const pass = env.SMTP_PASS?.trim() || null;
+  const from = env.SMTP_FROM?.trim() || "Gateward <noreply@gateward.dev>";
 
   return {
     host,
-    port: Number.isFinite(port) && port > 0 ? port : 1025,
+    port,
     secure,
+    requireTLS,
     user,
     pass,
     from,
@@ -49,6 +61,7 @@ class SmtpEmailTransport implements EmailTransport {
       host: config.host,
       port: config.port,
       secure: config.secure,
+      ...(config.requireTLS ? { requireTLS: true } : {}),
       ...(config.user && config.pass
         ? { auth: { user: config.user, pass: config.pass } }
         : {}),

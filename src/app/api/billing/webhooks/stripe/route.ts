@@ -8,9 +8,63 @@ import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { type PlanTier, PLAN_TIERS } from "@/lib/entitlements/plans";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
+
+const MAX_STRIPE_WEBHOOK_BODY_BYTES = 262_144; // 256 KiB
+
+class PayloadTooLargeError extends Error {}
+
+async function readBoundedWebhookText(
+  request: Request,
+  maxBytes: number,
+): Promise<string> {
+  const contentLengthRaw = request.headers.get("content-length");
+  if (contentLengthRaw !== null) {
+    const contentLength = Number.parseInt(contentLengthRaw, 10);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      throw new PayloadTooLargeError("Webhook payload exceeds maximum size.");
+    }
+  }
+
+  if (!request.body) {
+    const fallback = await request.text();
+    if (Buffer.byteLength(fallback, "utf8") > maxBytes) {
+      throw new PayloadTooLargeError("Webhook payload exceeds maximum size.");
+    }
+    return fallback;
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new PayloadTooLargeError("Webhook payload exceeds maximum size.");
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(merged);
+}
 
 interface StripeEventEnvelope {
   id?: unknown;
@@ -104,6 +158,9 @@ async function findAndLockTargetUser(
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.stripeWebhook);
+  if (limited) return limited;
+
   const webhookSecret = getStripeWebhookSecret();
   if (!webhookSecret) {
     return jsonNoStore(
@@ -114,8 +171,14 @@ export async function POST(request: Request): Promise<Response> {
 
   let rawBody: string;
   try {
-    rawBody = await request.text();
-  } catch {
+    rawBody = await readBoundedWebhookText(
+      request,
+      MAX_STRIPE_WEBHOOK_BODY_BYTES,
+    );
+  } catch (err) {
+    if (err instanceof PayloadTooLargeError) {
+      return jsonNoStore({ error: err.message }, 413);
+    }
     return jsonNoStore({ error: "Unable to read webhook payload body." }, 400);
   }
 

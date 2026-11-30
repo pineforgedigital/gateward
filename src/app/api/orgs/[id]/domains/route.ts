@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import {
@@ -65,6 +68,8 @@ export async function GET(
   if (!orgIdSchema.safeParse(orgId).success) {
     return jsonNoStore({ error: "Invalid organization identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(auth, orgId);
+  if (scopeDenied) return scopeDenied;
 
   const orgRes = await query<OrgAccessRow>(
     `SELECT
@@ -124,6 +129,8 @@ export async function POST(
   if (!orgIdSchema.safeParse(orgId).success) {
     return jsonNoStore({ error: "Invalid organization identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(auth, orgId);
+  if (scopeDenied) return scopeDenied;
 
   let rawBody: unknown;
   try {

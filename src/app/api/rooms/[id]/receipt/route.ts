@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import { signRoomReceipt } from "@/lib/receipts/ed25519";
 import { ROOM_RECEIPT_VERSION } from "@/lib/receipts/verify";
@@ -30,6 +33,11 @@ export async function GET(
   if (!room) {
     return jsonNoStore({ error: "Exchange room not found." }, 404);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    room.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   let authorized = await isRoomOrgAdminOrCreator(room, userId);
   if (!authorized && room.organization_id) {

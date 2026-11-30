@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
@@ -53,6 +56,11 @@ export async function POST(
   if (!foundMatter) {
     return jsonNoStore({ error: "Matter not found." }, 404);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    foundMatter.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   if (foundMatter.organization_id === null) {
     if (foundMatter.creator_user_id !== userId) {

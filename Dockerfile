@@ -26,8 +26,10 @@ RUN addgroup -S -g 1001 gateward \
 
 COPY --from=builder --chown=gateward:gateward /app/.next/standalone ./
 COPY --from=builder --chown=gateward:gateward /app/.next/static ./.next/static
+COPY --from=builder --chown=gateward:gateward /app/public ./public
 COPY --from=builder --chown=gateward:gateward /app/scripts/worker.mjs ./scripts/worker.mjs
 COPY --from=builder --chown=gateward:gateward /app/scripts/migrate.mjs ./scripts/migrate.mjs
+COPY --from=builder --chown=gateward:gateward /app/scripts/env-check.mjs ./scripts/env-check.mjs
 COPY --from=builder --chown=gateward:gateward /app/migrations ./migrations
 COPY --from=builder --chown=gateward:gateward /app/src/lib ./src/lib
 

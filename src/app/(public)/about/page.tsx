@@ -99,7 +99,28 @@ export default async function AboutPage() {
           short-lived handoffs (7 days maximum). It is intentionally not a
           long-term password manager and is{" "}
           <strong>not HIPAA-compliant</strong>; Protected Health Information
-          (PHI) is prohibited. Read our full{" "}
+          (PHI) is prohibited. Reach the team at{" "}
+          <a
+            href="mailto:hello@gateward.dev"
+            className="text-accent underline"
+          >
+            hello@gateward.dev
+          </a>
+          , support at{" "}
+          <a
+            href="mailto:support@gateward.dev"
+            className="text-accent underline"
+          >
+            support@gateward.dev
+          </a>
+          , or security at{" "}
+          <a
+            href="mailto:security@gateward.dev"
+            className="text-accent underline"
+          >
+            security@gateward.dev
+          </a>
+          . Read our full{" "}
           <Link href="/security" className="text-accent underline">
             Security Architecture
           </Link>{" "}

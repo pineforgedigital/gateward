@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertTransferApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import {
@@ -23,6 +26,8 @@ export const dynamic = "force-dynamic";
 
 interface PendingCompleteLookupRow {
   id: string;
+  direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  resolved_org_id: string | null;
   chunk_count: number;
   total_size_bytes: string;
   storage_org_id: string | null;
@@ -73,12 +78,21 @@ export async function POST(
   }
 
   const pendingRes = await query<PendingCompleteLookupRow>(
-    `SELECT id, chunk_count, total_size_bytes, storage_org_id
-     FROM transfers
-     WHERE id = $1
-       AND sender_id = $2
-       AND status = 'pending'
-       AND expires_at > NOW()
+    `SELECT
+       t.id,
+       t.direction,
+       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
+       t.chunk_count,
+       t.total_size_bytes,
+       t.storage_org_id
+     FROM transfers t
+     LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+     LEFT JOIN matters m ON m.id = t.matter_id
+     LEFT JOIN dispatch_batches b ON b.id = t.batch_id
+     WHERE t.id = $1
+       AND t.sender_id = $2
+       AND t.status = 'pending'
+       AND t.expires_at > NOW()
      LIMIT 1`,
     [id, session.user.id],
   );
@@ -86,6 +100,11 @@ export async function POST(
   if (!pending) {
     return unavailableResponse();
   }
+  const scopeDenied = assertTransferApiKeyOrgAccess(session, {
+    direction: pending.direction,
+    resolvedOrgId: pending.resolved_org_id,
+  });
+  if (scopeDenied) return scopeDenied;
 
   const verification = await verifyTransferChunksInStorage(
     pending.id,

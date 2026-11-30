@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import {
   batchIdSchema,
   sendBatchDropboxInviteSchema,
@@ -112,6 +115,17 @@ export async function POST(
       const batch = batchRes.rows[0];
       if (!batch || batch.creator_user_id !== session.user.id) {
         throw new InvitePrecheckError(404, "Dispatch batch not found.");
+      }
+      const batchScopeDenied = assertApiKeyOrgAccess(
+        session,
+        batch.organization_id,
+      );
+      if (batchScopeDenied) {
+        throw new InvitePrecheckError(
+          403,
+          "API key is restricted to a different organization scope.",
+          batchScopeDenied,
+        );
       }
       if (batch.mode !== "dropbox_invite") {
         throw new InvitePrecheckError(

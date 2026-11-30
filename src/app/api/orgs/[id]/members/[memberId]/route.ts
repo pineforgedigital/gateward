@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { validateMemberMutation } from "@/lib/orgs/rbac";
@@ -40,6 +43,8 @@ export async function PATCH(
   ) {
     return jsonNoStore({ error: "Invalid membership identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(session, orgId);
+  if (scopeDenied) return scopeDenied;
 
   let rawBody: unknown;
   try {

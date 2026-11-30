@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import { canManageTeamDropbox } from "@/lib/orgs/rbac";
 import type { OrgRole } from "@/lib/orgs/validation";
@@ -70,6 +73,8 @@ export async function PATCH(
   if (!row) {
     return jsonNoStore({ error: "Dropbox not found." }, 404);
   }
+  const scopeDenied = assertApiKeyOrgAccess(session, row.organization_id);
+  if (scopeDenied) return scopeDenied;
 
   if (!row.organization_id) {
     return jsonNoStore(

@@ -54,6 +54,7 @@ export async function GET(
        (pin_verifier_hash IS NOT NULL AND pin_salt IS NOT NULL) AS pin_required
      FROM transfers
      WHERE id = $1
+       AND direction = 'outbound_link'
        AND status = 'active'
        AND expires_at > NOW()
      LIMIT 1`,

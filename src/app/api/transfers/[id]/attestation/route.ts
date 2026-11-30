@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertTransferApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import type { SignedAttestationEnvelope } from "@/lib/receipts/verify";
@@ -9,6 +12,8 @@ export const dynamic = "force-dynamic";
 
 interface AttestationLookupRow {
   sender_id: string | null;
+  direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
+  resolved_org_id: string | null;
   attestation_step: number;
   required_attestation_count: number;
   receipt_json: SignedAttestationEnvelope;
@@ -34,6 +39,8 @@ export async function GET(
   const res = await query<AttestationLookupRow>(
     `SELECT
        t.sender_id,
+       t.direction,
+       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        ta.attestation_step,
        t.required_attestation_count,
        ta.receipt_json,
@@ -43,6 +50,7 @@ export async function GET(
      JOIN transfers t ON t.id = ta.transfer_id
      LEFT JOIN dropboxes d ON d.id = t.dropbox_id
      LEFT JOIN matters m ON m.id = t.matter_id
+     LEFT JOIN dispatch_batches b ON b.id = t.batch_id
      WHERE t.id = $1
        AND (
          t.sender_id = $2
@@ -69,6 +77,11 @@ export async function GET(
       404,
     );
   }
+  const scopeDenied = assertTransferApiKeyOrgAccess(session, {
+    direction: res.rows[0]!.direction,
+    resolvedOrgId: res.rows[0]!.resolved_org_id,
+  });
+  if (scopeDenied) return scopeDenied;
 
   const url = new URL(request.url);
   const stepParam = url.searchParams.get("step");

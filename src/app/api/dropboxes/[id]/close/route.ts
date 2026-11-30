@@ -37,6 +37,7 @@ export async function POST(
              ELSE d.reminder_scrubbed_at
            END
        WHERE d.id = $1
+         AND ($3::uuid IS NULL OR d.organization_id = $3)
          AND (
            (d.organization_id IS NULL AND d.owner_id = $2)
            OR (
@@ -52,7 +53,7 @@ export async function POST(
            )
          )
        RETURNING d.id, d.status, d.organization_id`,
-      [id, session.user.id],
+      [id, session.user.id, session.apiKeyOrganizationId],
     );
 
     const closed = result.rows[0];

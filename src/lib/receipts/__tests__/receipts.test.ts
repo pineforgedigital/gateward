@@ -1,5 +1,7 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  getPublishedReceiptPublicKeys,
   getReceiptPublicKeyInfo,
   signRoomReceipt,
   signTransferReceipt,
@@ -109,5 +111,63 @@ describe("Ed25519 Signed Delivery & Shredding Receipts", () => {
       },
     };
     expect((await verifySignedReceipt(tampered)).valid).toBe(false);
+  });
+
+  it("publishes active and retired Ed25519 keys for zero-downtime rotation without breaking old receipts", async () => {
+    const oldPair = generateKeyPairSync("ed25519");
+    const newPair = generateKeyPairSync("ed25519");
+
+    const oldPriv = (
+      oldPair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer
+    ).toString("base64url");
+    const oldPubSpki = (
+      oldPair.publicKey.export({ format: "der", type: "spki" }) as Buffer
+    ).toString("base64url");
+    const newPriv = (
+      newPair.privateKey.export({ format: "der", type: "pkcs8" }) as Buffer
+    ).toString("base64url");
+
+    const oldReceipt = await signTransferReceipt(
+      {
+        version: RECEIPT_VERSION,
+        transfer_id: "33333333-4444-4555-8666-777777777777",
+        direction: "outbound_link",
+        status: "burned",
+        created_at: "2026-11-24T12:00:00.000Z",
+        revealed_at: "2026-11-24T12:01:00.000Z",
+        burned_at: "2026-11-24T12:01:01.000Z",
+        storage_purged_at: "2026-11-24T12:01:02.000Z",
+        chunk_count: 1,
+        envelopes_purged: true,
+        audit_event_hashes: ["e".repeat(64)],
+        issued_at: "2026-11-24T12:05:00.000Z",
+      },
+      {
+        NODE_ENV: "production",
+        NEXT_PUBLIC_APP_URL: "https://gateward.dev",
+        RECEIPT_SIGNING_PRIVATE_KEY: oldPriv,
+      },
+    );
+
+    const rotatedEnv = {
+      NODE_ENV: "production",
+      NEXT_PUBLIC_APP_URL: "https://gateward.dev",
+      RECEIPT_SIGNING_PRIVATE_KEY: newPriv,
+      RECEIPT_SIGNING_PREVIOUS_PUBLIC_KEYS: oldPubSpki,
+    };
+
+    const published = await getPublishedReceiptPublicKeys(rotatedEnv);
+    expect(published).toHaveLength(2);
+    expect(published[0]?.status).toBe("active");
+    expect(published[1]?.status).toBe("retired");
+    expect(published[1]?.key_id).toBe(oldReceipt.key_id);
+
+    const matchingKey = published.find((k) => k.key_id === oldReceipt.key_id);
+    expect(matchingKey).toBeDefined();
+    const verified = await verifySignedReceipt(
+      oldReceipt,
+      matchingKey!.public_key_raw,
+    );
+    expect(verified.valid).toBe(true);
   });
 });

@@ -212,7 +212,22 @@ export default function SecurityPage() {
         <AlertBanner variant="warning" className="mt-6">
           Gateward is an ephemeral transfer platform and is{" "}
           <strong>not HIPAA-compliant</strong>; Protected Health Information
-          (PHI) is prohibited. Review our{" "}
+          (PHI) is prohibited. To report a security vulnerability or urgent abuse
+          issue, contact{" "}
+          <a
+            href="mailto:security@gateward.dev"
+            className="text-accent underline"
+          >
+            security@gateward.dev
+          </a>{" "}
+          (also published at{" "}
+          <a
+            href="/.well-known/security.txt"
+            className="font-mono text-accent underline"
+          >
+            /.well-known/security.txt
+          </a>
+          ). Review our{" "}
           <Link href="/legal/privacy" className="text-accent underline">
             Privacy Policy
           </Link>{" "}

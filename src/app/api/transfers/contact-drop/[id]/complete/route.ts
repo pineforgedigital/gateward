@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropCompleteSchema } from "@/lib/contacts/validation";
 import { decodeBase64Url } from "@/lib/crypto";
@@ -64,6 +67,8 @@ export async function POST(
     return authResult.response;
   }
   const session = authResult.auth;
+  const scopeDenied = assertApiKeyOrgAccess(session, null);
+  if (scopeDenied) return scopeDenied;
 
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {

@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query } from "@/lib/db";
 import {
   checkAuditExportEntitlement,
@@ -20,6 +23,7 @@ const auditQuerySchema = z.object({
       "burned_manual",
       "burned_auto",
       "expired_purged",
+      "attested",
     ])
     .optional(),
   from: z
@@ -105,6 +109,11 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
+  if (scope === "mine" || verify === "1") {
+    const scopeDenied = assertApiKeyOrgAccess(session, null);
+    if (scopeDenied) return scopeDenied;
+  }
+
   // Full un-truncated chain scan for client-side Web Crypto SHA-256 verification.
   if (verify === "1") {
     const fullChain = await query<AuditRow>(
@@ -164,6 +173,13 @@ export async function GET(request: Request): Promise<Response> {
     conditions.push(`ae.created_at <= $${values.length}::timestamptz`);
   }
 
+  if (session.apiKeyOrganizationId) {
+    values.push(session.apiKeyOrganizationId);
+    conditions.push(
+      `COALESCE(d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) = $${values.length}`,
+    );
+  }
+
   const orderClause = transfer_id ? "ORDER BY ae.seq ASC" : "ORDER BY ae.seq DESC";
 
   const result = await query<AuditRow>(
@@ -180,6 +196,9 @@ export async function GET(request: Request): Promise<Response> {
        ae.created_at
      FROM audit_events ae
      JOIN transfers t ON t.id = ae.transfer_id
+     LEFT JOIN dropboxes d_scope ON d_scope.id = t.dropbox_id
+     LEFT JOIN matters m_scope ON m_scope.id = t.matter_id
+     LEFT JOIN dispatch_batches b_scope ON b_scope.id = t.batch_id
      WHERE ${conditions.join(" AND ")}
      ${orderClause}
      LIMIT 200`,

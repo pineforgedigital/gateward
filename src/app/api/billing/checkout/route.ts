@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
-import { getBillingProvider } from "@/lib/billing/provider";
+import {
+  BillingNotConfiguredError,
+  getBillingProvider,
+  isDevBillingSimulatorEnabled,
+} from "@/lib/billing/provider";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -43,6 +47,15 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const provider = getBillingProvider();
+  if (provider.isDevSimulator && !isDevBillingSimulatorEnabled()) {
+    return jsonNoStore(
+      {
+        error: "Billing provider is not configured in this environment.",
+        code: "BILLING_NOT_CONFIGURED",
+      },
+      503,
+    );
+  }
   try {
     const result = await provider.createCheckoutSession(
       session.user.id,
@@ -55,6 +68,9 @@ export async function POST(request: Request): Promise<Response> {
       provider: provider.providerName,
     });
   } catch (err) {
+    if (err instanceof BillingNotConfiguredError) {
+      return jsonNoStore({ error: err.message, code: err.code }, 503);
+    }
     return jsonNoStore(
       {
         error:

@@ -22,7 +22,10 @@ import {
   type TabItem,
 } from "@/components/ui";
 import { AutomationRecipesTab } from "@/components/developer/AutomationRecipesTab";
-import { API_KEY_SCOPES, type ApiKeyScope } from "@/lib/auth/api-keys";
+import {
+  API_KEY_SCOPES,
+  type ApiKeyScope,
+} from "@/lib/auth/api-key-scopes";
 import { AUTOMATION_RECIPES, type AutomationRecipe } from "@/lib/webhooks/recipes";
 import type { WebhookTestDeliveryResult } from "@/lib/webhooks/test-delivery";
 import { WEBHOOK_EVENTS, type WebhookEventType } from "@/lib/webhooks/validation";

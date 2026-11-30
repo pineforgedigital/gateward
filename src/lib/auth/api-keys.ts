@@ -1,20 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { API_KEY_SCOPES, type ApiKeyScope } from "@/lib/auth/api-key-scopes";
 import { encodeBase64Url } from "@/lib/crypto";
+
+export { API_KEY_SCOPES, type ApiKeyScope };
 
 export const API_KEY_PREFIX = "gw_live_";
 export const API_KEY_TOKEN_BYTES = 32;
 export const MAX_ACTIVE_API_KEYS_PER_USER = 25;
-
-export const API_KEY_SCOPES = [
-  "transfers:write",
-  "transfers:read",
-  "dropboxes:manage",
-  "audit:read",
-  "orgs:manage",
-] as const;
-
-export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 export interface GeneratedApiKey {
   readonly token: string;

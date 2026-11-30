@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { updateDropboxChaseSchema } from "@/lib/dropboxes/validation";
@@ -93,6 +96,14 @@ export async function PATCH(
       const box = boxRes.rows[0];
       if (!box) {
         throw new ChaseUpdateError(404, "Dropbox not found.");
+      }
+      const scopeDenied = assertApiKeyOrgAccess(session, box.organization_id);
+      if (scopeDenied) {
+        throw new ChaseUpdateError(
+          403,
+          "API key is restricted to a different organization scope.",
+          "API_KEY_ORG_SCOPE_MISMATCH",
+        );
       }
 
       if (box.organization_id) {

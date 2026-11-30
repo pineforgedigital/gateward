@@ -94,6 +94,17 @@ export async function POST(
       if (!box) {
         throw new SlotReviewError(404, "Dropbox not found.");
       }
+      if (
+        session.authType === "api_key" &&
+        session.apiKeyOrganizationId !== null &&
+        box.organization_id !== session.apiKeyOrganizationId
+      ) {
+        throw new SlotReviewError(
+          403,
+          "API key is restricted to a different organization scope.",
+          "API_KEY_ORG_SCOPE_MISMATCH",
+        );
+      }
 
       if (box.organization_id) {
         const memRes = await client.query<{ role: OrgRole }>(

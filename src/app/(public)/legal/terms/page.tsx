@@ -144,11 +144,26 @@ export default function TermsOfServicePage() {
 
         <section className="space-y-2 border-t border-border pt-5">
           <h2 className="text-base font-semibold text-fg">
-            7. Governing Law &amp; Related Policies
+            7. Governing Law, Contact &amp; Related Policies
           </h2>
           <p className="text-xs leading-relaxed text-fg-secondary">
             These Terms are governed by the laws of the State of Wisconsin,
-            without regard to conflict-of-law principles. Please also review our{" "}
+            without regard to conflict-of-law principles. For support or billing
+            inquiries contact{" "}
+            <a
+              href="mailto:support@gateward.dev"
+              className="text-accent underline"
+            >
+              support@gateward.dev
+            </a>
+            ; for abuse or security reports contact{" "}
+            <a
+              href="mailto:security@gateward.dev"
+              className="text-accent underline"
+            >
+              security@gateward.dev
+            </a>
+            . Please also review our{" "}
             <Link href="/legal/privacy" className="text-accent underline">
               Privacy Policy
             </Link>{" "}

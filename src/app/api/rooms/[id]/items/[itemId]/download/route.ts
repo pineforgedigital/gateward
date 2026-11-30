@@ -6,6 +6,7 @@ import {
   roomItemIdSchema,
   UNIFORM_ROOM_UNAVAILABLE_BODY,
 } from "@/lib/rooms/validation";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createRoomItemPresignedGetUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -15,6 +16,12 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string; itemId: string }> },
 ): Promise<Response> {
+  const limited = await enforceIpRateLimit(
+    request,
+    RATE_LIMITS.roomItemDownload,
+  );
+  if (limited) return limited;
+
   const { id: roomId, itemId } = await context.params;
   if (
     !roomIdSchema.safeParse(roomId).success ||

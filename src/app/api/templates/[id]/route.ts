@@ -1,4 +1,7 @@
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -88,6 +91,11 @@ export async function PATCH(
   if (!authz.ok) {
     return jsonNoStore({ error: authz.error }, authz.status);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    authz.row.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   const d = parsed.data;
   const sets: string[] = ["updated_at = NOW()"];
@@ -193,6 +201,11 @@ export async function DELETE(
   if (!authz.ok) {
     return jsonNoStore({ error: authz.error }, authz.status);
   }
+  const scopeDenied = assertApiKeyOrgAccess(
+    authResult.auth,
+    authz.row.organization_id,
+  );
+  if (scopeDenied) return scopeDenied;
 
   const ipHash = hashClientIp(request);
   await withTransaction(async (client) => {

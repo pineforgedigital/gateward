@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import {
   checkOrgCreateEntitlement,
@@ -30,9 +33,16 @@ export async function GET(request: Request): Promise<Response> {
   const session = authResult.auth;
 
   const workspace = await loadUserOrganizationsWorkspace(session.user.id);
+  const organizations = session.apiKeyOrganizationId
+    ? workspace.organizations.filter(
+        (org) => org.id === session.apiKeyOrganizationId,
+      )
+    : workspace.organizations;
   return jsonNoStore({
-    organizations: workspace.organizations,
-    pending_invites: workspace.pendingInvites,
+    organizations,
+    pending_invites: session.apiKeyOrganizationId
+      ? []
+      : workspace.pendingInvites,
   });
 }
 
@@ -42,6 +52,9 @@ export async function POST(request: Request): Promise<Response> {
     return authResult.response;
   }
   const session = authResult.auth;
+
+  const scopeDenied = assertApiKeyOrgAccess(session, null);
+  if (scopeDenied) return scopeDenied;
 
   const entitlementViolation = checkOrgCreateEntitlement(session.user.planTier);
   if (entitlementViolation) {

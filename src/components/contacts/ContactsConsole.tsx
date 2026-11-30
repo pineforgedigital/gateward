@@ -594,6 +594,7 @@ export function ContactsConsole({
         wrapped_mtk: string;
         chunk_count: number;
         burn_after_view: boolean;
+        burn_token?: string;
         download_urls: string[];
       };
 
@@ -644,9 +645,11 @@ export function ContactsConsole({
         parts.push(part.plaintext);
       }
 
-      if (data.burn_after_view) {
+      if (data.burn_after_view && data.burn_token) {
         await fetch(`/api/transfers/${data.transfer_uuid}/confirm-burn`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: data.burn_token }),
         }).catch(() => undefined);
       }
 

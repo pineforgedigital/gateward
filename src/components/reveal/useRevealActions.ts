@@ -498,11 +498,13 @@ export function useRevealActions({
         opfsTempFilenameRef.current = opfsResult.tempFilename;
         pending.opfsTempFilename = null;
 
-        if (pending.shouldConfirmBurn) {
+        if (pending.shouldConfirmBurn && revealData.burn_token) {
           void fetch(
             `/api/transfers/${revealData.transfer_uuid}/confirm-burn`,
             {
               method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ burn_token: revealData.burn_token }),
             },
           ).catch(() => undefined);
         }
@@ -636,9 +638,11 @@ export function useRevealActions({
         });
       }
 
-      if (pending.shouldConfirmBurn) {
+      if (pending.shouldConfirmBurn && revealData.burn_token) {
         void fetch(`/api/transfers/${revealData.transfer_uuid}/confirm-burn`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: revealData.burn_token }),
         }).catch(() => undefined);
       }
 

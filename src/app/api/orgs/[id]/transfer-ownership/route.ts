@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { resolveAuthContext } from "@/lib/auth/context";
+import {
+  assertApiKeyOrgAccess,
+  resolveAuthContext,
+} from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { orgIdSchema, type OrgMemberStatus, type OrgRole } from "@/lib/orgs/validation";
@@ -35,6 +38,8 @@ export async function POST(
   if (!orgIdSchema.safeParse(orgId).success) {
     return jsonNoStore({ error: "Invalid organization identifier." }, 400);
   }
+  const scopeDenied = assertApiKeyOrgAccess(session, orgId);
+  if (scopeDenied) return scopeDenied;
 
   let rawBody: unknown;
   try {

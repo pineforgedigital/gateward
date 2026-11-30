@@ -9,6 +9,7 @@ import {
   checkContactRequestEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,12 @@ export async function POST(request: Request): Promise<Response> {
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
+
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    RATE_LIMITS.contactRequest,
+  );
+  if (limited) return limited;
 
   let rawBody: unknown;
   try {

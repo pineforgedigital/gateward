@@ -21,14 +21,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run unit tests & security audit
-        run: npm test
+      - name: Verify MV3 browser extension manifest & CSP
+        run: npm run ext:check
+
+      - name: Check production env preflight CLI (non-strict advisory)
+        run: npm run env:check
 
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
       - name: Run ESLint
         run: npm run lint
+
+      - name: Run unit tests & security audit
+        run: npm test
 
       - name: Build Next.js standalone bundle
         env:
@@ -37,3 +43,139 @@ jobs:
           IP_HASH_PEPPER: ci-dummy-pepper-00000000000000000000000000000000
           CRON_SECRET: ci-dummy-cron-secret-000000000000000000000000000
         run: npm run build
+
+  e2e:
+    needs: verify
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: gateward
+          POSTGRES_PASSWORD: gateward_dev_password
+          POSTGRES_DB: gateward
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gateward -d gateward"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8025/livez"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://gateward:gateward_dev_password@localhost:5432/gateward
+      S3_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: gateward-transfers
+      S3_ACCESS_KEY_ID: gateward_minio
+      S3_SECRET_ACCESS_KEY: gateward_minio_dev_password
+      S3_FORCE_PATH_STYLE: "true"
+      ALLOW_DEV_LOOPBACK_STORAGE: "true"
+      ALLOW_DEV_LOOPBACK_WEBHOOKS: "true"
+      ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE: "true"
+      ENABLE_DEV_BILLING_SIMULATOR: "true"
+      IP_HASH_PEPPER: e2e-dev-test-pepper-00000000000000000000000000000000
+      CRON_SECRET: e2e-dev-cron-secret-000000000000000000000000000000
+      WEBHOOK_SECRET_ENCRYPTION_KEY: e2e-dev-webhook-enc-key-00000000000000000000000000000000
+      BYOS_CREDENTIAL_ENCRYPTION_KEY: e2e-dev-byos-cred-enc-key-00000000000000000000000000000000
+      POW_HMAC_SECRET: e2e-dev-pow-hmac-secret-0000000000000000000000000000
+      POW_DIFFICULTY_BITS: "8"
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_FROM: Gateward <noreply@gateward.dev>
+      MAILPIT_API_URL: http://127.0.0.1:8025
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start MinIO service container and initialize private S3 bucket
+        run: |
+          docker run -d --name gateward-ci-minio \
+            -p 127.0.0.1:9000:9000 \
+            -p 127.0.0.1:9001:9001 \
+            -e MINIO_ROOT_USER="$S3_ACCESS_KEY_ID" \
+            -e MINIO_ROOT_PASSWORD="$S3_SECRET_ACCESS_KEY" \
+            -e MINIO_API_CORS_ALLOW_ORIGIN="$NEXT_PUBLIC_APP_URL" \
+            pgsty/minio:latest server /data --console-address ":9001"
+          node -e '
+            import("@aws-sdk/client-s3").then(async ({ S3Client, HeadBucketCommand, CreateBucketCommand }) => {
+              const waitOk = async (url, label) => {
+                for (let i = 0; i < 30; i++) {
+                  try {
+                    const r = await fetch(url);
+                    if (r.ok) return;
+                  } catch {}
+                  await new Promise((r) => setTimeout(r, 1000));
+                }
+                throw new Error(`${label} did not become ready in time`);
+              };
+              await waitOk("http://127.0.0.1:9000/minio/health/live", "MinIO");
+              await waitOk("http://127.0.0.1:8025/livez", "Mailpit");
+              const s3 = new S3Client({
+                endpoint: process.env.S3_ENDPOINT,
+                region: process.env.S3_REGION,
+                forcePathStyle: true,
+                credentials: {
+                  accessKeyId: process.env.S3_ACCESS_KEY_ID,
+                  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+                },
+              });
+              try {
+                await s3.send(new HeadBucketCommand({ Bucket: process.env.S3_BUCKET }));
+              } catch {
+                await s3.send(new CreateBucketCommand({ Bucket: process.env.S3_BUCKET }));
+              }
+              console.log("MinIO bucket initialized:", process.env.S3_BUCKET);
+            });
+          '
+
+      - name: Run database migrations twice (fresh apply + idempotency check)
+        run: |
+          npm run db:migrate
+          npm run db:migrate
+
+      - name: Build Next.js standalone bundle
+        run: npm run build
+
+      - name: Run Node E2E verification suite
+        run: npm run test:e2e
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright real-browser smoke suite
+        run: npm run test:browser
+
+      - name: Upload Playwright reports & traces on failure
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
