@@ -42,6 +42,8 @@ export const RATE_LIMITS = {
   batchDropboxInvite: { prefix: "batch_box_invite", maxRequests: 150, windowSeconds: 3600 },
   compliancePackExport: { prefix: "compliance_pack", maxRequests: 10, windowSeconds: 300 },
   webhookTest: { prefix: "webhook_test", maxRequests: 10, windowSeconds: 300 },
+  abuseReport: { prefix: "abuse_report", maxRequests: 5, windowSeconds: 3600 },
+  operatorAction: { prefix: "operator_action", maxRequests: 60, windowSeconds: 300 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

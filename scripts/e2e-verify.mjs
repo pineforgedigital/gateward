@@ -703,6 +703,7 @@ async function main() {
           "e2e-dev-webhook-enc-key-00000000000000000000000000000000",
         BYOS_CREDENTIAL_ENCRYPTION_KEY:
           "e2e-dev-byos-cred-enc-key-00000000000000000000000000000000",
+        OPERATOR_EMAILS: "operator-m26@example.com",
       },
     },
   );
@@ -727,6 +728,7 @@ async function main() {
   const createdJobIds = [];
   const createdStripeEventIds = [];
   const createdRoomIds = [];
+  const createdAbuseReportIds = [];
 
   try {
     await waitForServerReady();
@@ -11108,6 +11110,398 @@ async function main() {
       }
     }
 
+    // 33. M26: Granular Notification Preferences (P2-5), Zero-Oracle Abuse Reporting (P2-9), & Metadata-Only Operator Console (P2-8)
+    {
+      const m26UserEmail = `m26-user-${Date.now()}@example.com`;
+      const m26UserBundle = await createAccountBundle(m26UserEmail, "M26User!2026#");
+      const m26UserJar = new ClientJar("198.51.100.252");
+
+      const uSignup = await m26UserJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", m26UserJar.forwardedIp)),
+        },
+        body: JSON.stringify({
+          email: m26UserBundle.email,
+          kdf_salt: b64uEncode(m26UserBundle.kdfSalt),
+          auth_verifier: b64uEncode(m26UserBundle.authVerifier),
+          public_key: b64uEncode(m26UserBundle.publicKey),
+          encrypted_private_key: b64uEncode(m26UserBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m26UserBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(uSignup.status, 201);
+      createdUserIds.push(uSignup.json.user.id);
+
+      // 33a. Verify all 6 granular notification defaults and preference PATCH gating
+      const getPrefs = await m26UserJar.req("/api/account/preferences");
+      assert.equal(getPrefs.status, 200);
+      assert.equal(getPrefs.json.preferences.notify_on_transfer_viewed, true);
+      assert.equal(getPrefs.json.preferences.notify_on_transfer_burned, true);
+      assert.equal(getPrefs.json.preferences.notify_on_dropbox_submission, true);
+      assert.equal(
+        getPrefs.json.preferences.notify_on_attestation_completed,
+        true,
+      );
+      assert.equal(getPrefs.json.preferences.notify_on_room_item, true);
+      assert.equal(getPrefs.json.preferences.notify_on_expiry_summary, true);
+
+      const mutePrefs = await m26UserJar.req("/api/account/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notify_on_transfer_viewed: false,
+          notify_on_transfer_burned: false,
+          notify_on_attestation_completed: false,
+          notify_on_expiry_summary: false,
+        }),
+      });
+      assert.equal(mutePrefs.status, 200);
+      assert.equal(mutePrefs.json.preferences.notify_on_transfer_viewed, false);
+      assert.equal(mutePrefs.json.preferences.notify_on_transfer_burned, false);
+      assert.equal(
+        mutePrefs.json.preferences.notify_on_attestation_completed,
+        false,
+      );
+      assert.equal(mutePrefs.json.preferences.notify_on_expiry_summary, false);
+
+      // Helper to create an active transfer for m26UserJar
+      async function createM26Transfer() {
+        const payloadBytes = textEncoder.encode("m26-abused-or-viewed-secret");
+        const initRes = await m26UserJar.req("/api/transfers/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chunk_count: 1,
+            total_size_bytes: payloadBytes.byteLength,
+            ttl_seconds: 86400,
+            burn_after_view: false,
+          }),
+        });
+        assert.equal(initRes.status, 201);
+        const txId = initRes.json.transfer_uuid;
+        createdTransferIds.push(txId);
+        const txMtk = webcrypto.getRandomValues(new Uint8Array(32));
+        const txKeys = await deriveTransferKeys(txMtk, txId);
+        const txMeta = await encryptAesGcm(
+          txKeys.metadataKey,
+          textEncoder.encode(
+            JSON.stringify({
+              version: 1,
+              kind: "secret",
+              mimeType: "text/plain; charset=utf-8",
+              originalSizeBytes: payloadBytes.byteLength,
+              chunkCount: 1,
+              chunkSizeBytes: 5 * 1024 * 1024,
+            }),
+          ),
+          textEncoder.encode(txId),
+        );
+        const txChunk = await encryptAesGcm(
+          txKeys.payloadKey,
+          payloadBytes,
+          buildChunkAad(txId, 0, true),
+        );
+        assert.equal(
+          (
+            await fetch(initRes.json.upload_urls[0], {
+              method: "PUT",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: txChunk,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await m26UserJar.req(`/api/transfers/${txId}/complete`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ encrypted_metadata: b64uEncode(txMeta) }),
+            })
+          ).status,
+          200,
+        );
+        return txId;
+      }
+
+      const mutedTxId = await createM26Transfer();
+      await clearMailpitMessages();
+      const guestViewer = new ClientJar("198.51.100.253");
+      const revMuted = await guestViewer.req(`/api/transfers/${mutedTxId}/reveal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      assert.equal(revMuted.status, 200);
+      await new Promise((r) => setTimeout(r, 400));
+      const msgsWhileMuted = await listMailpitMessages();
+      assert.equal(
+        msgsWhileMuted.filter((m) =>
+          (m.To ?? []).some(
+            (r) => String(r.Address).toLowerCase() === m26UserEmail,
+          ),
+        ).length,
+        0,
+        "Muted notify_on_transfer_viewed must suppress activity email",
+      );
+
+      // Re-enable and verify email arrives
+      assert.equal(
+        (
+          await m26UserJar.req("/api/account/preferences", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ notify_on_transfer_viewed: true }),
+          })
+        ).status,
+        200,
+      );
+      const revEnabled = await guestViewer.req(
+        `/api/transfers/${mutedTxId}/reveal`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      assert.equal(revEnabled.status, 200);
+      await waitForMailpitMessage(m26UserEmail, "was viewed");
+
+      // 33b. Public Zero-Oracle Abuse Reporting (PoW enforced + #fragment redaction)
+      const targetTxId = await createM26Transfer();
+
+      const noPowAbuse = await fetch(`${BASE_URL}/api/abuse/report`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "198.51.100.254",
+        },
+        body: JSON.stringify({
+          target_kind: "transfer",
+          target_id: targetTxId,
+          category: "phishing",
+          reason: "Missing PoW test report reason.",
+        }),
+      });
+      assert.equal(noPowAbuse.status, 403);
+
+      const abusePow = await solvePowHeaders("abuse_report", "198.51.100.254");
+      const leakedFrag = "SuperSecretMtkFragmentKey1234567890";
+      const report1 = await fetch(`${BASE_URL}/api/abuse/report`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "198.51.100.254",
+          ...abusePow,
+        },
+        body: JSON.stringify({
+          target_kind: "transfer",
+          target_id: targetTxId,
+          category: "phishing",
+          reason: `Phishing lure sent at ${BASE_URL}/d/${targetTxId}#${leakedFrag}`,
+        }),
+      });
+      assert.equal(report1.status, 202);
+      const report1Json = await report1.json();
+      assert.ok(report1Json.ok && report1Json.reference_id);
+      createdAbuseReportIds.push(report1Json.reference_id);
+
+      // Replayed PoW must be rejected
+      const replayAbuse = await fetch(`${BASE_URL}/api/abuse/report`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "198.51.100.254",
+          ...abusePow,
+        },
+        body: JSON.stringify({
+          target_kind: "transfer",
+          target_id: targetTxId,
+          category: "spam",
+          reason: "Replayed PoW test report reason.",
+        }),
+      });
+      assert.equal(replayAbuse.status, 403);
+
+      // Strict Zero-Oracle: nonexistent random UUID still returns uniform 202
+      const fakeUuid = webcrypto.randomUUID();
+      const reportFake = await fetch(`${BASE_URL}/api/abuse/report`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "198.51.100.254",
+          ...(await solvePowHeaders("abuse_report", "198.51.100.254")),
+        },
+        body: JSON.stringify({
+          target_kind: "dropbox",
+          target_id: fakeUuid,
+          category: "malware",
+          reason: "Nonexistent target UUID should still return 202 Accepted.",
+        }),
+      });
+      assert.equal(reportFake.status, 202);
+      const reportFakeJson = await reportFake.json();
+      createdAbuseReportIds.push(reportFakeJson.reference_id);
+
+      // 33c. Operator RBAC / Non-discoverable 404 + Metadata-Only Triage & Emergency Burn
+      // Regular user gets uniform 404 on /api/operator/* and /app/operator
+      assert.equal((await m26UserJar.req("/api/operator/overview")).status, 404);
+      assert.equal((await m26UserJar.req("/app/operator")).status, 404);
+
+      const opBundle = await createAccountBundle(
+        "operator-m26@example.com",
+        "M26Operator!2026#",
+      );
+      const opJar = new ClientJar("198.51.100.255");
+      const opSignup = await opJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", opJar.forwardedIp)),
+        },
+        body: JSON.stringify({
+          email: opBundle.email,
+          kdf_salt: b64uEncode(opBundle.kdfSalt),
+          auth_verifier: b64uEncode(opBundle.authVerifier),
+          public_key: b64uEncode(opBundle.publicKey),
+          encrypted_private_key: b64uEncode(opBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            opBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(opSignup.status, 201);
+      const opUserId = opSignup.json.user.id;
+      createdUserIds.push(opUserId);
+
+      // Unverified operator (email_verified_at IS NULL) must still get 404
+      assert.equal((await opJar.req("/api/operator/overview")).status, 404);
+      assert.equal((await opJar.req("/app/operator")).status, 404);
+
+      // Mark operator email verified, then test Bearer API key rejection vs cookie session acceptance
+      await pool.query(
+        `UPDATE users SET email_verified_at = NOW() WHERE id = $1`,
+        [opUserId],
+      );
+
+      const opApiKeyRes = await opJar.req("/api/developer/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Operator Rejected Key",
+          scopes: ["transfers:read", "transfers:write"],
+        }),
+      });
+      assert.equal(opApiKeyRes.status, 201);
+      const opBearerRes = await fetch(`${BASE_URL}/api/operator/overview`, {
+        headers: { Authorization: `Bearer ${opApiKeyRes.json.token}` },
+      });
+      assert.equal(
+        opBearerRes.status,
+        404,
+        "Operator API must reject Bearer gw_live_* API keys with uniform 404",
+      );
+
+      const opOv = await opJar.req("/api/operator/overview");
+      assert.equal(opOv.status, 200);
+      assert.ok(opOv.json.overview.counts.open_reports >= 2);
+      assert.equal((await opJar.req("/app/operator")).status, 200);
+
+      // Confirm #fragment secret was stripped from stored report
+      const opReports = await opJar.req("/api/operator/reports?status=open");
+      assert.equal(opReports.status, 200);
+      const matchedReport1 = opReports.json.reports.find(
+        (r) => r.id === report1Json.reference_id,
+      );
+      assert.ok(matchedReport1);
+      assert.ok(!matchedReport1.reason.includes(leakedFrag));
+      assert.ok(matchedReport1.reason.includes("#[fragment-redacted]"));
+
+      // Triage nonexistent dropbox report as dismissed
+      const dismissRes = await opJar.req(
+        `/api/operator/reports/${reportFakeJson.reference_id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: "dismissed",
+            resolution_note: "Target UUID does not exist.",
+          }),
+        },
+      );
+      assert.equal(dismissRes.status, 200);
+      assert.equal(dismissRes.json.report.status, "dismissed");
+
+      // Metadata-only lookup must never expose encrypted fields or emails
+      const lookupRes = await opJar.req(
+        `/api/operator/lookup?target_kind=transfer&target_id=${targetTxId}`,
+      );
+      assert.equal(lookupRes.status, 200);
+      assert.equal(lookupRes.json.metadata.found, true);
+      assert.equal(lookupRes.json.metadata.status, "active");
+      assert.equal(lookupRes.json.metadata.encrypted_metadata, undefined);
+      assert.equal(lookupRes.json.metadata.sender_email, undefined);
+
+      // Emergency takedown of targetTxId
+      const takedownRes = await opJar.req("/api/operator/takedown", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target_kind: "transfer",
+          target_id: targetTxId,
+          reason: "Confirmed phishing takedown",
+        }),
+      });
+      assert.equal(takedownRes.status, 200);
+      assert.equal(takedownRes.json.new_status, "burned");
+      assert.equal(takedownRes.json.storage_purged, true);
+      assert.equal(takedownRes.json.reports_actioned, 1);
+
+      // Confirm S3 object purged and guest reveal now unavailable
+      let s3StillExists = true;
+      try {
+        await s3.send(
+          new HeadObjectCommand({
+            Bucket: S3_BUCKET,
+            Key: `transfers/${targetTxId}/chunk-0`,
+          }),
+        );
+      } catch {
+        s3StillExists = false;
+      }
+      assert.equal(s3StillExists, false, "S3 ciphertext chunk must be purged");
+
+      const postTakedownReveal = await guestViewer.req(
+        `/api/transfers/${targetTxId}/reveal`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      assert.equal(postTakedownReveal.status, 410);
+
+      // Confirm report1 is now actioned and governance audit event recorded
+      const govAuditRes = await pool.query(
+        `SELECT event_type, target_id
+         FROM governance_audit_events
+         WHERE scope_id = $1
+           AND event_type IN ('operator.report_triaged', 'operator.resource_takedown')`,
+        [opUserId],
+      );
+      assert.ok(govAuditRes.rowCount >= 2);
+
+      console.log(
+        "[33/33] M26 Notification Preferences, Zero-Oracle PoW Abuse Reporting & Operator Console passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {
@@ -11131,6 +11525,12 @@ async function main() {
       }
       await pool.query(`DELETE FROM rate_limits`).catch(() => undefined);
       await pool.query(`DELETE FROM pow_consumed_nonces`).catch(() => undefined);
+      if (createdAbuseReportIds.length > 0) {
+        await pool.query(
+          `DELETE FROM abuse_reports WHERE id = ANY($1::uuid[])`,
+          [createdAbuseReportIds],
+        );
+      }
       if (createdJobIds.length > 0) {
         await pool.query(
           `DELETE FROM background_jobs WHERE id = ANY($1::uuid[])`,

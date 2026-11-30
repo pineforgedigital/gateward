@@ -9,8 +9,11 @@ export const dynamic = "force-dynamic";
 interface PreferencesRow {
   vault_auto_lock_minutes: number;
   notify_on_transfer_viewed: boolean;
+  notify_on_transfer_burned: boolean;
   notify_on_dropbox_submission: boolean;
+  notify_on_attestation_completed: boolean;
   notify_on_room_item: boolean;
+  notify_on_expiry_summary: boolean;
   onboarding_dismissed_at: Date | null;
   emergency_kit_saved_at: Date | null;
   recovery_key_rotated_at: Date | null;
@@ -22,8 +25,11 @@ const updatePreferencesSchema = z
       .union([z.literal(0), z.literal(15), z.literal(60)])
       .optional(),
     notify_on_transfer_viewed: z.boolean().optional(),
+    notify_on_transfer_burned: z.boolean().optional(),
     notify_on_dropbox_submission: z.boolean().optional(),
+    notify_on_attestation_completed: z.boolean().optional(),
     notify_on_room_item: z.boolean().optional(),
+    notify_on_expiry_summary: z.boolean().optional(),
     onboarding_dismissed: z.boolean().optional(),
     mark_emergency_kit_saved: z.boolean().optional(),
   })
@@ -36,8 +42,11 @@ function serializePreferences(row: PreferencesRow) {
   return {
     vault_auto_lock_minutes: row.vault_auto_lock_minutes,
     notify_on_transfer_viewed: row.notify_on_transfer_viewed,
+    notify_on_transfer_burned: row.notify_on_transfer_burned,
     notify_on_dropbox_submission: row.notify_on_dropbox_submission,
+    notify_on_attestation_completed: row.notify_on_attestation_completed,
     notify_on_room_item: row.notify_on_room_item,
+    notify_on_expiry_summary: row.notify_on_expiry_summary,
     onboarding_dismissed_at: row.onboarding_dismissed_at
       ? row.onboarding_dismissed_at.toISOString()
       : null,
@@ -60,8 +69,11 @@ export async function GET(): Promise<Response> {
     `SELECT
        vault_auto_lock_minutes,
        notify_on_transfer_viewed,
+       notify_on_transfer_burned,
        notify_on_dropbox_submission,
+       notify_on_attestation_completed,
        notify_on_room_item,
+       notify_on_expiry_summary,
        onboarding_dismissed_at,
        emergency_kit_saved_at,
        recovery_key_rotated_at
@@ -120,13 +132,25 @@ export async function PATCH(request: Request): Promise<Response> {
     values.push(d.notify_on_transfer_viewed);
     sets.push(`notify_on_transfer_viewed = $${values.length}`);
   }
+  if (d.notify_on_transfer_burned !== undefined) {
+    values.push(d.notify_on_transfer_burned);
+    sets.push(`notify_on_transfer_burned = $${values.length}`);
+  }
   if (d.notify_on_dropbox_submission !== undefined) {
     values.push(d.notify_on_dropbox_submission);
     sets.push(`notify_on_dropbox_submission = $${values.length}`);
   }
+  if (d.notify_on_attestation_completed !== undefined) {
+    values.push(d.notify_on_attestation_completed);
+    sets.push(`notify_on_attestation_completed = $${values.length}`);
+  }
   if (d.notify_on_room_item !== undefined) {
     values.push(d.notify_on_room_item);
     sets.push(`notify_on_room_item = $${values.length}`);
+  }
+  if (d.notify_on_expiry_summary !== undefined) {
+    values.push(d.notify_on_expiry_summary);
+    sets.push(`notify_on_expiry_summary = $${values.length}`);
   }
   if (d.onboarding_dismissed !== undefined) {
     sets.push(
@@ -148,8 +172,11 @@ export async function PATCH(request: Request): Promise<Response> {
      RETURNING
        vault_auto_lock_minutes,
        notify_on_transfer_viewed,
+       notify_on_transfer_burned,
        notify_on_dropbox_submission,
+       notify_on_attestation_completed,
        notify_on_room_item,
+       notify_on_expiry_summary,
        onboarding_dismissed_at,
        emergency_kit_saved_at,
        recovery_key_rotated_at`,

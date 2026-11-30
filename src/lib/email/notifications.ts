@@ -1,17 +1,101 @@
 import { query } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import {
+  renderAttestationCompletedNotificationEmail,
   renderDropboxSubmissionNotificationEmail,
+  renderExpirySummaryNotificationEmail,
   renderRoomItemNotificationEmail,
+  renderTransferBurnedNotificationEmail,
   renderTransferViewedNotificationEmail,
 } from "@/lib/email/templates";
 
-function resolveNotificationOrigin(request: Request): string {
+export type NotificationPreferenceEvent =
+  | "transfer_viewed"
+  | "transfer_burned"
+  | "dropbox_submission"
+  | "attestation_completed"
+  | "room_item"
+  | "expiry_summary";
+
+export type SecurityCriticalEmailKind =
+  | "email_verification"
+  | "password_reset"
+  | "split_key_otp"
+  | "split_key_handoff"
+  | "org_invite"
+  | "contact_drop";
+
+export interface UserNotificationPreferences {
+  readonly notify_on_transfer_viewed: boolean;
+  readonly notify_on_transfer_burned: boolean;
+  readonly notify_on_dropbox_submission: boolean;
+  readonly notify_on_attestation_completed: boolean;
+  readonly notify_on_room_item: boolean;
+  readonly notify_on_expiry_summary: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: UserNotificationPreferences = {
+  notify_on_transfer_viewed: true,
+  notify_on_transfer_burned: true,
+  notify_on_dropbox_submission: true,
+  notify_on_attestation_completed: true,
+  notify_on_room_item: true,
+  notify_on_expiry_summary: true,
+};
+
+export const NOTIFICATION_EVENT_PREF_COLUMN: Record<
+  NotificationPreferenceEvent,
+  keyof UserNotificationPreferences
+> = {
+  transfer_viewed: "notify_on_transfer_viewed",
+  transfer_burned: "notify_on_transfer_burned",
+  dropbox_submission: "notify_on_dropbox_submission",
+  attestation_completed: "notify_on_attestation_completed",
+  room_item: "notify_on_room_item",
+  expiry_summary: "notify_on_expiry_summary",
+};
+
+/**
+ * Evaluates whether a configurable activity email should be delivered for a user.
+ * Missing preference fields safely default to `true` (matching DB defaults).
+ */
+export function isNotificationEventEnabled(
+  event: NotificationPreferenceEvent,
+  preferences?: Partial<UserNotificationPreferences> | null,
+): boolean {
+  const column = NOTIFICATION_EVENT_PREF_COLUMN[event];
+  const value = preferences?.[column];
+  return value !== false;
+}
+
+const SECURITY_CRITICAL_EMAIL_KINDS: ReadonlySet<SecurityCriticalEmailKind> =
+  new Set([
+    "email_verification",
+    "password_reset",
+    "split_key_otp",
+    "split_key_handoff",
+    "org_invite",
+    "contact_drop",
+  ]);
+
+/**
+ * Security-critical and explicit delivery emails cannot be muted by activity preferences.
+ */
+export function isSecurityEmailAlwaysEnabled(
+  kind: SecurityCriticalEmailKind,
+): boolean {
+  return SECURITY_CRITICAL_EMAIL_KINDS.has(kind);
+}
+
+export function resolveNotificationOrigin(request?: Request): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (configured) {
     return configured.replace(/\/+$/, "");
   }
-  return new URL(request.url).origin;
+  if (request) {
+    return new URL(request.url).origin;
+  }
+  return "http://localhost:3000";
 }
 
 /**
@@ -36,7 +120,10 @@ export function dispatchTransferViewedNotification(params: {
       [params.senderId],
     );
     const sender = res.rows[0];
-    if (!sender || !sender.notify_on_transfer_viewed) {
+    if (
+      !sender ||
+      !isNotificationEventEnabled("transfer_viewed", sender)
+    ) {
       return;
     }
     await sendEmailWithRetryFallback(
@@ -45,6 +132,49 @@ export function dispatchTransferViewedNotification(params: {
         dashboardUrl: `${origin}/app`,
         transferId: params.transferId,
         burnAfterView: params.burnAfterView,
+      }),
+    );
+  })().catch(() => undefined);
+}
+
+/**
+ * Dispatches a fire-and-forget transfer-burned alert (PIN lockout, burn-after-view purge,
+ * or operator takedown) when the sender opted in.
+ */
+export function dispatchTransferBurnedNotification(params: {
+  request?: Request;
+  origin?: string;
+  senderId: string;
+  transferId: string;
+  reason: "pin_lockout" | "burn_after_view" | "operator_takedown";
+}): void {
+  const origin =
+    params.origin?.replace(/\/+$/, "") ??
+    resolveNotificationOrigin(params.request);
+  void (async () => {
+    const res = await query<{
+      email: string;
+      notify_on_transfer_burned: boolean;
+    }>(
+      `SELECT email, notify_on_transfer_burned
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [params.senderId],
+    );
+    const sender = res.rows[0];
+    if (
+      !sender ||
+      !isNotificationEventEnabled("transfer_burned", sender)
+    ) {
+      return;
+    }
+    await sendEmailWithRetryFallback(
+      renderTransferBurnedNotificationEmail({
+        to: sender.email,
+        dashboardUrl: `${origin}/app`,
+        transferId: params.transferId,
+        reason: params.reason,
       }),
     );
   })().catch(() => undefined);
@@ -110,6 +240,58 @@ export function dispatchDropboxSubmissionNotification(params: {
 }
 
 /**
+ * Dispatches fire-and-forget attestation-completed alerts to opted-in transfer owners/admins.
+ */
+export function dispatchAttestationCompletedNotification(params: {
+  request: Request;
+  senderId: string | null;
+  organizationId: string | null;
+  transferId: string;
+  step: number;
+  requiredCount: number;
+}): void {
+  const origin = resolveNotificationOrigin(params.request);
+  void (async () => {
+    const recipientsRes = params.organizationId
+      ? await query<{ email: string }>(
+          `SELECT DISTINCT u.email
+           FROM organization_members om
+           JOIN users u ON u.id = om.user_id
+           WHERE om.organization_id = $1
+             AND om.status = 'active'
+             AND om.role IN ('owner', 'admin')
+             AND u.notify_on_attestation_completed = TRUE`,
+          [params.organizationId],
+        )
+      : params.senderId
+        ? await query<{ email: string }>(
+            `SELECT email
+             FROM users
+             WHERE id = $1
+               AND notify_on_attestation_completed = TRUE
+             LIMIT 1`,
+            [params.senderId],
+          )
+        : { rows: [] as Array<{ email: string }> };
+
+    const dashboardUrl = `${origin}/app/audit`;
+    await Promise.all(
+      recipientsRes.rows.map((recipient) =>
+        sendEmailWithRetryFallback(
+          renderAttestationCompletedNotificationEmail({
+            to: recipient.email,
+            dashboardUrl,
+            transferId: params.transferId,
+            step: params.step,
+            requiredCount: params.requiredCount,
+          }),
+        ),
+      ),
+    );
+  })().catch(() => undefined);
+}
+
+/**
  * Dispatches fire-and-forget exchange-room item alerts to opted-in participants (excluding author).
  */
 export function dispatchRoomItemNotification(params: {
@@ -154,6 +336,55 @@ export function dispatchRoomItemNotification(params: {
             }),
           ),
         ),
+    );
+  })().catch(() => undefined);
+}
+
+/**
+ * Dispatches a fire-and-forget expiry/chase summary alert to an opted-in transfer/dropbox owner.
+ */
+export function dispatchExpirySummaryNotification(params: {
+  origin: string;
+  userId: string;
+  targetKind: "transfer" | "dropbox";
+  targetId: string;
+  remainingRequired?: number;
+  totalRequired?: number;
+}): void {
+  const origin = params.origin.replace(/\/+$/, "");
+  void (async () => {
+    const res = await query<{
+      email: string;
+      notify_on_expiry_summary: boolean;
+    }>(
+      `SELECT email, notify_on_expiry_summary
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [params.userId],
+    );
+    const owner = res.rows[0];
+    if (
+      !owner ||
+      !isNotificationEventEnabled("expiry_summary", owner)
+    ) {
+      return;
+    }
+
+    const targetUrl =
+      params.targetKind === "transfer"
+        ? `${origin}/app`
+        : `${origin}/app/dropboxes`;
+
+    await sendEmailWithRetryFallback(
+      renderExpirySummaryNotificationEmail({
+        to: owner.email,
+        targetKind: params.targetKind,
+        targetId: params.targetId,
+        targetUrl,
+        remainingRequired: params.remainingRequired,
+        totalRequired: params.totalRequired,
+      }),
     );
   })().catch(() => undefined);
 }

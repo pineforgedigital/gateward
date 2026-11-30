@@ -26,8 +26,11 @@ import {
 export interface AccountPreferencesState {
   readonly vaultAutoLockMinutes: VaultAutoLockMinutes;
   readonly notifyOnTransferViewed: boolean;
+  readonly notifyOnTransferBurned: boolean;
   readonly notifyOnDropboxSubmission: boolean;
+  readonly notifyOnAttestationCompleted: boolean;
   readonly notifyOnRoomItem: boolean;
+  readonly notifyOnExpirySummary: boolean;
   readonly emergencyKitSavedAt: string | null;
   readonly recoveryKeyRotatedAt: string | null;
 }
@@ -107,8 +110,11 @@ export function AccountPreferencesPanel({
     patch: {
       vault_auto_lock_minutes?: VaultAutoLockMinutes;
       notify_on_transfer_viewed?: boolean;
+      notify_on_transfer_burned?: boolean;
       notify_on_dropbox_submission?: boolean;
+      notify_on_attestation_completed?: boolean;
       notify_on_room_item?: boolean;
+      notify_on_expiry_summary?: boolean;
     },
     successLabel: string,
   ) {
@@ -127,8 +133,11 @@ export function AccountPreferencesPanel({
         preferences?: {
           vault_auto_lock_minutes: VaultAutoLockMinutes;
           notify_on_transfer_viewed: boolean;
+          notify_on_transfer_burned: boolean;
           notify_on_dropbox_submission: boolean;
+          notify_on_attestation_completed: boolean;
           notify_on_room_item: boolean;
+          notify_on_expiry_summary: boolean;
           emergency_kit_saved_at: string | null;
           recovery_key_rotated_at: string | null;
         };
@@ -139,9 +148,13 @@ export function AccountPreferencesPanel({
       const next: AccountPreferencesState = {
         vaultAutoLockMinutes: data.preferences.vault_auto_lock_minutes,
         notifyOnTransferViewed: data.preferences.notify_on_transfer_viewed,
+        notifyOnTransferBurned: data.preferences.notify_on_transfer_burned,
         notifyOnDropboxSubmission:
           data.preferences.notify_on_dropbox_submission,
+        notifyOnAttestationCompleted:
+          data.preferences.notify_on_attestation_completed,
         notifyOnRoomItem: data.preferences.notify_on_room_item,
+        notifyOnExpirySummary: data.preferences.notify_on_expiry_summary,
         emergencyKitSavedAt: data.preferences.emergency_kit_saved_at,
         recoveryKeyRotatedAt: data.preferences.recovery_key_rotated_at,
       };
@@ -320,6 +333,20 @@ export function AccountPreferencesPanel({
             />
 
             <Switch
+              id="pref-notify-burned"
+              checked={prefs.notifyOnTransferBurned}
+              disabled={savingPref}
+              onCheckedChange={(checked) =>
+                void patchPreferences(
+                  { notify_on_transfer_burned: checked },
+                  "Updated automatic deletion notification preference.",
+                )
+              }
+              label="Email me when a transfer is automatically burned or removed"
+              description="Notifies you after Burn After Viewing completes, 5 failed PIN attempts trigger auto-burn, or an operator removes a link."
+            />
+
+            <Switch
               id="pref-notify-dropbox"
               checked={prefs.notifyOnDropboxSubmission}
               disabled={savingPref}
@@ -331,6 +358,20 @@ export function AccountPreferencesPanel({
               }
               label="Email me when someone submits files to a Dropbox"
               description="Applies to personal Dropboxes and team Dropboxes you belong to."
+            />
+
+            <Switch
+              id="pref-notify-attestation"
+              checked={prefs.notifyOnAttestationCompleted}
+              disabled={savingPref}
+              onCheckedChange={(checked) =>
+                void patchPreferences(
+                  { notify_on_attestation_completed: checked },
+                  "Updated delivery attestation notification preference.",
+                )
+              }
+              label="Email me when a recipient signs a delivery attestation"
+              description="Alerts you or team admins when a timestamped Ed25519 delivery confirmation is recorded."
             />
 
             <Switch
@@ -346,6 +387,28 @@ export function AccountPreferencesPanel({
               label="Email me when someone posts a file or note in an Exchange Room"
               description="Sends a quiet alert whenever another participant adds an item."
             />
+
+            <Switch
+              id="pref-notify-expiry"
+              checked={prefs.notifyOnExpirySummary}
+              disabled={savingPref}
+              onCheckedChange={(checked) =>
+                void patchPreferences(
+                  { notify_on_expiry_summary: checked },
+                  "Updated expiry and chase summary notification preference.",
+                )
+              }
+              label="Email me when an expiry or Auto-Chase reminder fires"
+              description="Sends a metadata-only owner summary when scheduled reminders go out (never mutes the recipient's configured reminder)."
+            />
+
+            <AlertBanner variant="info" title="Always-on security emails">
+              <p>
+                Email address verification links, password resets, split-key
+                access codes, and account or key security alerts remain always
+                enabled and cannot be turned off.
+              </p>
+            </AlertBanner>
           </div>
         </CardContent>
       </Card>

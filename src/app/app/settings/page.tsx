@@ -41,8 +41,11 @@ interface AccountSettingsRow {
   has_password_slot: boolean;
   vault_auto_lock_minutes: number | null;
   notify_on_transfer_viewed: boolean;
+  notify_on_transfer_burned: boolean;
   notify_on_dropbox_submission: boolean;
+  notify_on_attestation_completed: boolean;
   notify_on_room_item: boolean;
+  notify_on_expiry_summary: boolean;
   emergency_kit_saved_at: Date | null;
   recovery_key_rotated_at: Date | null;
 }
@@ -100,8 +103,11 @@ export default async function SettingsPage({
          (password_verifier_hash IS NOT NULL AND kdf_salt IS NOT NULL) AS has_password_slot,
          vault_auto_lock_minutes,
          notify_on_transfer_viewed,
+         notify_on_transfer_burned,
          notify_on_dropbox_submission,
+         notify_on_attestation_completed,
          notify_on_room_item,
+         notify_on_expiry_summary,
          emergency_kit_saved_at,
          recovery_key_rotated_at
        FROM users
@@ -152,8 +158,12 @@ export default async function SettingsPage({
   const initialPreferences: AccountPreferencesState = {
     vaultAutoLockMinutes,
     notifyOnTransferViewed: accountRow?.notify_on_transfer_viewed ?? true,
+    notifyOnTransferBurned: accountRow?.notify_on_transfer_burned ?? true,
     notifyOnDropboxSubmission: accountRow?.notify_on_dropbox_submission ?? true,
+    notifyOnAttestationCompleted:
+      accountRow?.notify_on_attestation_completed ?? true,
     notifyOnRoomItem: accountRow?.notify_on_room_item ?? true,
+    notifyOnExpirySummary: accountRow?.notify_on_expiry_summary ?? true,
     emergencyKitSavedAt: accountRow?.emergency_kit_saved_at
       ? accountRow.emergency_kit_saved_at.toISOString()
       : null,

@@ -95,6 +95,10 @@ export async function cleanupTestUsersByEmail(
 
       if (transferIds.length > 0) {
         await pool.query(
+          `DELETE FROM abuse_reports WHERE target_kind = 'transfer' AND target_id = ANY($1::uuid[])`,
+          [transferIds],
+        );
+        await pool.query(
           `DELETE FROM audit_events WHERE transfer_id = ANY($1::uuid[])`,
           [transferIds],
         );
@@ -103,6 +107,11 @@ export async function cleanupTestUsersByEmail(
           [transferIds],
         );
       }
+
+      await pool.query(
+        `DELETE FROM abuse_reports WHERE reviewed_by_user_id = ANY($1::uuid[])`,
+        [userIds],
+      );
 
       await pool.query(
         `DELETE FROM audit_events

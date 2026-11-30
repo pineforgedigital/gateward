@@ -19,9 +19,13 @@ CREATE TABLE IF NOT EXISTS users (
   billing_customer_id TEXT,
   billing_subscription_id TEXT,
   vault_auto_lock_minutes INT NOT NULL DEFAULT 60 CHECK (vault_auto_lock_minutes IN (0, 15, 60)),
+  email_verified_at TIMESTAMPTZ,
   notify_on_transfer_viewed BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_on_transfer_burned BOOLEAN NOT NULL DEFAULT TRUE,
   notify_on_dropbox_submission BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_on_attestation_completed BOOLEAN NOT NULL DEFAULT TRUE,
   notify_on_room_item BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_on_expiry_summary BOOLEAN NOT NULL DEFAULT TRUE,
   onboarding_dismissed_at TIMESTAMPTZ,
   emergency_kit_saved_at TIMESTAMPTZ,
   recovery_key_rotated_at TIMESTAMPTZ,
@@ -476,7 +480,9 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'reminder.sent',
       'batch.created',
       'batch.revoked',
-      'compliance.pack_exported'
+      'compliance.pack_exported',
+      'operator.report_triaged',
+      'operator.resource_takedown'
     )
   ),
   target_id TEXT,
@@ -880,3 +886,26 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_transfers_checklist_slot_id
   ON transfers(checklist_slot_id)
   WHERE checklist_slot_id IS NOT NULL;
+
+-- 28. M26 Zero-Knowledge Public Abuse Reports (Strict Zero-Oracle: no FK on target_id)
+CREATE TABLE IF NOT EXISTS abuse_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('transfer', 'dropbox', 'room')),
+  target_id UUID NOT NULL,
+  category TEXT NOT NULL CHECK (
+    category IN ('phishing', 'malware', 'harassment', 'illegal_content', 'spam', 'other')
+  ),
+  reason TEXT NOT NULL,
+  reporter_ip_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'actioned')),
+  resolution_note TEXT,
+  reviewed_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_abuse_reports_status_created
+  ON abuse_reports(status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_abuse_reports_target
+  ON abuse_reports(target_kind, target_id, created_at DESC);

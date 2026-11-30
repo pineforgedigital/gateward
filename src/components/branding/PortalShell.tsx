@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ReportAbuseTarget } from "@/components/abuse/ReportAbuseModal";
 import { PortalShellFrame } from "@/components/branding/PortalShellFrame";
 import type { PortalBadgeKey } from "@/lib/i18n/recipient";
 import type { BrandingConfig } from "@/lib/settings/branding";
@@ -10,6 +11,7 @@ interface PortalShellProps {
   badgeLabel: string;
   badgeKey?: PortalBadgeKey;
   customHostname?: string | null;
+  reportTarget?: ReportAbuseTarget | null;
   children: ReactNode;
 }
 
@@ -20,6 +22,7 @@ export function PortalShell({
   badgeLabel,
   badgeKey,
   customHostname = null,
+  reportTarget = null,
   children,
 }: PortalShellProps) {
   return (
@@ -30,6 +33,7 @@ export function PortalShell({
         badgeLabel={badgeLabel}
         badgeKey={badgeKey}
         customHostname={customHostname}
+        reportTarget={reportTarget}
       >
         {children}
       </PortalShellFrame>

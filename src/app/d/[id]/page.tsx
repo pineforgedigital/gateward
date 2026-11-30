@@ -50,7 +50,9 @@ export default async function RevealPage({
   let initialPinSalt: string | null = null;
   let branding: BrandingConfig | null = null;
 
-  if (transferIdSchema.safeParse(id).success) {
+  const isValidTransferUuid = transferIdSchema.safeParse(id).success;
+
+  if (isValidTransferUuid) {
     // Bot-proof read-only availability check: never fetches ciphertext or alters counters.
     // Branding is loaded only when the transfer is active and unexpired (never leaked on 410).
     const result = await query<AvailabilityRow>(
@@ -111,6 +113,7 @@ export default async function RevealPage({
       badgeLabel="Private delivery"
       badgeKey="delivery"
       customHostname={customHostname}
+      reportTarget={isValidTransferUuid ? { kind: "transfer", id } : null}
     >
       <RevealTransferClient
         transferId={id}

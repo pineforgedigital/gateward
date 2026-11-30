@@ -33,7 +33,9 @@ export default async function PublicExchangeRoomPage({
   let expiresAtIso = "";
   let branding: BrandingConfig | null = null;
 
-  if (roomIdSchema.safeParse(id).success) {
+  const isValidRoomUuid = roomIdSchema.safeParse(id).success;
+
+  if (isValidRoomUuid) {
     const res = await query<{
       id: string;
       organization_id: string | null;
@@ -106,6 +108,7 @@ export default async function PublicExchangeRoomPage({
       badgeLabel="Private exchange room"
       badgeKey="room"
       customHostname={customHostname}
+      reportTarget={isValidRoomUuid ? { kind: "room", id } : null}
     >
       <GuestRoomPortal
         roomId={id}

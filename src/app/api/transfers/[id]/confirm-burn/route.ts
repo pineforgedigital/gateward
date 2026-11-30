@@ -1,5 +1,6 @@
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
+import { dispatchTransferBurnedNotification } from "@/lib/email/notifications";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -8,6 +9,7 @@ import { transferIdSchema } from "@/lib/transfers/validation";
 export const dynamic = "force-dynamic";
 
 interface BurnStatusRow {
+  sender_id: string | null;
   burn_after_view: boolean;
   max_downloads: number | null;
   storage_org_id: string | null;
@@ -25,7 +27,7 @@ export async function POST(
   }
 
   const lookup = await query<BurnStatusRow>(
-    `SELECT burn_after_view, max_downloads, storage_org_id, status, storage_purged_at
+    `SELECT sender_id, burn_after_view, max_downloads, storage_org_id, status, storage_purged_at
      FROM transfers
      WHERE id = $1
      LIMIT 1`,
@@ -51,7 +53,7 @@ export async function POST(
   await deleteTransferPrefixObjects(id, row.storage_org_id);
 
   const ipHash = hashClientIp(request);
-  await withTransaction(async (client) => {
+  const purgedNow = await withTransaction(async (client) => {
     const purged = await client.query<{ id: string }>(
       `UPDATE transfers
        SET storage_purged_at = NOW(),
@@ -76,8 +78,19 @@ export async function POST(
         eventType: "burned_auto",
         ipHash,
       });
+      return true;
     }
+    return false;
   });
+
+  if (purgedNow && row.sender_id) {
+    dispatchTransferBurnedNotification({
+      request,
+      senderId: row.sender_id,
+      transferId: id,
+      reason: "burn_after_view",
+    });
+  }
 
   return jsonNoStore({ purged: true });
 }

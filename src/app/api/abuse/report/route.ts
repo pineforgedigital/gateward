@@ -1,0 +1,65 @@
+import { submitAbuseReportSchema } from "@/lib/abuse/validation";
+import { query } from "@/lib/db";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforcePow } from "@/lib/security/pow";
+import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.abuseReport);
+  if (limited) return limited;
+
+  const powFailure = await enforcePow(request, "abuse_report");
+  if (powFailure) return powFailure;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = submitAbuseReportSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid abuse report payload.",
+      },
+      400,
+    );
+  }
+
+  const ipHash = hashClientIp(request);
+
+  // Strict Zero-Oracle: never query transfers, dropboxes, or exchange_rooms here.
+  // Any syntactically valid UUID + category is accepted uniformly.
+  const inserted = await query<{ id: string }>(
+    `INSERT INTO abuse_reports (
+       target_kind,
+       target_id,
+       category,
+       reason,
+       reporter_ip_hash
+     )
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id`,
+    [
+      parsed.data.target_kind,
+      parsed.data.target_id,
+      parsed.data.category,
+      parsed.data.reason,
+      ipHash,
+    ],
+  );
+
+  return jsonNoStore(
+    {
+      ok: true,
+      reference_id: inserted.rows[0]?.id ?? null,
+    },
+    202,
+  );
+}

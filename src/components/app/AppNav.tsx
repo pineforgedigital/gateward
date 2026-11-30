@@ -126,6 +126,15 @@ const ALL_NAV_ITEMS: readonly NavItem[] = [
   ...ACCOUNT_NAV_ITEMS,
 ];
 
+const OPERATOR_NAV_ITEMS: readonly NavItem[] = [
+  {
+    href: "/app/operator",
+    label: "Operator",
+    exact: false,
+    icon: (cls) => <ShieldIcon className={cls} />,
+  },
+];
+
 function isActiveRoute(pathname: string, href: string, exact: boolean): boolean {
   if (exact) {
     return pathname === href;
@@ -133,8 +142,11 @@ function isActiveRoute(pathname: string, href: string, exact: boolean): boolean 
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function getSectionLabel(pathname: string): string {
-  const matched = ALL_NAV_ITEMS.find((item) =>
+function getSectionLabel(pathname: string, isOperator: boolean): string {
+  const candidates = isOperator
+    ? [...ALL_NAV_ITEMS, ...OPERATOR_NAV_ITEMS]
+    : ALL_NAV_ITEMS;
+  const matched = candidates.find((item) =>
     isActiveRoute(pathname, item.href, item.exact),
   );
   return matched?.label ?? "Workspace";
@@ -213,6 +225,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
 interface AppShellProps {
   userEmail: string;
   planTier: PlanTier;
+  isOperator?: boolean;
   initialSidebar?: SidebarPreference;
   children: ReactNode;
 }
@@ -220,6 +233,7 @@ interface AppShellProps {
 export function AppShell({
   userEmail,
   planTier,
+  isOperator = false,
   initialSidebar = "expanded",
   children,
 }: AppShellProps) {
@@ -241,7 +255,7 @@ export function AppShell({
   }, []);
 
   const collapsed = sidebarPref === "collapsed";
-  const currentSection = getSectionLabel(pathname);
+  const currentSection = getSectionLabel(pathname, isOperator);
 
   function toggleSidebar() {
     const next: SidebarPreference =
@@ -371,6 +385,8 @@ export function AppShell({
             {renderNavGroup("Workspace", WORKSPACE_NAV_ITEMS, collapsed)}
             {renderNavGroup("Organization", ORGANIZATION_NAV_ITEMS, collapsed)}
             {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, collapsed)}
+            {isOperator &&
+              renderNavGroup("Safety", OPERATOR_NAV_ITEMS, collapsed)}
           </nav>
         </div>
 
@@ -471,6 +487,10 @@ export function AppShell({
             {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
+            {isOperator &&
+              renderNavGroup("Safety", OPERATOR_NAV_ITEMS, false, () =>
+                setMobileOpen(false),
+              )}
           </nav>
         </div>
       </Drawer>

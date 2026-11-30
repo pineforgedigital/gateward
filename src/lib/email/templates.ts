@@ -830,3 +830,179 @@ export function renderDropboxInviteEmail(params: {
     text: textLines.join("\n"),
   };
 }
+
+export interface TransferBurnedNotificationParams {
+  to: string;
+  dashboardUrl: string;
+  transferId: string;
+  reason: "pin_lockout" | "burn_after_view" | "operator_takedown";
+}
+
+/**
+ * Renders a zero-knowledge activity email when a transfer is automatically burned or taken down.
+ */
+export function renderTransferBurnedNotificationEmail(
+  params: TransferBurnedNotificationParams,
+): EmailMessage {
+  const safeDashboardUrl = assertSafeHttpUrl(params.dashboardUrl);
+  const shortId = escapeHtml(params.transferId.slice(0, 8));
+
+  let detailLine: string;
+  let subjectTag: string;
+  if (params.reason === "pin_lockout") {
+    detailLine = `Transfer #${shortId} was automatically deleted after 5 incorrect access PIN attempts.`;
+    subjectTag = "deleted after PIN lockout";
+  } else if (params.reason === "operator_takedown") {
+    detailLine = `Transfer #${shortId} was removed and permanently deleted by a Gateward safety operator.`;
+    subjectTag = "removed by safety review";
+  } else {
+    detailLine = `Transfer #${shortId} finished opening and its encrypted chunks have been permanently deleted.`;
+    subjectTag = "deleted after viewing";
+  }
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Lifecycle update",
+    heading: "A transfer was permanently deleted",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        ${detailLine}
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeDashboardUrl,
+        label: "Open workspace",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote: "Manage email alerts anytime in Settings.",
+  });
+
+  const text = [
+    "Gateward: Transfer permanently deleted",
+    "",
+    detailLine.replaceAll(shortId, params.transferId.slice(0, 8)),
+    `Open workspace: ${safeDashboardUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `Gateward — Transfer #${params.transferId.slice(0, 8)} ${subjectTag}`,
+    html,
+    text,
+  };
+}
+
+export interface AttestationCompletedNotificationParams {
+  to: string;
+  dashboardUrl: string;
+  transferId: string;
+  step: number;
+  requiredCount: number;
+}
+
+/**
+ * Renders a zero-knowledge activity email when a recipient signs a delivery attestation.
+ */
+export function renderAttestationCompletedNotificationEmail(
+  params: AttestationCompletedNotificationParams,
+): EmailMessage {
+  const safeDashboardUrl = assertSafeHttpUrl(params.dashboardUrl);
+  const shortId = escapeHtml(params.transferId.slice(0, 8));
+  const progressPhrase =
+    params.requiredCount > 1
+      ? `Confirmation ${params.step} of ${params.requiredCount} was recorded for transfer #${shortId}.`
+      : `A signed delivery confirmation was recorded for transfer #${shortId}.`;
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Delivery confirmation",
+    heading: "Signed delivery confirmation recorded",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        ${progressPhrase} Open your workspace to inspect or export the Ed25519 receipt.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeDashboardUrl,
+        label: "View audit & receipts",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote: "Manage email alerts anytime in Settings.",
+  });
+
+  const text = [
+    "Gateward: Signed delivery confirmation recorded",
+    "",
+    progressPhrase.replaceAll(shortId, params.transferId.slice(0, 8)),
+    `Open workspace: ${safeDashboardUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `Gateward — Attestation recorded for transfer #${params.transferId.slice(0, 8)}`,
+    html,
+    text,
+  };
+}
+
+export interface ExpirySummaryNotificationParams {
+  to: string;
+  targetKind: "transfer" | "dropbox";
+  targetId: string;
+  targetUrl: string;
+  remainingRequired?: number;
+  totalRequired?: number;
+}
+
+/**
+ * Renders a zero-knowledge owner summary email when an automated expiry or chase reminder fires.
+ */
+export function renderExpirySummaryNotificationEmail(
+  params: ExpirySummaryNotificationParams,
+): EmailMessage {
+  const safeUrl = assertSafeHttpUrl(params.targetUrl);
+  const shortId = escapeHtml(params.targetId.slice(0, 8));
+  const hasChecklist =
+    params.targetKind === "dropbox" &&
+    typeof params.totalRequired === "number" &&
+    params.totalRequired > 0 &&
+    typeof params.remainingRequired === "number";
+
+  const summaryLine =
+    params.targetKind === "transfer"
+      ? `An expiration reminder was sent for unviewed transfer #${shortId}.`
+      : hasChecklist
+        ? `An automated chase reminder was sent for dropbox #${shortId} (${params.remainingRequired} of ${params.totalRequired} required items remaining).`
+        : `An expiration reminder was sent for dropbox #${shortId}.`;
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Reminder summary",
+    heading: "Automated reminder sent",
+    bodyHtml: `
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
+        ${summaryLine} Gateward does not include filenames, recipient emails, or decryption keys in reminder summaries.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeUrl,
+        label: params.targetKind === "transfer" ? "Open transfers" : "Open dropboxes",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote: "Manage email alerts anytime in Settings.",
+  });
+
+  const text = [
+    "Gateward: Automated reminder sent",
+    "",
+    summaryLine.replaceAll(shortId, params.targetId.slice(0, 8)),
+    `Open workspace: ${safeUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `Gateward — Reminder summary for ${params.targetKind} #${params.targetId.slice(0, 8)}`,
+    html,
+    text,
+  };
+}

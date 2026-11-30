@@ -8,6 +8,7 @@ import {
 import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { dispatchAttestationCompletedNotification } from "@/lib/email/notifications";
 import { signTransferAttestation } from "@/lib/receipts/ed25519";
 import {
   computeAttestationEnvelopeHash,
@@ -396,6 +397,8 @@ export async function POST(
       attestations: allEnvelopes,
       completedCount: nextStep,
       requiredCount,
+      senderId: transfer.sender_id,
+      organizationId,
     };
   });
 
@@ -435,6 +438,17 @@ export async function POST(
       attestations: outcome.attestations,
       completed_count: outcome.attestations.length,
       required_attestation_count: outcome.requiredCount,
+    });
+  }
+
+  if (outcome.senderId || outcome.organizationId) {
+    dispatchAttestationCompletedNotification({
+      request,
+      senderId: outcome.senderId,
+      organizationId: outcome.organizationId,
+      transferId: id,
+      step: outcome.completedCount,
+      requiredCount: outcome.requiredCount,
     });
   }
 

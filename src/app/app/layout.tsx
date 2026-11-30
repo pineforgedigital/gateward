@@ -9,6 +9,7 @@ import {
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { isVerifiedOperatorSession } from "@/lib/operator/auth";
 import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 
 export const dynamic = "force-dynamic";
@@ -131,6 +132,7 @@ export default async function AuthenticatedAppLayout({
       <AppShell
         userEmail={session.user.email}
         planTier={session.user.planTier}
+        isOperator={isVerifiedOperatorSession(session)}
         initialSidebar={initialSidebar}
       >
         {children}

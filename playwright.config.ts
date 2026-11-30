@@ -72,6 +72,8 @@ export default defineConfig({
       POW_HMAC_SECRET:
         process.env.POW_HMAC_SECRET ??
         "e2e-dev-pow-hmac-secret-0000000000000000000000000000",
+      OPERATOR_EMAILS:
+        process.env.OPERATOR_EMAILS ?? "e2e-pw-operator@gateward.dev",
     },
   },
 });

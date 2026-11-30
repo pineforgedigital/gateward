@@ -1,6 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import {
+  ReportAbuseModal,
+  type ReportAbuseTarget,
+} from "@/components/abuse/ReportAbuseModal";
 import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
 import {
   RecipientLanguageSwitcher,
@@ -16,6 +20,7 @@ interface PortalShellFrameProps {
   readonly badgeLabel: string;
   readonly badgeKey?: PortalBadgeKey;
   readonly customHostname?: string | null;
+  readonly reportTarget?: ReportAbuseTarget | null;
   readonly children: ReactNode;
 }
 
@@ -24,6 +29,7 @@ function PortalShellInner({
   badgeLabel,
   badgeKey,
   customHostname = null,
+  reportTarget = null,
   children,
 }: PortalShellFrameProps) {
   const { t } = useRecipientLocale();
@@ -68,7 +74,10 @@ function PortalShellInner({
 
       <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-6 text-xs text-muted">
         <span>{t.shell.footerBrand}</span>
-        <span>{t.shell.footerRetention}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span>{t.shell.footerRetention}</span>
+          {reportTarget && <ReportAbuseModal target={reportTarget} />}
+        </div>
       </footer>
     </>
   );

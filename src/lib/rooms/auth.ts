@@ -203,7 +203,7 @@ export async function authorizeRoomActor(
 export async function burnAndPurgeRoom(params: {
   roomId: string;
   actorUserId: string | null;
-  reason: "manual_burn" | "pin_lockout";
+  reason: "manual_burn" | "pin_lockout" | "operator_takedown";
   ipHash: string;
 }): Promise<{ burnedAt: string; storagePurgedAt: string }> {
   const preRow = await query<{

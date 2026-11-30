@@ -11,7 +11,10 @@ import {
 import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
 import { createAckToken } from "@/lib/transfers/ack-token";
 import { createAttestToken } from "@/lib/transfers/attest-token";
-import { dispatchTransferViewedNotification } from "@/lib/email/notifications";
+import {
+  dispatchTransferBurnedNotification,
+  dispatchTransferViewedNotification,
+} from "@/lib/email/notifications";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   MAX_OTP_ATTEMPTS,
@@ -324,6 +327,7 @@ export async function POST(
             kind: "auto_burned" as const,
             chunkCount: row.chunk_count,
             storageOrgId: row.storage_org_id,
+            senderId: row.sender_id,
           };
         }
 
@@ -507,6 +511,14 @@ export async function POST(
       });
     } catch {
       // Reaper job cleans up storage if immediate delete fails.
+    }
+    if (outcome.senderId) {
+      dispatchTransferBurnedNotification({
+        request,
+        senderId: outcome.senderId,
+        transferId: id,
+        reason: "pin_lockout",
+      });
     }
     return unavailableResponse();
   }

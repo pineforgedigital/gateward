@@ -77,6 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     const updatedRes = await client.query<{ billing_customer_id: string | null }>(
       `UPDATE users
        SET email = $2,
+           email_verified_at = NOW(),
            updated_at = NOW()
        WHERE id = $1
        RETURNING billing_customer_id`,

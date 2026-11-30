@@ -47,6 +47,8 @@ export const GOVERNANCE_EVENT_TYPES = [
   "batch.created",
   "batch.revoked",
   "compliance.pack_exported",
+  "operator.report_triaged",
+  "operator.resource_takedown",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

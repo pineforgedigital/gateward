@@ -138,6 +138,7 @@ export async function POST(request: Request): Promise<Response> {
            public_key = $4,
            encrypted_private_key = $5,
            recovery_encrypted_private_key = $6,
+           email_verified_at = COALESCE(email_verified_at, NOW()),
            emergency_kit_saved_at = NOW(),
            recovery_key_rotated_at = NOW(),
            updated_at = NOW()

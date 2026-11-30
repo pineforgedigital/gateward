@@ -3,6 +3,7 @@ import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { sendEmail } from "@/lib/email/mailer";
+import { dispatchExpirySummaryNotification } from "@/lib/email/notifications";
 import { renderExpiryReminderEmail } from "@/lib/email/templates";
 import {
   evaluateChecklistChaseState,
@@ -762,6 +763,14 @@ export async function runReminderSendJob(payload: unknown): Promise<void> {
         },
       });
     });
+    if (row.sender_id) {
+      dispatchExpirySummaryNotification({
+        origin,
+        userId: row.sender_id,
+        targetKind: "transfer",
+        targetId: row.id,
+      });
+    }
     return;
   }
 
@@ -993,6 +1002,14 @@ export async function runReminderSendJob(payload: unknown): Promise<void> {
         },
       });
     });
+    dispatchExpirySummaryNotification({
+      origin,
+      userId: row.owner_id,
+      targetKind: "dropbox",
+      targetId: row.dropbox_id,
+      remainingRequired: row.remaining_required,
+      totalRequired: row.total_required,
+    });
     return;
   }
 
@@ -1091,6 +1108,12 @@ export async function runReminderSendJob(payload: unknown): Promise<void> {
         expires_at: row.expires_at.toISOString(),
       },
     });
+  });
+  dispatchExpirySummaryNotification({
+    origin,
+    userId: row.owner_id,
+    targetKind: "dropbox",
+    targetId: row.id,
   });
 }
 

@@ -95,6 +95,17 @@
 - **Threat:** Unauthorized export or accidental plaintext/PII leakage in compliance bundles.
 - **Defense:** `GET /api/audit/compliance-pack` enforces session auth, org RBAC (`owner`/`admin` for org scope), plan entitlement (`auditExport`), and rate limiting (`10 / 5 min`). Exports include only transfer/governance metadata, SHA-256 hash chains, Ed25519 receipts/attestations, and `governance_audit_events` (`compliance.pack_exported`)—zero plaintext payloads, keys, or raw IPs—and verify offline at `/verify`.
 
+### 3.10 Zero-Knowledge Public Abuse Reporting & Metadata-Only Operator Takedowns
+- **Threats:**
+  1. **Existence Oracle via Abuse Endpoint:** An attacker probes `POST /api/abuse/report` with arbitrary UUIDs to enumerate whether a transfer, dropbox, or room exists or is active.
+  2. **Accidental `#fragment` Key Leakage in Reports:** A reporter pastes a full link (`https://gateward.dev/d/<id>#<key>`) into the free-text reason field, exposing decryption key material to Postgres and operators.
+  3. **Operator Privilege Escalation or Plaintext Exposure:** Unauthorized accounts discover `/app/operator` or `/api/operator/*`, an API key (`gw_live_*`) or unverified email gains operator elevation, or operators view user data/ciphertexts.
+- **Defenses:**
+  1. **Strict Zero-Oracle Reporting:** `abuse_reports.target_id` has **no** foreign key constraint. `POST /api/abuse/report` enforces IP rate limiting (`5 / hr`) and Web Crypto PoW (`abuse_report`), never queries `transfers`/`dropboxes`/`exchange_rooms`, and uniformly returns `202 Accepted` for any valid UUID + category.
+  2. **Client & Server `#fragment` Redaction:** `stripFragmentKeysFromText()` strips control characters, replaces any `#...` fragment attached to pasted URLs with `#[fragment-redacted]`, and redacts standalone `#[A-Za-z0-9_-]{16,}` tokens both in `ReportAbuseModal.tsx` and server-side in Zod validation before database persistence.
+  3. **Strict Operator Elevation & Non-Discoverability:** Operator access is disabled by default unless `OPERATOR_EMAILS` is explicitly configured. `requireOperatorApiSession()` rejects any `Authorization` header (`gw_live_*` API keys), requires an active interactive `gw_session` cookie, requires `email_verified_at IS NOT NULL`, and matches `OPERATOR_EMAILS` — returning uniform `404` on `/api/operator/*` and `notFound()` on `/app/operator` otherwise.
+  4. **Metadata-Only Operator Takedowns & Audit Chain:** Operators see only UUIDs, lifecycle states, chunk/byte counts, salted IP hash prefixes, and sanitized report categories/reasons—never ciphertexts, filenames, titles, `reminder_email`, or user emails. Emergency burns immediately revoke access, purge S3/BYOS objects and Postgres envelopes/keys/schedules, close linked open reports, and append `operator.report_triaged` / `operator.resource_takedown` to the SHA-256 `governance_audit_events` hash chain.
+
 ---
 
 ## 4. Required HTTP Security Headers (`src/lib/security/csp.ts` & `src/proxy.ts`)

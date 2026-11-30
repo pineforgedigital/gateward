@@ -66,7 +66,9 @@ export default async function PublicDropboxPage({
   let dropbox: PublicDropboxInfo | null = null;
   let branding: BrandingConfig | null = null;
 
-  if (transferIdSchema.safeParse(id).success) {
+  const isValidDropboxUuid = transferIdSchema.safeParse(id).success;
+
+  if (isValidDropboxUuid) {
     const result = await query<PublicDropboxRow>(
       `SELECT
          d.id,
@@ -251,6 +253,7 @@ export default async function PublicDropboxPage({
       badgeLabel="Private file upload"
       badgeKey="upload"
       customHostname={customHostname}
+      reportTarget={isValidDropboxUuid ? { kind: "dropbox", id } : null}
     >
       <PublicDropboxUploader
         dropboxId={id}

@@ -336,6 +336,33 @@ export interface RecipientMessages {
     readonly qrDescription: string;
     readonly captureTitle: string;
   };
+  readonly abuse: {
+    readonly triggerLabel: string;
+    readonly modalEyebrow: string;
+    readonly modalTitle: string;
+    readonly modalDescription: string;
+    readonly privacyNotice: string;
+    readonly categoryLabel: string;
+    readonly categories: {
+      readonly phishing: string;
+      readonly malware: string;
+      readonly harassment: string;
+      readonly illegal_content: string;
+      readonly spam: string;
+      readonly other: string;
+    };
+    readonly reasonLabel: string;
+    readonly reasonPlaceholder: string;
+    readonly reasonHint: string;
+    readonly submitButton: string;
+    readonly submittingLabel: string;
+    readonly successTitle: string;
+    readonly successBody: string;
+    readonly referenceLabel: string;
+    readonly closeButton: string;
+    readonly validationTooShort: string;
+    readonly genericError: string;
+  };
 }
 
 export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
@@ -670,6 +697,39 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       qrDescription:
         "Scan to jump straight into this encrypted room on your phone camera and scan pages directly.",
       captureTitle: "Scan pages directly into Exchange Room",
+    },
+    abuse: {
+      triggerLabel: "Report abuse",
+      modalEyebrow: "Safety report",
+      modalTitle: "Report an abusive or malicious link",
+      modalDescription:
+        "Flag this link for our safety team. Gateward never sees encrypted files or your decryption key, so reports record only the link ID and what you write below.",
+      privacyNotice:
+        "Do not paste any secret key after \"#\". Any \"#fragment\" key included in a URL is automatically stripped before sending.",
+      categoryLabel: "Concern category",
+      categories: {
+        phishing: "Phishing or impersonation",
+        malware: "Malware or harmful files",
+        harassment: "Harassment or threats",
+        illegal_content: "Illegal or prohibited content",
+        spam: "Unsolicited spam",
+        other: "Other safety concern",
+      },
+      reasonLabel: "What happened? (plain text, 10–500 characters)",
+      reasonPlaceholder:
+        "Briefly explain why this link is abusive or unsafe...",
+      reasonHint:
+        "Please do not include passwords, personal data, or any decryption key after \"#\".",
+      submitButton: "Submit safety report",
+      submittingLabel: "Verifying & sending...",
+      successTitle: "Safety report received",
+      successBody:
+        "Thank you. Our safety operators review metadata-only reports promptly and cannot inspect encrypted contents.",
+      referenceLabel: "Report reference ID",
+      closeButton: "Done",
+      validationTooShort:
+        "Please enter at least 10 characters explaining the safety concern.",
+      genericError: "Unable to submit safety report right now.",
     },
   },
   es: {
@@ -1014,6 +1074,39 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "Escanea para abrir esta sala cifrada en tu teléfono y escanear páginas directamente.",
       captureTitle: "Escanear páginas directamente a la sala",
     },
+    abuse: {
+      triggerLabel: "Reportar abuso",
+      modalEyebrow: "Reporte de seguridad",
+      modalTitle: "Reportar un enlace abusivo o malicioso",
+      modalDescription:
+        "Informa este enlace a nuestro equipo de seguridad. Gateward nunca ve los archivos cifrados ni tu clave de descifrado; solo se registra el ID del enlace y tu mensaje.",
+      privacyNotice:
+        "No pegues ninguna clave secreta después de \"#\". Cualquier clave \"#fragment\" en una URL se elimina automáticamente antes de enviarse.",
+      categoryLabel: "Categoría del problema",
+      categories: {
+        phishing: "Suplantación o phishing",
+        malware: "Malware o archivos dañinos",
+        harassment: "Acoso o amenazas",
+        illegal_content: "Contenido ilegal o prohibido",
+        spam: "Spam no solicitado",
+        other: "Otro problema de seguridad",
+      },
+      reasonLabel: "¿Qué ocurrió? (texto plano, 10–500 caracteres)",
+      reasonPlaceholder:
+        "Describe brevemente por qué este enlace es abusivo o inseguro...",
+      reasonHint:
+        "No incluyas contraseñas, datos personales ni claves de descifrado después de \"#\".",
+      submitButton: "Enviar reporte",
+      submittingLabel: "Verificando y enviando...",
+      successTitle: "Reporte recibido",
+      successBody:
+        "Gracias. Nuestros operadores revisan los reportes de metadatos con prontitud y no pueden acceder al contenido cifrado.",
+      referenceLabel: "ID de referencia",
+      closeButton: "Listo",
+      validationTooShort:
+        "Escribe al menos 10 caracteres para explicar el problema.",
+      genericError: "No se pudo enviar el reporte en este momento.",
+    },
   },
   fr: {
     shell: {
@@ -1357,6 +1450,39 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       qrDescription:
         "Scannez pour accéder directement à cet espace chiffré sur votre téléphone et numériser des pages.",
       captureTitle: "Numériser des pages directement dans l'espace",
+    },
+    abuse: {
+      triggerLabel: "Signaler un abus",
+      modalEyebrow: "Signalement de sécurité",
+      modalTitle: "Signaler un lien abusif ou malveillant",
+      modalDescription:
+        "Signalez ce lien à notre équipe de sécurité. Gateward ne voit jamais les fichiers chiffrés ni votre clé de déchiffrement ; seuls l'ID du lien et votre message sont enregistrés.",
+      privacyNotice:
+        "Ne collez aucune clé secrète après \"#\". Tout fragment \"#\" présent dans une URL est automatiquement supprimé avant l'envoi.",
+      categoryLabel: "Catégorie du problème",
+      categories: {
+        phishing: "Hameçonnage ou usurpation",
+        malware: "Logiciel malveillant ou fichier dangereux",
+        harassment: "Harcèlement ou menaces",
+        illegal_content: "Contenu illégal ou interdit",
+        spam: "Spam non sollicité",
+        other: "Autre problème de sécurité",
+      },
+      reasonLabel: "Que s'est-il passé ? (texte brut, 10–500 caractères)",
+      reasonPlaceholder:
+        "Expliquez brièvement pourquoi ce lien est abusif ou dangereux...",
+      reasonHint:
+        "N'incluez ni mots de passe, ni données personnelles, ni clé de déchiffrement après \"#\".",
+      submitButton: "Envoyer le signalement",
+      submittingLabel: "Vérification et envoi...",
+      successTitle: "Signalement reçu",
+      successBody:
+        "Merci. Nos opérateurs examinent rapidement les signalements sans métadonnées sensibles et ne peuvent jamais lire le contenu chiffré.",
+      referenceLabel: "Référence du signalement",
+      closeButton: "Terminer",
+      validationTooShort:
+        "Veuillez saisir au moins 10 caractères expliquant le problème.",
+      genericError: "Impossible d'envoyer le signalement pour le moment.",
     },
   },
 };

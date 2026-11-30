@@ -40,6 +40,7 @@ export interface AuthenticatedUser {
   email: string;
   publicKeyBase64Url: string;
   planTier: PlanTier;
+  emailVerifiedAt: string | null;
   createdAt: string;
 }
 
@@ -54,6 +55,7 @@ interface SessionLookupRow {
   email: string;
   public_key: Buffer;
   plan_tier: string;
+  email_verified_at: Date | null;
   user_created_at: Date;
 }
 
@@ -147,6 +149,7 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
        u.email,
        u.public_key,
        u.plan_tier,
+       u.email_verified_at,
        u.created_at AS user_created_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
@@ -177,6 +180,9 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
       email: row.email,
       publicKeyBase64Url: encodeBase64Url(new Uint8Array(row.public_key)),
       planTier: normalizePlanTier(row.plan_tier),
+      emailVerifiedAt: row.email_verified_at
+        ? row.email_verified_at.toISOString()
+        : null,
       createdAt: row.user_created_at.toISOString(),
     },
   };
