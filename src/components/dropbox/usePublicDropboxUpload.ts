@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PublicDropboxInfo } from "@/components/dropbox/PublicDropboxUploader";
 import {
   buildBundleManifest,
   calculateChunkCount,
+  type ChunkByteSource,
   CHUNK_SIZE_BYTES,
   decodeBase64Url,
   deriveTransferKeys,
@@ -28,6 +29,11 @@ import {
   formatAcceptAttribute,
 } from "@/lib/dropboxes/format-hints";
 import { buildPowHeaders } from "@/lib/security/pow-client";
+import {
+  TransferCancelledError,
+  TransferController,
+  type TransferTelemetrySnapshot,
+} from "@/lib/transfers/resilient-transfer";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 export interface UploadProgress {
@@ -66,7 +72,51 @@ export function usePublicDropboxUpload({
   const [intakeValues, setIntakeValues] = useState<Record<string, string>>({});
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [telemetry, setTelemetry] = useState<TransferTelemetrySnapshot | null>(
+    null,
+  );
+  const [canRetryRemaining, setCanRetryRemaining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const uploadControllerRef = useRef<TransferController | null>(null);
+  const pendingDropboxResumeRef = useRef<{
+    dropboxId: string;
+    transferUuid: string;
+    payloadSource: ChunkByteSource;
+    payloadKey: CryptoKey;
+    chunkCount: number;
+    uploadUrls: string[];
+    completedIndices: Set<number>;
+    completeBody: string;
+    slotLabel: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const clearPending = () => {
+      if (uploadControllerRef.current) {
+        uploadControllerRef.current.cancel();
+        uploadControllerRef.current.dispose();
+        uploadControllerRef.current = null;
+      }
+      pendingDropboxResumeRef.current = null;
+    };
+    window.addEventListener("pagehide", clearPending);
+    return () => {
+      window.removeEventListener("pagehide", clearPending);
+      clearPending();
+    };
+  }, []);
+
+  function handlePauseUpload() {
+    uploadControllerRef.current?.pause();
+  }
+
+  function handleResumeUpload() {
+    uploadControllerRef.current?.resume();
+  }
+
+  function handleCancelUpload() {
+    uploadControllerRef.current?.cancel();
+  }
   const [deliveredTransferId, setDeliveredTransferId] = useState<string | null>(
     null,
   );
@@ -208,6 +258,9 @@ export function usePublicDropboxUpload({
 
     setIsUploading(true);
     setErrorMessage(null);
+    setCanRetryRemaining(false);
+    pendingDropboxResumeRef.current = null;
+    setTelemetry(null);
 
     const metadata: TransferMetadata =
       selectedFiles.length === 1
@@ -351,75 +404,106 @@ export function usePublicDropboxUpload({
           ? fromBlob(selectedFiles[0]!)
           : fromBlobs(selectedFiles);
 
+      const resolvedOwnerKeyVersion =
+        initData.owner_key_version ?? activeDropbox.ownerKeyVersion ?? undefined;
+
+      const completeBody = JSON.stringify({
+        transfer_uuid: initData.transfer_uuid,
+        ...(quorumEnvelopes
+          ? {
+              recipient_envelopes: quorumEnvelopes.map((env) => ({
+                user_id: env.userId,
+                share_index: env.shareIndex,
+                ...(env.keyVersion !== undefined
+                  ? { recipient_key_version: env.keyVersion }
+                  : {}),
+                ephemeral_public_key: encodeBase64Url(env.ephemeralPublicKey),
+                wrapped_mtk: encodeBase64Url(env.wrappedShare),
+              })),
+            }
+          : teamEnvelopes
+            ? {
+                recipient_envelopes: teamEnvelopes.map((env) => ({
+                  user_id: env.userId,
+                  ...(env.keyVersion !== undefined
+                    ? { recipient_key_version: env.keyVersion }
+                    : {}),
+                  ephemeral_public_key: encodeBase64Url(env.ephemeralPublicKey),
+                  wrapped_mtk: encodeBase64Url(env.wrappedMtk),
+                })),
+              }
+            : {
+                ephemeral_public_key: encodeBase64Url(
+                  personalWrap!.ephemeralPublicKey,
+                ),
+                wrapped_mtk: encodeBase64Url(personalWrap!.wrappedMtk),
+                ...(resolvedOwnerKeyVersion !== undefined
+                  ? { recipient_key_version: resolvedOwnerKeyVersion }
+                  : {}),
+              }),
+        encrypted_metadata: encodeBase64Url(encryptedMetadata),
+      });
+
+      const completedIndices = new Set<number>();
+      uploadControllerRef.current?.dispose();
+      const controller = new TransferController({
+        attachWindowListeners: true,
+      });
+      uploadControllerRef.current = controller;
+
       setProgress({
         completedChunks: 0,
         totalChunks: chunkCount,
-        label: `Encrypting & uploading chunks (0/${chunkCount})...`,
+        label: `Encrypting & uploading parts (0/${chunkCount})...`,
       });
 
-      await uploadEncryptedChunksParallel({
-        source: payloadSource,
-        payloadKey: transferKeys.payloadKey,
-        transferUuid: initData.transfer_uuid,
-        chunkCount,
-        uploadUrls: initData.upload_urls,
-        onProgress: ({ completedChunks, totalChunks }) => {
-          setProgress({
-            completedChunks,
-            totalChunks,
-            label: `Encrypting & uploading chunks (${completedChunks}/${totalChunks})...`,
-          });
-        },
-      });
-
-      const resolvedOwnerKeyVersion =
-        initData.owner_key_version ?? activeDropbox.ownerKeyVersion ?? undefined;
+      try {
+        await uploadEncryptedChunksParallel({
+          source: payloadSource,
+          payloadKey: transferKeys.payloadKey,
+          transferUuid: initData.transfer_uuid,
+          chunkCount,
+          uploadUrls: initData.upload_urls,
+          completedIndices,
+          controller,
+          onTelemetry: setTelemetry,
+          onProgress: ({ completedChunks, totalChunks }) => {
+            setProgress({
+              completedChunks,
+              totalChunks,
+              label: `Encrypting & uploading parts (${completedChunks}/${totalChunks})...`,
+            });
+          },
+        });
+      } catch (uploadErr) {
+        if (!(uploadErr instanceof TransferCancelledError)) {
+          pendingDropboxResumeRef.current = {
+            dropboxId: activeDropbox.id,
+            transferUuid: initData.transfer_uuid,
+            payloadSource,
+            payloadKey: transferKeys.payloadKey,
+            chunkCount,
+            uploadUrls: initData.upload_urls,
+            completedIndices,
+            completeBody,
+            slotLabel: selectedSlot?.label ?? null,
+          };
+          setCanRetryRemaining(true);
+        }
+        throw uploadErr;
+      } finally {
+        controller.dispose();
+        if (uploadControllerRef.current === controller) {
+          uploadControllerRef.current = null;
+        }
+      }
 
       const completeRes = await fetch(
         `/api/dropboxes/${activeDropbox.id}/complete`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            transfer_uuid: initData.transfer_uuid,
-            ...(quorumEnvelopes
-              ? {
-                  recipient_envelopes: quorumEnvelopes.map((env) => ({
-                    user_id: env.userId,
-                    share_index: env.shareIndex,
-                    ...(env.keyVersion !== undefined
-                      ? { recipient_key_version: env.keyVersion }
-                      : {}),
-                    ephemeral_public_key: encodeBase64Url(
-                      env.ephemeralPublicKey,
-                    ),
-                    wrapped_mtk: encodeBase64Url(env.wrappedShare),
-                  })),
-                }
-              : teamEnvelopes
-                ? {
-                    recipient_envelopes: teamEnvelopes.map((env) => ({
-                      user_id: env.userId,
-                      ...(env.keyVersion !== undefined
-                        ? { recipient_key_version: env.keyVersion }
-                        : {}),
-                      ephemeral_public_key: encodeBase64Url(
-                        env.ephemeralPublicKey,
-                      ),
-                      wrapped_mtk: encodeBase64Url(env.wrappedMtk),
-                    })),
-                  }
-                : {
-                    ephemeral_public_key: encodeBase64Url(
-                      personalWrap!.ephemeralPublicKey,
-                    ),
-                    wrapped_mtk: encodeBase64Url(personalWrap!.wrappedMtk),
-                    ...(resolvedOwnerKeyVersion !== undefined
-                      ? { recipient_key_version: resolvedOwnerKeyVersion }
-                      : {}),
-                  }),
-            encrypted_metadata: encodeBase64Url(encryptedMetadata),
-          }),
+          body: completeBody,
         },
       );
 
@@ -430,24 +514,122 @@ export function usePublicDropboxUpload({
         throw new Error(err?.error ?? "Failed to finalize encrypted delivery.");
       }
 
+      pendingDropboxResumeRef.current = null;
+      setCanRetryRemaining(false);
       setLastDeliveredSlotLabel(selectedSlot?.label ?? null);
       setDeliveredTransferId(initData.transfer_uuid);
       setSelectedFiles([]);
       setAllowFormatMismatchOverride(false);
       setIntakeValues({});
       setProgress(null);
+      setTelemetry(null);
       if (hasChecklist) {
         await refreshPublicChecklist(activeDropbox.id).catch(() => undefined);
       }
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unexpected encryption or upload error.",
+        error instanceof TransferCancelledError
+          ? "Upload canceled. No files were delivered."
+          : error instanceof Error
+            ? error.message
+            : "Unexpected encryption or upload error.",
       );
       setProgress(null);
+      setTelemetry(null);
     } finally {
       mtk.fill(0);
+      setIsUploading(false);
+    }
+  }
+
+  async function handleRetryRemainingUpload() {
+    const resume = pendingDropboxResumeRef.current;
+    if (!resume || isUploading) return;
+
+    setIsUploading(true);
+    setErrorMessage(null);
+    setCanRetryRemaining(false);
+    setTelemetry(null);
+
+    uploadControllerRef.current?.dispose();
+    const controller = new TransferController({
+      attachWindowListeners: true,
+    });
+    uploadControllerRef.current = controller;
+
+    setProgress({
+      completedChunks: resume.completedIndices.size,
+      totalChunks: resume.chunkCount,
+      label: `Retrying remaining parts (${resume.completedIndices.size}/${resume.chunkCount})...`,
+    });
+
+    try {
+      await uploadEncryptedChunksParallel({
+        source: resume.payloadSource,
+        payloadKey: resume.payloadKey,
+        transferUuid: resume.transferUuid,
+        chunkCount: resume.chunkCount,
+        uploadUrls: resume.uploadUrls,
+        skipChunkIndices: resume.completedIndices,
+        completedIndices: resume.completedIndices,
+        controller,
+        onTelemetry: setTelemetry,
+        onProgress: ({ completedChunks, totalChunks }) => {
+          setProgress({
+            completedChunks,
+            totalChunks,
+            label: `Retrying remaining parts (${completedChunks}/${totalChunks})...`,
+          });
+        },
+      });
+
+      const completeRes = await fetch(
+        `/api/dropboxes/${resume.dropboxId}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: resume.completeBody,
+        },
+      );
+
+      if (!completeRes.ok) {
+        const err = (await completeRes.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Failed to finalize encrypted delivery.");
+      }
+
+      pendingDropboxResumeRef.current = null;
+      setLastDeliveredSlotLabel(resume.slotLabel);
+      setDeliveredTransferId(resume.transferUuid);
+      setSelectedFiles([]);
+      setAllowFormatMismatchOverride(false);
+      setIntakeValues({});
+      setProgress(null);
+      setTelemetry(null);
+      if (hasChecklist) {
+        await refreshPublicChecklist(resume.dropboxId).catch(() => undefined);
+      }
+    } catch (error) {
+      if (error instanceof TransferCancelledError) {
+        pendingDropboxResumeRef.current = null;
+        setCanRetryRemaining(false);
+        setErrorMessage("Upload canceled. No files were delivered.");
+      } else {
+        setCanRetryRemaining(true);
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : "Network interrupted while retrying remaining parts.",
+        );
+      }
+      setProgress(null);
+      setTelemetry(null);
+    } finally {
+      controller.dispose();
+      if (uploadControllerRef.current === controller) {
+        uploadControllerRef.current = null;
+      }
       setIsUploading(false);
     }
   }
@@ -468,6 +650,8 @@ export function usePublicDropboxUpload({
     setIntakeValues,
     isUploading,
     progress,
+    telemetry,
+    canRetryRemaining,
     errorMessage,
     setErrorMessage,
     deliveredTransferId,
@@ -489,6 +673,10 @@ export function usePublicDropboxUpload({
     submittedOrApprovedCount,
     approvedSlotCount,
     openQrForSlot,
+    handlePauseUpload,
+    handleResumeUpload,
+    handleCancelUpload,
+    handleRetryRemainingUpload,
     handleSubmit,
     resetDeliveredState,
   };

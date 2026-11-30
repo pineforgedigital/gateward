@@ -30,6 +30,11 @@ import {
   type TransferMetadata,
   wrapMtkForRecipient,
 } from "@/lib/crypto";
+import {
+  TransferCancelledError,
+  TransferController,
+  type TransferTelemetrySnapshot,
+} from "@/lib/transfers/resilient-transfer";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 interface InitResponse {
@@ -94,9 +99,14 @@ export interface SubmitTransferParams {
 export function useTransferSubmission() {
   const dispatchInFlightRef = useRef(false);
   const pendingResumeRef = useRef<PendingResumeUpload | null>(null);
+  const uploadControllerRef = useRef<TransferController | null>(null);
+  const completedIndicesRef = useRef<Set<number>>(new Set());
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [telemetry, setTelemetry] = useState<TransferTelemetrySnapshot | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
   const [canResumeUpload, setCanResumeUpload] = useState(false);
@@ -110,6 +120,12 @@ export function useTransferSubmission() {
 
   useEffect(() => {
     const clearPendingResume = () => {
+      if (uploadControllerRef.current) {
+        uploadControllerRef.current.cancel();
+        uploadControllerRef.current.dispose();
+        uploadControllerRef.current = null;
+      }
+      completedIndicesRef.current.clear();
       if (pendingResumeRef.current) {
         pendingResumeRef.current.mtkCopy.fill(0);
         pendingResumeRef.current = null;
@@ -118,8 +134,42 @@ export function useTransferSubmission() {
     window.addEventListener("pagehide", clearPendingResume);
     return () => {
       window.removeEventListener("pagehide", clearPendingResume);
+      clearPendingResume();
     };
   }, []);
+
+  async function refreshUploadUrlsForTransfer(
+    transferUuid: string,
+  ): Promise<Record<number, string>> {
+    const res = await fetch(`/api/transfers/${transferUuid}/resume`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      throw new Error("Unable to refresh upload URLs.");
+    }
+    const json = (await res.json()) as {
+      uploaded_chunks?: number[];
+      upload_urls: Record<number, string>;
+    };
+    if (Array.isArray(json.uploaded_chunks)) {
+      for (const idx of json.uploaded_chunks) {
+        completedIndicesRef.current.add(idx);
+      }
+    }
+    return json.upload_urls;
+  }
+
+  function handlePauseUpload() {
+    uploadControllerRef.current?.pause();
+  }
+
+  function handleResumeUpload() {
+    uploadControllerRef.current?.resume();
+  }
+
+  function handleCancelUpload() {
+    uploadControllerRef.current?.cancel();
+  }
 
   const dispatchPendingEmail = useCallback(async (pending: PendingUndoSend) => {
     if (dispatchInFlightRef.current) return;
@@ -431,20 +481,40 @@ export function useTransferSubmission() {
           initData.transfer_uuid,
         );
 
-        await uploadEncryptedChunksParallel({
-          source: chunkSource,
-          payloadKey: subkeys.payloadKey,
-          transferUuid: initData.transfer_uuid,
-          chunkCount,
-          uploadUrls: initData.upload_urls,
-          onProgress: ({ completedChunks, totalChunks }) => {
-            setProgress({
-              completedChunks,
-              totalChunks,
-              statusMessage: `Locking & uploading chunks (${completedChunks}/${totalChunks})...`,
-            });
-          },
+        uploadControllerRef.current?.dispose();
+        const contactController = new TransferController({
+          attachWindowListeners: true,
         });
+        uploadControllerRef.current = contactController;
+        completedIndicesRef.current = new Set();
+        setTelemetry(null);
+
+        try {
+          await uploadEncryptedChunksParallel({
+            source: chunkSource,
+            payloadKey: subkeys.payloadKey,
+            transferUuid: initData.transfer_uuid,
+            chunkCount,
+            uploadUrls: initData.upload_urls,
+            completedIndices: completedIndicesRef.current,
+            controller: contactController,
+            onTelemetry: setTelemetry,
+            onPresignedExpired: () =>
+              refreshUploadUrlsForTransfer(initData.transfer_uuid),
+            onProgress: ({ completedChunks, totalChunks }) => {
+              setProgress({
+                completedChunks,
+                totalChunks,
+                statusMessage: `Locking & uploading parts (${completedChunks}/${totalChunks})...`,
+              });
+            },
+          });
+        } finally {
+          contactController.dispose();
+          if (uploadControllerRef.current === contactController) {
+            uploadControllerRef.current = null;
+          }
+        }
 
         if (secretBytes) secretBytes.fill(0);
 
@@ -603,6 +673,14 @@ export function useTransferSubmission() {
       const mtkCopy = new Uint8Array(mtk.byteLength);
       mtkCopy.set(mtk);
 
+      uploadControllerRef.current?.dispose();
+      const uploadController = new TransferController({
+        attachWindowListeners: true,
+      });
+      uploadControllerRef.current = uploadController;
+      completedIndicesRef.current = new Set();
+      setTelemetry(null);
+
       try {
         await uploadEncryptedChunksParallel({
           source: chunkSource,
@@ -610,15 +688,25 @@ export function useTransferSubmission() {
           transferUuid: initData.transfer_uuid,
           chunkCount,
           uploadUrls: initData.upload_urls,
+          completedIndices: completedIndicesRef.current,
+          controller: uploadController,
+          onTelemetry: setTelemetry,
+          onPresignedExpired: () =>
+            refreshUploadUrlsForTransfer(initData.transfer_uuid),
           onProgress: ({ completedChunks, totalChunks }) => {
             setProgress({
               completedChunks,
               totalChunks,
-              statusMessage: `Locking & uploading chunks (${completedChunks}/${totalChunks})...`,
+              statusMessage: `Locking & uploading parts (${completedChunks}/${totalChunks})...`,
             });
           },
         });
       } catch (uploadErr) {
+        if (uploadErr instanceof TransferCancelledError) {
+          mtkCopy.fill(0);
+          setCanResumeUpload(false);
+          throw uploadErr;
+        }
         pendingResumeRef.current = {
           transferUuid: initData.transfer_uuid,
           chunkSource,
@@ -635,6 +723,11 @@ export function useTransferSubmission() {
         };
         setCanResumeUpload(true);
         throw uploadErr;
+      } finally {
+        uploadController.dispose();
+        if (uploadControllerRef.current === uploadController) {
+          uploadControllerRef.current = null;
+        }
       }
 
       mtkCopy.fill(0);
@@ -690,13 +783,17 @@ export function useTransferSubmission() {
 
       params.onSuccessCleanup();
       setProgress(null);
+      setTelemetry(null);
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : "Unexpected encryption or upload error.";
+        error instanceof TransferCancelledError
+          ? "Upload canceled. No encryption key was shared."
+          : error instanceof Error
+            ? error.message
+            : "Unexpected encryption or upload error.";
       setErrorMessage(message);
       setProgress(null);
+      setTelemetry(null);
     } finally {
       if (mtk) mtk.fill(0);
       if (serverKeyShare) serverKeyShare.fill(0);
@@ -734,21 +831,46 @@ export function useTransferSubmission() {
         upload_urls: Record<number, string>;
       };
 
-      await uploadEncryptedChunksParallel({
-        source: resume.chunkSource,
-        payloadKey: resume.payloadKey,
-        transferUuid: resume.transferUuid,
-        chunkCount: resume.chunkCount,
-        uploadUrls: resumeData.upload_urls,
-        skipChunkIndices: new Set(resumeData.uploaded_chunks),
-        onProgress: ({ completedChunks, totalChunks }) => {
-          setProgress({
-            completedChunks,
-            totalChunks,
-            statusMessage: `Resuming upload (${completedChunks}/${totalChunks})...`,
-          });
-        },
+      const skipSet = new Set<number>([
+        ...completedIndicesRef.current,
+        ...resumeData.uploaded_chunks,
+      ]);
+      completedIndicesRef.current = skipSet;
+
+      uploadControllerRef.current?.dispose();
+      const resumeController = new TransferController({
+        attachWindowListeners: true,
       });
+      uploadControllerRef.current = resumeController;
+      setTelemetry(null);
+
+      try {
+        await uploadEncryptedChunksParallel({
+          source: resume.chunkSource,
+          payloadKey: resume.payloadKey,
+          transferUuid: resume.transferUuid,
+          chunkCount: resume.chunkCount,
+          uploadUrls: resumeData.upload_urls,
+          skipChunkIndices: skipSet,
+          completedIndices: completedIndicesRef.current,
+          controller: resumeController,
+          onTelemetry: setTelemetry,
+          onPresignedExpired: () =>
+            refreshUploadUrlsForTransfer(resume.transferUuid),
+          onProgress: ({ completedChunks, totalChunks }) => {
+            setProgress({
+              completedChunks,
+              totalChunks,
+              statusMessage: `Resuming upload (${completedChunks}/${totalChunks})...`,
+            });
+          },
+        });
+      } finally {
+        resumeController.dispose();
+        if (uploadControllerRef.current === resumeController) {
+          uploadControllerRef.current = null;
+        }
+      }
 
       const completeRes = await fetch(
         `/api/transfers/${resume.transferUuid}/complete`,
@@ -799,11 +921,20 @@ export function useTransferSubmission() {
 
       onResumedCleanup();
       setProgress(null);
+      setTelemetry(null);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Resume upload failed.",
-      );
+      if (err instanceof TransferCancelledError) {
+        resume.mtkCopy.fill(0);
+        pendingResumeRef.current = null;
+        setCanResumeUpload(false);
+        setErrorMessage("Upload canceled. No encryption key was shared.");
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Resume upload failed.",
+        );
+      }
       setProgress(null);
+      setTelemetry(null);
     } finally {
       setIsSubmitting(false);
     }
@@ -811,6 +942,7 @@ export function useTransferSubmission() {
 
   function resetSubmissionState() {
     setProgress(null);
+    setTelemetry(null);
     setErrorMessage(null);
     setUpgradeNotice(null);
     setPendingUndo(null);
@@ -822,6 +954,7 @@ export function useTransferSubmission() {
   return {
     isSubmitting,
     progress,
+    telemetry,
     errorMessage,
     setErrorMessage,
     upgradeNotice,
@@ -835,6 +968,9 @@ export function useTransferSubmission() {
     completed,
     dispatchPendingEmail,
     handleCancelAndBurnPending,
+    handlePauseUpload,
+    handleResumeUpload,
+    handleCancelUpload,
     submitTransfer,
     handleResumeFailedUpload,
     resetSubmissionState,

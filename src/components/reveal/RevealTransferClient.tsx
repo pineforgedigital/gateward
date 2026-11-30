@@ -265,5 +265,11 @@ export function RevealTransferClient({
     );
   }
 
-  return <RevealStatusCard state={state} />;
+  return (
+    <RevealStatusCard
+      state={state}
+      transferId={transferId}
+      onRetryDownload={() => void actions.handleRetryRemainingDownload()}
+    />
+  );
 }

@@ -252,6 +252,7 @@ export default async function PublicDropboxPage({
       customHostname={customHostname}
     >
       <PublicDropboxUploader
+        dropboxId={id}
         dropbox={dropbox}
         initialSlotKey={resolvedSearchParams.slot ?? null}
       />

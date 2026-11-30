@@ -311,12 +311,13 @@ export function RevealFilesView({
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:items-center">
                 {canPreview && (
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
+                    className="w-full sm:w-auto"
                     onClick={() => setPreviewEntry(entry)}
                     leftIcon={<EyeIcon className="h-3.5 w-3.5" />}
                   >
@@ -327,6 +328,7 @@ export function RevealFilesView({
                   type="button"
                   variant="primary"
                   size="sm"
+                  className="w-full sm:w-auto"
                   onClick={() => onDownloadEntry(entry)}
                   leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                 >

@@ -8,6 +8,7 @@ import { SendPayloadComposer } from "@/components/send/SendPayloadComposer";
 import { SendPresetsBar } from "@/components/send/SendPresetsBar";
 import { SendSecurityPolicyCard } from "@/components/send/SendSecurityPolicyCard";
 import { SendUndoBanner } from "@/components/send/SendUndoBanner";
+import { TransferProgressPanel } from "@/components/shared/TransferProgressPanel";
 import type { AcceptedContactTarget } from "@/components/send/types";
 import { useSendFormState } from "@/components/send/useSendFormState";
 import {
@@ -15,7 +16,6 @@ import {
   Button,
   buttonStyles,
   Card,
-  ProgressBar,
   SectionHeader,
 } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
@@ -268,16 +268,16 @@ export function SendTransferForm({
           </div>
 
           {submission.progress && (
-            <div
-              className="rounded-md border border-border bg-surface-subtle p-4"
-              aria-live="polite"
-            >
-              <ProgressBar
-                label={submission.progress.statusMessage}
-                value={submission.progress.completedChunks}
-                max={Math.max(1, submission.progress.totalChunks)}
-              />
-            </div>
+            <TransferProgressPanel
+              label={submission.progress.statusMessage}
+              completedChunks={submission.progress.completedChunks}
+              totalChunks={submission.progress.totalChunks}
+              telemetry={submission.telemetry}
+              canPause={submission.telemetry !== null}
+              onPause={submission.handlePauseUpload}
+              onResume={submission.handleResumeUpload}
+              onCancel={submission.handleCancelUpload}
+            />
           )}
 
           {submission.upgradeNotice ? (

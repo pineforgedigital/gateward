@@ -3,15 +3,29 @@ import {
   type ChunkByteSource,
   encryptChunk,
 } from "@/lib/crypto";
+import {
+  computeBackoffDelayMs,
+  DEFAULT_RESILIENT_BASE_DELAY_MS,
+  DEFAULT_RESILIENT_MAX_DELAY_MS,
+  DEFAULT_RESILIENT_MAX_RETRIES,
+  isRetryableHttpStatus,
+  TransferCancelledError,
+  type TransferController,
+  type TransferTelemetrySnapshot,
+  TransferTelemetryTracker,
+} from "@/lib/transfers/resilient-transfer";
 
 export const DEFAULT_UPLOAD_CONCURRENCY = 3;
-export const DEFAULT_MAX_CHUNK_RETRIES = 3;
-export const DEFAULT_BASE_RETRY_DELAY_MS = 250;
+export const DEFAULT_MAX_CHUNK_RETRIES = DEFAULT_RESILIENT_MAX_RETRIES;
+export const DEFAULT_BASE_RETRY_DELAY_MS = DEFAULT_RESILIENT_BASE_DELAY_MS;
 
 export interface UploadProgressSnapshot {
   readonly completedChunks: number;
   readonly totalChunks: number;
   readonly lastChunkIndex: number;
+  readonly bytesTransferred?: number;
+  readonly totalBytes?: number;
+  readonly telemetry?: TransferTelemetrySnapshot;
 }
 
 export interface UploadChunksParallelParams {
@@ -21,12 +35,15 @@ export interface UploadChunksParallelParams {
   readonly chunkCount: number;
   readonly uploadUrls: Record<number, string> | readonly string[];
   readonly skipChunkIndices?: ReadonlySet<number>;
+  readonly completedIndices?: Set<number>;
+  readonly controller?: TransferController;
   readonly concurrency?: number;
   readonly maxRetries?: number;
   readonly baseRetryDelayMs?: number;
   readonly chunkSizeBytes?: number;
   readonly fetchImpl?: typeof fetch;
   readonly onProgress?: (progress: UploadProgressSnapshot) => void;
+  readonly onTelemetry?: (telemetry: TransferTelemetrySnapshot) => void;
   readonly onPresignedExpired?: () => Promise<Record<number, string>>;
 }
 
@@ -40,24 +57,15 @@ function getUploadUrlForIndex(
   return (uploadUrls as Record<number, string>)[chunkIndex];
 }
 
-function computeRetryDelayMs(attempt: number, baseDelayMs: number): number {
-  const exponential = baseDelayMs * 2 ** Math.max(0, attempt - 1);
-  const jitter = Math.floor(Math.random() * Math.max(10, Math.round(baseDelayMs / 2)));
-  return exponential + jitter;
-}
-
 async function sleepMs(ms: number): Promise<void> {
   if (ms <= 0) return;
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isRetryableHttpStatus(status: number): boolean {
-  return status === 408 || status === 429 || (status >= 500 && status <= 599);
-}
-
 /**
  * Lazily slices, AES-256-GCM encrypts, and uploads chunks to presigned PUT URLs
- * using a bounded worker pool (`concurrency = 3`, peak ~15 MiB RAM) and exponential retry/backoff.
+ * using a bounded worker pool (`concurrency = 3`, peak ~15 MiB RAM), pause/resume/offline
+ * awareness, and exponential retry/backoff.
  */
 export async function uploadEncryptedChunksParallel({
   source,
@@ -66,22 +74,32 @@ export async function uploadEncryptedChunksParallel({
   chunkCount,
   uploadUrls,
   skipChunkIndices,
+  completedIndices,
+  controller,
   concurrency = DEFAULT_UPLOAD_CONCURRENCY,
   maxRetries = DEFAULT_MAX_CHUNK_RETRIES,
   baseRetryDelayMs = DEFAULT_BASE_RETRY_DELAY_MS,
   chunkSizeBytes = CHUNK_SIZE_BYTES,
   fetchImpl = globalThis.fetch,
   onProgress,
+  onTelemetry,
   onPresignedExpired,
 }: UploadChunksParallelParams): Promise<{ uploadedCount: number }> {
   const safeConcurrency = Math.max(1, Math.min(8, Math.trunc(concurrency)));
   const urlTable: Record<number, string> = {};
   const pendingIndices: number[] = [];
   let completedChunks = 0;
+  let initialBytes = 0;
 
   for (let i = 0; i < chunkCount; i++) {
-    if (skipChunkIndices?.has(i)) {
+    const start = i * chunkSizeBytes;
+    const end = Math.min(source.size, start + chunkSizeBytes);
+    const sliceLen = source.size === 0 ? 0 : Math.max(0, end - start);
+
+    if (skipChunkIndices?.has(i) || completedIndices?.has(i)) {
       completedChunks += 1;
+      initialBytes += sliceLen;
+      completedIndices?.add(i);
     } else {
       const url = getUploadUrlForIndex(uploadUrls, i);
       if (!url) {
@@ -92,15 +110,46 @@ export async function uploadEncryptedChunksParallel({
     }
   }
 
+  const telemetryTracker = new TransferTelemetryTracker({
+    totalBytes: source.size,
+    totalChunks: chunkCount,
+    initialBytes,
+    initialCompletedChunks: completedChunks,
+  });
+
+  let activeRetryChunk: number | null = null;
+  let activeRetryAttempt = 0;
+
+  const emitTelemetry = () => {
+    const snap = telemetryTracker.snapshot({
+      paused: controller?.isPaused() ?? false,
+      offline: controller?.isOffline() ?? false,
+      retryingChunkIndex: activeRetryChunk,
+      retryAttempt: activeRetryAttempt,
+      maxRetries,
+      completedChunks,
+    });
+    onTelemetry?.(snap);
+    return snap;
+  };
+
+  const initialSnap = emitTelemetry();
   onProgress?.({
     completedChunks,
     totalChunks: chunkCount,
     lastChunkIndex: Math.max(0, completedChunks - 1),
+    bytesTransferred: initialSnap.bytesTransferred,
+    totalBytes: initialSnap.totalBytes,
+    telemetry: initialSnap,
   });
 
   if (pendingIndices.length === 0) {
     return { uploadedCount: 0 };
   }
+
+  const unsubscribeController = controller?.onStateChange(() => {
+    emitTelemetry();
+  });
 
   let cursor = 0;
   let uploadedCount = 0;
@@ -109,80 +158,137 @@ export async function uploadEncryptedChunksParallel({
   async function refreshUrlsOnce(): Promise<void> {
     if (!onPresignedExpired) return;
     if (!refreshedPromise) {
-      refreshedPromise = onPresignedExpired();
+      refreshedPromise = onPresignedExpired().finally(() => {
+        refreshedPromise = null;
+      });
     }
     const fresh = await refreshedPromise;
-    refreshedPromise = null;
     for (const [k, v] of Object.entries(fresh)) {
       urlTable[Number(k)] = v;
     }
   }
 
+  async function waitDelay(ms: number): Promise<void> {
+    if (controller) {
+      await controller.sleepOrCancel(ms);
+    } else {
+      await sleepMs(ms);
+    }
+  }
+
   async function uploadSingleChunk(chunkIndex: number): Promise<void> {
+    await controller?.waitUntilResumed();
+
     const start = chunkIndex * chunkSizeBytes;
     const end = Math.min(source.size, start + chunkSizeBytes);
     const plaintextSlice =
       source.size === 0 ? new Uint8Array(0) : await source.slice(start, end);
+    const plainLen = plaintextSlice.byteLength;
     const isLastChunk = chunkIndex === chunkCount - 1;
 
-    const ciphertext = await encryptChunk({
-      plaintext: plaintextSlice,
-      payloadKey,
-      transferUuid,
-      chunkIndex,
-      isLastChunk,
-    });
+    let ciphertext: Uint8Array<ArrayBuffer>;
+    try {
+      ciphertext = await encryptChunk({
+        plaintext: plaintextSlice,
+        payloadKey,
+        transferUuid,
+        chunkIndex,
+        isLastChunk,
+      });
+    } finally {
+      plaintextSlice.fill(0);
+    }
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      const uploadUrl = urlTable[chunkIndex];
-      if (!uploadUrl) {
-        throw new Error(`Missing presigned upload URL for chunk ${chunkIndex}.`);
+    try {
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        await controller?.waitUntilResumed();
+
+        const uploadUrl = urlTable[chunkIndex];
+        if (!uploadUrl) {
+          throw new Error(`Missing presigned upload URL for chunk ${chunkIndex}.`);
+        }
+
+        try {
+          const res = await fetchImpl(uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: ciphertext,
+            ...(controller ? { signal: controller.getSignal() } : {}),
+          });
+
+          if (res.ok) {
+            completedIndices?.add(chunkIndex);
+            completedChunks += 1;
+            uploadedCount += 1;
+            if (activeRetryChunk === chunkIndex) {
+              activeRetryChunk = null;
+              activeRetryAttempt = 0;
+            }
+            telemetryTracker.recordChunk(plainLen, completedChunks);
+            const snap = emitTelemetry();
+            onProgress?.({
+              completedChunks,
+              totalChunks: chunkCount,
+              lastChunkIndex: chunkIndex,
+              bytesTransferred: snap.bytesTransferred,
+              totalBytes: snap.totalBytes,
+              telemetry: snap,
+            });
+            return;
+          }
+
+          if (res.status === 403 && onPresignedExpired && attempt < maxRetries) {
+            telemetryTracker.markRetry();
+            activeRetryChunk = chunkIndex;
+            activeRetryAttempt = attempt + 1;
+            emitTelemetry();
+            await refreshUrlsOnce();
+            await waitDelay(
+              computeBackoffDelayMs(
+                attempt + 1,
+                baseRetryDelayMs,
+                DEFAULT_RESILIENT_MAX_DELAY_MS,
+              ),
+            );
+            continue;
+          }
+
+          if (!isRetryableHttpStatus(res.status) || attempt >= maxRetries) {
+            throw new Error(
+              `Encrypted chunk ${chunkIndex + 1} upload failed (HTTP ${res.status}).`,
+            );
+          }
+        } catch (err) {
+          if (err instanceof TransferCancelledError || controller?.isCancelled()) {
+            throw new TransferCancelledError();
+          }
+          if (attempt >= maxRetries) {
+            throw err instanceof Error
+              ? err
+              : new Error(`Encrypted chunk ${chunkIndex + 1} upload failed.`);
+          }
+        }
+
+        telemetryTracker.markRetry();
+        activeRetryChunk = chunkIndex;
+        activeRetryAttempt = attempt + 1;
+        emitTelemetry();
+        await waitDelay(
+          computeBackoffDelayMs(
+            attempt + 1,
+            baseRetryDelayMs,
+            DEFAULT_RESILIENT_MAX_DELAY_MS,
+          ),
+        );
       }
-
-      try {
-        const res = await fetchImpl(uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: ciphertext,
-        });
-
-        if (res.ok) {
-          completedChunks += 1;
-          uploadedCount += 1;
-          onProgress?.({
-            completedChunks,
-            totalChunks: chunkCount,
-            currentChunkIndex: chunkIndex,
-            lastChunkIndex: chunkIndex,
-          } as UploadProgressSnapshot);
-          return;
-        }
-
-        if (res.status === 403 && onPresignedExpired && attempt < maxRetries) {
-          await refreshUrlsOnce();
-          await sleepMs(computeRetryDelayMs(attempt + 1, baseRetryDelayMs));
-          continue;
-        }
-
-        if (!isRetryableHttpStatus(res.status) || attempt >= maxRetries) {
-          throw new Error(
-            `Encrypted chunk ${chunkIndex + 1} upload failed (HTTP ${res.status}).`,
-          );
-        }
-      } catch (err) {
-        if (attempt >= maxRetries) {
-          throw err instanceof Error
-            ? err
-            : new Error(`Encrypted chunk ${chunkIndex + 1} upload failed.`);
-        }
-      }
-
-      await sleepMs(computeRetryDelayMs(attempt + 1, baseRetryDelayMs));
+    } finally {
+      ciphertext.fill(0);
     }
   }
 
   async function workerLoop(): Promise<void> {
     while (true) {
+      await controller?.waitUntilResumed();
       const idxPos = cursor;
       cursor += 1;
       if (idxPos >= pendingIndices.length) {
@@ -192,8 +298,11 @@ export async function uploadEncryptedChunksParallel({
     }
   }
 
-  const workerCount = Math.min(safeConcurrency, pendingIndices.length);
-  await Promise.all(Array.from({ length: workerCount }, () => workerLoop()));
-
-  return { uploadedCount };
+  try {
+    const workerCount = Math.min(safeConcurrency, pendingIndices.length);
+    await Promise.all(Array.from({ length: workerCount }, () => workerLoop()));
+    return { uploadedCount };
+  } finally {
+    unsubscribeController?.();
+  }
 }

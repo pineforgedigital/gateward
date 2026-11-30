@@ -1,16 +1,25 @@
 "use client";
 
-import { type Dispatch, type MutableRefObject, type SetStateAction, useState } from "react";
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type RevealAckConfig } from "@/components/reveal/RevealAckCard";
 import { type RevealAttestationConfig } from "@/components/reveal/RevealAttestationCard";
 import type { RevealApiResponse, RevealViewState } from "@/components/reveal/types";
 import {
   type BundleFileEntry,
+  type TransferMetadata,
   collectDecryptedBytes,
   computeBundleAttestationSha256Hex,
   computeBytesSha256Hex,
   decodeBase64Url,
-  decryptChunks,
+  decryptChunk,
   decryptMetadata,
   deriveSplitPinKeys,
   deriveTransferKeys,
@@ -21,10 +30,41 @@ import {
 } from "@/lib/crypto";
 import { buildPowHeaders } from "@/lib/security/pow-client";
 import {
+  type DownloadStrategy,
   resolveDownloadStrategy,
   streamDecryptToOpfs,
   wipeOpfsTempFileInWorker,
 } from "@/lib/transfers/opfs-stream";
+import {
+  fetchChunkWithRetry,
+  isLikelyNetworkError,
+  TransferCancelledError,
+  TransferController,
+  TransferTelemetryTracker,
+} from "@/lib/transfers/resilient-transfer";
+
+interface PendingDownloadState {
+  strategy: DownloadStrategy;
+  revealData: RevealApiResponse;
+  metadata: TransferMetadata;
+  shouldConfirmBurn: boolean;
+  maxDownloads: number | null;
+  downloadsRemaining: number | null;
+  payloadKey: CryptoKey | null;
+  mtkCopy: Uint8Array | null;
+  pinKeyCopy: Uint8Array | null;
+  serverKeyShareCopy: Uint8Array | null;
+  decryptedParts: Uint8Array<ArrayBuffer>[];
+  nextChunkIndex: number;
+  telemetryTracker: TransferTelemetryTracker;
+  opfsTempFilename: string | null;
+}
+
+function cloneUint8Array(bytes: Uint8Array): Uint8Array {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
+}
 
 interface UseRevealActionsParams {
   transferId: string;
@@ -76,6 +116,55 @@ export function useRevealActions({
   const [pinError, setPinError] = useState<{ attemptsRemaining: number } | null>(
     null,
   );
+  const pendingDownloadRef = useRef<PendingDownloadState | null>(null);
+  const downloadControllerRef = useRef<TransferController | null>(null);
+
+  const clearPendingDownload = useCallback(() => {
+    if (downloadControllerRef.current) {
+      downloadControllerRef.current.cancel();
+      downloadControllerRef.current.dispose();
+      downloadControllerRef.current = null;
+    }
+    const pending = pendingDownloadRef.current;
+    if (!pending) return;
+
+    if (pending.decryptedParts.length > 0) {
+      zeroByteBuffers(pending.decryptedParts);
+      pending.decryptedParts = [];
+    }
+    if (pending.mtkCopy) {
+      pending.mtkCopy.fill(0);
+      pending.mtkCopy = null;
+    }
+    if (pending.pinKeyCopy) {
+      pending.pinKeyCopy.fill(0);
+      pending.pinKeyCopy = null;
+    }
+    if (pending.serverKeyShareCopy) {
+      pending.serverKeyShareCopy.fill(0);
+      pending.serverKeyShareCopy = null;
+    }
+    pending.payloadKey = null;
+
+    if (pending.opfsTempFilename) {
+      const leftover = pending.opfsTempFilename;
+      pending.opfsTempFilename = null;
+      void wipeOpfsTempFileInWorker(leftover);
+    }
+
+    pendingDownloadRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      clearPendingDownload();
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      clearPendingDownload();
+    };
+  }, [clearPendingDownload]);
 
   async function handleRequestOtp() {
     if (!recipientEmail.trim() || isSendingOtp) return;
@@ -288,35 +377,128 @@ export function useRevealActions({
         opfsAvailable: opfsAvailableRef.current,
         isSecret: metadata.kind === "secret",
       });
+      clearPendingDownload();
 
+      const controller = new TransferController();
+      downloadControllerRef.current = controller;
+
+      const telemetryTracker = new TransferTelemetryTracker({
+        totalBytes: metadata.originalSizeBytes,
+        totalChunks,
+      });
+
+      const pending: PendingDownloadState = {
+        strategy,
+        revealData,
+        metadata,
+        shouldConfirmBurn,
+        maxDownloads,
+        downloadsRemaining,
+        payloadKey,
+        mtkCopy: strategy === "opfs" ? cloneUint8Array(mtk) : null,
+        pinKeyCopy:
+          strategy === "opfs" && pinKey ? cloneUint8Array(pinKey) : null,
+        serverKeyShareCopy:
+          strategy === "opfs" && serverKeyShare
+            ? cloneUint8Array(serverKeyShare)
+            : null,
+        decryptedParts: [],
+        nextChunkIndex: 0,
+        telemetryTracker,
+        opfsTempFilename: null,
+      };
+      pendingDownloadRef.current = pending;
+
+      await runPendingDownload(pending, controller);
+    } catch (error) {
+      clearPendingDownload();
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Decryption failed. The key may be invalid or the payload tampered with.";
+      setState({ kind: "error", message });
+    } finally {
+      if (pinKey) {
+        pinKey.fill(0);
+      }
+      if (serverKeyShare) {
+        serverKeyShare.fill(0);
+      }
+    }
+  }
+
+  async function runPendingDownload(
+    pending: PendingDownloadState,
+    controller: TransferController,
+  ) {
+    const { revealData, metadata, strategy } = pending;
+    const totalChunks = metadata.chunkCount;
+
+    try {
       if (strategy === "opfs") {
+        if (!pending.mtkCopy) {
+          throw new Error("Decryption key material is no longer in memory.");
+        }
         setState({
           kind: "decrypting",
           completedChunks: 0,
           totalChunks,
-          label: `Streaming chunk 1 of ${totalChunks} via OPFS Web Worker...`,
+          label: `Streaming part 1 of ${totalChunks} via OPFS Web Worker...`,
+          telemetry: pending.telemetryTracker.snapshot({
+            paused: controller.isPaused(),
+            offline: controller.isOffline(),
+          }),
         });
 
         const opfsResult = await streamDecryptToOpfs({
           transferUuid: revealData.transfer_uuid,
-          mtk,
-          pinKey,
-          serverKeyShare,
+          mtk: pending.mtkCopy,
+          pinKey: pending.pinKeyCopy,
+          serverKeyShare: pending.serverKeyShareCopy,
           downloadUrls: revealData.download_urls,
           expectedChunkCount: totalChunks,
-          onProgress: (completedChunks, total) => {
+          onProgress: (info) => {
+            if (info.retryingChunkIndex !== null && info.retryingChunkIndex !== undefined) {
+              pending.telemetryTracker.markRetry();
+              setState({
+                kind: "decrypting",
+                completedChunks: info.completedChunks,
+                totalChunks: info.totalChunks,
+                label: `Retrying part ${info.retryingChunkIndex + 1} of ${info.totalChunks} (attempt ${info.retryAttempt ?? 1}/${info.maxRetries ?? 4})...`,
+                telemetry: pending.telemetryTracker.snapshot({
+                  paused: controller.isPaused(),
+                  offline: controller.isOffline(),
+                  retryingChunkIndex: info.retryingChunkIndex,
+                  retryAttempt: info.retryAttempt ?? 0,
+                  maxRetries: info.maxRetries ?? 0,
+                }),
+              });
+              return;
+            }
+
+            if (info.bytesDecrypted > 0) {
+              pending.telemetryTracker.recordChunk(
+                info.bytesDecrypted,
+                info.completedChunks,
+              );
+            }
             setState({
               kind: "decrypting",
-              completedChunks,
-              totalChunks: total,
-              label: `Streaming & decrypting chunk ${completedChunks} of ${total} into OPFS...`,
+              completedChunks: info.completedChunks,
+              totalChunks: info.totalChunks,
+              label: `Streaming & decrypting part ${info.completedChunks} of ${info.totalChunks} into OPFS...`,
+              telemetry: pending.telemetryTracker.snapshot({
+                paused: controller.isPaused(),
+                offline: controller.isOffline(),
+              }),
             });
           },
         });
 
         opfsTempFilenameRef.current = opfsResult.tempFilename;
+        pending.opfsTempFilename = null;
 
-        if (shouldConfirmBurn) {
+        if (pending.shouldConfirmBurn) {
           void fetch(
             `/api/transfers/${revealData.transfer_uuid}/confirm-burn`,
             {
@@ -346,6 +528,8 @@ export function useRevealActions({
             senderPublicKey: revealData.sender_public_key ?? null,
           });
         }
+
+        clearPendingDownload();
         setState({
           kind: "revealed_files",
           storage: "opfs",
@@ -356,8 +540,8 @@ export function useRevealActions({
           opfsWarning: null,
           metadata,
           burnAfterView: revealData.burn_after_view,
-          maxDownloads,
-          downloadsRemaining,
+          maxDownloads: pending.maxDownloads,
+          downloadsRemaining: pending.downloadsRemaining,
           watermarkPreview: Boolean(
             revealData.watermark_preview ?? initialWatermarkPreview,
           ),
@@ -369,72 +553,110 @@ export function useRevealActions({
         return;
       }
 
-      setState({
-        kind: "decrypting",
-        completedChunks: 0,
-        totalChunks,
-        label: `Downloading & decrypting chunk 1 of ${totalChunks}...`,
-      });
-
-      async function* streamCiphertextChunks(): AsyncGenerator<Uint8Array> {
-        for (let i = 0; i < revealData.download_urls.length; i++) {
-          const url = revealData.download_urls[i];
-          if (!url) {
-            throw new Error(`Missing download URL for chunk ${i}.`);
-          }
-          setState({
-            kind: "decrypting",
-            completedChunks: i,
-            totalChunks,
-            label: `Downloading & decrypting chunk ${i + 1} of ${totalChunks}...`,
-          });
-
-          const chunkRes = await fetch(url);
-          if (!chunkRes.ok) {
-            throw new Error(
-              `Failed to download encrypted chunk ${i + 1} (HTTP ${chunkRes.status}).`,
-            );
-          }
-          const buffer = await chunkRes.arrayBuffer();
-          yield new Uint8Array(buffer);
-        }
+      if (!pending.payloadKey) {
+        throw new Error("Decryption key material is no longer in memory.");
       }
 
-      const decryptedParts: Uint8Array<ArrayBuffer>[] = [];
-      for await (const part of decryptChunks(streamCiphertextChunks(), {
-        payloadKey,
-        transferUuid: revealData.transfer_uuid,
-        expectedChunkCount: totalChunks,
-      })) {
-        decryptedParts.push(part.plaintext);
+      setState({
+        kind: "decrypting",
+        completedChunks: pending.nextChunkIndex,
+        totalChunks,
+        label: `Downloading & decrypting part ${pending.nextChunkIndex + 1} of ${totalChunks}...`,
+        telemetry: pending.telemetryTracker.snapshot({
+          paused: controller.isPaused(),
+          offline: controller.isOffline(),
+        }),
+      });
+
+      for (let i = pending.nextChunkIndex; i < totalChunks; i++) {
+        const url = revealData.download_urls[i];
+        if (!url) {
+          throw new Error(`Missing download URL for chunk ${i}.`);
+        }
+
         setState({
           kind: "decrypting",
-          completedChunks: part.chunkIndex + 1,
+          completedChunks: i,
           totalChunks,
-          label: `Verified chunk ${part.chunkIndex + 1} of ${totalChunks}`,
+          label: `Downloading & decrypting part ${i + 1} of ${totalChunks}...`,
+          telemetry: pending.telemetryTracker.snapshot({
+            paused: controller.isPaused(),
+            offline: controller.isOffline(),
+          }),
+        });
+
+        const encryptedChunk = await fetchChunkWithRetry({
+          url,
+          chunkIndex: i,
+          controller,
+          onRetry: (attempt, maxRetries) => {
+            pending.telemetryTracker.markRetry();
+            setState({
+              kind: "decrypting",
+              completedChunks: i,
+              totalChunks,
+              label: `Retrying part ${i + 1} of ${totalChunks} (attempt ${attempt}/${maxRetries})...`,
+              telemetry: pending.telemetryTracker.snapshot({
+                paused: controller.isPaused(),
+                offline: controller.isOffline(),
+                retryingChunkIndex: i,
+                retryAttempt: attempt,
+                maxRetries,
+              }),
+            });
+          },
+        });
+
+        let plaintext: Uint8Array<ArrayBuffer>;
+        try {
+          plaintext = await decryptChunk({
+            ciphertext: encryptedChunk,
+            payloadKey: pending.payloadKey,
+            transferUuid: revealData.transfer_uuid,
+            chunkIndex: i,
+            isLastChunk: i === totalChunks - 1,
+          });
+        } finally {
+          encryptedChunk.fill(0);
+        }
+
+        pending.decryptedParts.push(plaintext);
+        pending.nextChunkIndex = i + 1;
+        pending.telemetryTracker.recordChunk(plaintext.byteLength, i + 1);
+
+        setState({
+          kind: "decrypting",
+          completedChunks: i + 1,
+          totalChunks,
+          label: `Verified part ${i + 1} of ${totalChunks}`,
+          telemetry: pending.telemetryTracker.snapshot({
+            paused: controller.isPaused(),
+            offline: controller.isOffline(),
+          }),
         });
       }
 
-      if (shouldConfirmBurn) {
+      if (pending.shouldConfirmBurn) {
         void fetch(`/api/transfers/${revealData.transfer_uuid}/confirm-burn`, {
           method: "POST",
         }).catch(() => undefined);
       }
 
       if (metadata.kind === "secret") {
+        const completedParts = pending.decryptedParts;
         const combined = await collectDecryptedBytes(
           (async function* () {
-            for (let i = 0; i < decryptedParts.length; i++) {
+            for (let i = 0; i < completedParts.length; i++) {
               yield {
                 chunkIndex: i,
                 totalChunks,
-                isLastChunk: i === decryptedParts.length - 1,
-                plaintext: decryptedParts[i]!,
+                isLastChunk: i === completedParts.length - 1,
+                plaintext: completedParts[i]!,
               };
             }
           })(),
         );
-        zeroByteBuffers(decryptedParts);
+        clearPendingDownload();
         const secretDigestHex =
           revealData.require_attestation &&
           (revealData.attest_token || revealData.attestation_submitted)
@@ -463,8 +685,8 @@ export function useRevealActions({
           secretText,
           metadata,
           burnAfterView: revealData.burn_after_view,
-          maxDownloads,
-          downloadsRemaining,
+          maxDownloads: pending.maxDownloads,
+          downloadsRemaining: pending.downloadsRemaining,
           watermarkPreview: Boolean(
             revealData.watermark_preview ?? initialWatermarkPreview,
           ),
@@ -477,7 +699,12 @@ export function useRevealActions({
         if (decryptedChunksRef.current.length > 0) {
           zeroByteBuffers(decryptedChunksRef.current);
         }
-        decryptedChunksRef.current = decryptedParts;
+        const completedParts = pending.decryptedParts;
+        decryptedChunksRef.current = completedParts;
+        // Hand off buffer ownership to RevealTransferClient before clearing pending state.
+        pending.decryptedParts = [];
+        clearPendingDownload();
+
         const files = normalizeTransferFiles(
           metadata,
           "gateward-decrypted-file",
@@ -488,7 +715,7 @@ export function useRevealActions({
         ) {
           const digestHex = await computeBundleAttestationSha256Hex({
             files,
-            chunks: decryptedParts,
+            chunks: completedParts,
           });
           setAttestConfig({
             attestToken: revealData.attest_token ?? null,
@@ -504,7 +731,7 @@ export function useRevealActions({
           kind: "revealed_files",
           storage: "ram",
           files,
-          chunks: decryptedParts,
+          chunks: completedParts,
           opfsFile: null,
           tempFilename: null,
           opfsWarning:
@@ -513,8 +740,8 @@ export function useRevealActions({
               : null,
           metadata,
           burnAfterView: revealData.burn_after_view,
-          maxDownloads,
-          downloadsRemaining,
+          maxDownloads: pending.maxDownloads,
+          downloadsRemaining: pending.downloadsRemaining,
           watermarkPreview: Boolean(
             revealData.watermark_preview ?? initialWatermarkPreview,
           ),
@@ -525,19 +752,55 @@ export function useRevealActions({
         });
       }
     } catch (error) {
+      if (error instanceof TransferCancelledError) {
+        return;
+      }
+
+      if (isLikelyNetworkError(error)) {
+        if (downloadControllerRef.current === controller) {
+          controller.dispose();
+          downloadControllerRef.current = null;
+        }
+        const detail =
+          error instanceof Error
+            ? error.message
+            : "Your connection dropped while downloading encrypted parts.";
+        setState({
+          kind: "download_interrupted",
+          completedChunks: pending.nextChunkIndex,
+          totalChunks,
+          message: `${detail} ${pending.nextChunkIndex > 0 ? `${pending.nextChunkIndex} of ${totalChunks} verified parts are still safe in memory.` : "No key material left your browser."}`,
+        });
+        return;
+      }
+
+      clearPendingDownload();
       const message =
         error instanceof Error
           ? error.message
           : "Decryption failed. The key may be invalid or the payload tampered with.";
       setState({ kind: "error", message });
-    } finally {
-      if (pinKey) {
-        pinKey.fill(0);
-      }
-      if (serverKeyShare) {
-        serverKeyShare.fill(0);
-      }
     }
+  }
+
+  async function handleRetryRemainingDownload() {
+    const pending = pendingDownloadRef.current;
+    if (!pending) {
+      setState({
+        kind: "error",
+        message:
+          "Download session keys were cleared from memory. Reload this page to start a fresh download.",
+      });
+      return;
+    }
+
+    if (downloadControllerRef.current) {
+      downloadControllerRef.current.cancel();
+      downloadControllerRef.current.dispose();
+    }
+    const controller = new TransferController();
+    downloadControllerRef.current = controller;
+    await runPendingDownload(pending, controller);
   }
 
   function handleDownloadEntry(entry: BundleFileEntry) {
@@ -614,6 +877,7 @@ export function useRevealActions({
     pinError,
     handleRequestOtp,
     handleRevealClick,
+    handleRetryRemainingDownload,
     handleDownloadEntry,
     handleDownloadAllEntries,
     handleWipeTempStorage,

@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
+import { RequestNewLinkHelper } from "@/components/shared/RequestNewLinkHelper";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
+import { TransferProgressPanel } from "@/components/shared/TransferProgressPanel";
 import {
   AlertBanner,
   Badge,
@@ -12,7 +14,6 @@ import {
   DownloadIcon,
   Input,
   LockIcon,
-  ProgressBar,
   SendIcon,
   UnlockIcon,
 } from "@/components/ui";
@@ -36,6 +37,12 @@ import {
 } from "@/lib/crypto";
 import { buildPowHeaders } from "@/lib/security/pow-client";
 import { formatBytes } from "@/lib/transfers/format";
+import {
+  fetchChunkWithRetry,
+  TransferController,
+  type TransferTelemetrySnapshot,
+  TransferTelemetryTracker,
+} from "@/lib/transfers/resilient-transfer";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 interface GuestRoomPortalProps {
@@ -73,6 +80,7 @@ interface TransferProgressState {
   value?: number;
   max?: number;
   indeterminate?: boolean;
+  telemetry?: TransferTelemetrySnapshot | null;
 }
 
 export function GuestRoomPortal({
@@ -375,20 +383,44 @@ export function GuestRoomPortal({
       pinKey,
     );
 
-    await uploadEncryptedChunksParallel({
-      source: fromBlob(targetFile),
-      payloadKey: subkeys.itemPayloadKey,
-      transferUuid: itemId,
-      chunkCount,
-      uploadUrls: initData.upload_urls,
-      onProgress: ({ completedChunks, totalChunks }) => {
-        setProgress({
-          label: `Encrypting & uploading ${targetFile.name} (${completedChunks}/${totalChunks})...`,
-          value: completedChunks,
-          max: totalChunks,
-        });
-      },
+    const uploadController = new TransferController();
+    const uploadTelemetry = new TransferTelemetryTracker({
+      totalBytes: targetFile.size,
+      totalChunks: chunkCount,
     });
+    try {
+      await uploadEncryptedChunksParallel({
+        source: fromBlob(targetFile),
+        payloadKey: subkeys.itemPayloadKey,
+        transferUuid: itemId,
+        chunkCount,
+        uploadUrls: initData.upload_urls,
+        controller: uploadController,
+        onTelemetry: (telemetry) => {
+          setProgress({
+            label: `Encrypting & uploading ${targetFile.name} (part ${telemetry.completedChunks} of ${telemetry.totalChunks})...`,
+            value: telemetry.completedChunks,
+            max: telemetry.totalChunks,
+            telemetry,
+          });
+        },
+        onProgress: ({ completedChunks, totalChunks }) => {
+          setProgress((prev) => ({
+            label: `Encrypting & uploading ${targetFile.name} (part ${completedChunks} of ${totalChunks})...`,
+            value: completedChunks,
+            max: totalChunks,
+            telemetry:
+              prev?.telemetry ??
+              uploadTelemetry.snapshot({
+                paused: uploadController.isPaused(),
+                offline: uploadController.isOffline(),
+              }),
+          }));
+        },
+      });
+    } finally {
+      uploadController.dispose();
+    }
 
     const safeName = sanitizeBundleFilename(targetFile.name);
     const encMeta = await encryptRoomItemMetadata(
@@ -463,6 +495,8 @@ export function GuestRoomPortal({
     if (!fragmentKey || !roomToken || isBusy) return;
     setIsBusy(true);
     setErrorMsg(null);
+    const controller = new TransferController();
+    const parts: Uint8Array<ArrayBuffer>[] = [];
     setProgress({
       label: `Downloading & decrypting ${item.filename ?? "file"}...`,
       indeterminate: true,
@@ -498,33 +532,72 @@ export function GuestRoomPortal({
         roomId,
         item.id,
       );
-      const parts: Uint8Array<ArrayBuffer>[] = [];
+      const totalChunks = Math.max(1, data.download_urls.length);
+      const tracker = new TransferTelemetryTracker({
+        totalBytes: item.originalSizeBytes,
+        totalChunks,
+      });
+
       for (let i = 0; i < data.download_urls.length; i++) {
+        const url = data.download_urls[i]!;
         setProgress({
-          label: `Decrypting chunk ${i + 1} of ${data.download_urls.length}...`,
-          value: i + 1,
-          max: data.download_urls.length,
+          label: `Downloading & decrypting part ${i + 1} of ${totalChunks}...`,
+          value: i,
+          max: totalChunks,
+          telemetry: tracker.snapshot({
+            paused: controller.isPaused(),
+            offline: controller.isOffline(),
+          }),
         });
-        const chunkRes = await fetch(data.download_urls[i]!);
-        if (!chunkRes.ok) {
-          throw new Error(`Chunk download ${i + 1} failed.`);
-        }
-        const cipher = new Uint8Array(await chunkRes.arrayBuffer());
-        const plain = await decryptChunk({
-          ciphertext: cipher,
-          payloadKey: subkeys.itemPayloadKey,
-          transferUuid: item.id,
+        const cipher = await fetchChunkWithRetry({
+          url,
           chunkIndex: i,
-          isLastChunk: i === data.download_urls.length - 1,
+          controller,
+          onRetry: (attempt, maxRetries) => {
+            tracker.markRetry();
+            setProgress({
+              label: `Retrying part ${i + 1} of ${totalChunks} (attempt ${attempt}/${maxRetries})...`,
+              value: i,
+              max: totalChunks,
+              telemetry: tracker.snapshot({
+                paused: controller.isPaused(),
+                offline: controller.isOffline(),
+                retryingChunkIndex: i,
+                retryAttempt: attempt,
+                maxRetries,
+              }),
+            });
+          },
         });
+        let plain: Uint8Array<ArrayBuffer>;
+        try {
+          plain = await decryptChunk({
+            ciphertext: cipher,
+            payloadKey: subkeys.itemPayloadKey,
+            transferUuid: item.id,
+            chunkIndex: i,
+            isLastChunk: i === data.download_urls.length - 1,
+          });
+        } finally {
+          cipher.fill(0);
+        }
         parts.push(plain);
+        tracker.recordChunk(plain.byteLength, i + 1);
+        setProgress({
+          label: `Decrypted part ${i + 1} of ${totalChunks}`,
+          value: i + 1,
+          max: totalChunks,
+          telemetry: tracker.snapshot({
+            paused: controller.isPaused(),
+            offline: controller.isOffline(),
+          }),
+        });
       }
 
       const blob = new Blob(parts, {
         type:
           "mimeType" in itemMeta ? itemMeta.mimeType : "application/octet-stream",
       });
-      for (const p of parts) p.fill(0);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -538,6 +611,8 @@ export function GuestRoomPortal({
         err instanceof Error ? err.message : "Failed to decrypt file.",
       );
     } finally {
+      controller.dispose();
+      for (const p of parts) p.fill(0);
       setProgress(null);
       setIsBusy(false);
     }
@@ -545,33 +620,48 @@ export function GuestRoomPortal({
 
   if (gone) {
     return (
-      <Card padding="lg">
+      <Card padding="lg" className="space-y-4">
         <Badge variant="neutral" size="sm">
-          Room Unavailable
+          Room unavailable
         </Badge>
-        <h1 className="mt-3 text-xl font-semibold text-fg">
+        <h1 className="text-xl font-semibold text-fg">
           This exchange room is no longer available
         </h1>
-        <p className="mt-2 text-sm text-fg-secondary">
-          It may have expired or been permanently burned by the sender.
+        <p className="text-sm leading-relaxed text-fg-secondary">
+          This private room has closed. It may have reached its scheduled
+          expiration time or been permanently deleted by the host.
         </p>
+        <RequestNewLinkHelper
+          kind="room"
+          resourceId={roomId}
+          reason="unavailable"
+        />
       </Card>
     );
   }
 
   if (missingKey) {
     return (
-      <Card variant="warning" padding="lg">
+      <Card variant="warning" padding="lg" className="space-y-4">
         <Badge variant="warning" size="sm">
-          Missing Fragment Key
+          Incomplete link
         </Badge>
-        <h1 className="mt-3 text-xl font-semibold text-fg">
-          Decryption key `#&lt;roomKey&gt;` missing from URL
+        <h1 className="text-xl font-semibold text-fg">
+          Room encryption key missing from link
         </h1>
-        <p className="mt-2 text-sm text-fg-secondary">
-          Request the complete Exchange Room link from the host. Gateward never
-          receives the URL fragment key.
+        <p className="text-sm leading-relaxed text-fg-secondary">
+          Some messaging apps trim everything after the{" "}
+          <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
+            #
+          </code>{" "}
+          symbol. Because Gateward never receives the room key, this page cannot
+          unlock notes or files without the complete link.
         </p>
+        <RequestNewLinkHelper
+          kind="room"
+          resourceId={roomId}
+          reason="missing_key"
+        />
       </Card>
     );
   }
@@ -596,14 +686,13 @@ export function GuestRoomPortal({
         </div>
 
         {progress && (
-          <div className="rounded-xl border border-border bg-surface-subtle p-3.5">
-            <ProgressBar
-              label={progress.label}
-              value={progress.value}
-              max={progress.max}
-              indeterminate={progress.indeterminate}
-            />
-          </div>
+          <TransferProgressPanel
+            label={progress.label}
+            completedChunks={progress.value ?? 0}
+            totalChunks={progress.max ?? 1}
+            indeterminate={progress.indeterminate}
+            telemetry={progress.telemetry}
+          />
         )}
 
         {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
@@ -632,6 +721,7 @@ export function GuestRoomPortal({
               type="submit"
               variant="primary"
               size="lg"
+              className="w-full sm:w-auto"
               loading={isBusy}
               loadingLabel="Opening room..."
               leftIcon={<UnlockIcon className="h-4 w-4" />}
@@ -706,14 +796,13 @@ export function GuestRoomPortal({
       {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
       {progress && (
-        <div className="rounded-xl border border-border bg-surface-subtle p-3.5">
-          <ProgressBar
-            label={progress.label}
-            value={progress.value}
-            max={progress.max}
-            indeterminate={progress.indeterminate}
-          />
-        </div>
+        <TransferProgressPanel
+          label={progress.label}
+          completedChunks={progress.value ?? 0}
+          totalChunks={progress.max ?? 1}
+          indeterminate={progress.indeterminate}
+          telemetry={progress.telemetry}
+        />
       )}
 
       <div className="space-y-3">
@@ -769,6 +858,7 @@ export function GuestRoomPortal({
                     type="button"
                     variant="secondary"
                     size="sm"
+                    className="w-full sm:w-auto"
                     disabled={isBusy}
                     onClick={() => void handleDownloadFile(item)}
                     leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
@@ -800,6 +890,7 @@ export function GuestRoomPortal({
           type="submit"
           variant="primary"
           size="md"
+          className="w-full sm:w-auto"
           disabled={isBusy || !noteInput.trim()}
           leftIcon={<SendIcon className="h-3.5 w-3.5" />}
         >

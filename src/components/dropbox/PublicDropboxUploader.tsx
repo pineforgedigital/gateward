@@ -6,7 +6,9 @@ import { usePublicDropboxUpload } from "@/components/dropbox/usePublicDropboxUpl
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
+import { RequestNewLinkHelper } from "@/components/shared/RequestNewLinkHelper";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
+import { TransferProgressPanel } from "@/components/shared/TransferProgressPanel";
 import {
   AlertBanner,
   Badge,
@@ -14,7 +16,6 @@ import {
   Card,
   Checkbox,
   Input,
-  ProgressBar,
   ShieldIcon,
   Textarea,
 } from "@/components/ui";
@@ -44,11 +45,13 @@ export interface PublicDropboxInfo {
 }
 
 interface PublicDropboxUploaderProps {
+  dropboxId?: string;
   dropbox: PublicDropboxInfo | null;
   initialSlotKey?: string | null;
 }
 
 export function PublicDropboxUploader({
+  dropboxId,
   dropbox,
   initialSlotKey = null,
 }: PublicDropboxUploaderProps) {
@@ -59,17 +62,29 @@ export function PublicDropboxUploader({
 
   if (!dropbox) {
     return (
-      <Card padding="lg">
-        <Badge variant="neutral" size="sm">
-          Dropbox Unavailable
-        </Badge>
-        <h1 className="mt-3 text-xl font-semibold text-fg">
-          No longer accepting submissions
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-          This dropbox is no longer available. It may have expired, reached its
-          submission limit, or been closed by the sender.
-        </p>
+      <Card padding="lg" className="space-y-4">
+        <div>
+          <Badge variant="neutral" size="sm">
+            Upload portal unavailable
+          </Badge>
+          <h1 className="mt-3 text-xl font-semibold text-fg">
+            No longer accepting files
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+            This upload link is no longer active. That usually happens for one
+            of these reasons:
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-fg-secondary">
+            <li>The request reached its scheduled expiration time.</li>
+            <li>The maximum number of submissions was received.</li>
+            <li>The sender closed this upload portal manually.</li>
+          </ul>
+        </div>
+        <RequestNewLinkHelper
+          kind="dropbox"
+          resourceId={dropboxId}
+          reason="unavailable"
+        />
       </Card>
     );
   }
@@ -283,24 +298,43 @@ export function PublicDropboxUploader({
         </div>
 
         {uploader.progress && (
-          <div
-            className="rounded-md border border-border bg-surface-subtle p-4"
-            aria-live="polite"
-          >
-            <ProgressBar
-              label={uploader.progress.label}
-              value={uploader.progress.completedChunks}
-              max={Math.max(1, uploader.progress.totalChunks)}
-              indeterminate={uploader.progress.indeterminate}
-            />
-          </div>
+          <TransferProgressPanel
+            label={uploader.progress.label}
+            completedChunks={uploader.progress.completedChunks}
+            totalChunks={uploader.progress.totalChunks}
+            indeterminate={uploader.progress.indeterminate}
+            telemetry={uploader.telemetry}
+            canPause={
+              uploader.telemetry !== null && !uploader.progress.indeterminate
+            }
+            onPause={uploader.handlePauseUpload}
+            onResume={uploader.handleResumeUpload}
+            onCancel={uploader.handleCancelUpload}
+          />
         )}
 
         {uploader.errorMessage && (
-          <AlertBanner variant="danger">{uploader.errorMessage}</AlertBanner>
+          <AlertBanner
+            variant="danger"
+            action={
+              uploader.canRetryRemaining ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={uploader.isUploading}
+                  onClick={() => void uploader.handleRetryRemainingUpload()}
+                >
+                  Retry remaining chunks
+                </Button>
+              ) : undefined
+            }
+          >
+            {uploader.errorMessage}
+          </AlertBanner>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+        <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
             <ShieldIcon className="h-3.5 w-3.5 text-accent" />
             <span>Files auto-delete 24h after receipt</span>
@@ -317,6 +351,7 @@ export function PublicDropboxUploader({
               (uploader.hasChecklist && !uploader.selectedSlot) ||
               uploader.blockedByExtensionMismatch
             }
+            className="w-full sm:w-auto"
           >
             {uploader.selectedSlot
               ? `Send files for "${uploader.selectedSlot.label}"`

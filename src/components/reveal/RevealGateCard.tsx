@@ -199,7 +199,7 @@ export function RevealGateCard({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+        <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-xs text-muted">
             Opens strictly inside your browser
           </span>
@@ -207,6 +207,7 @@ export function RevealGateCard({
             type="submit"
             variant="primary"
             size="lg"
+            className="w-full sm:w-auto"
             disabled={
               (isSplitKey && !splitReadyToDecrypt) ||
               (pinRequired && pinInput.length === 0)

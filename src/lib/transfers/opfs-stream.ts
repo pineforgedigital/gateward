@@ -152,6 +152,15 @@ function cloneToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+export interface OpfsDecryptProgress {
+  readonly completedChunks: number;
+  readonly totalChunks: number;
+  readonly bytesDecrypted: number;
+  readonly retryingChunkIndex?: number | null;
+  readonly retryAttempt?: number;
+  readonly maxRetries?: number;
+}
+
 /**
  * Streams encrypted chunks in a Dedicated Web Worker via OPFS `FileSystemSyncAccessHandle`,
  * keeping peak browser RAM flat (~25 MiB) across all major desktop & mobile browsers.
@@ -163,7 +172,7 @@ export async function streamDecryptToOpfs(params: {
   serverKeyShare?: Uint8Array | null;
   downloadUrls: readonly string[];
   expectedChunkCount: number;
-  onProgress?: (completedChunks: number, totalChunks: number) => void;
+  onProgress?: (info: OpfsDecryptProgress) => void;
 }): Promise<{ tempFilename: string; file: File }> {
   const tempFilename = `${OPFS_TEMP_PREFIX}${params.transferUuid}-${Date.now()}`;
 
@@ -186,7 +195,14 @@ export async function streamDecryptToOpfs(params: {
     worker.onmessage = (event: MessageEvent<OpfsWorkerResponse>) => {
       const msg = event.data;
       if (msg.type === "progress") {
-        params.onProgress?.(msg.completedChunks, msg.totalChunks);
+        params.onProgress?.({
+          completedChunks: msg.completedChunks,
+          totalChunks: msg.totalChunks,
+          bytesDecrypted: msg.bytesDecrypted,
+          retryingChunkIndex: msg.retryingChunkIndex ?? null,
+          retryAttempt: msg.retryAttempt,
+          maxRetries: msg.maxRetries,
+        });
         return;
       }
       if (msg.type === "complete") {

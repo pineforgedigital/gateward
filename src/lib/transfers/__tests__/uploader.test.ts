@@ -4,6 +4,7 @@ import {
   fromBytes,
   generateMasterTransferKey,
 } from "@/lib/crypto";
+import { TransferController } from "@/lib/transfers/resilient-transfer";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 
 const TRANSFER_UUID = "550e8400-e29b-41d4-a716-446655440000";
@@ -101,5 +102,51 @@ describe("Bounded Parallel Chunk Uploader & Retry/Resume", () => {
         fetchImpl: alwaysFailFetch,
       }),
     ).rejects.toThrow("Network disconnected");
+  });
+
+  it("supports TransferController pause/resume and completed chunk checkpoints", async () => {
+    const mtk = generateMasterTransferKey();
+    const { payloadKey } = await deriveTransferKeys(mtk, TRANSFER_UUID);
+    const chunkSizeBytes = 1024;
+    const chunkCount = 3;
+    const payload = new Uint8Array(chunkSizeBytes * chunkCount);
+    payload.fill(0x55);
+
+    const controller = new TransferController({ attachWindowListeners: false });
+    const uploadedOrder: number[] = [];
+    const sharedCompleted = new Set<number>();
+
+    const mockFetch: typeof fetch = async (input) => {
+      const idx = Number(/chunk-(\d+)$/.exec(String(input))?.[1] ?? -1);
+      uploadedOrder.push(idx);
+      if (idx === 0) {
+        controller.pause();
+        setTimeout(() => controller.resume(), 25);
+      }
+      return new Response(null, { status: 200 });
+    };
+
+    const result = await uploadEncryptedChunksParallel({
+      source: fromBytes(payload),
+      payloadKey,
+      transferUuid: TRANSFER_UUID,
+      chunkCount,
+      chunkSizeBytes,
+      uploadUrls: [
+        "https://storage.local/chunk-0",
+        "https://storage.local/chunk-1",
+        "https://storage.local/chunk-2",
+      ],
+      concurrency: 1,
+      baseRetryDelayMs: 0,
+      fetchImpl: mockFetch,
+      controller,
+      completedIndices: sharedCompleted,
+    });
+
+    expect(result.uploadedCount).toBe(3);
+    expect(uploadedOrder).toEqual([0, 1, 2]);
+    expect(Array.from(sharedCompleted).sort()).toEqual([0, 1, 2]);
+    controller.dispose();
   });
 });

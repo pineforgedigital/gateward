@@ -1,4 +1,11 @@
 import { decryptChunk, deriveTransferKeys } from "@/lib/crypto";
+import {
+  computeBackoffDelayMs,
+  DEFAULT_RESILIENT_BASE_DELAY_MS,
+  DEFAULT_RESILIENT_MAX_DELAY_MS,
+  DEFAULT_RESILIENT_MAX_RETRIES,
+  isRetryableHttpStatus,
+} from "@/lib/transfers/resilient-transfer";
 
 export interface OpfsDecryptRequest {
   readonly type: "decrypt";
@@ -24,6 +31,11 @@ export type OpfsWorkerResponse =
       readonly type: "progress";
       readonly completedChunks: number;
       readonly totalChunks: number;
+      /** Plaintext bytes newly decrypted in this update (0 for retry notices). */
+      readonly bytesDecrypted: number;
+      readonly retryingChunkIndex?: number | null;
+      readonly retryAttempt?: number;
+      readonly maxRetries?: number;
     }
   | {
       readonly type: "complete";
@@ -119,6 +131,64 @@ async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
     Math.min(4, Math.trunc(req.concurrency ?? 3)),
   );
   let writeOffset = 0;
+  let completedChunksCount = 0;
+
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, ms);
+    });
+
+  const fetchWithBackoff = async (
+    url: string,
+    chunkIndex: number,
+  ): Promise<Uint8Array> => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= DEFAULT_RESILIENT_MAX_RETRIES; attempt++) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          return new Uint8Array(await res.arrayBuffer());
+        }
+        const err = new Error(
+          `Failed to download chunk ${chunkIndex + 1} (HTTP ${res.status}).`,
+        );
+        if (
+          !isRetryableHttpStatus(res.status) ||
+          attempt >= DEFAULT_RESILIENT_MAX_RETRIES
+        ) {
+          throw err;
+        }
+        lastError = err;
+      } catch (err) {
+        lastError = err;
+        if (attempt >= DEFAULT_RESILIENT_MAX_RETRIES) {
+          throw err;
+        }
+      }
+
+      const retryAttempt = attempt + 1;
+      workerScope.postMessage({
+        type: "progress",
+        completedChunks: completedChunksCount,
+        totalChunks,
+        bytesDecrypted: 0,
+        retryingChunkIndex: chunkIndex,
+        retryAttempt,
+        maxRetries: DEFAULT_RESILIENT_MAX_RETRIES,
+      });
+
+      const delayMs = computeBackoffDelayMs(
+        retryAttempt,
+        DEFAULT_RESILIENT_BASE_DELAY_MS,
+        DEFAULT_RESILIENT_MAX_DELAY_MS,
+      );
+      await sleep(delayMs);
+    }
+
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(`Failed to download chunk ${chunkIndex + 1}.`);
+  };
 
   try {
     for (let batchStart = 0; batchStart < totalChunks; batchStart += concurrency) {
@@ -130,38 +200,40 @@ async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
           if (!url) {
             throw new Error(`Missing download URL for chunk ${chunkIndex}.`);
           }
-          const res = await fetch(url);
-          if (!res.ok) {
-            throw new Error(
-              `Failed to download chunk ${chunkIndex + 1} (HTTP ${res.status}).`,
-            );
-          }
-          return new Uint8Array(await res.arrayBuffer());
+          return fetchWithBackoff(url, chunkIndex);
         }),
       );
 
       for (let i = 0; i < cipherBatch.length; i++) {
         const chunkIndex = batchStart + i;
         const encryptedChunk = cipherBatch[i]!;
-        const plaintext = await decryptChunk({
-          ciphertext: encryptedChunk,
-          payloadKey,
-          transferUuid: req.transferUuid,
-          chunkIndex,
-          isLastChunk: chunkIndex === totalChunks - 1,
-        });
+        let plaintext: Uint8Array;
+        try {
+          plaintext = await decryptChunk({
+            ciphertext: encryptedChunk,
+            payloadKey,
+            transferUuid: req.transferUuid,
+            chunkIndex,
+            isLastChunk: chunkIndex === totalChunks - 1,
+          });
+        } finally {
+          encryptedChunk.fill(0);
+        }
 
+        const bytesDecrypted = plaintext.byteLength;
         try {
           syncHandle.write(plaintext, { at: writeOffset });
-          writeOffset += plaintext.byteLength;
+          writeOffset += bytesDecrypted;
         } finally {
           plaintext.fill(0);
         }
 
+        completedChunksCount = chunkIndex + 1;
         workerScope.postMessage({
           type: "progress",
-          completedChunks: chunkIndex + 1,
+          completedChunks: completedChunksCount,
           totalChunks,
+          bytesDecrypted,
         });
       }
     }

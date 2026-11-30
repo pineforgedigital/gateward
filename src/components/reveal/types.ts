@@ -1,4 +1,5 @@
 import type { BundleFileEntry, TransferMetadata } from "@/lib/crypto";
+import type { TransferTelemetrySnapshot } from "@/lib/transfers/resilient-transfer";
 
 export type RevealViewState =
   | { kind: "initializing" }
@@ -11,6 +12,13 @@ export type RevealViewState =
       completedChunks: number;
       totalChunks: number;
       label: string;
+      telemetry?: TransferTelemetrySnapshot | null;
+    }
+  | {
+      kind: "download_interrupted";
+      completedChunks: number;
+      totalChunks: number;
+      message: string;
     }
   | {
       kind: "revealed_secret";

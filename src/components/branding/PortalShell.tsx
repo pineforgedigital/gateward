@@ -21,7 +21,7 @@ export function PortalShell({
   children,
 }: PortalShellProps) {
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-fg sm:px-6 sm:py-10">
+    <div className="flex min-h-screen flex-col justify-between bg-canvas px-3 py-6 text-fg sm:px-6 sm:py-10">
       {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
 
       <div className="w-full">
@@ -44,7 +44,7 @@ export function PortalShell({
           </span>
         </div>
 
-        <main className="mx-auto my-8 w-full max-w-3xl sm:my-10">
+        <main className="mx-auto my-6 w-full max-w-3xl sm:my-10">
           {children}
         </main>
       </div>
