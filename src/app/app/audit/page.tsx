@@ -28,7 +28,8 @@ interface AuditPageRow {
 
 interface TransferReceiptRow {
   id: string;
-  mode: string;
+  direction: string;
+  delivery_mode: string;
   status: string;
   created_at: Date;
   attested: boolean;
@@ -82,7 +83,8 @@ export default async function AuditLogPage() {
     query<TransferReceiptRow>(
       `SELECT
          t.id,
-         t.mode,
+         t.direction,
+         t.delivery_mode,
          t.status,
          t.created_at,
          EXISTS (
@@ -100,7 +102,7 @@ export default async function AuditLogPage() {
     query<RoomReceiptRow>(
       `SELECT er.id, er.status, er.created_at
        FROM exchange_rooms er
-       WHERE er.creator_id = $1
+       WHERE er.creator_user_id = $1
           OR er.organization_id IN (
             SELECT organization_id
             FROM organization_members
@@ -146,20 +148,28 @@ export default async function AuditLogPage() {
   });
 
   const receiptResources: ReceiptResourceItem[] = [
-    ...transfersRes.rows.map((t) => ({
-      kind: "transfer" as const,
-      id: t.id,
-      subtitle: `Transfer (${t.mode}) · ${t.status}`,
-      createdAt: t.created_at.toISOString(),
-    })),
+    ...transfersRes.rows.map((t) => {
+      const modeLabel =
+        t.direction === "outbound_link" ? t.delivery_mode : t.direction;
+      return {
+        kind: "transfer" as const,
+        id: t.id,
+        subtitle: `Transfer (${modeLabel}) · ${t.status}`,
+        createdAt: t.created_at.toISOString(),
+      };
+    }),
     ...transfersRes.rows
       .filter((t) => t.attested)
-      .map((t) => ({
-        kind: "attestation" as const,
-        id: t.id,
-        subtitle: `Attestation (${t.mode}) · gateward-attestation-v1`,
-        createdAt: t.created_at.toISOString(),
-      })),
+      .map((t) => {
+        const modeLabel =
+          t.direction === "outbound_link" ? t.delivery_mode : t.direction;
+        return {
+          kind: "attestation" as const,
+          id: t.id,
+          subtitle: `Attestation (${modeLabel}) · gateward-attestation-v1`,
+          createdAt: t.created_at.toISOString(),
+        };
+      }),
     ...roomsRes.rows.map((r) => ({
       kind: "room" as const,
       id: r.id,
