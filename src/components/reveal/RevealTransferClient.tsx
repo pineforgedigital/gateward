@@ -36,6 +36,7 @@ interface RevealTransferClientProps {
   initialPinRequired: boolean;
   initialPinSalt: string | null;
   initialWatermarkPreview?: boolean;
+  initialRequireFenceView?: boolean;
 }
 
 export function RevealTransferClient({
@@ -49,6 +50,7 @@ export function RevealTransferClient({
   initialPinRequired,
   initialPinSalt,
   initialWatermarkPreview = false,
+  initialRequireFenceView = false,
 }: RevealTransferClientProps) {
   const mtkRef = useRef<Uint8Array | null>(null);
   const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
@@ -176,6 +178,7 @@ export function RevealTransferClient({
     initialPinRequired,
     initialPinSalt,
     initialWatermarkPreview,
+    initialRequireFenceView,
     state,
     setState,
     setEmbargoNowMs,
@@ -230,6 +233,7 @@ export function RevealTransferClient({
         maxDownloads={state.maxDownloads}
         downloadsRemaining={state.downloadsRemaining}
         watermarkPreview={state.watermarkPreview}
+        requireFenceView={state.requireFenceView}
         revealedAtIso={state.revealedAtIso}
         ackConfig={ackConfig}
         attestConfig={attestConfig}
@@ -250,6 +254,7 @@ export function RevealTransferClient({
         maxDownloads={state.maxDownloads}
         downloadsRemaining={state.downloadsRemaining}
         watermarkPreview={state.watermarkPreview}
+        requireFenceView={state.requireFenceView}
         revealedAtIso={state.revealedAtIso}
         ackConfig={ackConfig}
         attestConfig={attestConfig}

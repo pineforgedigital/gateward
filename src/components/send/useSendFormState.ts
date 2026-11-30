@@ -158,6 +158,7 @@ export function useSendFormState({
       initClamped?.watermarkPreview || initPolicy?.enforceWatermarkPreview,
     ),
   );
+  const [requireFenceView, setRequireFenceView] = useState<boolean>(false);
   const [showMoreOptions, setShowMoreOptions] = useState<boolean>(
     Boolean(
       (initClamped?.maxDownloads !== null &&
@@ -469,6 +470,7 @@ export function useSendFormState({
     setRequireAttestation(false);
     setRequiredAttestationCount(1);
     setWatermarkPreview(Boolean(policyEnforcesWatermark));
+    setRequireFenceView(false);
     setReminderOffsetHours("");
     setReminderEmail("");
     setPrivateLabel("");
@@ -484,6 +486,7 @@ export function useSendFormState({
     setPinEnabled(Boolean(policyEnforcesPin));
     setPinInput("");
     setWatermarkPreview(Boolean(policyEnforcesWatermark));
+    setRequireFenceView(false);
     setShowLabelSection(false);
     setPrivateLabel("");
     setPrivateNote("");
@@ -514,6 +517,7 @@ export function useSendFormState({
       requireAttestation,
       requiredAttestationCount,
       effectiveWatermarkPreview,
+      requireFenceView,
       reminderOffsetHours,
       reminderEmail,
       privateLabel,
@@ -639,6 +643,8 @@ export function useSendFormState({
     requiredAttestationCount,
     watermarkPreview,
     setWatermarkPreview,
+    requireFenceView,
+    setRequireFenceView,
     showMoreOptions,
     setShowMoreOptions,
     reminderOffsetHours,

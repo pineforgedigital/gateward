@@ -9,6 +9,7 @@ import {
   stripImageExif,
 } from "@/lib/privacy/redact-image";
 import { ImageRedactionModal } from "@/components/shared/ImageRedactionModal";
+import { MultiPageRedactionModal } from "@/components/shared/MultiPageRedactionModal";
 
 interface MultiFileDropzoneProps {
   files: File[];
@@ -36,6 +37,7 @@ export function MultiFileDropzone({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [redactingIndex, setRedactingIndex] = useState<number | null>(null);
+  const [showPdfPackager, setShowPdfPackager] = useState(false);
   const [strippingIndex, setStrippingIndex] = useState<number | null>(null);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
   const [privacyBadges, setPrivacyBadges] = useState<
@@ -83,6 +85,35 @@ export function MultiFileDropzone({
 
   const activeRedactionFile =
     redactingIndex !== null ? (files[redactingIndex] ?? null) : null;
+  const redactableImages = files.filter(isRedactableImageFile);
+
+  const handlePackagedPdf = (
+    pdfFile: File,
+    sourceFilesReplaced: readonly File[],
+    totalBoxes: number,
+  ) => {
+    const replacedSet = new Set(sourceFilesReplaced);
+    const firstReplacedIdx = files.findIndex((f) => replacedSet.has(f));
+    const remaining = files.filter((f) => !replacedSet.has(f));
+    const insertAt = firstReplacedIdx >= 0 ? firstReplacedIdx : remaining.length;
+    const nextFiles = [
+      ...remaining.slice(0, insertAt),
+      pdfFile,
+      ...remaining.slice(insertAt),
+    ];
+    const badgeLabel =
+      totalBoxes > 0
+        ? "Redacted PDF · metadata stripped"
+        : "Flattened PDF · metadata stripped";
+    setPrivacyBadges((prev) => [
+      ...prev.filter((entry) => nextFiles.includes(entry.file)),
+      { file: pdfFile, label: badgeLabel },
+    ]);
+    setPrivacyError(null);
+    onValidationError?.(null);
+    setShowPdfPackager(false);
+    onChange(nextFiles);
+  };
 
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   const plannedChunks =
@@ -188,19 +219,34 @@ export function MultiFileDropzone({
 
       {files.length > 0 && (
         <div className="rounded-md border border-border bg-surface-subtle">
-          <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-2">
             <span className="text-xs font-medium text-muted">
               Selected files ({files.length}/{maxFiles} ·{" "}
               {formatBytes(totalBytes)})
             </span>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={handleClearAll}
-              className="cursor-pointer font-mono text-[11px] text-muted hover:text-fg disabled:opacity-40"
-            >
-              Clear All
-            </button>
+            <div className="flex items-center gap-3">
+              {redactableImages.length >= 1 && (
+                <button
+                  type="button"
+                  disabled={disabled || strippingIndex !== null}
+                  onClick={() => {
+                    setPrivacyError(null);
+                    setShowPdfPackager(true);
+                  }}
+                  className="cursor-pointer text-xs font-medium text-accent hover:underline disabled:opacity-40"
+                >
+                  Package as redacted PDF
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={handleClearAll}
+                className="cursor-pointer font-mono text-[11px] text-muted hover:text-fg disabled:opacity-40"
+              >
+                Clear All
+              </button>
+            </div>
           </div>
           <ul className="max-h-48 divide-y divide-border overflow-y-auto">
             {files.map((file, idx) => {
@@ -289,6 +335,12 @@ export function MultiFileDropzone({
               }
               setRedactingIndex(null);
             }}
+          />
+          <MultiPageRedactionModal
+            isOpen={showPdfPackager}
+            initialFiles={redactableImages}
+            onClose={() => setShowPdfPackager(false)}
+            onExportPdf={handlePackagedPdf}
           />
         </div>
       )}

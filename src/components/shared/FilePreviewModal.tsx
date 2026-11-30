@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCountdownPill } from "@/components/shared/ClipboardCountdownPill";
+import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
 import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
 import { useClipboardAutoClear } from "@/components/shared/useClipboardAutoClear";
 import { AlertBanner, Badge, Button, CloseIcon } from "@/components/ui";
@@ -15,6 +16,7 @@ interface FilePreviewModalProps {
   file: BundleFileEntry | null;
   decryptedChunks: readonly Uint8Array<ArrayBuffer>[] | null;
   watermarkLabel?: string | null;
+  fenceView?: boolean;
   onClose: () => void;
   onDownload: (entry: BundleFileEntry) => void;
 }
@@ -23,6 +25,7 @@ export function FilePreviewModal({
   file,
   decryptedChunks,
   watermarkLabel = null,
+  fenceView = false,
   onClose,
   onDownload,
 }: FilePreviewModalProps) {
@@ -197,6 +200,11 @@ export function FilePreviewModal({
               <Badge variant="accent" size="sm">
                 Zero-Disk RAM Preview
               </Badge>
+              {fenceView && (
+                <Badge variant="info" size="sm">
+                  Fence View
+                </Badge>
+              )}
               <span className="font-mono text-[11px] text-muted">
                 {formatBytes(file.size)} · {classification.canonicalMimeType}
               </span>
@@ -266,41 +274,58 @@ export function FilePreviewModal({
                 <AlertBanner variant="danger">{clipboard.errorMessage}</AlertBanner>
               )}
 
-              <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
-                <div className="relative z-0 max-h-[65vh] overflow-auto p-3 font-mono text-xs">
-                  <ol className="space-y-0.5">
-                    {previewData.lines.map((line, idx) => (
-                      <li key={idx} className="flex gap-4">
-                        <span className="w-10 shrink-0 select-none text-right text-muted">
-                          {idx + 1}
-                        </span>
-                        <code
-                          className={`text-fg ${
-                            wrapLines
-                              ? "break-all whitespace-pre-wrap"
-                              : "whitespace-pre"
-                          }`}
-                        >
-                          {line.length > 0 ? line : " "}
-                        </code>
-                      </li>
-                    ))}
-                  </ol>
+              {fenceView ? (
+                <FenceViewCanvas
+                  mode="text"
+                  lines={previewData.lines}
+                  watermarkLabel={watermarkLabel}
+                />
+              ) : (
+                <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+                  <div className="relative z-0 max-h-[65vh] overflow-auto p-3 font-mono text-xs">
+                    <ol className="space-y-0.5">
+                      {previewData.lines.map((line, idx) => (
+                        <li key={idx} className="flex gap-4">
+                          <span className="w-10 shrink-0 select-none text-right text-muted">
+                            {idx + 1}
+                          </span>
+                          <code
+                            className={`text-fg ${
+                              wrapLines
+                                ? "break-all whitespace-pre-wrap"
+                                : "whitespace-pre"
+                            }`}
+                          >
+                            {line.length > 0 ? line : " "}
+                          </code>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                  {watermarkLabel && <WatermarkSvgOverlay label={watermarkLabel} />}
                 </div>
-                {watermarkLabel && <WatermarkSvgOverlay label={watermarkLabel} />}
-              </div>
+              )}
             </div>
           )}
 
-          {classification.kind === "image" && blobUrl && (
-            <div className="flex flex-col items-center justify-center rounded-md border border-border bg-surface-subtle p-4">
-              {/* eslint-disable-next-line @next/next/no-img-element -- Renders memory-backed Blob URL directly from RAM without remote URL */}
-              <img
-                src={blobUrl}
-                alt={file.name}
-                className="max-h-[68vh] max-w-full rounded object-contain"
+          {classification.kind === "image" && previewData.blob && (
+            fenceView ? (
+              <FenceViewCanvas
+                mode="image"
+                imageBlob={previewData.blob}
+                imageMimeType={classification.canonicalMimeType}
+                watermarkLabel={watermarkLabel}
               />
-            </div>
+            ) : blobUrl ? (
+              <div className="flex flex-col items-center justify-center rounded-md border border-border bg-surface-subtle p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Renders memory-backed Blob URL directly from RAM without remote URL */}
+                <img
+                  src={blobUrl}
+                  alt={file.name}
+                  className="max-h-[68vh] max-w-full rounded object-contain"
+                />
+              </div>
+            ) : null
           )}
 
           {classification.kind === "pdf" && blobUrl && (
@@ -309,14 +334,22 @@ export function FilePreviewModal({
                 Verified %PDF- signature rendered inside isolated CSP
                 frame-src blob: sandbox.
               </p>
-              <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
-                <iframe
-                  src={blobUrl}
-                  title={file.name}
-                  className="relative z-0 h-[68vh] w-full bg-surface-subtle"
+              {fenceView ? (
+                <FenceViewCanvas
+                  mode="pdf"
+                  pdfBlobUrl={blobUrl}
+                  pdfTitle={file.name}
                 />
-                {watermarkLabel && <WatermarkSvgOverlay label={watermarkLabel} />}
-              </div>
+              ) : (
+                <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+                  <iframe
+                    src={blobUrl}
+                    title={file.name}
+                    className="relative z-0 h-[68vh] w-full bg-surface-subtle"
+                  />
+                  {watermarkLabel && <WatermarkSvgOverlay label={watermarkLabel} />}
+                </div>
+              )}
             </div>
           )}
 

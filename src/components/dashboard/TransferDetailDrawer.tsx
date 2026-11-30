@@ -211,6 +211,8 @@ export function TransferDetailDrawer({
           <TransferVerificationSections
             item={item}
             attestationsList={detail.attestationsList}
+            decryptedSignaturesByStep={detail.decryptedSignaturesByStep}
+            signatureDecryptError={detail.signatureDecryptError}
             isUnlocked={detail.isUnlocked}
             canUnlockVault={detail.canUnlockVault}
             ackDecryptError={detail.ackDecryptError}

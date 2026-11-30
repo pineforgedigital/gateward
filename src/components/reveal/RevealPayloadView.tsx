@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
 import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
@@ -81,6 +82,7 @@ interface RevealSecretViewProps {
   maxDownloads: number | null;
   downloadsRemaining: number | null;
   watermarkPreview?: boolean;
+  requireFenceView?: boolean;
   revealedAtIso?: string;
   ackConfig: RevealAckConfig | null;
   attestConfig?: RevealAttestationConfig | null;
@@ -94,6 +96,7 @@ export function RevealSecretView({
   maxDownloads,
   downloadsRemaining,
   watermarkPreview = false,
+  requireFenceView = false,
   revealedAtIso,
   ackConfig,
   attestConfig = null,
@@ -149,16 +152,24 @@ export function RevealSecretView({
 
         {copyError && <AlertBanner variant="danger">{copyError}</AlertBanner>}
 
-        <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
-          <pre className="relative z-0 max-h-96 overflow-auto p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg">
-            {showSecret
-              ? secretText
-              : "•".repeat(Math.min(Math.max(secretText.length, 16), 48))}
-          </pre>
-          {showSecret && watermarkLabel && (
-            <WatermarkSvgOverlay label={watermarkLabel} />
-          )}
-        </div>
+        {showSecret && requireFenceView ? (
+          <FenceViewCanvas
+            mode="text"
+            lines={secretText.split(/\r?\n/)}
+            watermarkLabel={watermarkLabel}
+          />
+        ) : (
+          <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+            <pre className="relative z-0 max-h-96 overflow-auto p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg">
+              {showSecret
+                ? secretText
+                : "•".repeat(Math.min(Math.max(secretText.length, 16), 48))}
+            </pre>
+            {showSecret && watermarkLabel && (
+              <WatermarkSvgOverlay label={watermarkLabel} />
+            )}
+          </div>
+        )}
       </div>
 
       {ackConfig && (
@@ -191,6 +202,7 @@ interface RevealFilesViewProps {
   maxDownloads: number | null;
   downloadsRemaining: number | null;
   watermarkPreview?: boolean;
+  requireFenceView?: boolean;
   revealedAtIso?: string;
   ackConfig: RevealAckConfig | null;
   attestConfig?: RevealAttestationConfig | null;
@@ -210,6 +222,7 @@ export function RevealFilesView({
   maxDownloads,
   downloadsRemaining,
   watermarkPreview = false,
+  requireFenceView = false,
   revealedAtIso,
   ackConfig,
   attestConfig = null,
@@ -329,6 +342,7 @@ export function RevealFilesView({
         file={chunks !== null ? previewEntry : null}
         decryptedChunks={chunks}
         watermarkLabel={watermarkLabel}
+        fenceView={requireFenceView}
         onClose={() => setPreviewEntry(null)}
         onDownload={onDownloadEntry}
       />

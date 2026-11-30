@@ -10592,7 +10592,349 @@ async function main() {
       assert.ok(govChaseAudit.rows.length >= 3);
 
       console.log(
-        "[30/30] M22 Smarter Client Intake & Automated Chasing (Format Hints, Zero-Knowledge Public Boundary, Multi-Checkpoint Auto-Chase, Short-TTL & Resume Guardrails, Fulfillment Scrub & Cancel) passed",
+        "[30/31] M22 Smarter Client Intake & Automated Chasing (Format Hints, Zero-Knowledge Public Boundary, Multi-Checkpoint Auto-Chase, Short-TTL & Resume Guardrails, Fulfillment Scrub & Cancel) passed",
+      );
+    }
+
+    // 31. M23: Hardened Viewing (Fence View) & Visual Signature Stamps on Delivery Attestations
+    {
+      const m23Email = `m23-sender-${Date.now()}@example.com`;
+      const m23Password = "M23Hardened!2026#";
+      const m23Bundle = await createAccountBundle(m23Email, m23Password);
+      const m23Jar = new ClientJar("198.51.100.231");
+      const m23Signup = await m23Jar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", m23Jar.forwardedIp)),
+        },
+        body: JSON.stringify({
+          email: m23Bundle.email,
+          kdf_salt: b64uEncode(m23Bundle.kdfSalt),
+          auth_verifier: b64uEncode(m23Bundle.authVerifier),
+          public_key: b64uEncode(m23Bundle.publicKey),
+          encrypted_private_key: b64uEncode(m23Bundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            m23Bundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(m23Signup.status, 201);
+      m23Bundle.id = m23Signup.json.user.id;
+      createdUserIds.push(m23Bundle.id);
+
+      const m23PrivPkcs8 = await unwrapPrivateKeyWithKek(
+        m23Password,
+        b64uEncode(m23Bundle.kdfSalt),
+        b64uEncode(m23Bundle.encryptedPrivateKey),
+      );
+      const m23PrivKey = await subtle.importKey(
+        "pkcs8",
+        m23PrivPkcs8,
+        { name: "X25519" },
+        false,
+        ["deriveBits"],
+      );
+
+      // 31a: Transfer with require_fence_view=true, watermark_preview=true, require_attestation=true
+      const m23Init = await m23Jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 16,
+          ttl_seconds: 3600,
+          burn_after_view: false,
+          delivery_mode: "magic_link",
+          require_attestation: true,
+          watermark_preview: true,
+          require_fence_view: true,
+        }),
+      });
+      assert.equal(m23Init.status, 201);
+      const m23TxId = m23Init.json.transfer_uuid;
+      createdTransferIds.push(m23TxId);
+
+      const m23Mtk = webcrypto.getRandomValues(new Uint8Array(32));
+      const m23Keys = await deriveTransferKeys(m23Mtk, m23TxId);
+      const m23Plain = textEncoder.encode("m23-fence-secret");
+      const m23ChunkEnc = await encryptAesGcm(
+        m23Keys.payloadKey,
+        m23Plain,
+        buildChunkAad(m23TxId, 0, true),
+      );
+      const m23MetaEnc = await encryptAesGcm(
+        m23Keys.metadataKey,
+        textEncoder.encode(
+          JSON.stringify({
+            version: 1,
+            kind: "secret",
+            mimeType: "text/plain; charset=utf-8",
+            originalSizeBytes: m23Plain.byteLength,
+            chunkCount: 1,
+            chunkSizeBytes: 5 * 1024 * 1024,
+          }),
+        ),
+        textEncoder.encode(m23TxId),
+      );
+      assert.equal(
+        (
+          await fetch(m23Init.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: m23ChunkEnc,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m23Jar.req(`/api/transfers/${m23TxId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ encrypted_metadata: b64uEncode(m23MetaEnc) }),
+          })
+        ).status,
+        200,
+      );
+
+      // Reveal as unauthenticated recipient & confirm Fence View + sender_public_key + attest_token
+      const m23GuestJar = new ClientJar("198.51.100.232");
+      const m23Reveal = await m23GuestJar.req(`/api/transfers/${m23TxId}/reveal`, {
+        method: "POST",
+      });
+      assert.equal(m23Reveal.status, 200);
+      assert.equal(m23Reveal.json.require_fence_view, true);
+      assert.equal(m23Reveal.json.watermark_preview, true);
+      assert.ok(m23Reveal.json.sender_public_key);
+      assert.ok(m23Reveal.json.attest_token);
+
+      // Encrypt a synthetic PNG visual signature stamp to sender's X25519 key
+      const sampleSigPng = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+        0x49, 0x48, 0x44, 0x52, 0x01, 0x02, 0x03, 0x04,
+      ]);
+      const sigShaBuf = await subtle.digest("SHA-256", sampleSigPng);
+      const sigShaHex = Buffer.from(sigShaBuf).toString("hex");
+      const payloadShaBuf = await subtle.digest("SHA-256", m23Plain);
+      const payloadShaHex = Buffer.from(payloadShaBuf).toString("hex");
+
+      const ephKp = await subtle.generateKey({ name: "X25519" }, true, [
+        "deriveBits",
+      ]);
+      const ephPubRaw = new Uint8Array(
+        await subtle.exportKey("raw", ephKp.publicKey),
+      );
+      const senderPubCrypto = await subtle.importKey(
+        "raw",
+        b64uDecode(m23Reveal.json.sender_public_key),
+        { name: "X25519" },
+        false,
+        [],
+      );
+      const sharedBits = await subtle.deriveBits(
+        { name: "X25519", public: senderPubCrypto },
+        ephKp.privateKey,
+        256,
+      );
+      const sigHkdf = await subtle.importKey(
+        "raw",
+        new Uint8Array(sharedBits),
+        "HKDF",
+        false,
+        ["deriveKey"],
+      );
+      const sigAesKey = await subtle.deriveKey(
+        {
+          name: "HKDF",
+          hash: "SHA-256",
+          salt: textEncoder.encode(m23TxId),
+          info: textEncoder.encode("gateward-v1-attestation-sig"),
+        },
+        sigHkdf,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt"],
+      );
+      const sigAad = textEncoder.encode(
+        `gateward-v1-attestation-sig:${m23TxId}:${sigShaHex}`,
+      );
+      const encSigBytes = await encryptAesGcm(sigAesKey, sampleSigPng, sigAad);
+
+      const attestRes = await m23GuestJar.req(`/api/transfers/${m23TxId}/attest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attest_token: m23Reveal.json.attest_token,
+          payload_sha256_hex: payloadShaHex,
+          signer_label: "M23 Recipient",
+          signature_sha256_hex: sigShaHex,
+          signature_mode: "drawn",
+          signature_ephemeral_public_key: b64uEncode(ephPubRaw),
+          encrypted_signature: b64uEncode(encSigBytes),
+        }),
+      });
+      assert.equal(attestRes.status, 201);
+      assert.equal(
+        attestRes.json.attestation.receipt.signature_sha256_hex,
+        sigShaHex,
+      );
+      assert.equal(attestRes.json.attestation.receipt.signature_mode, "drawn");
+
+      // Offline Ed25519 CLI verification of stamped receipt
+      const m23TmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gateward-m23-"));
+      try {
+        const attPath = path.join(m23TmpDir, "attestation.json");
+        fs.writeFileSync(attPath, JSON.stringify(attestRes.json.attestation));
+        const cliAttOut = execFileSync(
+          process.execPath,
+          ["bin/gateward.mjs", "receipt", "verify", attPath],
+          { cwd: process.cwd(), encoding: "utf8" },
+        );
+        assert.ok(cliAttOut.includes("VALID Ed25519 receipt"));
+      } finally {
+        fs.rmSync(m23TmpDir, { recursive: true, force: true });
+      }
+
+      // Sender GET /attestation returns signature_envelopes["1"], decryptable in RAM & matching sigShaHex
+      const senderAttGet = await m23Jar.req(
+        `/api/transfers/${m23TxId}/attestation`,
+      );
+      assert.equal(senderAttGet.status, 200);
+      assert.ok(senderAttGet.json.signature_envelopes?.["1"]);
+      const env1 = senderAttGet.json.signature_envelopes["1"];
+      const decEphPub = await subtle.importKey(
+        "raw",
+        b64uDecode(env1.ephemeral_public_key),
+        { name: "X25519" },
+        false,
+        [],
+      );
+      const decShared = await subtle.deriveBits(
+        { name: "X25519", public: decEphPub },
+        m23PrivKey,
+        256,
+      );
+      const decHkdf = await subtle.importKey(
+        "raw",
+        new Uint8Array(decShared),
+        "HKDF",
+        false,
+        ["deriveKey"],
+      );
+      const decAesKey = await subtle.deriveKey(
+        {
+          name: "HKDF",
+          hash: "SHA-256",
+          salt: textEncoder.encode(m23TxId),
+          info: textEncoder.encode("gateward-v1-attestation-sig"),
+        },
+        decHkdf,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["decrypt"],
+      );
+      const decryptedSigPng = await decryptAesGcm(
+        decAesKey,
+        b64uDecode(env1.encrypted_signature),
+        sigAad,
+      );
+      assert.deepEqual(decryptedSigPng, sampleSigPng);
+
+      // ?download=1 must return clean signed JSON without ciphertext fields
+      const senderAttDl = await m23Jar.req(
+        `/api/transfers/${m23TxId}/attestation?download=1`,
+      );
+      assert.equal(senderAttDl.status, 200);
+      assert.equal(senderAttDl.json.signature_envelopes, undefined);
+
+      // 31b: Hash-only fallback (typed initials commitment without encrypted blob) succeeds
+      const m23Init2 = await m23Jar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 16,
+          ttl_seconds: 3600,
+          burn_after_view: false,
+          delivery_mode: "magic_link",
+          require_attestation: true,
+        }),
+      });
+      assert.equal(m23Init2.status, 201);
+      const m23TxId2 = m23Init2.json.transfer_uuid;
+      createdTransferIds.push(m23TxId2);
+      const m23Mtk2 = webcrypto.getRandomValues(new Uint8Array(32));
+      const m23Keys2 = await deriveTransferKeys(m23Mtk2, m23TxId2);
+      const m23ChunkEnc2 = await encryptAesGcm(
+        m23Keys2.payloadKey,
+        m23Plain,
+        buildChunkAad(m23TxId2, 0, true),
+      );
+      const m23MetaEnc2 = await encryptAesGcm(
+        m23Keys2.metadataKey,
+        textEncoder.encode(
+          JSON.stringify({
+            version: 1,
+            kind: "secret",
+            mimeType: "text/plain; charset=utf-8",
+            originalSizeBytes: m23Plain.byteLength,
+            chunkCount: 1,
+            chunkSizeBytes: 5 * 1024 * 1024,
+          }),
+        ),
+        textEncoder.encode(m23TxId2),
+      );
+      assert.equal(
+        (
+          await fetch(m23Init2.json.upload_urls[0], {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: m23ChunkEnc2,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await m23Jar.req(`/api/transfers/${m23TxId2}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ encrypted_metadata: b64uEncode(m23MetaEnc2) }),
+          })
+        ).status,
+        200,
+      );
+      const m23Reveal2 = await m23GuestJar.req(
+        `/api/transfers/${m23TxId2}/reveal`,
+        { method: "POST" },
+      );
+      assert.equal(m23Reveal2.status, 200);
+      assert.equal(m23Reveal2.json.require_fence_view, false);
+
+      const attestRes2 = await m23GuestJar.req(
+        `/api/transfers/${m23TxId2}/attest`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            attest_token: m23Reveal2.json.attest_token,
+            payload_sha256_hex: payloadShaHex,
+            signature_sha256_hex: sigShaHex,
+            signature_mode: "typed",
+          }),
+        },
+      );
+      assert.equal(attestRes2.status, 201);
+      assert.equal(attestRes2.json.attestation.receipt.signature_mode, "typed");
+      assert.equal(
+        attestRes2.json.attestation.receipt.signature_sha256_hex,
+        sigShaHex,
+      );
+
+      console.log(
+        "[31/31] M23 Hardened Viewing (Fence View) & Zero-Knowledge Visual Signature Stamps on Attestations passed",
       );
     }
 

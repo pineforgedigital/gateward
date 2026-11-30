@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
   decodeBase64Url,
+  decryptAttestationSignature,
   decryptRecipientAck,
   encodeBase64Url,
   encryptTransferLabel,
@@ -69,6 +70,31 @@ export function useTransferDetail({
   const [attestationsList, setAttestationsList] = useState<
     readonly SignedAttestationEnvelope[]
   >([]);
+  const [signatureEnvelopes, setSignatureEnvelopes] = useState<
+    Record<string, { ephemeral_public_key: string; encrypted_signature: string }>
+  >({});
+  const [decryptedSignaturesByStep, setDecryptedSignaturesByStep] = useState<
+    Record<number, { blob: Blob; blobUrl: string }>
+  >({});
+  const [signatureDecryptError, setSignatureDecryptError] = useState<
+    string | null
+  >(null);
+  const activeSignatureUrlsRef = useRef<Set<string>>(new Set());
+
+  const revokeAllSignatureUrls = useCallback(() => {
+    for (const url of activeSignatureUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    activeSignatureUrlsRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", revokeAllSignatureUrls);
+    return () => {
+      window.removeEventListener("pagehide", revokeAllSignatureUrls);
+      revokeAllSignatureUrls();
+    };
+  }, [revokeAllSignatureUrls]);
 
   useEffect(() => {
     const ack = item?.acknowledgement;
@@ -127,6 +153,109 @@ export function useTransferDetail({
     };
   }, [item, isUnlocked, getPrivateKey]);
 
+  useEffect(() => {
+    const transferId = item?.id;
+    const privKey = getPrivateKey();
+    revokeAllSignatureUrls();
+
+    let cancelled = false;
+    if (
+      !transferId ||
+      !isUnlocked ||
+      !privKey ||
+      attestationsList.length === 0 ||
+      Object.keys(signatureEnvelopes).length === 0
+    ) {
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          setDecryptedSignaturesByStep({});
+          setSignatureDecryptError(null);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    async function decryptAllStamps(
+      targetTransferId: string,
+      senderPrivKey: Uint8Array<ArrayBuffer>,
+    ) {
+      const nextMap: Record<number, { blob: Blob; blobUrl: string }> = {};
+      const createdInRun: string[] = [];
+      try {
+        for (let idx = 0; idx < attestationsList.length; idx++) {
+          const env = attestationsList[idx]!;
+          const stepNum = env.receipt.attestation_step ?? idx + 1;
+          const sigSha = env.receipt.signature_sha256_hex;
+          const sigEnv = signatureEnvelopes[String(stepNum)];
+          if (!sigSha || !sigEnv) continue;
+
+          let pngBytes: Uint8Array<ArrayBuffer> | null = null;
+          try {
+            pngBytes = await decryptAttestationSignature(
+              decodeBase64Url(sigEnv.ephemeral_public_key),
+              decodeBase64Url(sigEnv.encrypted_signature),
+              senderPrivKey,
+              targetTransferId,
+              sigSha,
+            );
+            const blob = new Blob([pngBytes], { type: "image/png" });
+            pngBytes.fill(0);
+            pngBytes = null;
+
+            if (cancelled) {
+              return;
+            }
+            const blobUrl = URL.createObjectURL(blob);
+            createdInRun.push(blobUrl);
+            activeSignatureUrlsRef.current.add(blobUrl);
+            nextMap[stepNum] = { blob, blobUrl };
+          } finally {
+            if (pngBytes) {
+              pngBytes.fill(0);
+            }
+          }
+        }
+
+        if (cancelled) {
+          for (const u of createdInRun) {
+            URL.revokeObjectURL(u);
+            activeSignatureUrlsRef.current.delete(u);
+          }
+          return;
+        }
+        setDecryptedSignaturesByStep(nextMap);
+        setSignatureDecryptError(null);
+      } catch {
+        for (const u of createdInRun) {
+          URL.revokeObjectURL(u);
+          activeSignatureUrlsRef.current.delete(u);
+        }
+        if (!cancelled) {
+          setDecryptedSignaturesByStep({});
+          setSignatureDecryptError(
+            "Unable to decrypt visual signature stamp with the active vault key.",
+          );
+        }
+      }
+    }
+
+    void decryptAllStamps(transferId, privKey);
+
+    return () => {
+      cancelled = true;
+      revokeAllSignatureUrls();
+    };
+  }, [
+    item,
+    isUnlocked,
+    getPrivateKey,
+    attestationsList,
+    signatureEnvelopes,
+    revokeAllSignatureUrls,
+  ]);
+
   const fetchTimeline = useCallback(async (transferId: string) => {
     setIsLoadingAudit(true);
     setAuditError(null);
@@ -147,11 +276,29 @@ export function useTransferDetail({
   }, []);
 
   useEffect(() => {
-    if (!item) return;
+    if (!item) {
+      revokeAllSignatureUrls();
+      void Promise.resolve().then(() => {
+        setAttestationsList([]);
+        setSignatureEnvelopes({});
+        setDecryptedSignaturesByStep({});
+        setSignatureDecryptError(null);
+      });
+      return;
+    }
 
     let cancelled = false;
     async function load() {
-      if (!item) return;
+      if (!item) {
+      revokeAllSignatureUrls();
+      void Promise.resolve().then(() => {
+        setAttestationsList([]);
+        setSignatureEnvelopes({});
+        setDecryptedSignaturesByStep({});
+        setSignatureDecryptError(null);
+      });
+      return;
+    }
       try {
         const res = await fetch(`/api/audit?transfer_id=${item.id}`);
         if (!res.ok) {
@@ -183,6 +330,9 @@ export function useTransferDetail({
         setConfirmBurn(false);
         setLabelError(null);
         setAttestationsList([]);
+        setSignatureEnvelopes({});
+        setDecryptedSignaturesByStep({});
+        setSignatureDecryptError(null);
       }
     });
     void load();
@@ -192,11 +342,16 @@ export function useTransferDetail({
           if (!res.ok) return null;
           return (await res.json()) as {
             attestations?: SignedAttestationEnvelope[];
+            signature_envelopes?: Record<
+              string,
+              { ephemeral_public_key: string; encrypted_signature: string }
+            >;
           };
         })
         .then((data) => {
           if (!cancelled && data && Array.isArray(data.attestations)) {
             setAttestationsList(data.attestations);
+            setSignatureEnvelopes(data.signature_envelopes ?? {});
           }
         })
         .catch(() => undefined);
@@ -205,7 +360,7 @@ export function useTransferDetail({
     return () => {
       cancelled = true;
     };
-  }, [item]);
+  }, [item, revokeAllSignatureUrls]);
 
   const canRevoke =
     item !== null &&
@@ -321,7 +476,16 @@ export function useTransferDetail({
   }
 
   async function handleDrawerBurn() {
-    if (!item) return;
+    if (!item) {
+      revokeAllSignatureUrls();
+      void Promise.resolve().then(() => {
+        setAttestationsList([]);
+        setSignatureEnvelopes({});
+        setDecryptedSignaturesByStep({});
+        setSignatureDecryptError(null);
+      });
+      return;
+    }
     await onBurnTransfer(item.id);
     setConfirmBurn(false);
     await fetchTimeline(item.id);
@@ -349,6 +513,8 @@ export function useTransferDetail({
     decryptedAck,
     ackDecryptError,
     attestationsList,
+    decryptedSignaturesByStep,
+    signatureDecryptError,
     canRevoke,
     fetchTimeline,
     openLabelEditor,

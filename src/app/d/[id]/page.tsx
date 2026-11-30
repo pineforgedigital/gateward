@@ -19,6 +19,7 @@ interface AvailabilityRow {
   download_count: number;
   available_at: Date | null;
   watermark_preview: boolean;
+  require_fence_view: boolean;
   delivery_mode: "magic_link" | "split_key_email";
   pin_salt: Buffer | null;
   pin_required: boolean;
@@ -43,6 +44,7 @@ export default async function RevealPage({
   let initialDownloadsRemaining: number | null = null;
   let initialAvailableAt: string | null = null;
   let initialWatermarkPreview = false;
+  let initialRequireFenceView = false;
   let initialDeliveryMode: "magic_link" | "split_key_email" = "magic_link";
   let initialPinRequired = false;
   let initialPinSalt: string | null = null;
@@ -58,6 +60,7 @@ export default async function RevealPage({
          t.download_count,
          t.available_at,
          t.watermark_preview,
+         t.require_fence_view,
          t.delivery_mode,
          t.pin_salt,
          (t.pin_verifier_hash IS NOT NULL AND t.pin_salt IS NOT NULL) AS pin_required,
@@ -86,6 +89,7 @@ export default async function RevealPage({
         ? row.available_at.toISOString()
         : null;
       initialWatermarkPreview = row.watermark_preview;
+      initialRequireFenceView = row.require_fence_view;
       initialDeliveryMode = row.delivery_mode;
       initialPinRequired = row.pin_required;
       initialPinSalt = row.pin_salt
@@ -115,6 +119,7 @@ export default async function RevealPage({
         initialDownloadsRemaining={initialDownloadsRemaining}
         initialAvailableAt={initialAvailableAt}
         initialWatermarkPreview={initialWatermarkPreview}
+        initialRequireFenceView={initialRequireFenceView}
         initialDeliveryMode={initialDeliveryMode}
         initialPinRequired={initialPinRequired}
         initialPinSalt={initialPinSalt}

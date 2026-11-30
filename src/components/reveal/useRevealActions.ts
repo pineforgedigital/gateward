@@ -32,6 +32,7 @@ interface UseRevealActionsParams {
   initialPinRequired: boolean;
   initialPinSalt: string | null;
   initialWatermarkPreview: boolean;
+  initialRequireFenceView: boolean;
   state: RevealViewState;
   setState: Dispatch<SetStateAction<RevealViewState>>;
   setEmbargoNowMs: Dispatch<SetStateAction<number>>;
@@ -50,6 +51,7 @@ export function useRevealActions({
   initialPinRequired,
   initialPinSalt,
   initialWatermarkPreview,
+  initialRequireFenceView,
   state,
   setState,
   setEmbargoNowMs,
@@ -341,6 +343,7 @@ export function useRevealActions({
             alreadySubmitted: Boolean(revealData.attestation_submitted),
             requiredCount: revealData.required_attestation_count ?? 1,
             initialAttestations: revealData.attestations ?? [],
+            senderPublicKey: revealData.sender_public_key ?? null,
           });
         }
         setState({
@@ -357,6 +360,9 @@ export function useRevealActions({
           downloadsRemaining,
           watermarkPreview: Boolean(
             revealData.watermark_preview ?? initialWatermarkPreview,
+          ),
+          requireFenceView: Boolean(
+            revealData.require_fence_view ?? initialRequireFenceView,
           ),
           revealedAtIso: new Date().toISOString(),
         });
@@ -449,6 +455,7 @@ export function useRevealActions({
             alreadySubmitted: Boolean(revealData.attestation_submitted),
             requiredCount: revealData.required_attestation_count ?? 1,
             initialAttestations: revealData.attestations ?? [],
+            senderPublicKey: revealData.sender_public_key ?? null,
           });
         }
         setState({
@@ -460,6 +467,9 @@ export function useRevealActions({
           downloadsRemaining,
           watermarkPreview: Boolean(
             revealData.watermark_preview ?? initialWatermarkPreview,
+          ),
+          requireFenceView: Boolean(
+            revealData.require_fence_view ?? initialRequireFenceView,
           ),
           revealedAtIso: new Date().toISOString(),
         });
@@ -486,6 +496,7 @@ export function useRevealActions({
             alreadySubmitted: Boolean(revealData.attestation_submitted),
             requiredCount: revealData.required_attestation_count ?? 1,
             initialAttestations: revealData.attestations ?? [],
+            senderPublicKey: revealData.sender_public_key ?? null,
           });
         }
 
@@ -506,6 +517,9 @@ export function useRevealActions({
           downloadsRemaining,
           watermarkPreview: Boolean(
             revealData.watermark_preview ?? initialWatermarkPreview,
+          ),
+          requireFenceView: Boolean(
+            revealData.require_fence_view ?? initialRequireFenceView,
           ),
           revealedAtIso: new Date().toISOString(),
         });

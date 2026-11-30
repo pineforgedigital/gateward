@@ -99,6 +99,7 @@ export const initTransferSchema = z
     require_attestation: z.boolean().default(false),
     required_attestation_count: z.number().int().min(1).max(5).default(1),
     watermark_preview: z.boolean().default(false),
+    require_fence_view: z.boolean().default(false),
     reminder_email: z.string().trim().max(320).nullable().optional(),
     reminder_offset_hours: z.number().int().nullable().optional(),
   })

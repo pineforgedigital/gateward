@@ -146,7 +146,7 @@ export function ReceiptVerifierTab() {
               ? receiptResult.roomId
                 ? `Verified room_id: ${receiptResult.roomId}`
                 : receiptResult.receiptType === "attestation"
-                  ? `Verified transfer_id: ${receiptResult.transferId ?? "n/a"} · sha256: ${receiptResult.payloadSha256Hex ?? "n/a"}`
+                  ? `Verified transfer_id: ${receiptResult.transferId ?? "n/a"} · sha256: ${receiptResult.payloadSha256Hex ?? "n/a"}${receiptResult.signatureSha256Hex ? ` · sig_sha256: ${receiptResult.signatureSha256Hex}` : ""}`
                   : `Verified transfer_id: ${receiptResult.transferId ?? "n/a"}`
               : receiptResult.reason}
           </span>

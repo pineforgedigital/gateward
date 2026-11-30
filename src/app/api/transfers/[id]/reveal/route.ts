@@ -48,6 +48,7 @@ interface LockedTransferRow {
   require_attestation: boolean;
   required_attestation_count: number;
   watermark_preview: boolean;
+  require_fence_view: boolean;
   attestation_count: number;
   attestation_submitted: boolean;
 }
@@ -160,6 +161,7 @@ export async function POST(
          t.require_attestation,
          t.required_attestation_count,
          t.watermark_preview,
+         t.require_fence_view,
          (
            SELECT COUNT(*)::int
            FROM transfer_attestations tat
@@ -569,6 +571,7 @@ export async function POST(
     required_attestation_count: outcome.row.required_attestation_count,
     attestation_count: outcome.existingAttestations.length,
     watermark_preview: outcome.row.watermark_preview,
+    require_fence_view: outcome.row.require_fence_view,
     attestation_submitted: outcome.row.attestation_submitted,
     attestations: outcome.existingAttestations,
     ...(outcome.row.require_attestation && !outcome.row.attestation_submitted

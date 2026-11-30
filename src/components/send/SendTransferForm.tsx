@@ -231,6 +231,7 @@ export function SendTransferForm({
               requireAttestation={form.requireAttestation}
               requiredAttestationCount={form.requiredAttestationCount}
               watermarkPreview={form.watermarkPreview}
+              requireFenceView={form.requireFenceView}
               policyEnforcesWatermark={form.policyEnforcesWatermark}
               policyEnforcesPin={form.policyEnforcesPin}
               policyForceBurn={form.policyForceBurn}
@@ -257,6 +258,7 @@ export function SendTransferForm({
                 form.handleRequiredAttestationCountChange
               }
               onWatermarkPreviewChange={form.setWatermarkPreview}
+              onRequireFenceViewChange={form.setRequireFenceView}
               onToggleMoreOptions={() =>
                 form.setShowMoreOptions((prev) => !prev)
               }

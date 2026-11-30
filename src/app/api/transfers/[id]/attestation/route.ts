@@ -1,4 +1,5 @@
 import { resolveAuthContext } from "@/lib/auth/context";
+import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import type { SignedAttestationEnvelope } from "@/lib/receipts/verify";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -7,9 +8,12 @@ import { transferIdSchema } from "@/lib/transfers/validation";
 export const dynamic = "force-dynamic";
 
 interface AttestationLookupRow {
+  sender_id: string | null;
   attestation_step: number;
   required_attestation_count: number;
   receipt_json: SignedAttestationEnvelope;
+  signature_ephemeral_public_key: Buffer | null;
+  encrypted_signature: Buffer | null;
 }
 
 export async function GET(
@@ -29,9 +33,12 @@ export async function GET(
 
   const res = await query<AttestationLookupRow>(
     `SELECT
+       t.sender_id,
        ta.attestation_step,
        t.required_attestation_count,
-       ta.receipt_json
+       ta.receipt_json,
+       ta.signature_ephemeral_public_key,
+       ta.encrypted_signature
      FROM transfer_attestations ta
      JOIN transfers t ON t.id = ta.transfer_id
      LEFT JOIN dropboxes d ON d.id = t.dropbox_id
@@ -96,10 +103,32 @@ export async function GET(
     });
   }
 
+  const signatureEnvelopes: Record<
+    string,
+    { ephemeral_public_key: string; encrypted_signature: string }
+  > = {};
+  for (const row of res.rows) {
+    if (
+      row.sender_id === session.user.id &&
+      row.signature_ephemeral_public_key &&
+      row.encrypted_signature
+    ) {
+      signatureEnvelopes[String(row.attestation_step)] = {
+        ephemeral_public_key: encodeBase64Url(
+          new Uint8Array(row.signature_ephemeral_public_key),
+        ),
+        encrypted_signature: encodeBase64Url(
+          new Uint8Array(row.encrypted_signature),
+        ),
+      };
+    }
+  }
+
   return jsonNoStore({
     ...selectedRow.receipt_json,
     required_attestation_count: selectedRow.required_attestation_count,
     completed_count: res.rows.length,
     attestations: res.rows.map((r) => r.receipt_json),
+    signature_envelopes: signatureEnvelopes,
   });
 }

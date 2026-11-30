@@ -108,6 +108,7 @@ export async function POST(request: Request): Promise<Response> {
     require_attestation = false,
     required_attestation_count = 1,
     watermark_preview = false,
+    require_fence_view = false,
     reminder_email = null,
     reminder_offset_hours = null,
   } = parsed.data;
@@ -325,6 +326,7 @@ export async function POST(request: Request): Promise<Response> {
            require_attestation,
            required_attestation_count,
            watermark_preview,
+           require_fence_view,
            reminder_email,
            reminder_offset_hours,
            status,
@@ -353,8 +355,9 @@ export async function POST(request: Request): Promise<Response> {
            $19,
            $20,
            $21,
+           $22,
            'pending',
-           NOW() + make_interval(secs => $22)
+           NOW() + make_interval(secs => $23)
          )
          RETURNING id, expires_at, available_at`,
         [
@@ -377,6 +380,7 @@ export async function POST(request: Request): Promise<Response> {
           require_attestation,
           require_attestation ? required_attestation_count : 1,
           watermark_preview,
+          require_fence_view,
           reminderConfig.email,
           reminderConfig.offsetHours,
           ttl_seconds,

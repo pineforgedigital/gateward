@@ -79,6 +79,7 @@ export interface SubmitTransferParams {
   requireAttestation: boolean;
   requiredAttestationCount: number;
   effectiveWatermarkPreview: boolean;
+  requireFenceView: boolean;
   reminderOffsetHours: "" | "6" | "24";
   reminderEmail: string;
   privateLabel: string;
@@ -545,6 +546,7 @@ export function useTransferSubmission() {
           ...(params.effectiveWatermarkPreview
             ? { watermark_preview: true }
             : {}),
+          ...(params.requireFenceView ? { require_fence_view: true } : {}),
           ...(params.reminderOffsetHours !== "" && params.reminderEmail.trim()
             ? {
                 reminder_offset_hours: Number(params.reminderOffsetHours),

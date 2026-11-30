@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  ATTESTATION_SIG_MAX_WIRE_BYTES,
+  ATTESTATION_SIG_MIN_WIRE_BYTES,
+  decodeBase64Url,
+  X25519_PUBLIC_KEY_BYTES,
+} from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
@@ -17,26 +23,103 @@ import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
 
 export const dynamic = "force-dynamic";
 
-const submitAttestationSchema = z.object({
-  attest_token: z.string().trim().min(16).max(256),
-  payload_sha256_hex: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(
-      /^[0-9a-f]{64}$/,
-      "payload_sha256_hex must be a 64-character lowercase SHA-256 hex digest.",
-    ),
-  signer_label: z
-    .string()
-    .trim()
-    .max(80, "Signer label must be 80 characters or fewer.")
-    .refine(
-      (v) => !/[\u0000-\u001F\u007F]/.test(v),
-      "Signer label contains invalid control characters.",
-    )
-    .optional(),
-});
+const submitAttestationSchema = z
+  .object({
+    attest_token: z.string().trim().min(16).max(256),
+    payload_sha256_hex: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[0-9a-f]{64}$/,
+        "payload_sha256_hex must be a 64-character lowercase SHA-256 hex digest.",
+      ),
+    signer_label: z
+      .string()
+      .trim()
+      .max(80, "Signer label must be 80 characters or fewer.")
+      .refine(
+        (v) => !/[\u0000-\u001F\u007F]/.test(v),
+        "Signer label contains invalid control characters.",
+      )
+      .optional(),
+    signature_sha256_hex: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[0-9a-f]{64}$/,
+        "signature_sha256_hex must be a 64-character lowercase SHA-256 hex digest.",
+      )
+      .optional(),
+    signature_mode: z.enum(["drawn", "typed"]).optional(),
+    signature_ephemeral_public_key: z
+      .string()
+      .regex(
+        /^[A-Za-z0-9_-]+$/,
+        "signature_ephemeral_public_key must be an unpadded Base64URL string.",
+      )
+      .refine((value) => {
+        try {
+          return decodeBase64Url(value).byteLength === X25519_PUBLIC_KEY_BYTES;
+        } catch {
+          return false;
+        }
+      }, `signature_ephemeral_public_key must decode to ${X25519_PUBLIC_KEY_BYTES} bytes.`)
+      .optional(),
+    encrypted_signature: z
+      .string()
+      .regex(
+        /^[A-Za-z0-9_-]+$/,
+        "encrypted_signature must be an unpadded Base64URL string.",
+      )
+      .refine((value) => {
+        try {
+          const len = decodeBase64Url(value).byteLength;
+          return (
+            len >= ATTESTATION_SIG_MIN_WIRE_BYTES &&
+            len <= ATTESTATION_SIG_MAX_WIRE_BYTES
+          );
+        } catch {
+          return false;
+        }
+      }, `encrypted_signature must decode to between ${ATTESTATION_SIG_MIN_WIRE_BYTES} and ${ATTESTATION_SIG_MAX_WIRE_BYTES} bytes.`)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const hasSigSha = data.signature_sha256_hex !== undefined;
+    const hasSigMode = data.signature_mode !== undefined;
+    if (hasSigSha !== hasSigMode) {
+      ctx.addIssue({
+        code: "custom",
+        path: [hasSigSha ? "signature_mode" : "signature_sha256_hex"],
+        message:
+          "signature_sha256_hex and signature_mode must both be provided or both omitted.",
+      });
+    }
+
+    const hasEphPub = data.signature_ephemeral_public_key !== undefined;
+    const hasEncSig = data.encrypted_signature !== undefined;
+    if (hasEphPub !== hasEncSig) {
+      ctx.addIssue({
+        code: "custom",
+        path: [
+          hasEphPub ? "encrypted_signature" : "signature_ephemeral_public_key",
+        ],
+        message:
+          "signature_ephemeral_public_key and encrypted_signature must both be provided or both omitted.",
+      });
+    }
+
+    if ((hasEphPub || hasEncSig) && !hasSigSha) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["signature_sha256_hex"],
+        message:
+          "signature_sha256_hex is required when submitting an encrypted visual signature.",
+      });
+    }
+  });
 
 interface LockedTransferAttestRow {
   id: string;
@@ -100,6 +183,14 @@ export async function POST(
     parsed.data.signer_label && parsed.data.signer_label.length > 0
       ? parsed.data.signer_label
       : null;
+  const sigShaHex = parsed.data.signature_sha256_hex ?? null;
+  const sigMode = parsed.data.signature_mode ?? null;
+  const sigEphPubBuffer = parsed.data.signature_ephemeral_public_key
+    ? Buffer.from(decodeBase64Url(parsed.data.signature_ephemeral_public_key))
+    : null;
+  const encryptedSigBuffer = parsed.data.encrypted_signature
+    ? Buffer.from(decodeBase64Url(parsed.data.encrypted_signature))
+    : null;
   const ipHash = hashClientIp(request);
 
   const outcome = await withTransaction(async (client) => {
@@ -216,6 +307,9 @@ export async function POST(
       attestation_step: nextStep,
       required_attestation_count: requiredCount,
       previous_attestation_hash: previousHash,
+      ...(sigShaHex && sigMode
+        ? { signature_sha256_hex: sigShaHex, signature_mode: sigMode }
+        : {}),
     });
 
     const inserted = await client.query<ExistingAttestationRow>(
@@ -226,13 +320,17 @@ export async function POST(
          payload_sha256_hex,
          statement_text,
          signer_label,
+         signature_sha256_hex,
+         signature_mode,
+         signature_ephemeral_public_key,
+         encrypted_signature,
          attested_at,
          receipt_json,
          signature_b64u,
          key_id,
          ip_hash
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15)
        RETURNING attestation_step, payload_sha256_hex, receipt_json, attested_at`,
       [
         transfer.id,
@@ -241,6 +339,10 @@ export async function POST(
         parsed.data.payload_sha256_hex,
         STANDARD_ATTESTATION_STATEMENT,
         normalizedSigner,
+        sigShaHex,
+        sigMode,
+        sigEphPubBuffer,
+        encryptedSigBuffer,
         attestedAtIso,
         JSON.stringify(signedEnvelope),
         signedEnvelope.signature,

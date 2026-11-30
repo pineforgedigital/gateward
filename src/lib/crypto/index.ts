@@ -80,6 +80,20 @@ export {
 } from "./attestation";
 
 export {
+  ATTESTATION_SIG_AAD_PREFIX,
+  ATTESTATION_SIG_MAX_PNG_BYTES,
+  ATTESTATION_SIG_MAX_WIRE_BYTES,
+  ATTESTATION_SIG_MIN_PNG_BYTES,
+  ATTESTATION_SIG_MIN_WIRE_BYTES,
+  buildAttestationSignatureAad,
+  decryptAttestationSignature,
+  type DeterministicAttestationSigOptions,
+  type EncryptedAttestationSignature,
+  encryptAttestationSignature,
+  HKDF_INFO_ATTESTATION_SIG,
+} from "./attestation-signature";
+
+export {
   buildChunkAad,
   calculateChunkCount,
   type ChunkByteSource,

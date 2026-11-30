@@ -2,20 +2,20 @@
 
 - **Document:** `05-DATABASE-API.md`
 - **Version:** 2.0
-- **Database:** PostgreSQL 18 (`src/lib/db/schema.sql`, `migrations/0001`–`0021`)
+- **Database:** PostgreSQL 18 (`src/lib/db/schema.sql`, `migrations/0001`–`0022`)
 - **Wire Protocol Source of Truth:** [`docs/PROTOCOL.md`](PROTOCOL.md)
-- **Scope:** Migration history (`0001`–`0021`), catalog of all 42 relational tables, all 121 REST API endpoints, standard status/cache semantics, and all 32 rate-limit policies.
+- **Scope:** Migration history (`0001`–`0022`), catalog of all 42 relational tables, all 121 REST API endpoints, standard status/cache semantics, and all 32 rate-limit policies.
 
 ---
 
 ## 1. Zero-Knowledge & Idempotency Rules
 
-1. **Zero-Knowledge Boundary:** PostgreSQL stores only opaque ciphertexts (`encrypted_metadata`, `wrapped_mtk`, `encrypted_sender_label`, `encrypted_matter_meta`, `encrypted_room_meta`, `encrypted_note`), public keys, Argon2id/SHA-256 verifiers, and HMAC-salted IP hashes (`IP_HASH_PEPPER`). Plaintext filenames, secrets, matter titles, and decryption keys are **never** stored.
-2. **Schema Parity:** Every migration in `migrations/` (`0001`–`0021`) is idempotent and synced verbatim into `src/lib/db/schema.sql`. Run `npm run db:migrate` twice after any schema change to verify idempotency.
+1. **Zero-Knowledge Boundary:** PostgreSQL stores only opaque ciphertexts (`encrypted_metadata`, `wrapped_mtk`, `encrypted_sender_label`, `encrypted_matter_meta`, `encrypted_room_meta`, `encrypted_note`, `encrypted_signature`), public keys, Argon2id/SHA-256 verifiers, and HMAC-salted IP hashes (`IP_HASH_PEPPER`). Plaintext filenames, secrets, matter titles, visual signatures, and decryption keys are **never** stored.
+2. **Schema Parity:** Every migration in `migrations/` (`0001`–`0022`) is idempotent and synced verbatim into `src/lib/db/schema.sql`. Run `npm run db:migrate` twice after any schema change to verify idempotency.
 
 ---
 
-## 2. Migration History (`0001`–`0021`)
+## 2. Migration History (`0001`–`0022`)
 
 | Migration | Milestone / Capability Added |
 | :--- | :--- |
@@ -40,6 +40,7 @@
 | `0019_privacy_tools.sql` | `watermark_preview` flags on `transfers`, `request_templates`, and `enforce_watermark_preview` on `org_policies`. |
 | `0020_compliance_and_multi_attestation.sql` | Sequential multi-party attestations (`1..5` steps, `previous_attestation_hash`) and `compliance.pack_exported` governance event. |
 | `0021_smart_intake_auto_chase.sql` | Per-slot `instructions`, `accepted_extensions`, `strict_extensions`, local `rename_pattern`, `dropbox_reminder_schedules`, `dropboxes` chase lifecycle controls (`chase_enabled`, `chase_paused_at`, `chase_cancelled_at`, `(48, 24, 6, 4)` offset check), and `dropbox.chase_updated` governance event. |
+| `0022_hardened_viewing_and_signature_stamps.sql` | Added `transfers.require_fence_view` (`BOOLEAN DEFAULT FALSE`) and optional visual signature stamp commitment + sender-encrypted PNG envelope columns on `transfer_attestations` (`signature_sha256_hex`, `signature_mode`, `signature_ephemeral_public_key`, `encrypted_signature`). |
 
 ---
 
@@ -49,7 +50,7 @@
 | :--- | :--- | :--- |
 | **Identity, Auth & Keys** | `users`, `user_keys`, `passkeys`, `sessions`, `webauthn_challenges`, `recovery_challenges`, `password_reset_tokens`, `email_change_tokens` | Argon2id password/PIN verifiers, X25519 public keys, wrapped private keys, monotonic `user_keys` (`active` / `decrypt_only` / `retired`), opaque SHA-256 session tokens, 30-min single-use lifecycle tokens. |
 | **Organizations & Multi-Tenancy** | `organizations`, `organization_members`, `org_policies`, `org_storage_configs`, `org_custom_domains` | RBAC (`owner`/`admin`/`member`), portal branding (`/p/[slug]`), security policy ceilings, AES-GCM envelope-encrypted BYOS credentials, DNS TXT verified hostnames. |
-| **Transfers & Dropboxes** | `dropboxes`, `dropbox_checklist_slots`, `dropbox_reminder_schedules`, `transfers`, `transfer_chunks`, `transfer_key_envelopes`, `quorum_ceremonies`, `quorum_ceremony_approvals`, `transfer_otps`, `transfer_acknowledgements`, `transfer_attestations`, `contacts` | 5 MiB chunk manifests, `KeyB` transient `server_key_share`, team/Shamir `share_index` envelopes, OTP hashes, one-shot X25519 acks, chained Ed25519 attestations (`1..5`), checklist slot instructions/format hints/review state, and multi-checkpoint Auto-Chase reminder schedules (`pending`/`sent`/`cancelled`/`suppressed`). |
+| **Transfers & Dropboxes** | `dropboxes`, `dropbox_checklist_slots`, `dropbox_reminder_schedules`, `transfers`, `transfer_chunks`, `transfer_key_envelopes`, `quorum_ceremonies`, `quorum_ceremony_approvals`, `transfer_otps`, `transfer_acknowledgements`, `transfer_attestations`, `contacts` | 5 MiB chunk manifests, `KeyB` transient `server_key_share`, team/Shamir `share_index` envelopes, OTP hashes, one-shot X25519 acks, chained Ed25519 attestations (`1..5`) with optional sender-encrypted visual signature stamps (`gateward-v1-attestation-sig`), `require_fence_view` preview flag, checklist slot instructions/format hints/review state, and multi-checkpoint Auto-Chase reminder schedules (`pending`/`sent`/`cancelled`/`suppressed`). |
 | **Exchange Rooms** | `exchange_rooms`, `room_key_envelopes`, `room_items`, `room_item_chunks` | Bi-directional `/r/[id]` rooms (`active`/`burned`/`expired`), Argon2id `access_verifier_hash`, 5-strike PIN lockout, host/team X25519 envelopes, per-item chunk manifests. |
 | **Matters, Templates & Bulk** | `matters`, `matter_key_envelopes`, `request_templates`, `dispatch_batches` | Encrypted client matter folders with cascade burn, reusable policy-clamped send/dropbox/room templates, and CSV bulk dispatch containers (`1..50` recipients). |
 | **Audit, Developer, Billing & Ops** | `audit_events`, `governance_audit_events`, `api_keys`, `webhooks`, `webhook_deliveries`, `background_jobs`, `billing_webhook_events`, `rate_limits`, `pow_consumed_nonces` | Dual SHA-256 hash chains, `gw_live_` SHA-256 key hashes, SSRF-guarded webhook outbox, `FOR UPDATE SKIP LOCKED` job queue, Stripe event idempotency, sliding-window rate limits, single-use PoW nonces. |

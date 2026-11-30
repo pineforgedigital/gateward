@@ -35,6 +35,7 @@ interface SendSecurityPolicyCardProps {
   requireAttestation: boolean;
   requiredAttestationCount?: number;
   watermarkPreview?: boolean;
+  requireFenceView?: boolean;
   policyEnforcesWatermark?: boolean;
   policyEnforcesPin?: boolean;
   policyForceBurn?: boolean;
@@ -53,6 +54,7 @@ interface SendSecurityPolicyCardProps {
   onRequireAttestationChange: (enabled: boolean) => void;
   onRequiredAttestationCountChange?: (count: number) => void;
   onWatermarkPreviewChange?: (enabled: boolean) => void;
+  onRequireFenceViewChange?: (enabled: boolean) => void;
   onToggleMoreOptions: () => void;
   onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
   onReminderEmailChange: (value: string) => void;
@@ -76,6 +78,7 @@ export function SendSecurityPolicyCard({
   requireAttestation,
   requiredAttestationCount = 1,
   watermarkPreview = false,
+  requireFenceView = false,
   policyEnforcesWatermark = false,
   policyEnforcesPin = false,
   policyForceBurn = false,
@@ -94,6 +97,7 @@ export function SendSecurityPolicyCard({
   onRequireAttestationChange,
   onRequiredAttestationCountChange,
   onWatermarkPreviewChange,
+  onRequireFenceViewChange,
   onToggleMoreOptions,
   onReminderOffsetHoursChange,
   onReminderEmailChange,
@@ -126,6 +130,9 @@ export function SendSecurityPolicyCard({
     }
     if (effectiveWatermark) {
       activeChips.push("Watermark preview");
+    }
+    if (requireFenceView) {
+      activeChips.push("Fence View");
     }
     if (reminderOffsetHours !== "") {
       activeChips.push(`Unviewed reminder (${reminderOffsetHours}h)`);
@@ -511,6 +518,19 @@ export function SendSecurityPolicyCard({
                         ? "Required by organization security policy."
                         : "Displays a faint viewer watermark across in-browser previews."
                     }
+                  />
+                </div>
+              )}
+
+              {onRequireFenceViewChange && (
+                <div className="border-t border-border pt-4">
+                  <Switch
+                    id="transfer-fence-view-switch"
+                    checked={requireFenceView}
+                    disabled={isSubmitting}
+                    onCheckedChange={onRequireFenceViewChange}
+                    label="Fence View focus curtain"
+                    description="Reveals only a movable reading band on screen and masks previews automatically if the viewer switches windows. Deterrent against shoulder-surfing and casual screenshots."
                   />
                 </div>
               )}

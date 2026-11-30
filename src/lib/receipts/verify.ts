@@ -50,6 +50,8 @@ export interface TransferAttestationReceipt {
   readonly attestation_step?: number;
   readonly required_attestation_count?: number;
   readonly previous_attestation_hash?: string | null;
+  readonly signature_sha256_hex?: string;
+  readonly signature_mode?: "drawn" | "typed";
 }
 
 export type AnyShreddingReceipt =
@@ -88,6 +90,8 @@ export interface ReceiptVerificationResult {
   readonly transferId?: string;
   readonly roomId?: string;
   readonly payloadSha256Hex?: string;
+  readonly signatureSha256Hex?: string;
+  readonly signatureMode?: "drawn" | "typed";
   readonly attestedAt?: string;
   readonly receiptType?: "transfer" | "room" | "attestation";
 }
@@ -198,6 +202,19 @@ export async function verifySignedReceipt(
     receiptType === "attestation" && "payload_sha256_hex" in obj.receipt
       ? obj.receipt.payload_sha256_hex
       : undefined;
+  const signatureSha256Hex =
+    receiptType === "attestation" &&
+    "signature_sha256_hex" in obj.receipt &&
+    typeof obj.receipt.signature_sha256_hex === "string"
+      ? obj.receipt.signature_sha256_hex
+      : undefined;
+  const signatureMode =
+    receiptType === "attestation" &&
+    "signature_mode" in obj.receipt &&
+    (obj.receipt.signature_mode === "drawn" ||
+      obj.receipt.signature_mode === "typed")
+      ? obj.receipt.signature_mode
+      : undefined;
   const attestedAt =
     receiptType === "attestation" && "attested_at" in obj.receipt
       ? obj.receipt.attested_at
@@ -275,6 +292,8 @@ export async function verifySignedReceipt(
       ...(targetTransferId ? { transferId: targetTransferId } : {}),
       ...(targetRoomId ? { roomId: targetRoomId } : {}),
       ...(payloadSha256Hex ? { payloadSha256Hex } : {}),
+      ...(signatureSha256Hex ? { signatureSha256Hex } : {}),
+      ...(signatureMode ? { signatureMode } : {}),
       ...(attestedAt ? { attestedAt } : {}),
       receiptType,
     };

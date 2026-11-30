@@ -186,6 +186,23 @@ Encrypted with `AES-256-GCM(key = metadataKey, aad = UTF8(transferUuid))`:
   ```
   where `receipt` includes `version: "gateward-receipt-v1"`, `transfer_id`, `direction`, `status`, `created_at`, `revealed_at`, `burned_at`, `storage_purged_at`, `chunk_count`, `envelopes_purged`, `audit_event_hashes`, `issued_at`, and `key_id`.
 - Envelope fields: `{ receipt, algorithm: "Ed25519", key_id, public_key, signature }` with `public_key` (`32B`) and `signature` (`64B`) encoded as unpadded Base64URL.
+- **Recipient Attestation Certificates (`gateward-attestation-v1`):**
+  - Signed over `"gateward-attestation-v1\n" + canonicalJsonStringify(receipt)` with `version: "gateward-attestation-v1"`, `transfer_id`, `payload_sha256_hex`, `statement_text`, `signer_label`, `attested_at`, `issued_at`, `key_id`, plus optional sequential chain fields (`attestation_step`, `required_attestation_count`, `previous_attestation_hash`).
+  - Optional visual signature stamp commitment fields (`signature_sha256_hex`: 64-char lowercase hex SHA-256 of the flattened PNG stamp; `signature_mode`: `"drawn" | "typed"`) are included **only** when the recipient attaches a visual stamp and omitted otherwise so legacy receipts remain byte-compatible.
+
+---
+
+## 10a. Encrypted Visual Attestation Signature Stamps (`gateward-v1-attestation-sig`)
+
+- Optional flattened Canvas 2D PNG signature/initials stamp (`8..65,536` bytes) encrypted client-side by the recipient to the sender's `X25519` public key (`sender_public_key`) before `POST /api/transfers/[id]/attest` (gracefully falling back to hash-only commitment `signature_sha256_hex` + `signature_mode` if `sender_public_key` is unavailable).
+- **Key derivation:**
+  1. Recipient generates fresh ephemeral `X25519` keypair `(ephPub, ephPriv)`.
+  2. `sharedSecret = X25519(ephPriv, senderPublicKey)` (`32` bytes).
+  3. `sigKey = HKDF-SHA-256(IKM = sharedSecret, salt = UTF8(transferUuid), info = UTF8("gateward-v1-attestation-sig"), length = 256 bits)`.
+- **Encryption:**
+  - `aad = UTF8("gateward-v1-attestation-sig:" + transferUuid + ":" + signatureSha256Hex)`
+  - `encrypted_signature = AES-256-GCM(key = sigKey, iv = 12B random, plaintext = pngBytes, aad = aad)` (`36..65,564` wire bytes).
+- **Sender Inspection:** `GET /api/transfers/[id]/attestation` returns `signature_envelopes` only to the authenticated transfer sender (omitted from `?download=1` public JSON receipts); the sender decrypts in RAM and verifies `SHA-256(decryptedPng) === receipt.signature_sha256_hex`.
 
 ---
 

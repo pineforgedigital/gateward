@@ -20,6 +20,7 @@ export type RevealViewState =
       maxDownloads: number | null;
       downloadsRemaining: number | null;
       watermarkPreview: boolean;
+      requireFenceView: boolean;
       revealedAtIso: string;
     }
   | {
@@ -35,6 +36,7 @@ export type RevealViewState =
       maxDownloads: number | null;
       downloadsRemaining: number | null;
       watermarkPreview: boolean;
+      requireFenceView: boolean;
       revealedAtIso: string;
     }
   | { kind: "error"; message: string };
@@ -78,6 +80,7 @@ export interface RevealApiResponse {
     signature: string;
   }>;
   watermark_preview?: boolean;
+  require_fence_view?: boolean;
   expires_at: string;
   download_urls: string[];
 }

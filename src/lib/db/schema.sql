@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS transfers (
     required_attestation_count >= 1 AND required_attestation_count <= 5
   ),
   watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
+  require_fence_view BOOLEAN NOT NULL DEFAULT FALSE,
   reminder_email TEXT,
   reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (6, 24)),
   reminder_sent_at TIMESTAMPTZ,
@@ -237,6 +238,10 @@ CREATE TABLE IF NOT EXISTS transfer_attestations (
   payload_sha256_hex CHAR(64) NOT NULL,
   statement_text TEXT NOT NULL,
   signer_label TEXT,
+  signature_sha256_hex CHAR(64),
+  signature_mode TEXT CHECK (signature_mode IS NULL OR signature_mode IN ('drawn', 'typed')),
+  signature_ephemeral_public_key BYTEA,
+  encrypted_signature BYTEA,
   attested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   receipt_json JSONB NOT NULL,
   signature_b64u TEXT NOT NULL,

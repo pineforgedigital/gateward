@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { AlertBanner, Button, Modal } from "@/components/ui";
 import { formatBytes } from "@/lib/transfers/format";
+import { flattenPagesToRedactedPdf } from "@/lib/privacy/pdf-writer";
 import { isRedactableImageFile } from "@/lib/privacy/redact-image";
 import { ImageRedactionModal } from "@/components/shared/ImageRedactionModal";
 
@@ -35,6 +36,7 @@ export function DocumentCaptureModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [redactingPageId, setRedactingPageId] = useState<string | null>(null);
   const [redactedIds, setRedactedIds] = useState<ReadonlyArray<string>>([]);
+  const [isCombiningPdf, setIsCombiningPdf] = useState(false);
   const pagesRef = useRef<StagedPage[]>([]);
 
   useEffect(() => {
@@ -119,11 +121,36 @@ export function DocumentCaptureModal({
   }
 
   function handleConfirm() {
-    if (pages.length === 0) return;
+    if (pages.length === 0 || isCombiningPdf) return;
     const files = pages.map((p) => p.file);
     clearAndClose();
     onConfirmFiles(files);
   }
+
+  async function handleCombineAsPdf() {
+    if (pages.length === 0 || isCombiningPdf) return;
+    setIsCombiningPdf(true);
+    setErrorMsg(null);
+    try {
+      const pdfFile = await flattenPagesToRedactedPdf(
+        pages.map((p) => ({ file: p.file, boxes: [] })),
+        "scanned-document.pdf",
+      );
+      clearAndClose();
+      onConfirmFiles([pdfFile]);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Failed to combine captured pages into PDF.",
+      );
+    } finally {
+      setIsCombiningPdf(false);
+    }
+  }
+
+  const allPagesAreRedactableImages =
+    pages.length >= 1 && pages.every((p) => isRedactableImageFile(p.file));
 
   const totalBytes = pages.reduce((sum, p) => sum + p.file.size, 0);
   const activeRedactionPage =
@@ -154,7 +181,8 @@ export function DocumentCaptureModal({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={clearAndClose}
+      onClose={() => !isCombiningPdf && clearAndClose()}
+      preventClose={isCombiningPdf}
       eyebrow="Mobile document capture"
       title={title}
       description={description}
@@ -165,14 +193,31 @@ export function DocumentCaptureModal({
             {pages.length} page{pages.length === 1 ? "" : "s"} staged ·{" "}
             {formatBytes(totalBytes)}
           </span>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" onClick={clearAndClose}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isCombiningPdf}
+              onClick={clearAndClose}
+            >
               Cancel
             </Button>
+            {allPagesAreRedactableImages && (
+              <Button
+                type="button"
+                variant="outline"
+                loading={isCombiningPdf}
+                loadingLabel="Combining PDF..."
+                disabled={pages.length === 0 || isCombiningPdf}
+                onClick={() => void handleCombineAsPdf()}
+              >
+                Combine as single PDF
+              </Button>
+            )}
             <Button
               type="button"
               variant="primary"
-              disabled={pages.length === 0}
+              disabled={pages.length === 0 || isCombiningPdf}
               onClick={handleConfirm}
             >
               Attach {pages.length || ""} page{pages.length === 1 ? "" : "s"}
