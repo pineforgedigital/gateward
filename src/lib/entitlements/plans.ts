@@ -7,6 +7,7 @@ export interface PlanLimits {
   readonly displayName: string;
   readonly monthlyPriceUsd: number;
   readonly annualMonthlyPriceUsd: number;
+  readonly extraSeatMonthlyPriceUsd: number | null;
   readonly maxTransferSizeBytes: number;
   readonly maxActiveTransfers: number | null;
   readonly maxTtlSeconds: number;
@@ -30,11 +31,12 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     displayName: "Free",
     monthlyPriceUsd: 0,
     annualMonthlyPriceUsd: 0,
-    maxTransferSizeBytes: 100 * 1024 * 1024, // 100 MiB
+    extraSeatMonthlyPriceUsd: null,
+    maxTransferSizeBytes: 100 * 1024 * 1024, // 100 MB
     maxActiveTransfers: 5,
-    maxTtlSeconds: 86_400, // 24 hours (Burn After View allows up to 7d unopened)
-    maxActiveDropboxes: 1,
-    maxActiveRooms: 1,
+    maxTtlSeconds: 604_800, // 7 days
+    maxActiveDropboxes: 2,
+    maxActiveRooms: 2,
     maxActiveMatters: 3,
     maxTemplates: 3,
     maxRoomItems: 25,
@@ -49,11 +51,12 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
   pro: {
     tier: "pro",
     displayName: "Pro",
-    monthlyPriceUsd: 15,
-    annualMonthlyPriceUsd: 12,
-    maxTransferSizeBytes: 5 * 1024 * 1024 * 1024, // 5 GiB
+    monthlyPriceUsd: 12,
+    annualMonthlyPriceUsd: 10,
+    extraSeatMonthlyPriceUsd: null,
+    maxTransferSizeBytes: 2 * 1024 * 1024 * 1024, // 2 GB
     maxActiveTransfers: null,
-    maxTtlSeconds: 604_800, // 7 days
+    maxTtlSeconds: 2_592_000, // 30 days
     maxActiveDropboxes: null,
     maxActiveRooms: null,
     maxActiveMatters: null,
@@ -70,11 +73,12 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
   team: {
     tier: "team",
     displayName: "Team",
-    monthlyPriceUsd: 39,
-    annualMonthlyPriceUsd: 32,
-    maxTransferSizeBytes: 10 * 1024 * 1024 * 1024, // 10 GiB
+    monthlyPriceUsd: 29,
+    annualMonthlyPriceUsd: 29,
+    extraSeatMonthlyPriceUsd: 9,
+    maxTransferSizeBytes: 5 * 1024 * 1024 * 1024, // 5 GB
     maxActiveTransfers: null,
-    maxTtlSeconds: 604_800, // 7 days
+    maxTtlSeconds: 2_592_000, // 30 days
     maxActiveDropboxes: null,
     maxActiveRooms: null,
     maxActiveMatters: null,
@@ -86,7 +90,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanTier, PlanLimits>> = {
     maxReminderCheckpoints: 3,
     customBranding: true,
     auditExport: true,
-    teamSeatAllowance: 10,
+    teamSeatAllowance: 3,
   },
 };
 

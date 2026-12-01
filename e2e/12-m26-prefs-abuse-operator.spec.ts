@@ -57,7 +57,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     await page.goto("/app/send");
     await page.locator("#secret-textarea").fill("M26-Abuse-Takedown-Payload");
     await page
-      .getByRole("button", { name: /Encrypt & create private link/i })
+      .getByRole("button", { name: /Create private link/i })
       .click();
 
     const linkOutput = page.locator("#magic-link-output");

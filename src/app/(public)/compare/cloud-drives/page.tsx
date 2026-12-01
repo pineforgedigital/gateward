@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Gateward vs. Google Drive & Dropbox — Honest Comparison",
     description:
-      "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and client dropboxes.",
+      "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and File Requests.",
     type: "website",
   },
 };
@@ -36,7 +36,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Forgotten public link risk",
     drives: "Shared folders often stay public indefinitely unless manually audited",
-    gateward: "Mandatory countdown timer (1 open or 1 hour to 7 days max)",
+    gateward: "Mandatory countdown timer (1 open or 1 hour up to 7d Free / 30d Pro & Team)",
   },
   {
     dimension: "Collecting files from external clients",
@@ -165,9 +165,9 @@ export default async function CompareCloudDrivesPage() {
         description="Switch client handoffs to zero-login transfers that delete themselves on schedule."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
-          label: session ? "Open Dropboxes" : "Get started free",
+          label: session ? "Open File Requests" : "Get started free",
         }}
-        secondaryCta={{ href: "/product/dropboxes", label: "Explore Dropboxes" }}
+        secondaryCta={{ href: "/product/dropboxes", label: "Explore File Requests" }}
       />
     </div>
   );

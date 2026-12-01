@@ -10,6 +10,7 @@ import {
   createDropboxSchema,
   DEFAULT_DROPBOX_MAX_SIZE_BYTES,
   DEFAULT_DROPBOX_MAX_SUBMISSIONS,
+  DEFAULT_DROPBOX_TTL_SECONDS,
   dropboxCompleteSchema,
   dropboxInitSchema,
   dropboxIntakeSchema,
@@ -25,12 +26,12 @@ import {
 } from "@/lib/transfers/validation";
 
 describe("Dropbox validation schemas & status", () => {
-  it("applies defaults and 7-day TTL ceiling on dropbox creation", () => {
+  it("applies 7-day default and 30-day TTL ceiling on dropbox creation", () => {
     const parsed = createDropboxSchema.parse({ title: "Q4 Tax Docs" });
     expect(parsed.title).toBe("Q4 Tax Docs");
     expect(parsed.max_size_bytes).toBe(DEFAULT_DROPBOX_MAX_SIZE_BYTES);
     expect(parsed.max_submissions).toBe(DEFAULT_DROPBOX_MAX_SUBMISSIONS);
-    expect(parsed.ttl_seconds).toBe(MAX_TTL_SECONDS);
+    expect(parsed.ttl_seconds).toBe(DEFAULT_DROPBOX_TTL_SECONDS);
 
     expect(
       createDropboxSchema.safeParse({
@@ -42,7 +43,7 @@ describe("Dropbox validation schemas & status", () => {
     expect(createDropboxSchema.safeParse({ title: "   " }).success).toBe(false);
   });
 
-  it("enforces 24h default and 7d max TTL on inbound dropbox init", () => {
+  it("enforces 24h default and 30d max TTL on inbound dropbox init", () => {
     const initParsed = dropboxInitSchema.parse({
       chunk_count: 1,
       total_size_bytes: 1024,

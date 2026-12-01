@@ -11,13 +11,13 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Exchange Rooms — Gateward",
+  title: "Client Rooms — Gateward",
   description:
-    "Open temporary two-way encrypted rooms where your team and clients exchange messages and files without creating accounts — then delete with a signed certificate.",
+    "Open temporary two-way encrypted Client Rooms where your team and clients exchange messages and files without creating accounts — then delete with a signed certificate.",
   openGraph: {
-    title: "Exchange Rooms — Gateward",
+    title: "Client Rooms — Gateward",
     description:
-      "Temporary two-way encrypted client spaces with optional passcodes, phone document scanning, and verified deletion certificates.",
+      "Temporary two-way encrypted Client Rooms with optional passcodes, phone document scanning, and verified deletion certificates.",
     type: "website",
   },
 };
@@ -46,7 +46,7 @@ const ROOM_BENEFITS = [
   {
     title: "Strict expiration & instant burn",
     description:
-      "Choose a 1-hour, 24-hour, 3-day, or 7-day window — or hit Delete room now the moment a transaction closes to wipe all room items.",
+      "Choose a 1-hour, 24-hour, 3-day, or 7-day window (up to 30 days on Pro & Team) — or click Close & burn the moment a transaction closes to wipe all room items.",
   },
   {
     title: "Verified deletion certificate",
@@ -62,11 +62,11 @@ export default async function ProductRoomsPage() {
     <div>
       <MarketingHero
         eyebrow="Product · Two-Way Collaboration"
-        title="Temporary two-way encrypted rooms for active client handoffs."
-        description="When one-way links aren't enough, open an ephemeral Exchange Room. Trade encrypted notes and files back and forth without setting up a shared drive — then auto-delete everything cleanly."
+        title="Temporary two-way encrypted Client Rooms for active client handoffs."
+        description="When one-way links aren't enough, open an ephemeral Client Room. Trade encrypted notes and files back and forth without setting up a shared drive — then auto-delete everything cleanly."
         primaryCta={{
           href: session ? "/app/rooms" : "/signup",
-          label: session ? "Open Exchange Rooms" : "Get started free",
+          label: session ? "Open Client Rooms" : "Get started free",
         }}
         secondaryCta={{
           href: "/how-it-works",
@@ -116,10 +116,10 @@ export default async function ProductRoomsPage() {
 
       <MarketingCtaBand
         title="Need a clean back-and-forth room for a client this week?"
-        description="Spin up an Exchange Room in seconds and hand your client a single link with zero onboarding."
+        description="Spin up a Client Room in seconds and hand your client a single link with zero onboarding."
         primaryCta={{
           href: session ? "/app/rooms" : "/signup",
-          label: session ? "Create an Exchange Room" : "Get started free",
+          label: session ? "Create a Client Room" : "Get started free",
         }}
         secondaryCta={{
           href: "/how-it-works",
@@ -127,7 +127,7 @@ export default async function ProductRoomsPage() {
         }}
         tertiaryCta={{
           href: "/product/matters",
-          label: "Next: Client matters",
+          label: "Next: Client Folders",
         }}
       />
     </div>

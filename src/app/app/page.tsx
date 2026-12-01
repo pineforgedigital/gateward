@@ -1,5 +1,4 @@
 import { TransfersDashboard } from "@/components/dashboard/TransfersDashboard";
-import { type OnboardingChecklistStatus } from "@/components/dashboard/OnboardingChecklist";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
@@ -45,7 +44,7 @@ export default async function DashboardPage() {
     return null;
   }
 
-  const [result, onboardingRes] = await Promise.all([
+  const [result, countsRes] = await Promise.all([
     query<TransferRow>(
       `SELECT
          t.id,
@@ -102,19 +101,16 @@ export default async function DashboardPage() {
       [session.user.id],
     ),
     query<{
-      emergency_kit_saved_at: Date | null;
-      onboarding_dismissed_at: Date | null;
-      passkey_count: number;
-      sent_count: number;
+      transfer_count: number;
+      dropbox_count: number;
+      room_count: number;
+      matter_count: number;
     }>(
       `SELECT
-         u.emergency_kit_saved_at,
-         u.onboarding_dismissed_at,
-         (SELECT COUNT(*)::int FROM passkeys p WHERE p.user_id = u.id) AS passkey_count,
-         (SELECT COUNT(*)::int FROM transfers tr WHERE tr.sender_id = u.id) AS sent_count
-       FROM users u
-       WHERE u.id = $1
-       LIMIT 1`,
+         (SELECT COUNT(*)::int FROM transfers t WHERE t.sender_id = $1 OR t.recipient_id = $1) AS transfer_count,
+         (SELECT COUNT(*)::int FROM dropboxes d WHERE d.owner_id = $1) AS dropbox_count,
+         (SELECT COUNT(*)::int FROM exchange_rooms r WHERE r.creator_user_id = $1) AS room_count,
+         (SELECT COUNT(*)::int FROM matters m WHERE m.creator_user_id = $1) AS matter_count`,
       [session.user.id],
     ),
   ]);
@@ -185,19 +181,18 @@ export default async function DashboardPage() {
     };
   });
 
-  const onboardingRow = onboardingRes.rows[0];
-  const onboardingStatus: OnboardingChecklistStatus = {
-    emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
-    passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,
-    firstTransferSent: (onboardingRow?.sent_count ?? 0) > 0,
-    dismissed: Boolean(onboardingRow?.onboarding_dismissed_at),
-  };
+  const countsRow = countsRes.rows[0];
+  const totalWorkspaceItems =
+    (countsRow?.transfer_count ?? 0) +
+    (countsRow?.dropbox_count ?? 0) +
+    (countsRow?.room_count ?? 0) +
+    (countsRow?.matter_count ?? 0);
 
   return (
     <TransfersDashboard
       initialTransfers={items}
       initialNowMs={now.getTime()}
-      onboardingStatus={onboardingStatus}
+      totalWorkspaceItems={totalWorkspaceItems}
     />
   );
 }

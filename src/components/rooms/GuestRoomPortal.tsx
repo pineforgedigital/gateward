@@ -125,7 +125,7 @@ export function GuestRoomPortal({
       setProgress({
         label: pinRequired
           ? "Checking access PIN and preparing private room..."
-          : "Preparing private exchange room...",
+          : "Preparing private Client Room...",
         indeterminate: true,
       });
 
@@ -187,7 +187,7 @@ export function GuestRoomPortal({
               ? ` (${data.attempts_remaining} attempts remaining)`
               : "";
           throw new Error(
-            `${data?.error ?? "Unable to unlock exchange room."}${extra}`,
+            `${data?.error ?? "Unable to unlock Client Room."}${extra}`,
           );
         }
 

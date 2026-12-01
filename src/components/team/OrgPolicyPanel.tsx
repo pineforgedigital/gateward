@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertBanner, Button, Checkbox, Input } from "@/components/ui";
+import { AlertBanner, Button, Checkbox, HelpTip, Input } from "@/components/ui";
 import type { OrgSecurityPolicy } from "@/lib/orgs/policies";
 
 export function OrgPolicyPanel({
@@ -132,38 +132,62 @@ export function OrgPolicyPanel({
       )}
 
       <div className="flex flex-wrap gap-5">
-        <Checkbox
-          label="Require 2FA PIN"
-          disabled={!canEdit}
-          checked={requirePin}
-          onChange={(e) => setRequirePin(e.target.checked)}
-        />
-        <Checkbox
-          label="Require Split-Key Email"
-          disabled={!canEdit}
-          checked={requireSplitKeyEmail}
-          onChange={(e) => setRequireSplitKeyEmail(e.target.checked)}
-        />
-        <Checkbox
-          label="Force Burn After View"
-          disabled={!canEdit}
-          checked={forceBurnAfterView}
-          onChange={(e) => setForceBurnAfterView(e.target.checked)}
-        />
-        <Checkbox
-          label="Enforce watermarked RAM previews"
-          disabled={!canEdit}
-          checked={enforceWatermarkPreview}
-          onChange={(e) => setEnforceWatermarkPreview(e.target.checked)}
-        />
+        <div className="flex items-center gap-1.5">
+          <Checkbox
+            label="Require passcode lock"
+            disabled={!canEdit}
+            checked={requirePin}
+            onChange={(e) => setRequirePin(e.target.checked)}
+          />
+          <HelpTip
+            label="About requiring passcode lock"
+            text="Requires teammates to set a separate passcode on every outgoing link and Client Room."
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Checkbox
+            label="Require email verification"
+            disabled={!canEdit}
+            checked={requireSplitKeyEmail}
+            onChange={(e) => setRequireSplitKeyEmail(e.target.checked)}
+          />
+          <HelpTip
+            label="About requiring email verification"
+            text="Requires recipients to confirm a 6-digit email verification code before opening shared files."
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Checkbox
+            label="Force Delete after viewing"
+            disabled={!canEdit}
+            checked={forceBurnAfterView}
+            onChange={(e) => setForceBurnAfterView(e.target.checked)}
+          />
+          <HelpTip
+            label="About forcing Delete after viewing"
+            text="Forces all team links to permanently delete immediately after the first view."
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Checkbox
+            label="Enforce watermarked previews"
+            disabled={!canEdit}
+            checked={enforceWatermarkPreview}
+            onChange={(e) => setEnforceWatermarkPreview(e.target.checked)}
+          />
+          <HelpTip
+            label="About enforcing watermarked previews"
+            text="Adds a faint viewer watermark to every in-browser file preview created by your team."
+          />
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
-          label="Max Transfer TTL (Hours, blank = no org cap)"
+          label="Max Link Lifetime (Hours, blank = no org cap)"
           type="number"
           min={1}
-          max={168}
+          max={720}
           disabled={!canEdit}
           value={maxTtlHours}
           onChange={(e) => setMaxTtlHours(e.target.value)}

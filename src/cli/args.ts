@@ -7,7 +7,7 @@ import type { ParsedVersionCommand } from "@/cli/commands/version";
 
 export const CLI_DEFAULT_TTL_SECONDS = 86_400;
 export const CLI_MIN_TTL_SECONDS = 300;
-export const CLI_MAX_TTL_SECONDS = 604_800;
+export const CLI_MAX_TTL_SECONDS = 2_592_000;
 
 export interface ParsedSendCommand {
   readonly kind: "send";
@@ -133,7 +133,7 @@ export function parseTtlSeconds(raw: string): number {
     seconds > CLI_MAX_TTL_SECONDS
   ) {
     throw new Error(
-      `TTL must be between ${CLI_MIN_TTL_SECONDS}s (5m) and ${CLI_MAX_TTL_SECONDS}s (7d).`,
+      `TTL must be between ${CLI_MIN_TTL_SECONDS}s (5m) and ${CLI_MAX_TTL_SECONDS}s (30d).`,
     );
   }
   return seconds;

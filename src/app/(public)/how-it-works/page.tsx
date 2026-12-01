@@ -51,7 +51,7 @@ const LIFECYCLE_STEPS = [
     step: "Step 03",
     title: "Permanently deleted with a verified certificate",
     summary:
-      "Every transfer, file request, and exchange room has a strict countdown timer — from one single view up to a 7-day maximum. You can also hit delete immediately at any time.",
+      "Every transfer, File Request, and Client Room has a strict countdown timer — from a single view up to 7 days on Free (or 30 days on Pro & Team). You can also delete immediately at any time.",
     detail:
       "When an item burns or expires, Gateward purges the encrypted chunks and signs a tamper-proof deletion certificate you can verify offline.",
   },
@@ -71,7 +71,7 @@ const NEVER_SEES_ITEMS = [
     reason: "Scrambled in browser memory before leaving your computer or phone.",
   },
   {
-    item: "Private client names, matter titles & tags",
+    item: "Private client names, Client Folder titles & tags",
     reason: "Protected with your personal account key so only you and authorized team members can read them.",
   },
   {

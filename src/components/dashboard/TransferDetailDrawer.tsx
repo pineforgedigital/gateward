@@ -11,6 +11,7 @@ import {
   Button,
   CopyButton,
   Drawer,
+  HelpTip,
   StatusBadge,
 } from "@/components/ui";
 import type { TransferLabelPayload } from "@/lib/crypto";
@@ -37,11 +38,11 @@ interface TransferDetailDrawerProps {
 function getChannelDisplay(item: DashboardTransferItem): string {
   if (item.direction === "outbound_link") {
     return item.deliveryMode === "split_key_email"
-      ? "Split-Key Email"
-      : "Outbound Magic Link";
+      ? "Email Verification"
+      : "Private Link";
   }
   if (item.direction === "inbound_dropbox") {
-    return "Inbound Dropbox";
+    return "File Request";
   }
   return "Verified Contact Drop";
 }
@@ -104,14 +105,21 @@ export function TransferDetailDrawer({
               This action is irreversible and destroys all active chunks.
             </AlertBanner>
           ) : (
-            <Button
-              type="button"
-              variant="danger"
-              fullWidth
-              onClick={() => detail.setConfirmBurn(true)}
-            >
-              Burn &amp; Purge Transfer Immediately
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="danger"
+                fullWidth
+                onClick={() => detail.setConfirmBurn(true)}
+              >
+                Burn now
+              </Button>
+              <HelpTip
+                align="end"
+                label="About Burn now"
+                text="Immediately disables this link and permanently deletes every encrypted chunk from storage."
+              />
+            </div>
           )
         ) : undefined
       }
@@ -155,33 +163,33 @@ export function TransferDetailDrawer({
             onClearLabel={() => void detail.handleClearLabel()}
           />
 
-          <dl className="grid grid-cols-2 gap-3 rounded-md border border-border bg-surface-subtle p-4 font-mono text-xs">
+          <dl className="grid grid-cols-2 gap-3 rounded-md border border-border bg-surface-subtle p-4 text-xs">
             <div>
-              <dt className="text-[11px] text-muted uppercase">Channel</dt>
+              <dt className="text-[11px] font-medium text-muted">Channel</dt>
               <dd className="mt-0.5 text-fg">{getChannelDisplay(item)}</dd>
             </div>
             <div>
-              <dt className="text-[11px] text-muted uppercase">Live Status</dt>
-              <dd className="mt-0.5 text-fg uppercase">{item.liveStatus}</dd>
+              <dt className="text-[11px] font-medium text-muted">Status</dt>
+              <dd className="mt-0.5 capitalize text-fg">{item.liveStatus}</dd>
             </div>
             <div>
-              <dt className="text-[11px] text-muted uppercase">Payload Size</dt>
+              <dt className="text-[11px] font-medium text-muted">Size</dt>
               <dd className="mt-0.5 text-fg">
                 {formatBytes(item.totalSizeBytes)} · {item.chunkCount}{" "}
-                {item.chunkCount === 1 ? "chunk" : "chunks"}
+                {item.chunkCount === 1 ? "part" : "parts"}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-muted uppercase">Reveals</dt>
+              <dt className="text-[11px] font-medium text-muted">Opens</dt>
               <dd className="mt-0.5 text-fg">
                 {item.maxDownloads !== null
                   ? `${item.downloadCount} / ${item.maxDownloads}`
                   : item.downloadCount}
-                {item.burnAfterView ? " (Burn After View)" : ""}
+                {item.burnAfterView ? " (Delete after viewing)" : ""}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-muted uppercase">Lifecycle</dt>
+              <dt className="text-[11px] font-medium text-muted">Lifecycle</dt>
               <dd className="mt-0.5 text-fg">
                 {item.liveStatus === "burned" || item.liveStatus === "expired"
                   ? item.storagePurgedAt
@@ -192,8 +200,8 @@ export function TransferDetailDrawer({
             </div>
             {item.availableAt && (
               <div>
-                <dt className="text-[11px] text-muted uppercase">
-                  Release / Embargo
+                <dt className="text-[11px] font-medium text-muted">
+                  Scheduled release
                 </dt>
                 <dd className="mt-0.5 text-fg">
                   {new Date(item.availableAt).toLocaleString()}
@@ -201,7 +209,7 @@ export function TransferDetailDrawer({
               </div>
             )}
             <div>
-              <dt className="text-[11px] text-muted uppercase">Created</dt>
+              <dt className="text-[11px] font-medium text-muted">Created</dt>
               <dd className="mt-0.5 text-fg">
                 {new Date(item.createdAt).toLocaleString()}
               </dd>

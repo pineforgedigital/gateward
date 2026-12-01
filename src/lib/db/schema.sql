@@ -433,7 +433,7 @@ CREATE TABLE IF NOT EXISTS org_policies (
   force_burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
   enforce_watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
   max_ttl_seconds INT CHECK (
-    max_ttl_seconds IS NULL OR (max_ttl_seconds >= 300 AND max_ttl_seconds <= 604800)
+    max_ttl_seconds IS NULL OR (max_ttl_seconds >= 300 AND max_ttl_seconds <= 2592000)
   ),
   allowed_recipient_domains TEXT[] NOT NULL DEFAULT '{}',
   updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -743,7 +743,7 @@ CREATE TABLE IF NOT EXISTS request_templates (
   category TEXT NOT NULL DEFAULT 'general',
   target_kind TEXT NOT NULL CHECK (target_kind IN ('dropbox', 'room', 'transfer')),
   default_ttl_seconds INT NOT NULL DEFAULT 86400 CHECK (
-    default_ttl_seconds >= 3600 AND default_ttl_seconds <= 604800
+    default_ttl_seconds >= 3600 AND default_ttl_seconds <= 2592000
   ),
   require_pin BOOLEAN NOT NULL DEFAULT FALSE,
   burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,

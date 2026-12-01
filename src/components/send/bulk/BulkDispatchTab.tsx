@@ -96,7 +96,7 @@ export function BulkDispatchTab({
                 : "text-muted hover:text-fg"
                 }`}
             >
-              Send dropbox invites
+              Send File Request invites
             </button>
           </div>
         }
@@ -142,12 +142,12 @@ export function BulkDispatchTab({
               {bulk.scopedMatters.length > 0 && (
                 <Select
                   id="bulk-matter-select"
-                  label="Client matter (optional)"
+                  label="Client Folder (optional)"
                   disabled={bulk.isRunning}
                   value={bulk.selectedMatterId}
                   onChange={(e) => bulk.handleMatterChange(e.target.value)}
                 >
-                  <option value="">No matter attached</option>
+                  <option value="">No folder attached</option>
                   {bulk.scopedMatters.map((m) => (
                     <option key={m.id} value={m.id}>
                       {formatMatterOptionLabel(m, bulk.effectiveDecryptedMatters)}
@@ -337,7 +337,7 @@ export function BulkDispatchTab({
                 / batch
               </Badge>
               <span>
-                Every recipient gets independent Web Crypto AES-256-GCM keys &amp; zeroized RAM.
+                Every recipient gets an independent browser-encrypted key &amp; cleared memory after send.
               </span>
             </div>
 
@@ -359,8 +359,8 @@ export function BulkDispatchTab({
                 disabled={bulk.recipients.length === 0}
               >
                 {bulk.batchMode === "transfer"
-                  ? `Encrypt & dispatch (${bulk.recipients.length})`
-                  : `Send dropbox invites (${bulk.recipients.length})`}
+                  ? `Create & send (${bulk.recipients.length})`
+                  : `Send File Request invites (${bulk.recipients.length})`}
               </Button>
             </div>
           </div>

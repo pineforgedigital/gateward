@@ -107,7 +107,7 @@ export function OrgPortalPanel({
           <p className="text-xs text-muted">
             Publish an accountless landing hub at{" "}
             <span className="font-mono text-fg">/p/[slug]</span> (and on your
-            verified custom domain root) listing opt-in public dropboxes and a
+            verified custom domain root) listing opt-in public File Requests and a
             client transfer launcher.
           </p>
         </div>
@@ -185,7 +185,7 @@ export function OrgPortalPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-muted">
-            Only org dropboxes explicitly marked &ldquo;List on Firm Portal&rdquo;
+            Only org File Requests explicitly marked &ldquo;List on Firm Portal&rdquo;
             are shown publicly.
           </span>
           {canEdit && (

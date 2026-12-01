@@ -31,7 +31,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Lifespan after sending",
     email: "Lives forever in both Sent and Inbox folders",
-    gateward: "Auto-deletes after 1 view or 1 hour to 7 days max",
+    gateward: "Auto-deletes after 1 view or 1 hour up to 7d (Free) / 30d (Pro & Team)",
   },
   {
     dimension: "Wrong-recipient recovery",

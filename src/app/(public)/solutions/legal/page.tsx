@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Law Firms & Legal Operations — Gateward Solutions",
   description:
-    "Protect client confidentiality with private encrypted Matter folders, sequential multi-party signed delivery confirmations, closing Exchange Rooms, and verified deletion certificates.",
+    "Protect client confidentiality with private encrypted Client Folders, sequential multi-party Sign-Off Receipts, closing Client Rooms, and verified deletion certificates.",
   openGraph: {
     title: "Law Firms & Legal Operations — Gateward Solutions",
     description:
@@ -29,32 +29,32 @@ const LEGAL_BENEFITS = [
   {
     title: "Client names stay private",
     description:
-      "Matter titles, counterparty reference numbers, and private notes encrypt inside your browser so Gateward's database never stores readable client names.",
+      "Client Folder titles, counterparty reference numbers, and private notes encrypt inside your browser so Gateward's database never stores readable client names.",
   },
   {
-    title: "Multi-party sequential attestations",
+    title: "Multi-party Sign-Off Receipts",
     description:
-      "Require 2 to 5 recipients to sign a sequential confirmation receipt over the exact unlocked document hash before marking a closing package complete.",
+      "Require 2 to 5 recipients to sign a sequential confirmation receipt verifying exact document integrity before marking a closing package complete.",
   },
   {
-    title: "Temporary closing Exchange Rooms",
+    title: "Temporary closing Client Rooms",
     description:
       "Coordinate redlines, wire instructions, and final signature pages inside a temporary two-way room with optional separate passcodes.",
   },
   {
-    title: "One-click Close & Burn",
+    title: "One-click Close & burn",
     description:
-      "Once a deal closes, close the Matter folder and permanently shred every linked transfer, dropbox, and exchange room in one action.",
+      "Once a deal closes, close the Client Folder and permanently purge every linked transfer, File Request, and Client Room in one action.",
   },
   {
-    title: "Signed deletion & delivery certificates",
+    title: "Signed deletion & Sign-Off Receipts",
     description:
-      "Export Ed25519-signed receipts and hash-chained event logs proving when items were delivered, attested, and cryptographically erased.",
+      "Export signed receipts and tamper-evident event logs proving when items were delivered, acknowledged, and permanently erased.",
   },
   {
     title: "Firm-wide policy guardrails",
     description:
-      "Mandate passcodes, watermarked previews, 6-digit email verification, and tight TTL caps across every transfer attached to an organization matter.",
+      "Mandate passcodes, watermarked previews, 6-digit email verification, and tight expiration caps across every transfer attached to an organization Client Folder.",
   },
 ] as const;
 
@@ -65,11 +65,11 @@ export default async function LegalSolutionsPage() {
     <div>
       <MarketingHero
         eyebrow="Solutions · Law Firms & Legal Ops"
-        title="Confidential closing rooms and matter handoffs with provable cleanup."
-        description="Exchange diligence packages, settlement instructions, and signed documents with multi-party delivery confirmations — then Close & Burn the entire engagement when done."
+        title="Confidential closing rooms and Client Folder handoffs with provable cleanup."
+        description="Exchange diligence packages, settlement instructions, and signed documents with multi-party Sign-Off Receipts — then Close & burn the entire engagement when done."
         primaryCta={{
           href: session ? "/app/matters" : "/signup",
-          label: session ? "Open Client Matters" : "Get started free",
+          label: session ? "Open Client Folders" : "Get started free",
         }}
         secondaryCta={{
           href: "/compare/email",
@@ -105,27 +105,27 @@ export default async function LegalSolutionsPage() {
         <FeatureSplit
           eyebrow="Deal closings & settlements"
           title="Temporary two-way rooms without external client logins"
-          description="Outside counsel and opposing parties join an Exchange Room using a single protected link and optional phone-shared passcode. Every file and note wipes clean when the engagement ends."
+          description="Outside counsel and opposing parties join a Client Room using a single protected link and optional phone-shared passcode. Every file and note wipes clean when the engagement ends."
           bullets={[
-            "Burn-after-viewing automatically blocked when 2–5 sequential signers are required",
+            "Delete after viewing automatically paused when 2–5 sequential signers are required",
             "In-browser image redaction & EXIF removal before uploading scanned exhibits",
             "Export offline Auditor Compliance Packs verifiable in browser or CLI",
-            "7-day maximum retention ensures closing files never become forgotten liability",
+            "Up to 7d (Free) or 30d (Pro/Team) retention prevents forgotten closing liability",
           ]}
           visual={<RoomsMockup />}
           cta={{
             href: "/product/matters",
-            label: "Explore Client Matters & Compliance Packs",
+            label: "Explore Client Folders & Compliance Packs",
           }}
         />
       </MarketingSection>
 
       <MarketingCtaBand
         title="Protect your next closing or diligence exchange"
-        description="Keep client matter titles private, verify every delivery, and prove permanent deletion."
+        description="Keep client folder titles private, verify every delivery, and prove permanent deletion."
         primaryCta={{
           href: session ? "/app/matters" : "/signup",
-          label: session ? "Open Matters" : "Get started free",
+          label: session ? "Open Client Folders" : "Get started free",
         }}
         secondaryCta={{
           href: "/solutions",

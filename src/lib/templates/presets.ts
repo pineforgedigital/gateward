@@ -30,7 +30,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     slug: "tax-return-client-intake",
     name: "Tax Return Client Intake",
     description:
-      "7-day encrypted tax prep dropbox with guided upload slots, PDF/scan format hints, and browser-only auto-rename patterns.",
+      "7-day encrypted tax prep File Request with guided upload slots, PDF/scan format hints, and browser-only auto-rename patterns.",
     category: "tax",
     target_kind: "dropbox",
     default_ttl_seconds: 604_800,
@@ -82,7 +82,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     slug: "new-legal-matter-intake",
     name: "New Legal Matter Intake",
     description:
-      "7-day client intake dropbox for retainers, government ID verification, and case exhibits with structured slot naming.",
+      "7-day client intake File Request for retainers, government ID verification, and case exhibits with structured slot naming.",
     category: "legal",
     target_kind: "dropbox",
     default_ttl_seconds: 604_800,
@@ -134,7 +134,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     slug: "agency-credential-handoff",
     name: "Agency Credential Handoff",
     description:
-      "Single-view Burn After Viewing transfer for .env files, API keys, and hosting credentials with 2FA PIN and watermarked RAM preview.",
+      "Single-view Delete after viewing link for .env files, API keys, and hosting credentials with passcode lock and watermarked preview.",
     category: "general",
     target_kind: "transfer",
     default_ttl_seconds: 86_400,
@@ -150,7 +150,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     slug: "vendor-onboarding",
     name: "Vendor Onboarding Intake",
     description:
-      "7-day encrypted intake dropbox collecting W-9, Certificate of Insurance, and SOC 2 compliance packets with strict PDF checks.",
+      "7-day encrypted intake File Request collecting W-9, Certificate of Insurance, and SOC 2 compliance packets with strict PDF checks.",
     category: "vendor",
     target_kind: "dropbox",
     default_ttl_seconds: 604_800,
@@ -200,7 +200,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
     slug: "ma-due-diligence",
     name: "M&A Due Diligence Room",
     description:
-      "PIN-protected 7-day bi-directional Exchange Room for deal counsel and diligence reviewers.",
+      "Passcode-protected 7-day bi-directional Client Room for deal counsel and diligence reviewers.",
     category: "legal",
     target_kind: "room",
     default_ttl_seconds: 604_800,

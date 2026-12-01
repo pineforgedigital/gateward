@@ -139,9 +139,9 @@ export function AuditLogConsole({
     <div className="space-y-6">
       <SectionHeader
         as="h1"
-        eyebrow="SHA-256 Hash-Chained Trail"
-        title="Audit Log & Chain Integrity"
-        description="Every lifecycle event is serialized with PostgreSQL advisory locks and linked via SHA-256 digests. Verify integrity directly in your browser or export logs for offline verification."
+        eyebrow="Tamper-Evident Activity Trail"
+        title="Audit Log & Sign-Off Receipts"
+        description="Every delivery, deletion, and team change is recorded in a tamper-evident activity chain. Verify chain integrity in your browser or export logs for compliance review."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -152,7 +152,7 @@ export function AuditLogConsole({
               onClick={() => void audit.handleVerifyChainIntegrity()}
             >
               {audit.isVerifying
-                ? "Verifying SHA-256 Chain..."
+                ? "Verifying Chain..."
                 : "Verify Chain Integrity"}
             </Button>
             {audit.canExportAudit ? (

@@ -91,8 +91,8 @@ export function PasswordRecoveryCards({
           </p>
           <CardTitle>Passkey-assisted password reset</CardTitle>
           <CardDescription>
-            Forgot your current password? Unwrap your vault using a PRF-enrolled
-            Passkey and set a new password while keeping every X25519 identity
+            Forgot your current password? Unlock your vault using an enrolled
+            Passkey and set a new password while keeping every private identity
             key and dashboard label intact.
           </CardDescription>
         </CardHeader>
@@ -208,8 +208,8 @@ export function PasswordRecoveryCards({
           <p className="text-xs font-semibold text-accent">Key Rotation</p>
           <CardTitle>Change account password</CardTitle>
           <CardDescription>
-            Re-wraps your X25519 identity key and all encrypted dashboard labels
-            locally in browser RAM before committing atomically to Postgres.
+            Safely re-protects your private workspace keys and encrypted dashboard
+            labels locally in your browser before updating your account.
           </CardDescription>
         </CardHeader>
 

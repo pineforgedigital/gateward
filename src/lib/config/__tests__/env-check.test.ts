@@ -62,7 +62,7 @@ function buildValidProdEnv(): Record<string, string | undefined> {
     STRIPE_PRICE_PRO: "price_live_pro",
     STRIPE_PRICE_TEAM: "price_live_team",
     STRIPE_WEBHOOK_SECRET: "whsec_live_1234567890",
-    OPERATOR_EMAILS: "hello@gateward.dev",
+    OPERATOR_EMAILS: "contact@gateward.dev",
   };
 }
 

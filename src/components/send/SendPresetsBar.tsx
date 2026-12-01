@@ -24,7 +24,8 @@ function clampTtlToPresetId(
   if (capped <= 3600) return "1h";
   if (capped <= 86400) return "24h";
   if (capped <= 259200) return "3d";
-  return "7d";
+  if (capped <= 604800) return "7d";
+  return "30d";
 }
 
 /**
@@ -101,12 +102,12 @@ const PRESET_CARDS: readonly {
   {
     key: "high_security",
     title: "High security",
-    subtitle: "Deletes after 1 open · passcode + watermark",
+    subtitle: "Delete after viewing · passcode + watermark",
   },
   {
     key: "formal_handoff",
     title: "Formal handoff",
-    subtitle: "Signed receipt confirmation · watermark",
+    subtitle: "Sign-Off Receipt + watermark",
   },
 ];
 

@@ -531,7 +531,7 @@ export function ContactDirectDropCard({
                           label={item.liveStatus}
                         />
                         {item.burnAfterView && (
-                          <Badge variant="warning">Burn After Viewing</Badge>
+                          <Badge variant="warning">Delete after viewing</Badge>
                         )}
                         <span className="text-sm font-semibold text-fg">
                           From {item.senderEmail ?? "former contact"}

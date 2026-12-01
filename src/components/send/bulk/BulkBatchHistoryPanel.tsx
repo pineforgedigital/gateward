@@ -419,7 +419,7 @@ export function BulkBatchHistoryPanel({
                     </p>
                   </div>
                   <div className="rounded-lg border border-border bg-surface-subtle p-3">
-                    <p className="text-xs text-muted">Dropboxes</p>
+                    <p className="text-xs text-muted">File Requests</p>
                     <p className="mt-0.5 text-lg font-semibold text-fg">
                       {detailData.batch.counts.totalDropboxes}
                     </p>
@@ -493,7 +493,7 @@ export function BulkBatchHistoryPanel({
             {detailData.dropboxes.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold text-fg-secondary">
-                  Linked dropboxes
+                  Linked File Requests
                 </h4>
                 <div className="divide-y divide-border rounded-xl border border-border">
                   {detailData.dropboxes.map((box) => (
@@ -542,7 +542,7 @@ export function BulkBatchHistoryPanel({
         preventClose={isRevoking}
         eyebrow="Irreversible action"
         title="Revoke batch & burn unviewed recipients"
-        description="Unviewed transfers (0 downloads) will be immediately burned and purged from encrypted storage. Any per-client dropboxes created by this batch will also close."
+        description="Unviewed links (0 opens) will be immediately deleted from encrypted storage. Any per-client File Requests created by this batch will also close."
         footer={
           <div className="flex justify-end gap-2">
             <Button

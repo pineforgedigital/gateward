@@ -11,6 +11,7 @@ import {
   CardTitle,
   DownloadIcon,
   EmptyState,
+  HelpTip,
   Input,
   LockIcon,
   MessageSquareLockIcon,
@@ -90,14 +91,21 @@ export function RoomWorkspacePanel({
           >
             Lock room
           </Button>
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            onClick={() => onBurnRoom(openedRoom.roomId)}
-          >
-            Delete room now
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={() => onBurnRoom(openedRoom.roomId)}
+            >
+              Close &amp; burn
+            </Button>
+            <HelpTip
+              align="end"
+              label="About Close & burn"
+              text="Immediately closes this Client Room and permanently deletes all notes and files inside it."
+            />
+          </div>
         </div>
       </CardHeader>
 
@@ -214,7 +222,7 @@ export function RoomWorkspacePanel({
           isOpen={showCaptureModal}
           onClose={() => setShowCaptureModal(false)}
           maxBytes={100 * 1024 * 1024}
-          title="Scan pages directly into Exchange Room"
+          title="Scan pages directly into Client Room"
           onConfirmFiles={(files) => onUploadCapturedFiles(files)}
         />
       )}

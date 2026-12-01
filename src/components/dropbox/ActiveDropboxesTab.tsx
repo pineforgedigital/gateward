@@ -7,6 +7,7 @@ import {
   Card,
   CopyButton,
   EmptyState,
+  HelpTip,
   InboxIcon,
   StatusBadge,
 } from "@/components/ui";
@@ -159,10 +160,10 @@ export function ActiveDropboxesTab({
                         {d.chaseCancelledAt
                           ? "Reminders cancelled"
                           : d.chasePausedAt
-                            ? "Auto-chase paused"
+                            ? "Reminders paused"
                             : pendingSchedules.length > 0
-                              ? `Auto-chase (${pendingSchedules.length} left)`
-                              : "Auto-chase complete"}
+                              ? `Automatic Reminders (${pendingSchedules.length} left)`
+                              : "Reminders complete"}
                       </Badge>
                     )}
                   </div>
@@ -248,8 +249,8 @@ export function ActiveDropboxesTab({
                           }
                         >
                           {d.chasePausedAt
-                            ? "Resume chasing"
-                            : "Pause chasing"}
+                            ? "Resume reminders"
+                            : "Pause reminders"}
                         </Button>
                         <Button
                           type="button"
@@ -266,14 +267,21 @@ export function ActiveDropboxesTab({
                     (!d.organizationId ||
                       d.memberRole === "owner" ||
                       d.memberRole === "admin") && (
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="sm"
-                        onClick={() => onCloseDropbox(d.id)}
-                      >
-                        Close
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => onCloseDropbox(d.id)}
+                        >
+                          Close
+                        </Button>
+                        <HelpTip
+                          align="end"
+                          label="About closing a File Request"
+                          text="Stops new client uploads on this link right away without deleting files you already received."
+                        />
+                      </div>
                     )}
                 </div>
               </div>

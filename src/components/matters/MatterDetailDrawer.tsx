@@ -11,6 +11,7 @@ import {
   Card,
   CardContent,
   Drawer,
+  HelpTip,
   Input,
   LockIcon,
   ShieldIcon,
@@ -72,7 +73,7 @@ export function MatterDetailDrawer({
   const isActive = raw.status === "active";
   const displayTitle = unlocked && metadata
     ? metadata.title
-    : `Encrypted Matter (${raw.id.slice(0, 8)})`;
+    : `Encrypted Client Folder (${raw.id.slice(0, 8)})`;
 
   const querySuffix = selectedTemplateId
     ? `matter=${raw.id}&template=${selectedTemplateId}`
@@ -103,8 +104,8 @@ export function MatterDetailDrawer({
       title={displayTitle}
       description={
         raw.organization_name
-          ? `Team Matter · ${raw.organization_name}`
-          : "Personal Matter"
+          ? `Team Client Folder · ${raw.organization_name}`
+          : "Personal Client Folder"
       }
       size="lg"
     >
@@ -123,7 +124,7 @@ export function MatterDetailDrawer({
             label={raw.status}
           />
           <Badge variant="info" size="sm">
-            Zero-Knowledge AES-256-GCM
+            Zero-Knowledge Encrypted
           </Badge>
           {metadata?.clientRef && (
             <Badge variant="neutral" size="sm">
@@ -146,7 +147,7 @@ export function MatterDetailDrawer({
               <div className="font-mono text-lg font-semibold text-fg">
                 {raw.counts.dropboxes}
               </div>
-              <div className="text-xs text-muted">Dropboxes</div>
+              <div className="text-xs text-muted">File Requests</div>
             </CardContent>
           </Card>
           <Card>
@@ -154,7 +155,7 @@ export function MatterDetailDrawer({
               <div className="font-mono text-lg font-semibold text-fg">
                 {raw.counts.rooms}
               </div>
-              <div className="text-xs text-muted">Exchange Rooms</div>
+              <div className="text-xs text-muted">Client Rooms</div>
             </CardContent>
           </Card>
         </div>
@@ -164,7 +165,7 @@ export function MatterDetailDrawer({
             <CardContent className="space-y-3 p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-fg">
-                  Launch inside this Matter
+                  Launch inside this Client Folder
                 </h3>
                 <ShieldIcon className="h-4 w-4 text-accent" />
               </div>
@@ -204,13 +205,13 @@ export function MatterDetailDrawer({
                   href={`/app/dropboxes?${querySuffix}`}
                   className={buttonStyles({ variant: "secondary", size: "sm" })}
                 >
-                  Create Dropbox
+                  Create File Request
                 </Link>
                 <Link
                   href={`/app/rooms?${querySuffix}`}
                   className={buttonStyles({ variant: "secondary", size: "sm" })}
                 >
-                  Open Exchange Room
+                  Open Client Room
                 </Link>
               </div>
             </CardContent>
@@ -225,11 +226,11 @@ export function MatterDetailDrawer({
                 className="space-y-3"
               >
                 <h3 className="text-sm font-semibold text-fg">
-                  Encrypted Matter Metadata
+                  Encrypted Client Folder Details
                 </h3>
                 <Input
                   id="drawer-client-name"
-                  label="Client / Matter Name"
+                  label="Client / Folder Name"
                   required
                   maxLength={120}
                   value={clientName}
@@ -269,8 +270,8 @@ export function MatterDetailDrawer({
 
         {!unlocked && !isBurned && (
           <AlertBanner variant="info">
-            Unlock your Vault keys to inspect or update encrypted client names
-            and matter notes.
+            Unlock your Vault keys to inspect or update encrypted Client Folder
+            names and notes.
           </AlertBanner>
         )}
 
@@ -286,7 +287,7 @@ export function MatterDetailDrawer({
                   leftIcon={<LockIcon className="h-3.5 w-3.5" />}
                   onClick={() => void onSetStatus(raw.id, "closed")}
                 >
-                  Close Matter
+                  Close Folder
                 </Button>
               ) : (
                 <Button
@@ -296,33 +297,39 @@ export function MatterDetailDrawer({
                   disabled={isBusy}
                   onClick={() => void onSetStatus(raw.id, "active")}
                 >
-                  Reopen Matter
+                  Reopen Folder
                 </Button>
               )}
 
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                disabled={isBusy}
-                leftIcon={<AlertTriangleIcon className="h-3.5 w-3.5" />}
-                onClick={() => setShowBurnConfirm((prev) => !prev)}
-              >
-                Close &amp; Shred All Data
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={isBusy}
+                  leftIcon={<AlertTriangleIcon className="h-3.5 w-3.5" />}
+                  onClick={() => setShowBurnConfirm((prev) => !prev)}
+                >
+                  Close &amp; burn
+                </Button>
+                <HelpTip
+                  align="end"
+                  label="About Close & burn"
+                  text="Permanently deletes every transfer, File Request, and Client Room linked to this Client Folder."
+                />
+              </div>
             </div>
 
             {showBurnConfirm && (
               <AlertBanner
                 variant="danger"
-                title="Permanent Zero-Knowledge Shredding"
+                title="Permanent Zero-Knowledge Deletion"
               >
                 <div className="space-y-3">
                   <p className="text-xs">
-                    This permanently deletes all encrypted S3 chunks across
-                    every transfer, dropbox submission, and exchange room linked
-                    to this matter, and records an irreversible governance
-                    event.
+                    This permanently deletes all encrypted files across every
+                    transfer, File Request, and Client Room linked to this Client
+                    Folder, and records an irreversible event.
                   </p>
                   <div className="flex flex-wrap items-end gap-2">
                     <Input
@@ -343,7 +350,7 @@ export function MatterDetailDrawer({
                       }
                       onClick={() => void handleConfirmBurn()}
                     >
-                      Permanently Shred Matter
+                      Permanently Burn Folder
                     </Button>
                   </div>
                 </div>

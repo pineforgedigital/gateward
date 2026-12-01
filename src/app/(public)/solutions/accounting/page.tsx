@@ -52,7 +52,7 @@ const ACCOUNTING_WORKFLOWS = [
   {
     title: "Automatic seasonal cleanup",
     description:
-      "Every transfer expires automatically in 1 hour to 7 days — reducing stale liability across thousands of client tax documents.",
+      "Every transfer expires automatically in 1 hour up to 7 days on Free (or 30 days on Pro & Team) — reducing stale liability across thousands of client tax documents.",
   },
 ] as const;
 
@@ -105,15 +105,15 @@ export default async function AccountingSolutionsPage() {
           title="No blurry scans trapping clients out of their own upload link"
           description="When a client uploads an unreadable W-2, click Request replacement with a short tip. Gateward opens only that slot back up cleanly without counting against maximum submission limits."
           bullets={[
-            "Re-uploads work seamlessly on replacement_requested checklist slots",
-            "Group every return, intake packet, and exchange room under a private Client Matter",
+            "Re-uploads work seamlessly when replacement files are requested",
+            "Group every return, intake packet, and Client Room under a private Client Folder",
             "Revoking a seasonal contractor immediately prevents decryption on new client drops",
             "Safe in-browser preview lets preparers check PDFs without cluttering Downloads",
           ]}
           visual={<DropboxMockup />}
           cta={{
             href: "/product/dropboxes",
-            label: "Explore Client Dropboxes in detail",
+            label: "Explore File Requests in detail",
           }}
         />
         <div className="mt-8 text-xs text-muted">
@@ -137,7 +137,7 @@ export default async function AccountingSolutionsPage() {
         description="Launch your first zero-login tax checklist free in under a minute."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
-          label: session ? "Open Dropboxes" : "Get started free",
+          label: session ? "Open File Requests" : "Get started free",
         }}
         secondaryCta={{
           href: "/solutions",

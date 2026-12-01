@@ -4,17 +4,18 @@ import { validateRenamePattern } from "@/lib/dropboxes/rename-pattern";
 import type { ChecklistSlotDefinition } from "@/lib/dropboxes/validation";
 
 export const SIZE_OPTIONS = [
-  { label: "50 MiB", bytes: 50 * 1024 * 1024 },
-  { label: "100 MiB (Free Max)", bytes: 100 * 1024 * 1024 },
-  { label: "512 MiB", bytes: 512 * 1024 * 1024 },
-  { label: "2 GiB", bytes: 2 * 1024 * 1024 * 1024 },
-  { label: "5 GiB (Pro Max)", bytes: 5 * 1024 * 1024 * 1024 },
+  { label: "50 MB", bytes: 50 * 1024 * 1024 },
+  { label: "100 MB (Free max)", bytes: 100 * 1024 * 1024 },
+  { label: "512 MB", bytes: 512 * 1024 * 1024 },
+  { label: "2 GB (Pro max)", bytes: 2 * 1024 * 1024 * 1024 },
+  { label: "5 GB (Team max)", bytes: 5 * 1024 * 1024 * 1024 },
 ] as const;
 
 export const TTL_OPTIONS = [
   { label: "24 hours", seconds: 86400 },
   { label: "3 days", seconds: 259200 },
-  { label: "7 days (Max)", seconds: 604800 },
+  { label: "7 days (Free max)", seconds: 604800 },
+  { label: "30 days (Pro/Team)", seconds: 2_592_000 },
 ] as const;
 
 export type DropboxTabId = "active" | "inbound" | "quorum" | "templates";

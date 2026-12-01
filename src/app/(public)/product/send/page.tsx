@@ -127,7 +127,7 @@ export default async function ProductSendPage() {
         }}
         tertiaryCta={{
           href: "/product/dropboxes",
-          label: "Next: Client dropboxes",
+          label: "Next: File Requests",
         }}
       />
     </div>

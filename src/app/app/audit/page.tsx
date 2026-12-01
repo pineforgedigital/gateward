@@ -166,14 +166,14 @@ export default async function AuditLogPage() {
         return {
           kind: "attestation" as const,
           id: t.id,
-          subtitle: `Attestation (${modeLabel}) · gateward-attestation-v1`,
+          subtitle: `Sign-Off Receipt (${modeLabel}) · gateward-attestation-v1`,
           createdAt: t.created_at.toISOString(),
         };
       }),
     ...roomsRes.rows.map((r) => ({
       kind: "room" as const,
       id: r.id,
-      subtitle: `Exchange Room · ${r.status}`,
+      subtitle: `Client Room · ${r.status}`,
       createdAt: r.created_at.toISOString(),
     })),
   ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));

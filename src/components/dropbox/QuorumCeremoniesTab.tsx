@@ -81,7 +81,7 @@ export function QuorumCeremoniesTab({
                     label={item.liveStatus}
                   />
                   <CardTitle className="text-base">
-                    {item.dropboxTitle ?? "Quorum submission"}
+                    {item.dropboxTitle ?? "Team Approval submission"}
                   </CardTitle>
                   {item.organizationName && (
                     <Badge variant="info">Team · {item.organizationName}</Badge>
@@ -124,7 +124,7 @@ export function QuorumCeremoniesTab({
               <CardContent className="space-y-3 border-t border-border pt-4 text-xs">
                 {state?.loading && (
                   <p className="font-mono text-muted">
-                    Loading active quorum ceremonies...
+                    Loading active Team Approvals...
                   </p>
                 )}
                 {state?.error && (
@@ -132,7 +132,8 @@ export function QuorumCeremoniesTab({
                 )}
                 {!state?.loading && (state?.ceremonies.length ?? 0) === 0 && (
                   <p className="text-muted">
-                    No active ceremonies. Start one to invite peer approvals.
+                    No active approval requests. Start one to invite teammate
+                    approvals.
                   </p>
                 )}
                 {state?.ceremonies.map((c) => {

@@ -8,7 +8,7 @@ export interface AcceptedContactTarget {
 
 export type PayloadMode = "secret" | "file";
 export type DeliveryChannel = "magic_link" | "email";
-export type ExpirationPresetId = "24h" | "burn" | "1h" | "3d" | "7d";
+export type ExpirationPresetId = "24h" | "burn" | "1h" | "3d" | "7d" | "30d";
 
 export interface ExpirationPreset {
   id: ExpirationPresetId;
@@ -50,8 +50,15 @@ export const EXPIRATION_PRESETS: readonly ExpirationPreset[] = [
   {
     id: "7d",
     label: "7 days",
-    description: "Maximum retention window",
+    description: "Standard 1-week window",
     ttlSeconds: 604800,
+    burnAfterView: false,
+  },
+  {
+    id: "30d",
+    label: "30 days",
+    description: "Extended Pro/Team window",
+    ttlSeconds: 2_592_000,
     burnAfterView: false,
   },
 ];

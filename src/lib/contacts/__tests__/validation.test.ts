@@ -59,13 +59,13 @@ describe("contacts validation schemas & helpers", () => {
       }).success,
     ).toBe(false);
 
-    // TTL outside [1h, 7d]
+    // TTL outside [1h, 30d]
     expect(
       contactDropInitSchema.safeParse({
         recipient_id: SAMPLE_UUID,
         chunk_count: 1,
         total_size_bytes: 128,
-        ttl_seconds: 604801,
+        ttl_seconds: 2_592_001,
       }).success,
     ).toBe(false);
     expect(

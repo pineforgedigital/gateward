@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  HelpTip,
   Input,
   Select,
 } from "@/components/ui";
@@ -92,8 +93,8 @@ export function CreateRoomCard({
   return (
     <Card>
       <CardHeader>
-        <p className="text-xs font-medium text-accent">Exchange rooms</p>
-        <CardTitle>Create a private exchange room</CardTitle>
+        <p className="text-xs font-medium text-accent">Client Rooms</p>
+        <CardTitle>Create a private Client Room</CardTitle>
         <CardDescription>
           Open a shared encrypted room (<span className="font-mono">/r/[id]</span>)
           where you and a client can exchange notes and files without creating
@@ -129,11 +130,11 @@ export function CreateRoomCard({
               {initialMatters.length > 0 && (
                 <Select
                   id="room-matter"
-                  label="File under client matter (optional)"
+                  label="Link to Client Folder (optional)"
                   value={selectedMatterId}
                   onChange={(e) => onMatterChange(e.target.value)}
                 >
-                  <option value="">Standalone room (no matter)</option>
+                  <option value="">Standalone room (no folder)</option>
                   {initialMatters
                     .filter(
                       (m) =>
@@ -177,7 +178,7 @@ export function CreateRoomCard({
 
             <Select
               id="room-ttl"
-              label="Automatically delete after"
+              label="Expires in"
               value={ttlSeconds}
               onChange={(e) => onTtlChange(Number(e.target.value))}
             >
@@ -192,13 +193,19 @@ export function CreateRoomCard({
                 value={259_200}
                 disabled={maxPolicyTtlSeconds !== null && 259_200 > maxPolicyTtlSeconds}
               >
-                3 days (Pro/Team)
+                3 days
               </option>
               <option
                 value={604_800}
                 disabled={maxPolicyTtlSeconds !== null && 604_800 > maxPolicyTtlSeconds}
               >
-                7 days (Pro/Team)
+                7 days
+              </option>
+              <option
+                value={2_592_000}
+                disabled={maxPolicyTtlSeconds !== null && 2_592_000 > maxPolicyTtlSeconds}
+              >
+                30 days (Pro/Team)
               </option>
             </Select>
           </div>
@@ -206,7 +213,15 @@ export function CreateRoomCard({
           {pinRequiredNotice && (
             <Input
               id="room-pin"
-              label="Required room passcode (6+ characters)"
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Required room passcode (6+ characters)</span>
+                  <HelpTip
+                    label="About room passcode"
+                    text="Requires guests to enter this passcode in addition to the room link, and locks permanently after 5 wrong tries."
+                  />
+                </span>
+              }
               type="password"
               required
               minLength={6}
@@ -254,7 +269,15 @@ export function CreateRoomCard({
                 {!pinRequiredNotice && (
                   <Input
                     id="room-pin"
-                    label="Optional room passcode (6+ characters)"
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>Optional room passcode (6+ characters)</span>
+                        <HelpTip
+                          label="About room passcode"
+                          text="Requires guests to enter this passcode in addition to the room link, and locks permanently after 5 wrong tries."
+                        />
+                      </span>
+                    }
                     type="password"
                     value={pinInput}
                     onChange={(e) => onPinChange(e.target.value)}

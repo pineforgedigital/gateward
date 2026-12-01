@@ -54,10 +54,10 @@ export function BulkDropboxConfigSection({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-fg">
-            Dropbox request strategy
+            File Request strategy
           </h3>
           <p className="text-xs text-muted">
-            Send unique invitation emails to a shared intake dropbox or provision an isolated dropbox per client.
+            Send unique invitation emails to a shared File Request or create an isolated File Request per client.
           </p>
         </div>
 
@@ -71,7 +71,7 @@ export function BulkDropboxConfigSection({
               : "text-muted hover:text-fg"
               }`}
           >
-            New dropbox per client
+            New File Request per client
           </button>
           <button
             type="button"
@@ -82,7 +82,7 @@ export function BulkDropboxConfigSection({
               : "text-muted hover:text-fg"
               }`}
           >
-            Existing shared dropbox
+            Existing shared File Request
           </button>
         </div>
       </div>
@@ -90,12 +90,12 @@ export function BulkDropboxConfigSection({
       {dropboxStrategy === "shared" ? (
         <Select
           id="bulk-shared-dropbox-select"
-          label="Target active dropbox"
+          label="Target active File Request"
           disabled={isRunning}
           value={sharedDropboxId}
           onChange={(e) => onSharedDropboxIdChange(e.target.value)}
         >
-          <option value="">Select an active dropbox...</option>
+          <option value="">Select an active File Request...</option>
           {scopedDropboxes.map((box) => (
             <option key={box.id} value={box.id}>
               {box.title} ({box.submissionCount}/{box.maxSubmissions})
@@ -106,7 +106,7 @@ export function BulkDropboxConfigSection({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Input
             id="bulk-dropbox-title"
-            label="Neutral dropbox title"
+            label="Neutral File Request title"
             hint="Visible on the public upload page (avoid client PII)."
             disabled={isRunning}
             value={dropboxTitle}

@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  HelpTip,
   Input,
 } from "@/components/ui";
 
@@ -98,17 +99,17 @@ export function OrgStoragePanel({
         config?: StoredOrgStorageSummary;
       } | null;
       if (!res.ok || !data?.config) {
-        throw new Error(data?.error ?? "Failed to save BYOS storage config.");
+        throw new Error(data?.error ?? "Failed to save Custom Storage config.");
       }
       setConfig(data.config);
       setAccessKeyId("");
       setSecretAccessKey("");
       setNotice(
-        "BYOS S3/R2 configuration encrypted with AES-256-GCM and saved. Run Test Connection to verify bucket access.",
+        "Custom Storage S3/R2 configuration encrypted and saved. Run Test Connection to verify bucket access.",
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to save BYOS storage.",
+        err instanceof Error ? err.message : "Failed to save Custom Storage.",
       );
     } finally {
       setBusy(null);
@@ -130,7 +131,7 @@ export function OrgStoragePanel({
         verified_at?: string;
       } | null;
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.error ?? "BYOS bucket connectivity test failed.");
+        throw new Error(data?.error ?? "Custom Storage bucket connectivity test failed.");
       }
       setConfig((prev) =>
         prev
@@ -141,11 +142,11 @@ export function OrgStoragePanel({
           : prev,
       );
       setNotice(
-        "BYOS bucket connection verified (HeadBucket + ListObjects).",
+        "Custom Storage bucket connection verified.",
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "BYOS connection test failed.",
+        err instanceof Error ? err.message : "Custom Storage connection test failed.",
       );
     } finally {
       setBusy(null);
@@ -165,16 +166,16 @@ export function OrgStoragePanel({
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? "Failed to remove BYOS storage config.");
+        throw new Error(data?.error ?? "Failed to remove Custom Storage config.");
       }
       setConfig(null);
       setEndpoint("");
       setRegion("us-east-1");
       setBucket("");
-      setNotice("BYOS storage configuration deleted.");
+      setNotice("Custom Storage configuration deleted.");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to delete BYOS storage.",
+        err instanceof Error ? err.message : "Failed to delete Custom Storage.",
       );
     } finally {
       setBusy(null);
@@ -190,8 +191,12 @@ export function OrgStoragePanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold text-accent">
-              Bring your own object storage (S3 / Cloudflare R2)
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-accent">
+              <span>Custom Storage (S3 / Cloudflare R2)</span>
+              <HelpTip
+                label="About Custom Storage"
+                text="Store encrypted file chunks in your own S3-compatible or Cloudflare R2 bucket while keeping automatic expiration and deletion active."
+              />
             </p>
             {config && (
               <Badge variant={config.verifiedAt ? "accent" : "warning"} size="sm">
@@ -291,7 +296,7 @@ export function OrgStoragePanel({
             monospace
             value={secretAccessKey}
             onChange={(e) => setSecretAccessKey(e.target.value)}
-            placeholder="Encrypted at rest (AES-256-GCM)"
+            placeholder="Encrypted at rest"
             className="py-1.5 text-xs"
           />
           <div className="flex flex-col justify-end gap-2.5">
@@ -314,7 +319,7 @@ export function OrgStoragePanel({
               loading={busy === "save"}
               disabled={busy !== null}
             >
-              {busy === "save" ? "Encrypting & Saving..." : "Save BYOS Storage"}
+              {busy === "save" ? "Encrypting & Saving..." : "Save Custom Storage"}
             </Button>
           </div>
         </form>

@@ -205,7 +205,7 @@ export function EmergencyKitModal({ kit, onClose }: EmergencyKitModalProps) {
           <p className="text-xs leading-relaxed text-fg-secondary">
             Store this printed sheet in a secure location. Anyone with this
             Recovery Key and access to your account can reset your password and
-            unwrap your X25519 identity key. Previous Recovery Keys for this
+            unlock your private workspace keys. Previous Recovery Keys for this
             account are invalid.
           </p>
         </section>

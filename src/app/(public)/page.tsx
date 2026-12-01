@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Gateward — Send and Collect Sensitive Client Files Privately",
     description:
-      "Browser-encrypted file handoffs, zero-login client dropboxes, two-way exchange rooms, and private client matters built on native Web Crypto.",
+      "Browser-encrypted file handoffs, zero-login client File Requests, two-way Client Rooms, and private Client Folders.",
     type: "website",
   },
 };
@@ -48,46 +48,46 @@ const PRODUCT_PILLARS = [
     href: "/product/send",
     title: "Send files & secrets",
     description:
-      "Share encrypted magic links or Split-Key Email handoffs unlocked with a 6-digit verification code. Includes local image redaction, watermarked previews, bulk client dispatch, and signed delivery confirmations.",
+      "Share encrypted magic links or 6-digit email verification handoffs. Includes local image redaction, watermarked previews, bulk client dispatch, and Sign-Off Receipts.",
     highlights: [
-      "Split-Key Email + 6-digit verification code",
+      "Split-key link + 6-digit email verification",
       "In-browser redaction & EXIF stripping",
-      "Auto-delete after viewing or 1h–7d timer",
+      "Delete after viewing or 1h–30d timer",
     ],
     icon: "send" as const,
   },
   {
     href: "/product/dropboxes",
-    title: "Client dropboxes",
+    title: "File Requests",
     description:
       "Collect tax packages, IDs, and diligence scans through zero-login /u/[id] upload links branded for your firm — complete with named document checklists and instant phone QR scanning.",
     highlights: [
       "Checklist document slots with review & replacements",
       "Local QR phone-to-browser camera scanning",
-      "Team approval quorums & custom domains",
+      "Team Approval & custom domains",
     ],
     icon: "inbox" as const,
   },
   {
     href: "/product/rooms",
-    title: "Exchange rooms",
+    title: "Client Rooms",
     description:
       "Open a temporary, two-way encrypted workspace where you and a client exchange files and messages back and forth without setting up accounts or shared cloud drives.",
     highlights: [
       "Bi-directional encrypted notes and large files",
-      "Optional shared passcode with 5-strike burn",
+      "Optional shared passcode with 5-strike lock",
       "Verified deletion certificate when closed",
     ],
     icon: "rooms" as const,
   },
   {
     href: "/product/matters",
-    title: "Client matters",
+    title: "Client Folders",
     description:
-      "Group transfers, file requests, and rooms under private encrypted client folders with reusable templates, org-wide security rules, one-click Close & Burn, and auditor compliance packs.",
+      "Group transfers, File Requests, and Client Rooms under private encrypted Client Folders with reusable templates, org-wide security rules, one-click Close & burn, and auditor compliance packs.",
     highlights: [
       "Templates & organization security enforcement",
-      "One-click Close & Burn across every item",
+      "One-click Close & burn across every item",
       "Offline-verifiable Auditor Compliance Packs",
     ],
     icon: "matters" as const,
@@ -269,10 +269,9 @@ export default async function HomePage() {
                 Don&apos;t take zero-knowledge claims on faith — verify live
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-                Inspect native Web Crypto AES-256-GCM 5 MiB chunk framing,
-                trigger AEAD tamper detection, split GF(256) Shamir shares, and
-                verify Ed25519 shredding receipts and SHA-256 audit chains
-                directly in your browser.
+                Inspect browser-side encryption live, trigger tamper detection,
+                test multi-member Team Approval recovery splits, and verify
+                tamper-evident deletion receipts directly in your browser.
               </p>
             </div>
 
@@ -297,7 +296,7 @@ export default async function HomePage() {
       {/* Band 4: Closing CTA Band */}
       <MarketingCtaBand
         title="Start sending client files safely in under a minute"
-        description="Core zero-knowledge protection — including passkey unlock, Split-Key Email, Exchange Rooms, and signed deletion certificates — is built into every account."
+        description="Core zero-knowledge protection — including passkey unlock, 6-digit email verification, Client Rooms, and signed deletion certificates — is built into every account."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send a transfer" : "Get started free",

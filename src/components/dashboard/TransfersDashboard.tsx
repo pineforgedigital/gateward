@@ -3,20 +3,20 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
-import {
-  OnboardingChecklist,
-  type OnboardingChecklistStatus,
-} from "@/components/dashboard/OnboardingChecklist";
 import { TransferDetailDrawer } from "@/components/dashboard/TransferDetailDrawer";
 import {
   AlertBanner,
+  ArrowRightIcon,
   Badge,
   Button,
   buttonStyles,
   Card,
   EmptyState,
+  HelpTip,
+  InboxIcon,
   Input,
   LockIcon,
+  MessageSquareLockIcon,
   PlusIcon,
   SectionHeader,
   Select,
@@ -52,9 +52,9 @@ const FILTER_TABS: readonly { id: DashboardTab; label: string }[] = [
 
 const CHANNEL_FILTERS: readonly { id: ChannelFilter; label: string }[] = [
   { id: "all", label: "All channels" },
-  { id: "magic_link", label: "Magic link" },
-  { id: "split_key_email", label: "Split-Key email" },
-  { id: "inbound_dropbox", label: "Dropbox" },
+  { id: "magic_link", label: "Private link" },
+  { id: "split_key_email", label: "Email verification" },
+  { id: "inbound_dropbox", label: "File Request" },
   { id: "contact_drop", label: "Contact drop" },
 ];
 
@@ -75,26 +75,26 @@ function getChannelKind(
 function getChannelLabel(item: DashboardTransferItem): string {
   switch (getChannelKind(item)) {
     case "split_key_email":
-      return "Split-Key Email";
+      return "Email verification";
     case "magic_link":
-      return "Magic Link";
+      return "Private link";
     case "inbound_dropbox":
-      return "Dropbox";
+      return "File Request";
     case "contact_drop":
-      return "Contact Drop";
+      return "Contact drop";
   }
 }
 
 interface TransfersDashboardProps {
   initialTransfers: DashboardTransferItem[];
   initialNowMs: number;
-  onboardingStatus?: OnboardingChecklistStatus;
+  totalWorkspaceItems?: number;
 }
 
 export function TransfersDashboard({
   initialTransfers,
   initialNowMs,
-  onboardingStatus,
+  totalWorkspaceItems = initialTransfers.length,
 }: TransfersDashboardProps) {
   const {
     userId,
@@ -274,26 +274,104 @@ export function TransfersDashboard({
     });
   }
 
+  const showFirstRunPicker =
+    totalWorkspaceItems === 0 && transfers.length === 0;
+
   return (
     <div className="space-y-6">
       <SectionHeader
         eyebrow="Workspace overview"
         title="Active & recent transfers"
-        description="Track client handoffs, decrypt private transfer labels in memory, download Ed25519 receipts, or purge payloads immediately."
+        description="Track client handoffs, decrypt private labels in your browser, download signed receipts, or delete links immediately."
         actions={
           <Link
             href="/app/send"
             className={buttonStyles({ variant: "primary", size: "md" })}
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            <span>New Encrypted Transfer</span>
+            <span>New Transfer</span>
           </Link>
         }
       />
 
-      {onboardingStatus && (
-        <OnboardingChecklist initialStatus={onboardingStatus} />
-      )}
+      {showFirstRunPicker ? (
+        <section aria-labelledby="first-run-heading" className="space-y-4">
+          <h2
+            id="first-run-heading"
+            className="font-display text-lg font-semibold text-fg"
+          >
+            What do you want to do first?
+          </h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Link
+              href="/app/send"
+              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+            >
+              <div>
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <SendIcon className="h-5 w-5" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  Send a private link
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  Encrypt files or a secret message in your browser and share an
+                  auto-expiring link.
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+                <span>Start sending</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              href="/app/dropboxes"
+              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+            >
+              <div>
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <InboxIcon className="h-5 w-5" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  Request files from a client
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  Create a no-login upload link with optional document
+                  checklists so clients can send files safely.
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+                <span>Create File Request</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              href="/app/rooms"
+              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+            >
+              <div>
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <MessageSquareLockIcon className="h-5 w-5" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  Open a Client Room
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  Start a temporary two-way encrypted room to exchange files and
+                  notes back and forth.
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+                <span>Open Client Room</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <>
 
       {/* KPI Strip */}
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -433,7 +511,7 @@ export function TransfersDashboard({
               }
               description={
                 transfers.length === 0
-                  ? "Send an encrypted file or secret in seconds, or launch a client upload dropbox from a starter template pack."
+                  ? "Send an encrypted file or secret in seconds, or create a File Request from a starter template."
                   : "Try adjusting your status, channel, or search filters, or create a new encrypted transfer."
               }
               action={
@@ -514,7 +592,7 @@ export function TransfersDashboard({
                       <StatusBadge status={item.liveStatus} />
                       {item.burnAfterView && (
                         <Badge variant="warning" size="sm">
-                          Burn on reveal
+                          Delete after viewing
                         </Badge>
                       )}
                       {item.deliveryMode === "split_key_email" &&
@@ -601,17 +679,24 @@ export function TransfersDashboard({
                           </Button>
                         </div>
                       ) : (
-                        <Button
-                          type="button"
-                          variant="danger"
-                          size="sm"
-                          onClick={() => {
-                            setConfirmingBurnId(item.id);
-                            setErrorMessage(null);
-                          }}
-                        >
-                          Revoke
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => {
+                              setConfirmingBurnId(item.id);
+                              setErrorMessage(null);
+                            }}
+                          >
+                            Revoke
+                          </Button>
+                          <HelpTip
+                            align="end"
+                            label="About Revoke"
+                            text="Immediately disables this link and permanently deletes its encrypted files from storage."
+                          />
+                        </div>
                       ))}
                   </div>
                 </div>
@@ -620,6 +705,8 @@ export function TransfersDashboard({
           </div>
         )}
       </Card>
+        </>
+      )}
 
       <TransferDetailDrawer
         item={selectedTransfer}

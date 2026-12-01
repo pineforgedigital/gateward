@@ -105,7 +105,7 @@ export default async function PublicExchangeRoomPage({
       branding={branding}
       brandAccentCss={brandAccentCss}
       nonce={nonce}
-      badgeLabel="Private exchange room"
+      badgeLabel="Private client room"
       badgeKey="room"
       customHostname={customHostname}
       reportTarget={isValidRoomUuid ? { kind: "room", id } : null}

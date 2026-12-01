@@ -63,6 +63,11 @@ describe("WCAG AA Contrast & Dialog Focus-Trap Helpers", () => {
         CRISP_LIGHT_TOKENS.infoFg,
         CRISP_LIGHT_TOKENS.infoSoft,
       ],
+      [
+        "HelpTip surface on fg",
+        CRISP_LIGHT_TOKENS.surface,
+        CRISP_LIGHT_TOKENS.fg,
+      ],
     ];
 
     for (const [label, fg, bg] of normalTextPairs) {

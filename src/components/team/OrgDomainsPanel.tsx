@@ -158,7 +158,7 @@ export function OrgDomainsPanel({
         </p>
         <p className="text-xs text-muted">
           Bind a verified custom hostname (e.g. vault.yourcompany.com) to
-          isolate public dropbox portals strictly to this organization.
+          isolate public File Request portals strictly to this organization.
         </p>
       </div>
 

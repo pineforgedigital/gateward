@@ -1,7 +1,7 @@
 "use client";
 
 import type { BrandingDraft } from "@/components/team/useTeamWorkspace";
-import { Badge, Button, Input, Select, StatusBadge } from "@/components/ui";
+import { Badge, Button, HelpTip, Input, Select, StatusBadge } from "@/components/ui";
 import type {
   OrganizationSummary,
   OrgMemberItem,
@@ -193,6 +193,11 @@ export function OrgMembersTab({
                     >
                       Revoke
                     </Button>
+                    <HelpTip
+                      align="end"
+                      label="About revoking member access"
+                      text="Immediately removes this teammate from the organization and blocks them from opening future Team File Requests and Client Rooms."
+                    />
                   </div>
                 )}
               </div>

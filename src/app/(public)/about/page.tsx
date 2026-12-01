@@ -26,17 +26,17 @@ const PRINCIPLES = [
   {
     title: "Complex engine, simple surface",
     description:
-      "Clients shouldn't need to know what X25519 or HKDF means just to return a signed W-9. Gateward keeps native Web Crypto primitives working quietly underneath while giving senders and clients clear, human workflows.",
+      "Clients shouldn't need cryptography training just to return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and clients clear, human workflows.",
   },
   {
     title: "An ephemeral armored truck — never a permanent vault",
     description:
-      "Most security headaches happen because old attachments and shared folders outlive their purpose by years. Every delivery, file request, and exchange room in Gateward is built to self-destruct within 7 days max.",
+      "Most security headaches happen because old attachments and shared folders outlive their purpose by years. Every delivery, File Request, and Client Room in Gateward auto-deletes on schedule (up to 7 days on Free or 30 days on Pro & Team).",
   },
   {
     title: "Core security is never paywalled",
     description:
-      "Every Free account receives full browser encryption, passkey biometric unlock, Split-Key Email 6-digit verification, Exchange Rooms, and Verified Deletion Certificates. Paid plans scale storage capacity, retention limits, branding, and team governance.",
+      "Every Free account receives full browser encryption, passkey unlock, 6-digit email verification, Client Rooms, and Verified Deletion Certificates. Paid plans scale file size limits, retention limits, branding, and team governance.",
   },
   {
     title: "Radical honesty over hype",
@@ -101,10 +101,10 @@ export default async function AboutPage() {
           <strong>not HIPAA-compliant</strong>; Protected Health Information
           (PHI) is prohibited. Reach the team at{" "}
           <a
-            href="mailto:hello@gateward.dev"
+            href="mailto:contact@gateward.dev"
             className="text-accent underline"
           >
-            hello@gateward.dev
+            contact@gateward.dev
           </a>
           , support at{" "}
           <a
@@ -134,7 +134,7 @@ export default async function AboutPage() {
 
       <MarketingCtaBand
         title="See the philosophy in action"
-        description="Create a free account to test encrypted handoffs, checklists, and Exchange Rooms in under a minute."
+        description="Create a free account to test encrypted handoffs, checklists, and Client Rooms in under a minute."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",

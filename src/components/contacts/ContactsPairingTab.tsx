@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   EmptyState,
+  HelpTip,
   SendIcon,
   StatusBadge,
   UsersIcon,
@@ -30,7 +31,7 @@ export function ContactsPairingTab({
       <EmptyState
         icon={<UsersIcon className="h-5 w-5" />}
         title="No accepted contacts yet"
-        description="Pair with recurring clients or teammates above to verify X25519 key fingerprints once and send zero-knowledge Direct Drops anytime without sharing new link secrets."
+        description="Pair with recurring clients or teammates above to verify key fingerprints once and send direct encrypted files anytime without sharing new link secrets."
       />
     );
   }
@@ -84,15 +85,22 @@ export function ContactsPairingTab({
               >
                 Send Direct Drop
               </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                disabled={busyContactId === contact.id}
-                onClick={() => onRevokeContact(contact.id)}
-              >
-                Revoke
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={busyContactId === contact.id}
+                  onClick={() => onRevokeContact(contact.id)}
+                >
+                  Revoke
+                </Button>
+                <HelpTip
+                  align="end"
+                  label="About revoking a contact"
+                  text="Disconnects this contact pairing on both accounts so future direct deliveries are blocked."
+                />
+              </div>
             </div>
           </div>
         ))}

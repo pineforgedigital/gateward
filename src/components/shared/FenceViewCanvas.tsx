@@ -268,7 +268,7 @@ export function FenceViewCanvas({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="accent" size="sm">
-            Fence View active
+            Privacy Curtain active
           </Badge>
           <span className="text-muted">
             Move pointer or press Up/Down arrows · masks on window switch
@@ -338,7 +338,7 @@ export function FenceViewCanvas({
           data-fence-obscured={obscured ? "true" : "false"}
           data-fence-band-y={bandCenterRatio.toFixed(2)}
           tabIndex={0}
-          aria-label="Fence View PDF preview. Move pointer or press Up and Down arrows to shift the reading band."
+          aria-label="Privacy Curtain PDF preview. Move pointer or press Up and Down arrows to shift the reading band."
           onPointerMove={handlePointerMove}
           onPointerDown={handlePointerDown}
           onKeyDown={handleKeyDown}
@@ -367,7 +367,7 @@ export function FenceViewCanvas({
           data-fence-obscured={obscured ? "true" : "false"}
           data-fence-band-y={bandCenterRatio.toFixed(2)}
           tabIndex={0}
-          aria-label="Fence View protected canvas. Move pointer or press Up and Down arrows to shift the reading band."
+          aria-label="Privacy Curtain protected canvas. Move pointer or press Up and Down arrows to shift the reading band."
           onPointerMove={handlePointerMove}
           onPointerDown={handlePointerDown}
           onKeyDown={handleKeyDown}

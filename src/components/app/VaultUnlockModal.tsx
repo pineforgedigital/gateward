@@ -89,7 +89,7 @@ export function VaultUnlockModal({
       onClose={handleDismiss}
       eyebrow="Client-Side Key Vault"
       title="Unlock Identity & Label Keys"
-      description="Unwrap your KEK and X25519 identity key locally in browser RAM. Keys are never transmitted or persisted in browser storage and wipe on lock or page exit."
+      description="Unlock your private identity keys locally in your browser. Keys are never sent to the server and clear automatically when you lock or leave."
       preventClose={busy}
       size="md"
     >

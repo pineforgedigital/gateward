@@ -382,7 +382,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       badges: {
         delivery: "Private delivery",
         upload: "Private file upload",
-        room: "Private exchange room",
+        room: "Private client room",
         portal: "Firm Portal",
       },
     },
@@ -429,9 +429,9 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         dropboxUnavailable:
           "Hi — the Gateward upload portal{ref} is no longer accepting files (it may have expired, reached its limit, or been closed). Could you please send a fresh upload link?",
         roomMissingKey:
-          'Hi — the Gateward exchange room link{ref} appears incomplete because the secret key after "#" was cut off. Could you please resend the full room link?',
+          'Hi — the Gateward client room link{ref} appears incomplete because the secret key after "#" was cut off. Could you please resend the full room link?',
         roomUnavailable:
-          "Hi — this Gateward exchange room{ref} is no longer available (it may have expired or been closed). Could you please share a new room link?",
+          "Hi — this Gateward client room{ref} is no longer available (it may have expired or been closed). Could you please share a new room link?",
       },
     },
     progress: {
@@ -579,7 +579,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         hidePad: "Hide visual signature pad",
         showPad: "+ Add visual signature or initials (optional)",
         submitMulti: "Sign confirmation {next} of {total}",
-        submitSingle: "Sign & Record Attestation",
+        submitSingle: "Sign & Record Receipt",
       },
     },
     dropbox: {
@@ -622,7 +622,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       filesForSlot: 'Files for "{label}"',
       selectFilesToEncrypt: "Select or scan files to encrypt",
       dropzoneCaption:
-        "Encrypted in 5 MiB chunks directly in browser RAM (single file or up to 50 bundled files)",
+        "Encrypted directly inside your browser before uploading (single file or up to 50 bundled files)",
       strictMismatchError:
         "This document slot requires {extensions} files. Please replace: {files}.",
       softMismatchWarning:
@@ -656,7 +656,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
     },
     room: {
       unavailableBadge: "Room unavailable",
-      unavailableHeading: "This exchange room is no longer available",
+      unavailableHeading: "This client room is no longer available",
       unavailableBody:
         "This private room has closed. It may have reached its scheduled expiration time or been permanently deleted by the host.",
       incompleteBadge: "Incomplete link",
@@ -665,16 +665,16 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "Some messaging apps trim everything after the",
       missingKeyAfterHash:
         "symbol. Because Gateward never receives the room key, this page cannot unlock notes or files without the complete link.",
-      headerBadge: "Private exchange room",
+      headerBadge: "Private client room",
       pinGateHeading: "Enter access PIN to open room",
-      openingHeading: "Opening private exchange room...",
+      openingHeading: "Opening private client room...",
       pinGateSubtitle:
         "Enter the PIN shared by the host to unlock messages and files (5 incorrect attempts close this room).",
       openingSubtitle: "Everything unlocks right inside your browser.",
       pinLabel: "Access PIN",
       pinPlaceholder: "Enter room PIN",
       openingButtonLabel: "Opening room...",
-      enterRoomButton: "Enter exchange room",
+      enterRoomButton: "Enter client room",
       encryptionGateValue:
         "End-to-end AES-256-GCM with browser URL #fragment key",
       pinVerifiedBadge: "PIN verified",
@@ -693,10 +693,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       uploadFileButton: "Upload file",
       encryptionActiveValue:
         "End-to-end AES-256-GCM (5 MiB chunks, #fragment key)",
-      qrTitle: "Open this Exchange Room on your phone",
+      qrTitle: "Open this Client Room on your phone",
       qrDescription:
         "Scan to jump straight into this encrypted room on your phone camera and scan pages directly.",
-      captureTitle: "Scan pages directly into Exchange Room",
+      captureTitle: "Scan pages directly into Client Room",
     },
     abuse: {
       triggerLabel: "Report abuse",
@@ -749,7 +749,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       badges: {
         delivery: "Entrega privada",
         upload: "Carga privada de archivos",
-        room: "Sala privada de intercambio",
+        room: "Sala privada de cliente",
         portal: "Portal del despacho",
       },
     },
@@ -796,9 +796,9 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         dropboxUnavailable:
           "Hola — el portal de carga de Gateward{ref} ya no acepta archivos (puede haber caducado, alcanzado su límite o haberse cerrado). ¿Podrías enviarme un nuevo enlace de carga?",
         roomMissingKey:
-          'Hola — el enlace a la sala de intercambio de Gateward{ref} parece incompleto porque se recortó la clave secreta después de "#". ¿Podrías reenviar el enlace completo de la sala?',
+          'Hola — el enlace a la sala de cliente de Gateward{ref} parece incompleto porque se recortó la clave secreta después de "#". ¿Podrías reenviar el enlace completo de la sala?',
         roomUnavailable:
-          "Hola — esta sala de intercambio de Gateward{ref} ya no está disponible (puede haber caducado o haberse cerrado). ¿Podrías compartir un nuevo enlace de sala?",
+          "Hola — esta sala de cliente de Gateward{ref} ya no está disponible (puede haber caducado o haberse cerrado). ¿Podrías compartir un nuevo enlace de sala?",
       },
     },
     progress: {
@@ -951,7 +951,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         hidePad: "Ocultar panel de firma visual",
         showPad: "+ Agregar firma o iniciales visuales (opcional)",
         submitMulti: "Firmar confirmación {next} de {total}",
-        submitSingle: "Firmar y registrar constancia",
+        submitSingle: "Firmar y registrar recibo",
       },
     },
     dropbox: {
@@ -1032,7 +1032,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
     },
     room: {
       unavailableBadge: "Sala no disponible",
-      unavailableHeading: "Esta sala de intercambio ya no está disponible",
+      unavailableHeading: "Esta sala de cliente ya no está disponible",
       unavailableBody:
         "Esta sala privada se cerró. Puede haber alcanzado su vencimiento programado o haber sido eliminada por el anfitrión.",
       incompleteBadge: "Enlace incompleto",
@@ -1041,9 +1041,9 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "Algunas apps de mensajería recortan todo lo que sigue al símbolo",
       missingKeyAfterHash:
         ". Como Gateward nunca recibe la clave de la sala, esta página no puede desbloquear notas ni archivos sin el enlace completo.",
-      headerBadge: "Sala privada de intercambio",
+      headerBadge: "Sala privada de cliente",
       pinGateHeading: "Ingresa el PIN de acceso para abrir la sala",
-      openingHeading: "Abriendo sala privada de intercambio...",
+      openingHeading: "Abriendo sala privada de cliente...",
       pinGateSubtitle:
         "Ingresa el PIN compartido por el anfitrión para ver mensajes y archivos (5 intentos fallidos cierran esta sala).",
       openingSubtitle: "Todo se desbloquea directamente en tu navegador.",
@@ -1125,7 +1125,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       badges: {
         delivery: "Envoi privé",
         upload: "Dépôt de fichiers privé",
-        room: "Espace d'échange privé",
+        room: "Espace client privé",
         portal: "Portail client",
       },
     },
@@ -1172,9 +1172,9 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         dropboxUnavailable:
           "Bonjour — le portail de dépôt Gateward{ref} n'accepte plus de fichiers (il a peut-être expiré, atteint sa limite ou été fermé). Pourriez-vous m'envoyer un nouveau lien de dépôt ?",
         roomMissingKey:
-          'Bonjour — le lien vers l\'espace d\'échange Gateward{ref} semble incomplet car la clé secrète après « # » a été coupée. Pourriez-vous renvoyer le lien complet de l\'espace ?',
+          'Bonjour — le lien vers l\'espace client Gateward{ref} semble incomplet car la clé secrète après « # » a été coupée. Pourriez-vous renvoyer le lien complet de l\'espace ?',
         roomUnavailable:
-          "Bonjour — cet espace d'échange Gateward{ref} n'est plus disponible (il a peut-être expiré ou été fermé). Pourriez-vous partager un nouveau lien ?",
+          "Bonjour — cet espace client Gateward{ref} n'est plus disponible (il a peut-être expiré ou été fermé). Pourriez-vous partager un nouveau lien ?",
       },
     },
     progress: {
@@ -1327,7 +1327,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         hidePad: "Masquer le pavé de signature",
         showPad: "+ Ajouter une signature ou des initiales (facultatif)",
         submitMulti: "Signer la confirmation {next} sur {total}",
-        submitSingle: "Signer et enregistrer l'attestation",
+        submitSingle: "Signer et enregistrer le reçu",
       },
     },
     dropbox: {
@@ -1409,7 +1409,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
     },
     room: {
       unavailableBadge: "Espace indisponible",
-      unavailableHeading: "Cet espace d'échange n'est plus disponible",
+      unavailableHeading: "Cet espace client n'est plus disponible",
       unavailableBody:
         "Cet espace privé est fermé. Il a peut-être atteint son expiration prévue ou été supprimé par l'hôte.",
       incompleteBadge: "Lien incomplet",
@@ -1418,9 +1418,9 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "Certaines messageries suppriment tout ce qui suit le symbole",
       missingKeyAfterHash:
         ". Comme Gateward ne reçoit jamais la clé de l'espace, cette page ne peut pas déverrouiller les notes ou fichiers sans le lien complet.",
-      headerBadge: "Espace d'échange privé",
+      headerBadge: "Espace client privé",
       pinGateHeading: "Saisissez le code PIN pour ouvrir l'espace",
-      openingHeading: "Ouverture de l'espace d'échange privé...",
+      openingHeading: "Ouverture de l'espace client privé...",
       pinGateSubtitle:
         "Saisissez le code PIN partagé par l'hôte pour afficher les messages et fichiers (5 tentatives incorrectes ferment cet espace).",
       openingSubtitle: "Tout se déverrouille directement dans votre navigateur.",

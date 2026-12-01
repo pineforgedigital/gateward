@@ -43,7 +43,8 @@ export function mapTemplateToPresetId(
   if (capped <= 3600) return "1h";
   if (capped <= 86400) return "24h";
   if (capped <= 259200) return "3d";
-  return "7d";
+  if (capped <= 604800) return "7d";
+  return "30d";
 }
 
 export interface UseSendFormStateParams {
@@ -161,11 +162,10 @@ export function useSendFormState({
   const [requireFenceView, setRequireFenceView] = useState<boolean>(false);
   const [showMoreOptions, setShowMoreOptions] = useState<boolean>(
     Boolean(
-      (initClamped?.maxDownloads !== null &&
-        initClamped?.maxDownloads !== undefined &&
-        !initClamped.burnAfterView) ||
-        initClamped?.requireAttestation ||
-        initClamped?.watermarkPreview ||
+      matchedInitMatter ||
+        matchedInitTemplate ||
+        initPolicy?.requirePin ||
+        initPolicy?.requireSplitKeyEmail ||
         initPolicy?.enforceWatermarkPreview,
     ),
   );
@@ -228,6 +228,9 @@ export function useSendFormState({
     if (!pol) return;
     if (pol.requirePin) {
       setPinEnabled(true);
+      if (expandDrawerOnConstraint) {
+        setShowMoreOptions(true);
+      }
     }
     if (pol.forceBurnAfterView) {
       setPresetId("burn");
@@ -249,6 +252,9 @@ export function useSendFormState({
     }
     if (pol.requireSplitKeyEmail) {
       setDeliveryChannel("email");
+      if (expandDrawerOnConstraint) {
+        setShowMoreOptions(true);
+      }
     }
   }
 

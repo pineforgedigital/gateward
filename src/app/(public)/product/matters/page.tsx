@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Client Matters, Policies & Compliance Packs — Gateward",
+  title: "Client Folders, Policies & Compliance Packs — Gateward",
   description:
-    "Organize transfers, dropboxes, and rooms under private encrypted client folders with reusable templates, org security rules, Close & Burn, and auditor compliance packs.",
+    "Organize transfers, File Requests, and Client Rooms under private encrypted folders with reusable templates, org security rules, Close & burn, and auditor compliance packs.",
   openGraph: {
-    title: "Client Matters, Policies & Compliance Packs — Gateward",
+    title: "Client Folders, Policies & Compliance Packs — Gateward",
     description:
       "Privacy-first organization for client engagements, policy guardrails, and offline-verifiable compliance proof.",
     type: "website",
@@ -24,9 +24,9 @@ export const metadata: Metadata = {
 
 const MATTER_CAPABILITIES = [
   {
-    title: "Private encrypted matter folders",
+    title: "Private encrypted Client Folders",
     description:
-      "Give every tax return, M&A deal, or legal engagement a clean folder. Client names and reference codes are encrypted under your account and team keys.",
+      "Give every tax return, M&A deal, or legal engagement a clean folder. Client names and reference codes stay encrypted under your account and team keys.",
   },
   {
     title: "Reusable request templates",
@@ -36,22 +36,22 @@ const MATTER_CAPABILITIES = [
   {
     title: "Organization security policy guardrails",
     description:
-      "Enforce mandatory passcodes, delete-after-viewing mode, watermark previews, email verification codes, and maximum retention limits across your entire team.",
+      "Enforce mandatory passcodes, Delete after viewing mode, watermark previews, email verification codes, and maximum retention limits across your entire team.",
   },
   {
-    title: "One-click Close & Burn",
+    title: "One-click Close & burn",
     description:
-      "When an engagement wraps up, close the matter and permanently purge every linked transfer, active file request, and exchange room in a single verified step.",
+      "When an engagement wraps up, close the Client Folder and permanently purge every linked transfer, active File Request, and Client Room in a single verified step.",
   },
   {
     title: "Offline Auditor Compliance Packs",
     description:
-      "Export a self-contained JSON bundle combining hash-chained transfer events, governance policy logs, signed delivery receipts, and multi-signer attestations.",
+      "Export a self-contained JSON bundle combining tamper-evident activity logs, governance policy snapshots, deletion receipts, and multi-signer Sign-Off Receipts.",
   },
   {
     title: "Cmd+K workspace command palette",
     description:
-      "Jump straight into any decrypted matter folder, template, or workspace view from anywhere in the app without hunting through menus.",
+      "Jump straight into any unlocked Client Folder, template, or workspace view from anywhere in the app without hunting through menus.",
   },
 ] as const;
 
@@ -63,10 +63,10 @@ export default async function ProductMattersPage() {
       <MarketingHero
         eyebrow="Product · Governance & Organization"
         title="Organize every client engagement — without exposing client names."
-        description="Group deliveries, intake dropboxes, and exchange rooms under private encrypted Matter folders, enforce team-wide security policies, and prove cleanup with offline compliance packs."
+        description="Group deliveries, File Requests, and Client Rooms under private encrypted Client Folders, enforce team-wide security policies, and prove cleanup with offline compliance packs."
         primaryCta={{
           href: session ? "/app/matters" : "/signup",
-          label: session ? "Open Matters" : "Get started free",
+          label: session ? "Open Client Folders" : "Get started free",
         }}
         secondaryCta={{
           href: "/how-it-works",
@@ -79,7 +79,7 @@ export default async function ProductMattersPage() {
         tone="canvas"
         eyebrow="Built for firms & teams"
         title="Control without surveillance"
-        description="Organization admins set firm-wide rules and export verifiable compliance records while every matter title, filename, and secret stays unreadable to Gateward."
+        description="Organization admins set firm-wide rules and export verifiable compliance records while every folder title, filename, and secret stays unreadable to Gateward."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {MATTER_CAPABILITIES.map((cap) => (
@@ -104,10 +104,10 @@ export default async function ProductMattersPage() {
           title="Close, burn, and verify every record offline"
           description="Auditors and compliance leads do not need live server access or plaintext visibility to confirm your retention rules were followed. Drop any exported Compliance Pack JSON into Live Verify Lab to verify every signature and hash chain locally."
           bullets={[
-            "Matter labels and notes decrypt only inside unlocked browser memory",
+            "Folder titles and notes unlock only inside your browser",
             "Templates automatically clamp to stricter organization security policies",
-            "Close & Burn idempotently shreds every linked transfer, dropbox, and room",
-            "Auditor Compliance Packs verify genesis-to-tip SHA-256 chains and Ed25519 receipts",
+            "Close & burn cleanly purges every linked transfer, File Request, and Client Room",
+            "Auditor Compliance Packs verify tamper-evident event chains and signed receipts",
           ]}
           visual={<MattersMockup />}
           cta={{ href: "/verify", label: "Try Compliance Pack verification" }}
@@ -119,7 +119,7 @@ export default async function ProductMattersPage() {
         description="Start free or set up a Team workspace with organization policies, custom domains, and compliance packs."
         primaryCta={{
           href: session ? "/app/matters" : "/signup",
-          label: session ? "Open Client Matters" : "Get started free",
+          label: session ? "Open Client Folders" : "Get started free",
         }}
         secondaryCta={{
           href: "/how-it-works",

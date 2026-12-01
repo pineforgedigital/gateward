@@ -342,8 +342,8 @@ export function AccountPreferencesPanel({
                   "Updated automatic deletion notification preference.",
                 )
               }
-              label="Email me when a transfer is automatically burned or removed"
-              description="Notifies you after Burn After Viewing completes, 5 failed PIN attempts trigger auto-burn, or an operator removes a link."
+              label="Email me when a link is automatically deleted"
+              description="Notifies you after Delete after viewing completes, 5 failed PIN attempts lock a link, or an operator removes a link."
             />
 
             <Switch
@@ -353,11 +353,11 @@ export function AccountPreferencesPanel({
               onCheckedChange={(checked) =>
                 void patchPreferences(
                   { notify_on_dropbox_submission: checked },
-                  "Updated Dropbox submission notification preference.",
+                  "Updated File Request notification preference.",
                 )
               }
-              label="Email me when someone submits files to a Dropbox"
-              description="Applies to personal Dropboxes and team Dropboxes you belong to."
+              label="Email me when someone submits files to a File Request"
+              description="Applies to personal File Requests and team File Requests you belong to."
             />
 
             <Switch
@@ -367,11 +367,11 @@ export function AccountPreferencesPanel({
               onCheckedChange={(checked) =>
                 void patchPreferences(
                   { notify_on_attestation_completed: checked },
-                  "Updated delivery attestation notification preference.",
+                  "Updated Sign-Off Receipt notification preference.",
                 )
               }
-              label="Email me when a recipient signs a delivery attestation"
-              description="Alerts you or team admins when a timestamped Ed25519 delivery confirmation is recorded."
+              label="Email me when a recipient completes a Sign-Off Receipt"
+              description="Alerts you or team admins when a timestamped Sign-Off Receipt is recorded."
             />
 
             <Switch
@@ -381,10 +381,10 @@ export function AccountPreferencesPanel({
               onCheckedChange={(checked) =>
                 void patchPreferences(
                   { notify_on_room_item: checked },
-                  "Updated Exchange Room notification preference.",
+                  "Updated Client Room notification preference.",
                 )
               }
-              label="Email me when someone posts a file or note in an Exchange Room"
+              label="Email me when someone posts a file or note in a Client Room"
               description="Sends a quiet alert whenever another participant adds an item."
             />
 
@@ -395,10 +395,10 @@ export function AccountPreferencesPanel({
               onCheckedChange={(checked) =>
                 void patchPreferences(
                   { notify_on_expiry_summary: checked },
-                  "Updated expiry and chase summary notification preference.",
+                  "Updated expiry and reminder notification preference.",
                 )
               }
-              label="Email me when an expiry or Auto-Chase reminder fires"
+              label="Email me when an expiry or Automatic Reminder fires"
               description="Sends a metadata-only owner summary when scheduled reminders go out (never mutes the recipient's configured reminder)."
             />
 

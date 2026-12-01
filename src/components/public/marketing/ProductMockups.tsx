@@ -37,7 +37,7 @@ export function HomepageHandoffMockup() {
             </div>
           </div>
           <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-            AES-256-GCM
+            End-to-end encrypted
           </span>
         </div>
 
@@ -323,12 +323,12 @@ export function MattersMockup() {
               Acme Holdings — Q4 Audit
             </p>
             <p className="text-[11px] text-muted">
-              Encrypted matter label · Private to your team
+              Encrypted Client Folder label · Private to your team
             </p>
           </div>
         </div>
         <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-          Active matter
+          Active folder
         </span>
       </div>
 
@@ -338,11 +338,11 @@ export function MattersMockup() {
           <span className="font-medium text-fg">Passcode + Watermark</span>
         </div>
         <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
-          <span className="text-fg-secondary">1 checklist client dropbox</span>
+          <span className="text-fg-secondary">1 checklist File Request</span>
           <span className="font-medium text-fg">4 of 4 slots approved</span>
         </div>
         <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
-          <span className="text-fg-secondary">1 closing exchange room</span>
+          <span className="text-fg-secondary">1 closing Client Room</span>
           <span className="font-medium text-fg">7-day max policy</span>
         </div>
       </div>

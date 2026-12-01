@@ -211,7 +211,7 @@ export default async function SettingsPage({
             <div className="sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="text-xs font-medium text-muted">
-                  X25519 Public Key Fingerprint (SHA-256)
+                  Public Key Fingerprint
                 </dt>
                 <CopyButton
                   value={fingerprint}

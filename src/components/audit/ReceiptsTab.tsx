@@ -35,10 +35,10 @@ export function ReceiptsTab({
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <CardTitle>Signed Ed25519 Receipts</CardTitle>
+            <CardTitle>Signed Sign-Off Receipts</CardTitle>
             <p className="mt-1 text-xs text-muted">
-              Download verifiable zero-knowledge JSON receipts for your transfers
-              and exchange rooms, or verify any receipt file offline.
+              Download verifiable delivery and deletion receipts for your links
+              and Client Rooms, or verify any receipt file offline.
             </p>
           </div>
           <Link
@@ -59,8 +59,8 @@ export function ReceiptsTab({
       {receiptResources.length === 0 ? (
         <EmptyState
           icon={<FileCheckIcon className="h-5 w-5" />}
-          title="No transfers or rooms to issue receipts for"
-          description="Send a transfer or create an exchange room to download its Ed25519 proof-of-delivery or burn receipt."
+          title="No links or Client Rooms to issue receipts for"
+          description="Send a link or create a Client Room to download its signed delivery or deletion receipt."
         />
       ) : (
         <Card padding="none">

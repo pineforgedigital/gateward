@@ -32,7 +32,7 @@ export function MultiFileDropzone({
   accept,
   onChange,
   onValidationError,
-  caption = "Select or drop 1 file, or bundle up to 50 files into a streaming AES-256-GCM transfer.",
+  caption = "Select or drop 1 file, or bundle up to 50 files encrypted inside your browser.",
 }: MultiFileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);

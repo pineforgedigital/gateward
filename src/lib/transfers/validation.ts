@@ -13,7 +13,7 @@ import {
 
 export const MIN_TTL_SECONDS = 3600; // 1 hour
 export const DEFAULT_TTL_SECONDS = 86400; // 24 hours
-export const MAX_TTL_SECONDS = 604800; // 7 days (hard ceiling)
+export const MAX_TTL_SECONDS = 2_592_000; // 30 days (hard ceiling)
 export const MAX_DOWNLOADS_CAP = 25;
 export const MAX_CHUNK_COUNT = 2048; // 2048 * 5 MiB = 10 GiB
 export const MAX_TOTAL_SIZE_BYTES = 10 * 1024 * 1024 * 1024;

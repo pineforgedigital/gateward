@@ -31,6 +31,7 @@ export {
 export { CopyButton, type CopyButtonProps } from "@/components/ui/CopyButton";
 export { Drawer, type DrawerProps } from "@/components/ui/Drawer";
 export { EmptyState, type EmptyStateProps } from "@/components/ui/EmptyState";
+export { HelpTip, type HelpTipProps } from "@/components/ui/HelpTip";
 export {
   Checkbox,
   FieldWrapper,

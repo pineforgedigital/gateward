@@ -239,7 +239,7 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
       setConfirmPassword("");
       await Promise.all([refreshPasskeys(), refreshPrfPasskeys()]);
       setStatusMessage(
-        "Biometric Vault Unlock enabled. You can now unlock both your X25519 key and label KEK in one passkey tap.",
+        "Biometric Vault Unlock enabled. You can now unlock all your private workspace keys in one passkey tap.",
       );
     } catch (error) {
       setErrorMessage(

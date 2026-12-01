@@ -48,9 +48,9 @@ export function FirmPortalHome({
           <div className="space-y-1.5">
             <h1 className="text-xl font-semibold text-fg">{portal.orgName}</h1>
             <p className="mx-auto max-w-md text-sm text-fg-secondary">
-              This private transfer portal uses direct encrypted invitations.
-              Open the exact link provided by your contact to reveal a secret,
-              upload files, or enter an Exchange Room.
+              This private portal uses direct encrypted invitations. Open the
+              exact link provided by your contact to view files or a note, upload
+              documents, or enter a Client Room.
             </p>
           </div>
           {portal.verifiedHostname && (
@@ -155,7 +155,7 @@ export function FirmPortalHome({
           <CardTitle>Open a shared link</CardTitle>
           <CardDescription>
             Paste the invitation link or ID sent by your contact to open files or
-            join an exchange room.
+            join a Client Room.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -180,7 +180,7 @@ export function FirmPortalHome({
               }
             >
               <option value="transfer">Delivery link</option>
-              <option value="room">Exchange room</option>
+              <option value="room">Client Room</option>
             </Select>
 
             <Input

@@ -269,8 +269,8 @@ export function BulkTransferConfigSection({
 
         <Switch
           id="bulk-attestation-switch"
-          label="Require cryptographic receipt attestation"
-          description="Recipients sign a SHA-256 receipt in their browser upon decrypting."
+          label="Require Sign-Off Receipt"
+          description="Recipients sign a delivery confirmation receipt in their browser after opening."
           checked={requireAttestation}
           disabled={isRunning}
           onCheckedChange={onRequireAttestationChange}

@@ -48,13 +48,13 @@ const INDUSTRY_HUBS = [
   {
     href: "/solutions/legal",
     segment: "Law Firms & Legal Operations",
-    headline: "Confidential matter folders & multi-signer confirmations",
+    headline: "Confidential Client Folders & multi-signer confirmations",
     summary:
-      "Keep client names private with encrypted Matter folders, require sequential signed delivery confirmations, and shred closing rooms cleanly.",
+      "Keep client names private with encrypted Client Folders, require sequential Sign-Off Receipts, and purge closing rooms cleanly.",
     highlights: [
-      "Private client matters & temporary exchange rooms",
-      "1–5 signer signed delivery confirmations",
-      "One-click Close & Burn with deletion certificates",
+      "Private Client Folders & temporary Client Rooms",
+      "1–5 signer Sign-Off Receipts",
+      "One-click Close & burn with deletion certificates",
     ],
     icon: "legal" as const,
   },
@@ -65,7 +65,7 @@ const INDUSTRY_HUBS = [
     summary:
       "Stop leaving database passwords and client IDs in Slack or email threads. Share 6-digit email-verified links with automatic self-destruct.",
     highlights: [
-      "Split-Key Email + 6-digit verification code",
+      "6-digit email verification code",
       "In-browser image redaction & PII pre-flight warnings",
       "15-second Undo-Send before external delivery",
     ],
@@ -74,12 +74,12 @@ const INDUSTRY_HUBS = [
   {
     href: "/solutions/it-security",
     segment: "IT & Security Teams",
-    headline: "BYOS storage isolation, quorums & auditor packs",
+    headline: "Custom Storage isolation, Team Approval & auditor packs",
     summary:
-      "Route ciphertext to your own S3 or Cloudflare R2 bucket, enforce team-wide rules, automate with scoped API keys & webhooks, and verify audit chains offline.",
+      "Route encrypted data to your own S3 or Cloudflare R2 bucket, enforce team-wide rules, automate with scoped API keys & webhooks, and verify audit chains offline.",
     highlights: [
-      "AES-256-GCM wrapped BYOS S3/R2 storage",
-      "Team approval quorums & policy guardrails",
+      "Custom Storage (S3 & Cloudflare R2)",
+      "Team Approval & policy guardrails",
       "Scoped API keys, HMAC webhooks & compliance packs",
     ],
     icon: "security" as const,
@@ -91,7 +91,7 @@ const COMPARE_LINKS = [
     href: "/compare/email",
     title: "Gateward vs. Email Attachments",
     description:
-      "See why email leaves permanent copies across relays and how Split-Key links prevent inbox leaks.",
+      "See why email leaves permanent copies across relays and how split-key links prevent inbox leaks.",
   },
   {
     href: "/compare/cloud-drives",
@@ -103,7 +103,7 @@ const COMPARE_LINKS = [
     href: "/compare/client-portals",
     title: "Gateward vs. Traditional Client Portals",
     description:
-      "Understand when a permanent portal makes sense — and why password-free dropboxes boost completion rates.",
+      "Understand when a permanent portal makes sense — and why password-free File Requests boost completion rates.",
   },
 ] as const;
 
@@ -126,7 +126,7 @@ export default async function SolutionsPage() {
       <MarketingHero
         eyebrow="Industry workflows"
         title="Zero-knowledge handoffs built for client-facing teams."
-        description="Gateward removes sign-up friction for your external clients while keeping files, filenames, and matter titles unreadable to our servers."
+        description="Gateward removes sign-up friction for your external clients while keeping files, filenames, and Client Folder titles unreadable to our servers."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",
@@ -222,9 +222,9 @@ export default async function SolutionsPage() {
           title="Honest architectural scope"
           className="mt-8"
         >
-          Every file, request, and exchange room automatically expires within 7
-          days max. Gateward is intentionally not a permanent password manager or
-          HIPAA-certified electronic health record store. Review{" "}
+          Every file, File Request, and Client Room automatically expires within 7
+          days on Free (or up to 30 days on Pro &amp; Team). Gateward is intentionally
+          not a permanent password manager or HIPAA-certified electronic health record store. Review{" "}
           <Link href="/security" className="text-accent underline">
             Security Architecture
           </Link>{" "}
@@ -238,7 +238,7 @@ export default async function SolutionsPage() {
 
       <MarketingCtaBand
         title="Put zero-login encrypted handoffs in front of your next client"
-        description="Start free or set up a Team workspace with custom branding, client matters, and verified domains."
+        description="Start free or set up a Team workspace with custom branding, Client Folders, and verified domains."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",

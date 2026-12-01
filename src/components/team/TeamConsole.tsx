@@ -50,9 +50,9 @@ export function TeamConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="Organizations & RBAC"
-        title="Zero-Knowledge Teams & Key Rosters"
-        description="Create teams with role-based access control and branded Team Dropboxes. External uploaders wrap each submission independently to every active member's X25519 public key right inside the browser."
+        eyebrow="Organizations & Access"
+        title="Teams & Key Rosters"
+        description="Create teams with role-based access control and branded Team File Requests. External uploaders lock each submission independently to every active member right inside the browser."
       />
 
       {team.errorMessage && (
@@ -170,7 +170,7 @@ export function TeamConsole({
               },
               {
                 id: "storage",
-                label: "BYOS Storage",
+                label: "Custom Storage",
                 content: (
                   <OrgStoragePanel
                     organizationId={org.id}
@@ -215,12 +215,12 @@ export function TeamConsole({
                       </Badge>
                     </div>
                     <p className="font-mono text-xs text-muted">
-                      {org.activeMemberCount} active X25519 keys enrolled ·{" "}
+                      {org.activeMemberCount} active member keys enrolled ·{" "}
                       <Link
                         href="/app/dropboxes"
                         className="text-accent underline-offset-2 hover:underline"
                       >
-                        Manage Team Dropboxes
+                        Manage Team File Requests
                       </Link>
                     </p>
                   </div>
@@ -301,8 +301,8 @@ export function TeamConsole({
             <strong className="text-fg">
               {team.confirmTransferModal.member.email}
             </strong>
-            . Your encrypted team dropboxes and key access remain active, and you
-            will be able to delete your own account afterward if desired.
+            . Your encrypted Team File Requests and key access remain active, and
+            you will be able to delete your own account afterward if desired.
           </p>
         )}
       </Modal>

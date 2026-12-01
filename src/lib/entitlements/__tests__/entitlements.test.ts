@@ -22,35 +22,35 @@ describe("Gateward SaaS Entitlements Engine", () => {
     const team = getPlanLimits("team");
 
     expect(free.maxTransferSizeBytes).toBe(100 * 1024 * 1024);
-    expect(pro.maxTransferSizeBytes).toBe(5 * 1024 * 1024 * 1024);
-    expect(team.maxTransferSizeBytes).toBe(10 * 1024 * 1024 * 1024);
+    expect(pro.maxTransferSizeBytes).toBe(2 * 1024 * 1024 * 1024);
+    expect(team.maxTransferSizeBytes).toBe(5 * 1024 * 1024 * 1024);
     expect(free.maxFilesPerBundle).toBe(5);
     expect(pro.maxFilesPerBundle).toBe(50);
-    expect(team.teamSeatAllowance).toBe(10);
+    expect(team.teamSeatAllowance).toBe(3);
   });
 
-  it("enforces transfer size, count, and non-burn TTL while keeping Burn After View 7d free", () => {
-    // Valid free burn-after-view with 7-day unopened window MUST pass
+  it("enforces transfer size, count, and TTL bounds across Free, Pro, and Team", () => {
+    // Valid free transfer up to 7d non-burn MUST pass
     expect(
       checkTransferInitEntitlement("free", {
         totalSizeBytes: 50 * 1024 * 1024,
         ttlSeconds: 604_800,
-        burnAfterView: true,
+        burnAfterView: false,
         currentActiveTransfers: 4,
       }),
     ).toBeNull();
 
-    // Non-burn 7-day TTL on Free MUST fail -> Pro
+    // > 7-day TTL (30d) on Free MUST fail -> Pro
     const ttlViolation = checkTransferInitEntitlement("free", {
       totalSizeBytes: 1024,
-      ttlSeconds: 604_800,
+      ttlSeconds: 2_592_000,
       burnAfterView: false,
       currentActiveTransfers: 0,
     });
     expect(ttlViolation?.code).toBe("MAX_TTL_EXCEEDED");
     expect(ttlViolation?.requiredTier).toBe("pro");
 
-    // > 100 MiB on Free -> Pro; > 5 GiB on Pro -> Team
+    // > 100 MB on Free -> Pro; > 2 GB on Pro -> Team
     const sizeFree = checkTransferInitEntitlement("free", {
       totalSizeBytes: 100 * 1024 * 1024 + 1,
       ttlSeconds: 86_400,
@@ -61,19 +61,19 @@ describe("Gateward SaaS Entitlements Engine", () => {
     expect(sizeFree?.requiredTier).toBe("pro");
 
     const sizePro = checkTransferInitEntitlement("pro", {
-      totalSizeBytes: 6 * 1024 * 1024 * 1024,
-      ttlSeconds: 86_400,
+      totalSizeBytes: 3 * 1024 * 1024 * 1024,
+      ttlSeconds: 2_592_000,
       burnAfterView: false,
       currentActiveTransfers: 100,
     });
     expect(sizePro?.code).toBe("MAX_TRANSFER_SIZE");
     expect(sizePro?.requiredTier).toBe("team");
 
-    // 10 GiB on Team succeeds with unlimited active transfers
+    // 5 GB and 30d on Team succeeds with unlimited active transfers
     expect(
       checkTransferInitEntitlement("team", {
-        totalSizeBytes: 10 * 1024 * 1024 * 1024,
-        ttlSeconds: 604_800,
+        totalSizeBytes: 5 * 1024 * 1024 * 1024,
+        ttlSeconds: 2_592_000,
         burnAfterView: false,
         currentActiveTransfers: 250,
       }),
@@ -95,7 +95,7 @@ describe("Gateward SaaS Entitlements Engine", () => {
       checkDropboxCreateEntitlement("free", {
         maxSizeBytes: 100 * 1024 * 1024,
         ttlSeconds: 86_400,
-        currentActiveDropboxes: 0,
+        currentActiveDropboxes: 1,
       }),
     ).toBeNull();
 
@@ -103,7 +103,7 @@ describe("Gateward SaaS Entitlements Engine", () => {
       checkDropboxCreateEntitlement("free", {
         maxSizeBytes: 100 * 1024 * 1024,
         ttlSeconds: 86_400,
-        currentActiveDropboxes: 1,
+        currentActiveDropboxes: 2,
       })?.code,
     ).toBe("MAX_ACTIVE_DROPBOXES");
 

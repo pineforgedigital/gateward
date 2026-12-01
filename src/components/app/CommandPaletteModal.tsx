@@ -18,7 +18,7 @@ import { useDialogFocusTrap } from "@/lib/ui/focus-trap";
 
 interface PaletteItem {
   readonly id: string;
-  readonly group: "Quick actions" | "Workspace pages" | "Client matters" | "Request templates";
+  readonly group: "Quick actions" | "Workspace pages" | "Client Folders" | "Request templates";
   readonly label: string;
   readonly description: string;
   readonly keywords: string;
@@ -37,17 +37,17 @@ const WORKSPACE_PAGES: ReadonlyArray<{
   description: string;
   keywords: string;
 }> = [
-  { href: "/app", label: "Overview", description: "Active transfers and workspace summary", keywords: "dashboard home overview" },
-  { href: "/app/send", label: "Send transfer", description: "Encrypt files or secrets in browser RAM", keywords: "upload share transfer bulk" },
-  { href: "/app/matters", label: "Matters", description: "Zero-knowledge encrypted client matter workspaces", keywords: "cases engagements clients" },
-  { href: "/app/dropboxes", label: "Dropboxes", description: "Collect inbound encrypted client submissions", keywords: "intake checklist qr portal" },
-  { href: "/app/rooms", label: "Exchange rooms", description: "Two-way encrypted client exchange rooms", keywords: "rooms chat collaborate" },
-  { href: "/app/contacts", label: "Contacts", description: "Verified X25519 recipient identities", keywords: "address book keys recipients" },
-  { href: "/app/team", label: "Team & policies", description: "Organizations, RBAC members, portals, and policies", keywords: "org members policy portal domains" },
-  { href: "/app/audit", label: "Audit & receipts", description: "SHA-256 chains, Ed25519 receipts, compliance pack", keywords: "logs export verification governance" },
+  { href: "/app", label: "Overview", description: "Active links and workspace summary", keywords: "dashboard home overview" },
+  { href: "/app/send", label: "Send", description: "Encrypt files or secrets in your browser", keywords: "upload share transfer bulk" },
+  { href: "/app/dropboxes", label: "File Requests", description: "Collect encrypted files from clients", keywords: "intake checklist qr portal dropboxes" },
+  { href: "/app/rooms", label: "Client Rooms", description: "Two-way encrypted client rooms", keywords: "rooms chat collaborate exchange" },
+  { href: "/app/matters", label: "Client Folders", description: "Encrypted folders organizing client work", keywords: "cases engagements clients matters" },
+  { href: "/app/contacts", label: "Contacts", description: "Verified recipient identities", keywords: "address book keys recipients" },
+  { href: "/app/audit", label: "Audit Log", description: "Activity trail, Sign-Off Receipts, compliance pack", keywords: "logs export verification governance receipts" },
+  { href: "/app/team", label: "Team", description: "Organizations, members, portals, and policies", keywords: "org members policy portal domains" },
+  { href: "/app/billing", label: "Billing", description: "Workspace plan and usage limits", keywords: "plan upgrade subscription" },
   { href: "/app/developer", label: "Developer", description: "Scoped API keys and signed webhooks", keywords: "api keys webhooks" },
-  { href: "/app/settings", label: "Settings", description: "Passkeys, branding, custom storage, recovery", keywords: "account security passkey profile" },
-  { href: "/app/billing", label: "Billing & plan", description: "Workspace tier and entitlements", keywords: "plan upgrade subscription" },
+  { href: "/app/settings", label: "Settings", description: "Passkeys, branding, Custom Storage, recovery", keywords: "account security passkey profile" },
 ];
 
 export function CommandPaletteModal({
@@ -183,27 +183,27 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
       {
         id: "action-dropbox",
         group: "Quick actions",
-        label: "New dropbox",
-        description: "Open an encrypted inbound intake link",
-        keywords: "new dropbox checklist request intake",
+        label: "New file request",
+        description: "Create a private upload link for a client",
+        keywords: "new file request dropbox checklist intake",
         badge: "Action",
         onSelect: () => navigateTo("/app/dropboxes"),
       },
       {
         id: "action-room",
         group: "Quick actions",
-        label: "New exchange room",
-        description: "Create a bidirectional encrypted client room",
-        keywords: "new exchange room collaborate",
+        label: "New client room",
+        description: "Open a two-way encrypted room with a client",
+        keywords: "new client room exchange collaborate",
         badge: "Action",
         onSelect: () => navigateTo("/app/rooms"),
       },
       {
         id: "action-matter",
         group: "Quick actions",
-        label: "New matter",
-        description: "Create a zero-knowledge client matter",
-        keywords: "new matter workspace case client",
+        label: "New client folder",
+        description: "Create an encrypted Client Folder",
+        keywords: "new client folder matter workspace case",
         badge: "Action",
         onSelect: () => navigateTo("/app/matters"),
       },
@@ -252,15 +252,15 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
           .filter((m) => m.status === "active")
           .map((m) => {
             const meta = decryptedMatters[m.id];
-            const title = meta?.title ?? `Matter ${m.id.slice(0, 8)}…`;
+            const title = meta?.title ?? `Client Folder ${m.id.slice(0, 8)}…`;
             const refCode = meta?.clientRef ? ` · ${meta.clientRef}` : "";
             return {
               id: `matter-${m.id}`,
-              group: "Client matters",
+              group: "Client Folders",
               label: title,
-              description: `${m.organization_name ?? "Personal matter"}${refCode}`,
-              keywords: `${title} ${meta?.clientRef ?? ""} ${m.organization_name ?? ""} matter`,
-              badge: "Matter",
+              description: `${m.organization_name ?? "Personal folder"}${refCode}`,
+              keywords: `${title} ${meta?.clientRef ?? ""} ${m.organization_name ?? ""} client folder matter`,
+              badge: "Folder",
               onSelect: () => navigateTo(`/app/send?matter=${m.id}`),
             };
           })
@@ -273,13 +273,19 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
           : tpl.target_kind === "room"
             ? `/app/rooms?template=${tpl.id}`
             : `/app/send?template=${tpl.id}`;
+      const kindLabel =
+        tpl.target_kind === "dropbox"
+          ? "File Request"
+          : tpl.target_kind === "room"
+            ? "Client Room"
+            : "Send";
       return {
         id: `tpl-${tpl.id}`,
         group: "Request templates",
         label: tpl.name,
-        description: `${tpl.target_kind} template · ${tpl.category}${tpl.organization_name ? ` · ${tpl.organization_name}` : ""}`,
-        keywords: `${tpl.name} ${tpl.category} ${tpl.target_kind} template`,
-        badge: tpl.target_kind,
+        description: `${kindLabel} template · ${tpl.category}${tpl.organization_name ? ` · ${tpl.organization_name}` : ""}`,
+        keywords: `${tpl.name} ${tpl.category} ${tpl.target_kind} ${kindLabel} template`,
+        badge: kindLabel,
         onSelect: () => navigateTo(targetPath),
       };
     });
@@ -374,13 +380,13 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
           <input
             ref={inputRef}
             type="text"
-            aria-label="Search workspace actions, pages, matters, and templates"
+            aria-label="Search workspace actions, pages, folders, and templates"
             value={queryText}
             onChange={(e) => {
               setQueryText(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Jump to action, page, decrypted matter, or template..."
+            placeholder="Jump to action, page, client folder, or template..."
             className="w-full bg-transparent text-sm text-fg placeholder:text-muted focus:outline-none"
           />
           <button
@@ -395,7 +401,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
         {!isUnlocked && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle px-4 py-2 text-xs">
             <span className="text-muted">
-              Unlock vault to search private matters (searched locally in RAM).
+              Unlock vault to search private Client Folders in your browser.
             </span>
             {(canUnlockWithPassword || canUnlockWithPasskeyPrf) && (
               <Button

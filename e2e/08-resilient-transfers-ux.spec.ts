@@ -49,7 +49,7 @@ test.describe("M24A: Resilient Chunked Transfers & Recipient UX Polish", () => {
     await page.goto("/app/send");
     await page.locator("#secret-textarea").fill(secretText);
     await page
-      .getByRole("button", { name: /Encrypt & create private link/i })
+      .getByRole("button", { name: /Create private link/i })
       .click();
 
     const linkOutput = page.locator("#magic-link-output");
@@ -155,11 +155,11 @@ test.describe("M24A: Resilient Chunked Transfers & Recipient UX Polish", () => {
       page.getByRole("button", { name: /Copy request message/i }),
     ).toBeVisible();
 
-    // Exchange room unavailable (/r)
+    // Client Room unavailable (/r)
     await page.goto(`/r/${unknownId}`);
     await expect(
       page.getByRole("heading", {
-        name: /This exchange room is no longer available/i,
+        name: /This client room is no longer available/i,
       }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(

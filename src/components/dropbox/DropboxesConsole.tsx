@@ -16,6 +16,7 @@ import {
   Button,
   Card,
   CardContent,
+  HelpTip,
   LockIcon,
   ProgressBar,
   SectionHeader,
@@ -203,8 +204,14 @@ export function DropboxesConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="File Requests"
-        title="Client Dropboxes & Document Intake"
+        eyebrow="Inbound intake"
+        title="File Requests"
+        titleAddon={
+          <HelpTip
+            label="About File Requests"
+            text="File Requests give clients a private upload link so they can send documents securely without creating an account."
+          />
+        }
         description="Create private upload links (/u/[id]) so clients can send documents safely without creating an account."
         actions={
           ws.keysUnlocked ? (

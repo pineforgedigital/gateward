@@ -194,7 +194,7 @@ export function BillingConsole({
         as="h1"
         eyebrow="Subscription & Quotas"
         title="Billing & Plan Entitlements"
-        description="Core zero-knowledge cryptography (AES-256-GCM, Burn After Viewing, Passkeys, 2FA PINs, Split-Key Email, and SHA-256 chain verification) is never paywalled on any tier."
+        description="Core browser encryption, Delete after viewing, passkeys, passcode locks, and 6-digit email verification are included on every plan."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="accent">Current Plan: {limits.displayName}</Badge>
@@ -224,7 +224,7 @@ export function BillingConsole({
                 Max retention window
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold text-fg">
-                {limits.maxTtlSeconds >= 604_800 ? "7 days" : "24 hours"}
+                {`${Math.round(limits.maxTtlSeconds / 86_400)} days`}
               </dd>
             </div>
             <div className="rounded-md border border-border bg-canvas p-4">
@@ -256,7 +256,7 @@ export function BillingConsole({
                 limit={limits.maxActiveTransfers}
               />
               <MeterCard
-                label="Active Dropboxes"
+                label="Active File Requests"
                 current={usage.activeDropboxes}
                 limit={limits.maxActiveDropboxes}
               />
@@ -338,12 +338,15 @@ export function BillingConsole({
                           {formatLimitCount(info.maxActiveTransfers)}
                         </li>
                         <li>
-                          Active dropboxes:{" "}
+                          Active File Requests:{" "}
                           {formatLimitCount(info.maxActiveDropboxes)}
                         </li>
                         <li>
                           Bundle cap: {info.maxFilesPerBundle} files · Seats:{" "}
                           {info.teamSeatAllowance}
+                          {info.extraSeatMonthlyPriceUsd
+                            ? ` (+$${info.extraSeatMonthlyPriceUsd}/extra)`
+                            : ""}
                         </li>
                         <li>
                           Branding &amp; Audit Export:{" "}
@@ -423,7 +426,7 @@ export function BillingConsole({
                 >
                   {stripeBusy === "checkout-pro"
                     ? "Redirecting..."
-                    : "Upgrade to Pro ($9/mo)"}
+                    : "Upgrade to Pro ($12/mo)"}
                 </Button>
               )}
               {planTier !== "team" && (

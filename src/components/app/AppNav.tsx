@@ -45,7 +45,7 @@ interface NavItem {
   icon: (className: string) => ReactNode;
 }
 
-const WORKSPACE_NAV_ITEMS: readonly NavItem[] = [
+const CORE_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app",
     label: "Overview",
@@ -59,26 +59,26 @@ const WORKSPACE_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <SendIcon className={cls} />,
   },
   {
-    href: "/app/matters",
-    label: "Matters",
-    exact: false,
-    icon: (cls) => <FolderLockIcon className={cls} />,
-  },
-  {
     href: "/app/dropboxes",
-    label: "Dropboxes",
+    label: "File Requests",
     exact: false,
     icon: (cls) => <InboxIcon className={cls} />,
   },
   {
     href: "/app/rooms",
-    label: "Exchange Rooms",
+    label: "Client Rooms",
     exact: false,
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
   },
+  {
+    href: "/app/matters",
+    label: "Client Folders",
+    exact: false,
+    icon: (cls) => <FolderLockIcon className={cls} />,
+  },
 ];
 
-const ORGANIZATION_NAV_ITEMS: readonly NavItem[] = [
+const ACTIVITY_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/contacts",
     label: "Contacts",
@@ -86,20 +86,26 @@ const ORGANIZATION_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <UsersIcon className={cls} />,
   },
   {
+    href: "/app/audit",
+    label: "Audit Log",
+    exact: false,
+    icon: (cls) => <FileCheckIcon className={cls} />,
+  },
+];
+
+const ADMIN_NAV_ITEMS: readonly NavItem[] = [
+  {
     href: "/app/team",
     label: "Team",
     exact: false,
     icon: (cls) => <BuildingIcon className={cls} />,
   },
   {
-    href: "/app/audit",
-    label: "Audit & Receipts",
+    href: "/app/billing",
+    label: "Billing",
     exact: false,
-    icon: (cls) => <FileCheckIcon className={cls} />,
+    icon: (cls) => <CreditCardIcon className={cls} />,
   },
-];
-
-const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/developer",
     label: "Developer",
@@ -112,18 +118,12 @@ const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <SettingsIcon className={cls} />,
   },
-  {
-    href: "/app/billing",
-    label: "Billing",
-    exact: false,
-    icon: (cls) => <CreditCardIcon className={cls} />,
-  },
 ];
 
 const ALL_NAV_ITEMS: readonly NavItem[] = [
-  ...WORKSPACE_NAV_ITEMS,
-  ...ORGANIZATION_NAV_ITEMS,
-  ...ACCOUNT_NAV_ITEMS,
+  ...CORE_NAV_ITEMS,
+  ...ACTIVITY_NAV_ITEMS,
+  ...ADMIN_NAV_ITEMS,
 ];
 
 const OPERATOR_NAV_ITEMS: readonly NavItem[] = [
@@ -382,9 +382,9 @@ export function AppShell({
           )}
 
           <nav aria-label="Workspace navigation" className="space-y-6">
-            {renderNavGroup("Workspace", WORKSPACE_NAV_ITEMS, collapsed)}
-            {renderNavGroup("Organization", ORGANIZATION_NAV_ITEMS, collapsed)}
-            {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, collapsed)}
+            {renderNavGroup("Core", CORE_NAV_ITEMS, collapsed)}
+            {renderNavGroup("Activity", ACTIVITY_NAV_ITEMS, collapsed)}
+            {renderNavGroup("Admin", ADMIN_NAV_ITEMS, collapsed)}
             {isOperator &&
               renderNavGroup("Safety", OPERATOR_NAV_ITEMS, collapsed)}
           </nav>
@@ -478,13 +478,13 @@ export function AppShell({
           </Link>
 
           <nav aria-label="Mobile app navigation" className="space-y-5">
-            {renderNavGroup("Workspace", WORKSPACE_NAV_ITEMS, false, () =>
+            {renderNavGroup("Core", CORE_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
-            {renderNavGroup("Organization", ORGANIZATION_NAV_ITEMS, false, () =>
+            {renderNavGroup("Activity", ACTIVITY_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
-            {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, false, () =>
+            {renderNavGroup("Admin", ADMIN_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
             {isOperator &&
@@ -618,7 +618,7 @@ export function AppShell({
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
             <span>Gateward — A Pineforge Digital product</span>
             <span className="hidden sm:inline">
-              Client-side AES-256-GCM · Zero-knowledge boundary
+              Encrypted in your browser · Zero-knowledge boundary
             </span>
           </div>
         </footer>

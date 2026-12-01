@@ -20,6 +20,7 @@ import {
   CardTitle,
   EmptyState,
   FolderLockIcon,
+  HelpTip,
   Input,
   SectionHeader,
   Select,
@@ -425,16 +426,16 @@ export function MattersConsole({
   const tabItems: TabItem[] = [
     {
       id: "matters",
-      label: "Client Matters",
+      label: "Client Folders",
       badge: <Badge variant="neutral" size="sm">{matters.length}</Badge>,
       content: (
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Create Zero-Knowledge Matter</CardTitle>
+              <CardTitle>Create Encrypted Client Folder</CardTitle>
               <CardDescription>
-                Client names, case references, and notes are AES-256-GCM
-                encrypted in your browser before reaching Gateward storage.
+                Client names, folder references, and notes are locked inside
+                your browser before reaching Gateward storage.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -444,7 +445,7 @@ export function MattersConsole({
               >
                 <Input
                   id="matter-client-name"
-                  label="Client or Matter Name (Encrypted)"
+                  label="Client or Folder Name (Encrypted)"
                   required
                   maxLength={120}
                   value={clientNameInput}
@@ -464,11 +465,11 @@ export function MattersConsole({
 
                 <Select
                   id="matter-scope"
-                  label="Ownership & Key Scope"
+                  label="Ownership & Access"
                   value={scopeOrgId}
                   onChange={(e) => setScopeOrgId(e.target.value)}
                 >
-                  <option value="">Personal Matter (Your Vault KEK)</option>
+                  <option value="">Personal Folder (Only you)</option>
                   {organizations.map((org) => (
                     <option key={org.id} value={org.id}>
                       Team: {org.name} ({org.recipients.length}{" "}
@@ -479,12 +480,12 @@ export function MattersConsole({
 
                 <Textarea
                   id="matter-notes"
-                  label="Private Matter Notes (Optional · Encrypted)"
+                  label="Private Folder Notes (Optional · Encrypted)"
                   rows={2}
                   maxLength={2000}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
-                  placeholder="Engagement partner instructions, client EIN notes, or audit checklist..."
+                  placeholder="Engagement partner instructions, client reference notes, or checklist..."
                   wrapperClassName="sm:col-span-4"
                 />
 
@@ -492,7 +493,7 @@ export function MattersConsole({
                   <span className="text-xs text-muted">
                     {isUnlocked
                       ? "Vault unlocked — ready to encrypt metadata locally."
-                      : "Vault unlock required to encrypt client metadata."}
+                      : "Vault unlock required to encrypt folder metadata."}
                   </span>
                   <Button
                     type="submit"
@@ -500,7 +501,7 @@ export function MattersConsole({
                     loading={isCreating}
                     disabled={!clientNameInput.trim()}
                   >
-                    {isCreating ? "Encrypting Matter..." : "Create Matter"}
+                    {isCreating ? "Creating Folder..." : "Create Client Folder"}
                   </Button>
                 </div>
               </form>
@@ -532,12 +533,12 @@ export function MattersConsole({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter unlocked matters by client name or ref..."
+              placeholder="Filter unlocked folders by client name or ref..."
               wrapperClassName="min-w-64 flex-1 sm:max-w-sm"
             />
             <div className="flex items-center gap-2">
               <Select
-                aria-label="Filter matter status"
+                aria-label="Filter folder status"
                 value={statusFilter}
                 onChange={(e) =>
                   setStatusFilter(
@@ -547,8 +548,8 @@ export function MattersConsole({
                 className="w-auto text-xs"
               >
                 <option value="active">Active &amp; Closed</option>
-                <option value="all">All Matters</option>
-                <option value="burned">Burned / Shredded</option>
+                <option value="all">All Client Folders</option>
+                <option value="burned">Burned / Deleted</option>
               </Select>
             </div>
           </div>
@@ -556,8 +557,8 @@ export function MattersConsole({
           {visibleMatters.length === 0 ? (
             <EmptyState
               icon={<FolderLockIcon className="h-5 w-5" />}
-              title="No client matters match"
-              description="Create an encrypted matter above to group transfers, dropboxes, and client exchange rooms under one zero-knowledge shred lifecycle — or explore Request Templates to reuse intake checklists."
+              title="No Client Folders match"
+              description="Create an encrypted Client Folder above to group transfers, File Requests, and Client Rooms under one lifecycle — or explore Request Templates to reuse intake checklists."
               action={
                 <Button
                   type="button"
@@ -575,7 +576,7 @@ export function MattersConsole({
                 const meta = effectiveDecryptedById[m.id];
                 const displayName = meta
                   ? meta.title
-                  : `Encrypted Matter (${m.id.slice(0, 8)})`;
+                  : `Encrypted Client Folder (${m.id.slice(0, 8)})`;
 
                 return (
                   <Card key={m.id}>
@@ -621,8 +622,8 @@ export function MattersConsole({
                         )}
 
                         <p className="font-mono text-[11px] text-muted">
-                          {m.counts.transfers} transfers · {m.counts.dropboxes}{" "}
-                          dropboxes · {m.counts.rooms} rooms
+                          {m.counts.transfers} links · {m.counts.dropboxes}{" "}
+                          File Requests · {m.counts.rooms} Client Rooms
                         </p>
                       </div>
 
@@ -636,7 +637,7 @@ export function MattersConsole({
                             setSelectedMatterId(m.id);
                           }}
                         >
-                          Open Workspace
+                          Open Folder
                         </Button>
 
                         {m.status === "active" && (
@@ -657,7 +658,7 @@ export function MattersConsole({
                                 size: "sm",
                               })}
                             >
-                              + Dropbox
+                              + File Request
                             </Link>
                             <Link
                               href={`/app/rooms?matter=${m.id}`}
@@ -666,7 +667,7 @@ export function MattersConsole({
                                 size: "sm",
                               })}
                             >
-                              + Room
+                              + Client Room
                             </Link>
                           </div>
                         )}
@@ -699,8 +700,14 @@ export function MattersConsole({
       <SectionHeader
         as="h1"
         eyebrow={`Client Workspaces & Templates · Plan: ${planTier}`}
-        title="Matters & Request Templates"
-        description="Group encrypted transfers, intake dropboxes, and client exchange rooms under zero-knowledge matters with one-click Close & Shred."
+        title="Client Folders & Templates"
+        titleAddon={
+          <HelpTip
+            label="About Client Folders"
+            text="Client Folders group related links, File Requests, and Client Rooms under one encrypted workspace that you can close and delete together."
+          />
+        }
+        description="Group encrypted links, File Requests, and Client Rooms under private Client Folders with one-click Close & burn."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="neutral" size="sm">
@@ -746,8 +753,8 @@ export function MattersConsole({
             </Button>
           }
         >
-          Matter titles and client notes are encrypted zero-knowledge. Unlock
-          your Vault in browser RAM to reveal names or create new matters.
+          Client Folder titles and notes stay encrypted in your browser. Unlock
+          your Vault to reveal folder names or create new Client Folders.
         </AlertBanner>
       )}
 

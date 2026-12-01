@@ -40,7 +40,8 @@ export function CreateOrgCard({
         <div>
           <CardTitle>Create Organization</CardTitle>
           <CardDescription>
-            Team tier supports up to 10 active/pending seats per organization.
+            Team plan starts with 3 seats (+$9/extra seat per month) and 5 GB
+            transfers.
           </CardDescription>
         </div>
         {planTier !== "team" && (
@@ -91,10 +92,10 @@ export function CreateOrgCard({
           </form>
         ) : (
           <AlertBanner variant="warning">
-            Creating new organizations and Team Dropboxes requires the{" "}
-            <strong className="font-semibold text-fg">Team</strong> plan (10
-            seats, 10 GiB transfers). You can still accept invitations to join
-            an existing Team organization above.
+            Creating new organizations and Team File Requests requires the{" "}
+            <strong className="font-semibold text-fg">Team</strong> plan (3
+            seats included + $9/extra seat, 5 GB transfers). You can still
+            accept invitations to join an existing Team organization above.
           </AlertBanner>
         )}
       </CardContent>

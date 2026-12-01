@@ -200,7 +200,7 @@ export function renderContactDropNotificationEmail(
     `${params.senderEmail} sent private files or a message to your Gateward inbox.`,
     "No decryption keys are included in this email.",
     params.burnAfterView
-      ? "Burn After Viewing is enabled: this delivery deletes immediately after you view it."
+      ? "Delete after viewing is enabled: this delivery deletes immediately after you view it."
       : "",
     `Expires: ${expiryLabel}`,
     `Open inbox: ${safeInboxUrl}`,
@@ -601,7 +601,7 @@ export function renderDropboxSubmissionNotificationEmail(
       </p>
       ${renderPrimaryCtaButton({
         href: safeUrl,
-        label: "Open dropboxes",
+        label: "Open File Requests",
         accentHex: DEFAULT_BRAND_ACCENT,
       })}`,
     footerNote:
@@ -612,7 +612,7 @@ export function renderDropboxSubmissionNotificationEmail(
     "Gateward: New private upload received",
     "",
     `A new encrypted upload arrived in "${params.dropboxTitle}".`,
-    `Open dropboxes: ${safeUrl}`,
+    `Open File Requests: ${safeUrl}`,
   ].join("\n");
 
   return {
@@ -641,15 +641,15 @@ export function renderRoomItemNotificationEmail(
   const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Exchange room update",
-    heading: "New item in your exchange room",
+    eyebrow: "Client room update",
+    heading: "New item in your client room",
     bodyHtml: `
       <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
-        A participant added ${escapeHtml(itemLabel)} to one of your active exchange rooms. Open your workspace to view it.
+        A participant added ${escapeHtml(itemLabel)} to one of your active client rooms. Open your workspace to view it.
       </p>
       ${renderPrimaryCtaButton({
         href: safeUrl,
-        label: "Open exchange rooms",
+        label: "Open client rooms",
         accentHex: DEFAULT_BRAND_ACCENT,
       })}`,
     footerNote:
@@ -657,15 +657,15 @@ export function renderRoomItemNotificationEmail(
   });
 
   const text = [
-    "Gateward: New item in your exchange room",
+    "Gateward: New item in your client room",
     "",
-    `A participant added ${itemLabel} to your exchange room.`,
-    `Open exchange rooms: ${safeUrl}`,
+    `A participant added ${itemLabel} to your client room.`,
+    `Open client rooms: ${safeUrl}`,
   ].join("\n");
 
   return {
     to: params.to,
-    subject: "Gateward — New item added to your Exchange Room",
+    subject: "Gateward — New item added to your Client Room",
     html,
     text,
   };
@@ -916,11 +916,11 @@ export function renderAttestationCompletedNotificationEmail(
   const html = wrapLightEmailLayout({
     orgName: null,
     brandAccentHex: null,
-    eyebrow: "Delivery confirmation",
+    eyebrow: "Sign-off receipt",
     heading: "Signed delivery confirmation recorded",
     bodyHtml: `
       <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475569;">
-        ${progressPhrase} Open your workspace to inspect or export the Ed25519 receipt.
+        ${progressPhrase} Open your workspace to inspect or export the signed receipt.
       </p>
       ${renderPrimaryCtaButton({
         href: safeDashboardUrl,
@@ -939,7 +939,7 @@ export function renderAttestationCompletedNotificationEmail(
 
   return {
     to: params.to,
-    subject: `Gateward — Attestation recorded for transfer #${params.transferId.slice(0, 8)}`,
+    subject: `Gateward — Sign-Off Receipt recorded for transfer #${params.transferId.slice(0, 8)}`,
     html,
     text,
   };
@@ -972,8 +972,8 @@ export function renderExpirySummaryNotificationEmail(
     params.targetKind === "transfer"
       ? `An expiration reminder was sent for unviewed transfer #${shortId}.`
       : hasChecklist
-        ? `An automated chase reminder was sent for dropbox #${shortId} (${params.remainingRequired} of ${params.totalRequired} required items remaining).`
-        : `An expiration reminder was sent for dropbox #${shortId}.`;
+        ? `An automatic reminder was sent for File Request #${shortId} (${params.remainingRequired} of ${params.totalRequired} required items remaining).`
+        : `An expiration reminder was sent for File Request #${shortId}.`;
 
   const html = wrapLightEmailLayout({
     orgName: null,
@@ -986,7 +986,7 @@ export function renderExpirySummaryNotificationEmail(
       </p>
       ${renderPrimaryCtaButton({
         href: safeUrl,
-        label: params.targetKind === "transfer" ? "Open transfers" : "Open dropboxes",
+        label: params.targetKind === "transfer" ? "Open transfers" : "Open File Requests",
         accentHex: DEFAULT_BRAND_ACCENT,
       })}`,
     footerNote: "Manage email alerts anytime in Settings.",

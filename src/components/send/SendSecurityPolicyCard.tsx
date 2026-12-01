@@ -1,20 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import {
-  Badge,
-  Button,
-  Card,
-  Input,
-  Select,
-  Switch,
-} from "@/components/ui";
+import { type ReactNode } from "react";
+import { SendPresetsBar, type SendPresetKey } from "@/components/send/SendPresetsBar";
 import {
   type AcceptedContactTarget,
   type DeliveryChannel,
   EXPIRATION_PRESETS,
   type ExpirationPresetId,
 } from "@/components/send/types";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  HelpTip,
+  Input,
+  LockIcon,
+  Select,
+  Switch,
+} from "@/components/ui";
+import {
+  TRANSFER_LABEL_MAX_CHARS,
+  TRANSFER_MAX_TAGS,
+  TRANSFER_NOTE_MAX_CHARS,
+} from "@/lib/crypto";
 import type { PlanTier } from "@/lib/entitlements/plans";
 
 interface SendSecurityPolicyCardProps {
@@ -43,10 +53,19 @@ interface SendSecurityPolicyCardProps {
   showMoreOptions: boolean;
   reminderOffsetHours: "" | "6" | "24";
   reminderEmail: string;
+  activeScenarioPreset: SendPresetKey | null;
+  privateLabel: string;
+  privateTagsInput: string;
+  privateNote: string;
+  selectedMatterId: string;
+  isUnlocked: boolean;
+  canUnlockVault: boolean;
+  contextSelectors?: ReactNode;
   isSubmitting: boolean;
   onDeliveryChannelChange: (channel: DeliveryChannel) => void;
   onRecipientEmailChange: (value: string) => void;
   onSelectPreset: (id: ExpirationPresetId) => void;
+  onSelectScenarioPreset: (key: SendPresetKey) => void;
   onMaxDownloadsChange: (value: number | null) => void;
   onAvailableAtChange: (value: string) => void;
   onPinEnabledChange: (enabled: boolean) => void;
@@ -58,6 +77,10 @@ interface SendSecurityPolicyCardProps {
   onToggleMoreOptions: () => void;
   onReminderOffsetHoursChange: (value: "" | "6" | "24") => void;
   onReminderEmailChange: (value: string) => void;
+  onPrivateLabelChange: (value: string) => void;
+  onPrivateTagsChange: (value: string) => void;
+  onPrivateNoteChange: (value: string) => void;
+  onOpenUnlockModal: () => void;
 }
 
 export function SendSecurityPolicyCard({
@@ -86,10 +109,19 @@ export function SendSecurityPolicyCard({
   showMoreOptions,
   reminderOffsetHours,
   reminderEmail,
+  activeScenarioPreset,
+  privateLabel,
+  privateTagsInput,
+  privateNote,
+  selectedMatterId,
+  isUnlocked,
+  canUnlockVault,
+  contextSelectors,
   isSubmitting,
   onDeliveryChannelChange,
   onRecipientEmailChange,
   onSelectPreset,
+  onSelectScenarioPreset,
   onMaxDownloadsChange,
   onAvailableAtChange,
   onPinEnabledChange,
@@ -101,6 +133,10 @@ export function SendSecurityPolicyCard({
   onToggleMoreOptions,
   onReminderOffsetHoursChange,
   onReminderEmailChange,
+  onPrivateLabelChange,
+  onPrivateTagsChange,
+  onPrivateNoteChange,
+  onOpenUnlockModal,
 }: SendSecurityPolicyCardProps) {
   const effectiveBurnSelected =
     EXPIRATION_PRESETS.find((p) => p.id === presetId)?.burnAfterView ?? false;
@@ -111,9 +147,18 @@ export function SendSecurityPolicyCard({
     : maxTtlSeconds;
 
   const activeChips: string[] = [];
+  if (deliveryChannel === "email") {
+    activeChips.push("Send via email");
+  }
+  if (selectedMatterId) {
+    activeChips.push("Client Folder");
+  }
+  if (privateLabel.trim() || privateNote.trim() || privateTagsInput.trim()) {
+    activeChips.push("Custom label");
+  }
   if (matchedContact === null) {
     if (effectivePinRequired) {
-      activeChips.push("Passcode lock");
+      activeChips.push("PIN protection");
     }
     if (maxDownloads !== null && !effectiveBurnSelected) {
       activeChips.push(`Max opens: ${maxDownloads}`);
@@ -124,137 +169,35 @@ export function SendSecurityPolicyCard({
     if (requireAttestation) {
       activeChips.push(
         requiredAttestationCount > 1
-          ? `Signed receipt (${requiredAttestationCount} signers)`
-          : "Signed receipt",
+          ? `Sign-Off Receipt (${requiredAttestationCount} signers)`
+          : "Sign-Off Receipt",
       );
     }
     if (effectiveWatermark) {
       activeChips.push("Watermark preview");
     }
     if (requireFenceView) {
-      activeChips.push("Fence View");
+      activeChips.push("Privacy Curtain");
     }
     if (reminderOffsetHours !== "") {
-      activeChips.push(`Unviewed reminder (${reminderOffsetHours}h)`);
+      activeChips.push(`Automatic Reminder (${reminderOffsetHours}h)`);
     }
   }
 
   return (
     <div className="space-y-5">
       <fieldset disabled={isSubmitting}>
-        <legend className="text-xs font-medium text-fg-secondary">
-          How they&apos;ll receive it
-        </legend>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            disabled={policyRequireSplitKeyEmail}
-            title={
-              policyRequireSplitKeyEmail
-                ? "Email delivery is required by your organization policy."
-                : undefined
-            }
-            onClick={() => onDeliveryChannelChange("magic_link")}
-            className={`rounded-md border px-4 py-3 text-left transition-colors ${
-              policyRequireSplitKeyEmail
-                ? "cursor-not-allowed border-border/60 bg-surface-subtle/50 text-muted opacity-60"
-                : deliveryChannel === "magic_link"
-                  ? "cursor-pointer border-accent bg-accent/10 text-fg"
-                  : "cursor-pointer border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
-            }`}
-          >
-            <div className="text-xs font-semibold text-accent">
-              Copy private link
-            </div>
-            <div className="mt-0.5 text-[11px] text-muted">
-              Creates a private URL you can paste into chat, SMS, or email yourself.
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onDeliveryChannelChange("email")}
-            className={`cursor-pointer rounded-md border px-4 py-3 text-left transition-colors ${
-              deliveryChannel === "email"
-                ? "border-accent bg-accent/10 text-fg"
-                : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
-            }`}
-          >
-            <div className="text-xs font-semibold text-accent">
-              Send via email
-            </div>
-            <div className="mt-0.5 text-[11px] text-muted">
-              Verifies the recipient with a 6-digit email code (or drops directly to a contact).
-            </div>
-          </button>
+        <div className="flex items-center gap-1.5">
+          <legend className="text-xs font-medium text-fg-secondary">
+            Expires in
+          </legend>
+          <HelpTip
+            label="About expiration and Delete after viewing"
+            text="Links delete themselves automatically when the timer runs out, or immediately after the first view if you pick Delete after viewing."
+          />
         </div>
 
-        {deliveryChannel === "email" && (
-          <Card variant="subtle" padding="sm" className="mt-4 space-y-3">
-            <Input
-              id="recipient-email-input"
-              type="email"
-              label="Recipient email address"
-              required
-              value={recipientEmail}
-              onChange={(e) => onRecipientEmailChange(e.target.value)}
-              placeholder="client@company.com"
-            />
-
-            {acceptedContacts.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-muted">
-                  Verified contacts:
-                </span>
-                {acceptedContacts.slice(0, 5).map((contact) => (
-                  <button
-                    key={contact.contactUserId}
-                    type="button"
-                    onClick={() => onRecipientEmailChange(contact.email)}
-                    className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] transition-colors ${
-                      matchedContact?.contactUserId === contact.contactUserId
-                        ? "border-accent/50 bg-accent/10 font-medium text-accent"
-                        : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
-                    }`}
-                  >
-                    {contact.email}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {matchedContact ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Badge variant="accent" size="sm">
-                  Verified contact
-                </Badge>
-                <span className="text-muted">
-                  {matchedContact.fingerprintVerified
-                    ? "Verified pairing. Delivered directly to their encrypted inbox."
-                    : "Accepted pairing. Delivered directly to their encrypted inbox."}
-                </span>
-              </div>
-            ) : (
-              normalizedEmail.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <Badge variant="accent" size="sm">
-                    Email verification required
-                  </Badge>
-                  <span className="text-muted">
-                    Recipient will confirm a 6-digit email code before unlocking.
-                  </span>
-                </div>
-              )
-            )}
-          </Card>
-        )}
-      </fieldset>
-
-      <fieldset disabled={isSubmitting}>
-        <legend className="text-xs font-medium text-fg-secondary">
-          Automatically delete after
-        </legend>
-        <div className="mt-2 grid gap-2.5 sm:grid-cols-5">
+        <div className="mt-2 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {EXPIRATION_PRESETS.map((preset) => {
             const active = preset.id === presetId;
             const multiSignerBlocksBurn =
@@ -311,271 +254,521 @@ export function SendSecurityPolicyCard({
             );
           })}
         </div>
-        {planTier === "free" && effectiveMaxAllowedTtl <= 86400 && (
+
+        {planTier === "free" && effectiveMaxAllowedTtl <= 604_800 && (
           <p className="mt-2 text-xs text-muted">
-            Free plan allows up to 24 hours (or 7 days unopened for Delete after
-            viewing).{" "}
+            Free plan allows up to 7 days.{" "}
             <Link
               href="/app/billing"
               className="text-accent underline-offset-2 hover:underline"
             >
-              Upgrade to Pro for 3-day and 7-day windows
+              Upgrade to Pro for 30-day links
             </Link>
             .
           </p>
         )}
       </fieldset>
 
-      {/* Guardrail #1: Show passcode input immediately outside collapsed drawer whenever High Security or org policy requires it */}
-      {matchedContact === null && effectivePinRequired && (
-        <Card variant="subtle" padding="sm" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-fg">
-                Passcode lock active
-              </p>
-              <p className="text-[11px] text-muted">
-                {policyEnforcesPin
-                  ? "Required by your organization policy. Locks permanently after 5 wrong guesses."
-                  : "Share this passcode separately (SMS or phone). Locks permanently after 5 wrong guesses."}
-              </p>
+      <div className="rounded-md border border-border bg-surface-subtle">
+        <button
+          type="button"
+          aria-expanded={showMoreOptions}
+          onClick={onToggleMoreOptions}
+          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+              <span>Advanced security &amp; compliance</span>
             </div>
-            {!policyEnforcesPin && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={() => onPinEnabledChange(false)}
-              >
-                Remove
-              </Button>
+            {!showMoreOptions && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeChips.length > 0 ? (
+                  activeChips.map((chip) => (
+                    <Badge key={chip} variant="accent" size="sm">
+                      {chip}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-[11px] text-muted">
+                    PIN protection, Privacy Curtain, Sign-Off Receipt, custom
+                    labels, email delivery &amp; Client Folder
+                  </span>
+                )}
+              </div>
             )}
           </div>
-          <Input
-            id="transfer-pin-input"
-            type="password"
-            label="Passcode (minimum 6 characters)"
-            autoComplete="off"
-            minLength={6}
-            monospace
-            disabled={isSubmitting}
-            value={pinInput}
-            onChange={(e) => onPinInputChange(e.target.value)}
-            placeholder="Enter 6+ character passcode"
-          />
-        </Card>
-      )}
+          <span className="text-xs font-medium text-accent">
+            {showMoreOptions ? "Hide options" : "Customize"}
+          </span>
+        </button>
 
-      {matchedContact === null && (
-        <div className="rounded-md border border-border bg-surface-subtle">
-          <button
-            type="button"
-            aria-expanded={showMoreOptions}
-            onClick={onToggleMoreOptions}
-            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface"
-          >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                <span>More security &amp; delivery options</span>
-              </div>
-              {!showMoreOptions && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {activeChips.length > 0 ? (
-                    activeChips.map((chip) => (
-                      <Badge key={chip} variant="accent" size="sm">
-                        {chip}
-                      </Badge>
-                    ))
-                  ) : (
-                    <span className="text-[11px] text-muted">
-                      Optional download cap, scheduled release, passcode, signed
-                      receipt, watermark &amp; reminder
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-            <span className="text-xs font-medium text-accent">
-              {showMoreOptions ? "Hide options" : "Customize"}
-            </span>
-          </button>
+        {showMoreOptions && (
+          <div className="space-y-5 border-t border-border p-4">
+            <SendPresetsBar
+              activePreset={activeScenarioPreset}
+              disabled={isSubmitting}
+              onSelectPreset={onSelectScenarioPreset}
+            />
 
-          {showMoreOptions && (
-            <div className="space-y-4 border-t border-border p-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Select
-                  id="transfer-max-downloads"
-                  label="Maximum opens allowed (optional)"
-                  disabled={isSubmitting || policyForceBurn}
-                  value={maxDownloads ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    onMaxDownloadsChange(raw ? Number(raw) : null);
-                  }}
-                >
-                  <option value="">Unlimited until timer expires</option>
-                  <option
-                    value="1"
-                    disabled={requireAttestation && requiredAttestationCount > 1}
-                  >
-                    1 open (Delete after viewing)
-                  </option>
-                  <option
-                    value="2"
-                    disabled={requireAttestation && requiredAttestationCount > 2}
-                  >
-                    2 opens max
-                  </option>
-                  <option
-                    value="3"
-                    disabled={requireAttestation && requiredAttestationCount > 3}
-                  >
-                    3 opens max
-                  </option>
-                  <option
-                    value="5"
-                    disabled={requireAttestation && requiredAttestationCount > 5}
-                  >
-                    5 opens max
-                  </option>
-                  <option value="10">10 opens max</option>
-                  <option value="25">25 opens max</option>
-                </Select>
+            {contextSelectors}
 
-                <Input
-                  id="transfer-available-at"
-                  type="datetime-local"
-                  label="Unlock at a future date/time (optional)"
-                  monospace
-                  disabled={isSubmitting}
-                  value={availableAtLocal}
-                  onChange={(e) => onAvailableAtChange(e.target.value)}
-                />
-              </div>
-
-              <div className="border-t border-border pt-4">
-                <Switch
-                  id="transfer-pin-switch"
-                  checked={effectivePinRequired}
-                  disabled={isSubmitting || policyEnforcesPin}
-                  onCheckedChange={onPinEnabledChange}
-                  label="Require a separate passcode"
-                  description={
-                    policyEnforcesPin
-                      ? "Required by organization security policy."
-                      : "Adds a shared secret passcode required alongside the link."
+            <fieldset disabled={isSubmitting} className="border-t border-border pt-4">
+              <legend className="text-xs font-medium text-fg-secondary">
+                Delivery method
+              </legend>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={policyRequireSplitKeyEmail}
+                  title={
+                    policyRequireSplitKeyEmail
+                      ? "Email delivery is required by your organization policy."
+                      : undefined
                   }
-                />
+                  onClick={() => onDeliveryChannelChange("magic_link")}
+                  className={`rounded-md border px-4 py-3 text-left transition-colors ${
+                    policyRequireSplitKeyEmail
+                      ? "cursor-not-allowed border-border/60 bg-surface/50 text-muted opacity-60"
+                      : deliveryChannel === "magic_link"
+                        ? "cursor-pointer border-accent bg-accent/10 text-fg"
+                        : "cursor-pointer border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-accent">
+                    Private link
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted">
+                    Creates a link you can copy and paste anywhere.
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onDeliveryChannelChange("email")}
+                  className={`cursor-pointer rounded-md border px-4 py-3 text-left transition-colors ${
+                    deliveryChannel === "email"
+                      ? "border-accent bg-accent/10 text-fg"
+                      : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-accent">
+                    Send via email
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted">
+                    Verifies the recipient with a 6-digit email code (or drops
+                    directly to a contact).
+                  </div>
+                </button>
               </div>
 
-              <div className="border-t border-border pt-4">
-                <Switch
-                  id="transfer-attestation-switch"
-                  checked={requireAttestation}
-                  disabled={isSubmitting}
-                  onCheckedChange={onRequireAttestationChange}
-                  label="Require signed delivery confirmation"
-                  description="Asks the recipient to sign a tamper-proof confirmation receipt after opening."
-                />
+              {deliveryChannel === "email" && (
+                <Card variant="subtle" padding="sm" className="mt-3 space-y-3 bg-surface">
+                  <Input
+                    id="recipient-email-input"
+                    type="email"
+                    label="Recipient email address"
+                    required
+                    value={recipientEmail}
+                    onChange={(e) => onRecipientEmailChange(e.target.value)}
+                    placeholder="client@company.com"
+                  />
 
-                {requireAttestation && onRequiredAttestationCountChange && (
-                  <div className="mt-4">
-                    <Select
-                      id="transfer-required-attestations"
-                      label="Required confirmations"
-                      disabled={isSubmitting}
-                      value={requiredAttestationCount}
-                      onChange={(e) =>
-                        onRequiredAttestationCountChange(Number(e.target.value))
-                      }
-                      hint={
-                        requiredAttestationCount > 1
-                          ? "Delete after viewing is disabled for multi-signer receipts so every signer can view and sign."
-                          : "Sequential signatures verify the exact same unlocked files."
+                  {acceptedContacts.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-muted">
+                        Verified contacts:
+                      </span>
+                      {acceptedContacts.slice(0, 5).map((contact) => (
+                        <button
+                          key={contact.contactUserId}
+                          type="button"
+                          onClick={() => onRecipientEmailChange(contact.email)}
+                          className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] transition-colors ${
+                            matchedContact?.contactUserId ===
+                            contact.contactUserId
+                              ? "border-accent/50 bg-accent/10 font-medium text-accent"
+                              : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                          }`}
+                        >
+                          {contact.email}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {matchedContact ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <Badge variant="accent" size="sm">
+                        Verified contact
+                      </Badge>
+                      <span className="text-muted">
+                        Delivered directly to their encrypted inbox.
+                      </span>
+                    </div>
+                  ) : (
+                    normalizedEmail.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <Badge variant="accent" size="sm">
+                          Email verification required
+                        </Badge>
+                        <span className="text-muted">
+                          Recipient will confirm a 6-digit email code before
+                          unlocking.
+                        </span>
+                      </div>
+                    )
+                  )}
+                </Card>
+              )}
+            </fieldset>
+
+            {matchedContact === null && (
+              <>
+                <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+                  <Select
+                    id="transfer-max-downloads"
+                    label="Maximum opens allowed (optional)"
+                    disabled={isSubmitting || policyForceBurn}
+                    value={maxDownloads ?? ""}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      onMaxDownloadsChange(raw ? Number(raw) : null);
+                    }}
+                  >
+                    <option value="">Unlimited until timer expires</option>
+                    <option
+                      value="1"
+                      disabled={
+                        requireAttestation && requiredAttestationCount > 1
                       }
                     >
-                      <option value={1}>1 signer (single confirmation)</option>
-                      <option value={2}>2 signers (sequential chain)</option>
-                      <option value={3}>3 signers (sequential chain)</option>
-                      <option value={4}>4 signers (sequential chain)</option>
-                      <option value={5}>5 signers (sequential chain)</option>
-                    </Select>
+                      1 open (Delete after viewing)
+                    </option>
+                    <option
+                      value="2"
+                      disabled={
+                        requireAttestation && requiredAttestationCount > 2
+                      }
+                    >
+                      2 opens max
+                    </option>
+                    <option
+                      value="3"
+                      disabled={
+                        requireAttestation && requiredAttestationCount > 3
+                      }
+                    >
+                      3 opens max
+                    </option>
+                    <option
+                      value="5"
+                      disabled={
+                        requireAttestation && requiredAttestationCount > 5
+                      }
+                    >
+                      5 opens max
+                    </option>
+                    <option value="10">10 opens max</option>
+                    <option value="25">25 opens max</option>
+                  </Select>
+
+                  <Input
+                    id="transfer-available-at"
+                    type="datetime-local"
+                    label="Unlock at a future date/time (optional)"
+                    monospace
+                    disabled={isSubmitting}
+                    value={availableAtLocal}
+                    onChange={(e) => onAvailableAtChange(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-3 border-t border-border pt-4">
+                  <Switch
+                    id="transfer-pin-switch"
+                    checked={effectivePinRequired}
+                    disabled={isSubmitting || policyEnforcesPin}
+                    onCheckedChange={onPinEnabledChange}
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>PIN protection</span>
+                        <HelpTip
+                          label="About PIN protection"
+                          text="Requires the recipient to enter a separate passcode you share out-of-band, and locks permanently after 5 wrong guesses."
+                        />
+                      </span>
+                    }
+                    description={
+                      policyEnforcesPin
+                        ? "Required by your organization security policy."
+                        : "Requires a separate passcode alongside the link."
+                    }
+                  />
+
+                  {effectivePinRequired && (
+                    <Input
+                      id="transfer-pin-input"
+                      type="password"
+                      label="Passcode (minimum 6 characters)"
+                      autoComplete="off"
+                      minLength={6}
+                      monospace
+                      disabled={isSubmitting}
+                      value={pinInput}
+                      onChange={(e) => onPinInputChange(e.target.value)}
+                      placeholder="Enter 6+ character passcode"
+                    />
+                  )}
+                </div>
+
+                <div className="border-t border-border pt-4">
+                  <Switch
+                    id="transfer-attestation-switch"
+                    checked={requireAttestation}
+                    disabled={isSubmitting}
+                    onCheckedChange={onRequireAttestationChange}
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>Sign-Off Receipt</span>
+                        <HelpTip
+                          label="About Sign-Off Receipt"
+                          text="Asks the recipient to sign a tamper-proof confirmation receipt after opening so you have verifiable proof of delivery."
+                        />
+                      </span>
+                    }
+                    description="Asks the recipient to sign a confirmation receipt after opening."
+                  />
+
+                  {requireAttestation && onRequiredAttestationCountChange && (
+                    <div className="mt-4">
+                      <Select
+                        id="transfer-required-attestations"
+                        label="Required confirmations"
+                        disabled={isSubmitting}
+                        value={requiredAttestationCount}
+                        onChange={(e) =>
+                          onRequiredAttestationCountChange(
+                            Number(e.target.value),
+                          )
+                        }
+                        hint={
+                          requiredAttestationCount > 1
+                            ? "Delete after viewing is disabled for multi-signer receipts so every signer can view and sign."
+                            : "Sequential signatures verify the exact same unlocked files."
+                        }
+                      >
+                        <option value={1}>
+                          1 signer (single confirmation)
+                        </option>
+                        <option value={2}>
+                          2 signers (sequential chain)
+                        </option>
+                        <option value={3}>
+                          3 signers (sequential chain)
+                        </option>
+                        <option value={4}>
+                          4 signers (sequential chain)
+                        </option>
+                        <option value={5}>
+                          5 signers (sequential chain)
+                        </option>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+
+                {onWatermarkPreviewChange && (
+                  <div className="border-t border-border pt-4">
+                    <Switch
+                      id="transfer-watermark-switch"
+                      checked={effectiveWatermark}
+                      disabled={isSubmitting || policyEnforcesWatermark}
+                      onCheckedChange={onWatermarkPreviewChange}
+                      label={
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>Watermark safe previews</span>
+                          <HelpTip
+                            label="About watermarked previews"
+                            text="Overlays a faint viewer watermark across in-browser document and image previews to discourage casual sharing."
+                          />
+                        </span>
+                      }
+                      description={
+                        policyEnforcesWatermark
+                          ? "Required by your organization security policy."
+                          : "Displays a faint viewer watermark across in-browser previews."
+                      }
+                    />
                   </div>
                 )}
-              </div>
 
-              {onWatermarkPreviewChange && (
-                <div className="border-t border-border pt-4">
-                  <Switch
-                    id="transfer-watermark-switch"
-                    checked={effectiveWatermark}
-                    disabled={isSubmitting || policyEnforcesWatermark}
-                    onCheckedChange={onWatermarkPreviewChange}
-                    label="Watermark safe previews"
-                    description={
-                      policyEnforcesWatermark
-                        ? "Required by organization security policy."
-                        : "Displays a faint viewer watermark across in-browser previews."
-                    }
-                  />
-                </div>
-              )}
-
-              {onRequireFenceViewChange && (
-                <div className="border-t border-border pt-4">
-                  <Switch
-                    id="transfer-fence-view-switch"
-                    checked={requireFenceView}
-                    disabled={isSubmitting}
-                    onCheckedChange={onRequireFenceViewChange}
-                    label="Fence View focus curtain"
-                    description="Reveals only a movable reading band on screen and masks previews automatically if the viewer switches windows. Deterrent against shoulder-surfing and casual screenshots."
-                  />
-                </div>
-              )}
-
-              <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
-                <Select
-                  id="transfer-reminder-offset"
-                  label="Unviewed reminder (optional)"
-                  disabled={isSubmitting || selectedTtlSeconds <= 6 * 3600}
-                  value={reminderOffsetHours}
-                  onChange={(e) => {
-                    const val = e.target.value as "" | "6" | "24";
-                    onReminderOffsetHoursChange(val);
-                    if (!val) {
-                      onReminderEmailChange("");
-                    }
-                  }}
-                >
-                  <option value="">Off</option>
-                  <option value="6" disabled={selectedTtlSeconds <= 6 * 3600}>
-                    6 hours before expiry (if unopened)
-                  </option>
-                  <option value="24" disabled={selectedTtlSeconds <= 24 * 3600}>
-                    24 hours before expiry (if unopened)
-                  </option>
-                </Select>
-
-                {reminderOffsetHours !== "" && (
-                  <Input
-                    id="transfer-reminder-email"
-                    type="email"
-                    label="Reminder email address"
-                    autoComplete="email"
-                    disabled={isSubmitting}
-                    value={reminderEmail}
-                    onChange={(e) => onReminderEmailChange(e.target.value)}
-                    placeholder="recipient@example.com"
-                    hint="Removed automatically once sent or opened."
-                  />
+                {onRequireFenceViewChange && (
+                  <div className="border-t border-border pt-4">
+                    <Switch
+                      id="transfer-fence-view-switch"
+                      checked={requireFenceView}
+                      disabled={isSubmitting}
+                      onCheckedChange={onRequireFenceViewChange}
+                      label={
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>Privacy Curtain</span>
+                          <HelpTip
+                            label="About Privacy Curtain"
+                            text="Reveals only a narrow movable reading band on screen and blurs the preview if the viewer switches windows."
+                          />
+                        </span>
+                      }
+                      description="Reveals only a movable reading band on screen and masks previews if the viewer switches windows."
+                    />
+                  </div>
                 )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-fg">
+                      <span>Team Approval</span>
+                      <HelpTip
+                        label="About Team Approval"
+                        text="Splits unlock authority across teammates so a chosen number of members must approve before inbound files can be opened."
+                      />
+                    </div>
+                    <p className="text-xs text-muted">
+                      Available on team File Requests to require multiple
+                      teammates before opening submissions.
+                    </p>
+                  </div>
+                  <Link
+                    href="/app/dropboxes"
+                    className="text-xs font-medium text-accent hover:underline"
+                  >
+                    Configure on File Requests
+                  </Link>
+                </div>
+
+                <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+                  <div>
+                    <Select
+                      id="transfer-reminder-offset"
+                      label={
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>Automatic Reminders (optional)</span>
+                          <HelpTip
+                            label="About Automatic Reminders"
+                            text="Sends one reminder email if the link has not been opened before the chosen cutoff."
+                          />
+                        </span>
+                      }
+                      disabled={isSubmitting || selectedTtlSeconds <= 6 * 3600}
+                      value={reminderOffsetHours}
+                      onChange={(e) => {
+                        const val = e.target.value as "" | "6" | "24";
+                        onReminderOffsetHoursChange(val);
+                        if (!val) {
+                          onReminderEmailChange("");
+                        }
+                      }}
+                    >
+                      <option value="">Off</option>
+                      <option
+                        value="6"
+                        disabled={selectedTtlSeconds <= 6 * 3600}
+                      >
+                        6 hours before expiry (if unopened)
+                      </option>
+                      <option
+                        value="24"
+                        disabled={selectedTtlSeconds <= 24 * 3600}
+                      >
+                        24 hours before expiry (if unopened)
+                      </option>
+                    </Select>
+                  </div>
+
+                  {reminderOffsetHours !== "" && (
+                    <Input
+                      id="transfer-reminder-email"
+                      type="email"
+                      label="Reminder email address"
+                      autoComplete="email"
+                      disabled={isSubmitting}
+                      value={reminderEmail}
+                      onChange={(e) => onReminderEmailChange(e.target.value)}
+                      placeholder="recipient@example.com"
+                      hint="Removed automatically once sent or opened."
+                    />
+                  )}
+                </div>
+              </>
+            )}
+
+            <div className="space-y-3 border-t border-border pt-4">
+              <div>
+                <p className="text-xs font-semibold text-fg">
+                  Custom private label (optional)
+                </p>
+                <p className="text-[11px] text-muted">
+                  Only visible in your own history — never shared with
+                  recipients or Gateward.
+                </p>
               </div>
+              {!isUnlocked ? (
+                <AlertBanner
+                  variant="warning"
+                  action={
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={!canUnlockVault}
+                      onClick={onOpenUnlockModal}
+                      leftIcon={<LockIcon className="h-3.5 w-3.5" />}
+                    >
+                      Unlock account keys
+                    </Button>
+                  }
+                >
+                  Unlock your account keys to save a private label, or send
+                  without one.
+                </AlertBanner>
+              ) : (
+                <div className="space-y-3">
+                  <Input
+                    id="transfer-private-label"
+                    type="text"
+                    label="Private label"
+                    maxLength={TRANSFER_LABEL_MAX_CHARS}
+                    disabled={isSubmitting}
+                    value={privateLabel}
+                    onChange={(e) => onPrivateLabelChange(e.target.value)}
+                    placeholder="e.g., Acme Corp Q4 Tax Package"
+                  />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Input
+                      id="transfer-private-tags"
+                      type="text"
+                      label={`Tags (comma-separated, max ${TRANSFER_MAX_TAGS})`}
+                      disabled={isSubmitting}
+                      value={privateTagsInput}
+                      onChange={(e) => onPrivateTagsChange(e.target.value)}
+                      placeholder="finance, q4, acme"
+                    />
+                    <Input
+                      id="transfer-private-note"
+                      type="text"
+                      label="Private note (optional)"
+                      maxLength={TRANSFER_NOTE_MAX_CHARS}
+                      disabled={isSubmitting}
+                      value={privateNote}
+                      onChange={(e) => onPrivateNoteChange(e.target.value)}
+                      placeholder="Sent to CFO for review"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

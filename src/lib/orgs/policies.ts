@@ -56,7 +56,7 @@ export const updateOrgPolicySchema = z.object({
     .number()
     .int()
     .min(300, "Policy max TTL must be at least 300 seconds.")
-    .max(604_800, "Policy max TTL cannot exceed 604,800 seconds (7 days).")
+    .max(2_592_000, "Policy max TTL cannot exceed 2,592,000 seconds (30 days).")
     .nullable(),
   allowed_recipient_domains: z
     .array(

@@ -16,17 +16,17 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link href="/product/dropboxes" className="hover:text-fg">
-                  Client dropboxes
+                  File Requests
                 </Link>
               </li>
               <li>
                 <Link href="/product/rooms" className="hover:text-fg">
-                  Exchange rooms
+                  Client Rooms
                 </Link>
               </li>
               <li>
                 <Link href="/product/matters" className="hover:text-fg">
-                  Client matters
+                  Client Folders
                 </Link>
               </li>
               <li>
@@ -138,7 +138,7 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link href="/login" className="hover:text-fg">
-                  Sign in
+                  Log in
                 </Link>
               </li>
               <li>

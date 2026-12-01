@@ -40,6 +40,6 @@ describe("Zero-Knowledge Recipient Recovery Message Builder", () => {
       reason: "missing_key",
     });
     expect(roomMissing).toContain(`Room ID: ${VALID_UUID}`);
-    expect(roomMissing).toContain("exchange room link");
+    expect(roomMissing).toContain("client room link");
   });
 });

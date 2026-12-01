@@ -36,13 +36,13 @@ const RELEASES = [
   },
   {
     category: "Compliance & verification",
-    title: "Auditor Compliance Packs, Multi-Signer Confirmations & Cmd+K Palette",
+    title: "Auditor Compliance Packs, Sign-Off Receipts & Cmd+K Palette",
     summary:
-      "Export offline-verifiable compliance packs combining hash-chained transfer and governance logs, require 2–5 sequential signed confirmations, and navigate matters fast with Cmd+K.",
+      "Export offline-verifiable compliance packs combining hash-chained transfer and governance logs, require 2–5 sequential signed receipts, and navigate Client Folders fast with Cmd+K.",
     highlights: [
       "One-click gateward-compliance-pack-v1 export and offline verification",
-      "Multi-party sequential attestation chains protected against premature burn",
-      "Cmd+K command palette searching local unlocked Matter folders",
+      "Multi-party sequential Sign-Off Receipt chains protected against premature deletion",
+      "Cmd+K command palette searching local unlocked Client Folders",
     ],
   },
   {
@@ -69,35 +69,35 @@ const RELEASES = [
   },
   {
     category: "Scale & portals",
-    title: "Bulk Client Dispatch, Branded Firm Portals & Automated Reminders",
+    title: "Bulk Client Dispatch, Branded Firm Portals & Automatic Reminders",
     summary:
       "Generate independent encrypted client links or intake invites from CSV lists, host public portal directories at /p/[slug] or custom domains, and schedule unviewed reminders.",
     highlights: [
       "Bounded 3-worker client encryption runner with RAM key cleanup",
-      "Branded Firm Portals displaying only explicitly portal-listed dropboxes",
+      "Branded Firm Portals displaying only explicitly portal-listed File Requests",
       "Automatic scrubbing of reminder addresses once sent, opened, or burned",
     ],
   },
   {
     category: "Organization & rooms",
-    title: "Client Matters, Request Templates, Exchange Rooms & 3-Tier Recovery",
+    title: "Client Folders, Request Templates, Client Rooms & 3-Tier Recovery",
     summary:
-      "Group deliveries, dropboxes, and two-way Exchange Rooms inside private encrypted Client Matter folders, enforce team policies, and recover accounts smoothly via Passkey or Recovery Key.",
+      "Group deliveries, File Requests, and two-way Client Rooms inside private encrypted Client Folders, enforce team policies, and recover accounts smoothly via Passkey or Recovery Key.",
     highlights: [
-      "Idempotent Close & Burn across all active items inside a Matter",
-      "Two-way /r/[id] encrypted Exchange Rooms with verified deletion certificates",
-      "Passkey biometric PRF unlock and three-tier password recovery workflow",
+      "Idempotent Close & burn across all active items inside a Client Folder",
+      "Two-way /r/[id] encrypted Client Rooms with verified deletion certificates",
+      "Passkey biometric unlock and three-tier password recovery workflow",
     ],
   },
   {
     category: "Core platform",
-    title: "Team Approvals, BYOS Storage, Scoped API Keys, CLI & Live Verify Lab",
+    title: "Team Approval, Custom Storage, Scoped API Keys, CLI & Live Verify Lab",
     summary:
-      "Foundation releases introducing native Web Crypto 5 MiB chunk encryption, Split-Key Email + 6-digit verification, multi-file bundles, M-of-N team approvals, BYOS S3/R2 buckets, webhooks, CLI, and /verify.",
+      "Foundation releases introducing browser-side encrypted transfers, 6-digit email verification, multi-file bundles, Team Approval thresholds, Custom Storage S3/R2 buckets, webhooks, CLI, and /verify.",
     highlights: [
       "Strict nonced Content Security Policy across every dynamic route",
-      "Off-thread Web Crypto Proof-of-Work replacing frustrating CAPTCHAs",
-      "Offline SHA-256 hash-chain and Ed25519 receipt verification",
+      "Off-thread browser checks replacing frustrating CAPTCHAs",
+      "Offline tamper-evident receipt and audit chain verification",
     ],
   },
 ] as const;

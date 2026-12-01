@@ -37,11 +37,11 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-fg-secondary">
             <li>Plaintext secrets, notes, or file contents.</li>
             <li>
-              Original filenames, MIME types, or dropbox intake responses
+              Original filenames, MIME types, or File Request intake responses
               (encrypted inside client metadata).
             </li>
             <li>
-              Magic-link or Exchange Room decryption keys (transmitted solely in
+              Private link or Client Room decryption keys (transmitted solely in
               URL <span className="font-mono text-fg">#fragments</span>).
             </li>
             <li>
@@ -85,11 +85,12 @@ export default function PrivacyPolicyPage() {
           </h2>
           <p className="text-xs leading-relaxed text-fg-secondary">
             Encrypted chunks reside in object storage only until a recipient
-            completes a <em>Burn After Viewing</em> download, exhausts the
+            completes a <em>Delete after viewing</em> download, exhausts the
             download budget, you trigger the manual Kill Switch, or the
-            configured TTL expires (maximum 7 days). A background reaper sweeps
-            expired transfers, exchange rooms, and abandoned pending slots to
-            permanently remove ciphertext chunks from storage.
+            configured timer expires (default 24 hours; up to 7 days on Free,
+            up to 30 days on Pro and Team). A background reaper sweeps expired
+            transfers, Client Rooms, and abandoned pending slots to permanently
+            remove ciphertext chunks from storage.
           </p>
           <p className="text-xs leading-relaxed text-fg-secondary">
             To guarantee true ephemerality, Gateward maintains{" "}

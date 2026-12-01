@@ -468,6 +468,7 @@ export function TemplatesManager({
                   <option value={86_400}>24 hours</option>
                   <option value={259_200}>3 days</option>
                   <option value={604_800}>7 days</option>
+                  <option value={2_592_000}>30 days (Pro/Team)</option>
                 </Select>
 
                 {targetKind === "dropbox" && (
@@ -494,13 +495,13 @@ export function TemplatesManager({
                 {targetKind === "transfer" && (
                   <>
                     <Checkbox
-                      label="Burn After Viewing (1 download max)"
+                      label="Delete after viewing (1 open max)"
                       checked={burnAfterView}
                       disabled={requireAttestation && requiredAttestationCount > 1}
                       onChange={(e) => setBurnAfterView(e.target.checked)}
                     />
                     <Checkbox
-                      label="Require recipient attestation (Ed25519)"
+                      label="Require Sign-Off Receipt"
                       checked={requireAttestation}
                       onChange={(e) => {
                         setRequireAttestation(e.target.checked);

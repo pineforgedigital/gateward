@@ -7,13 +7,14 @@ import {
 } from "@/cli/args";
 
 describe("Gateward CLI argument & magic-link parsers", () => {
-  it("parses TTL strings and enforces 5m..7d bounds", () => {
+  it("parses TTL strings and enforces 5m..30d bounds", () => {
     expect(parseTtlSeconds("300")).toBe(300);
     expect(parseTtlSeconds("15m")).toBe(900);
     expect(parseTtlSeconds("24h")).toBe(86_400);
     expect(parseTtlSeconds("7d")).toBe(604_800);
+    expect(parseTtlSeconds("30d")).toBe(2_592_000);
     expect(() => parseTtlSeconds("60s")).toThrow();
-    expect(() => parseTtlSeconds("8d")).toThrow();
+    expect(() => parseTtlSeconds("31d")).toThrow();
   });
 
   it("extracts transferUuid and #fragment key locally from magic URLs", () => {

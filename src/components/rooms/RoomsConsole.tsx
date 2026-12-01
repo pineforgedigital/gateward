@@ -14,7 +14,7 @@ import {
   type DecryptedRoomItemView,
   type OpenedRoomState,
 } from "@/components/rooms/RoomWorkspacePanel";
-import { AlertBanner, SectionHeader } from "@/components/ui";
+import { AlertBanner, HelpTip, SectionHeader } from "@/components/ui";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
@@ -258,7 +258,7 @@ export function RoomsConsole({
       const org = organizations.find((o) => o.id === selectedOrgId) ?? null;
       const recipients = org ? org.recipients : [selfRecipient];
       if (recipients.some((r) => !r.publicKey)) {
-        throw new Error("Missing X25519 recipient public key.");
+        throw new Error("Missing recipient encryption key.");
       }
 
       let pinSaltB64: string | undefined;
@@ -745,7 +745,7 @@ export function RoomsConsole({
       const err = (await res.json().catch(() => null)) as {
         error?: string;
       } | null;
-      setErrorMsg(err?.error ?? "Failed to burn exchange room.");
+      setErrorMsg(err?.error ?? "Failed to close and burn Client Room.");
       return;
     }
     if (openedRoom?.roomId === roomId) {
@@ -762,7 +762,7 @@ export function RoomsConsole({
       cache: "no-store",
     });
     if (!res.ok) {
-      setErrorMsg("Unable to fetch Ed25519 room receipt.");
+      setErrorMsg("Unable to fetch signed room receipt.");
       return;
     }
     const jsonText = await res.text();
@@ -781,8 +781,14 @@ export function RoomsConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="Exchange rooms"
-        title="Private Client Exchange Rooms"
+        eyebrow="Two-way collaboration"
+        title="Client Rooms"
+        titleAddon={
+          <HelpTip
+            label="About Client Rooms"
+            text="Client Rooms are temporary two-way encrypted spaces where you and a client can share notes and files without creating accounts."
+          />
+        }
         description="Open auto-expiring shared spaces (/r/[id]) where clients can exchange notes and files without creating an account."
       />
 

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 export interface SectionHeaderProps {
   eyebrow?: string;
   title: string;
+  titleAddon?: ReactNode;
   description?: string;
   actions?: ReactNode;
   as?: "h1" | "h2";
@@ -12,6 +13,7 @@ export interface SectionHeaderProps {
 export function SectionHeader({
   eyebrow,
   title,
+  titleAddon,
   description,
   actions,
   as = "h1",
@@ -27,9 +29,12 @@ export function SectionHeader({
         {eyebrow && (
           <p className="text-xs font-medium text-accent">{eyebrow}</p>
         )}
-        <HeadingTag className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-[26px]">
-          {title}
-        </HeadingTag>
+        <div className="flex flex-wrap items-center gap-2">
+          <HeadingTag className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-[26px]">
+            {title}
+          </HeadingTag>
+          {titleAddon}
+        </div>
         {description && (
           <p className="max-w-2xl text-sm leading-relaxed text-fg-secondary">
             {description}

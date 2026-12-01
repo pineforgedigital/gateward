@@ -22,7 +22,8 @@ import {
 } from "@/lib/transfers/validation";
 
 export const DEFAULT_DROPBOX_MAX_SIZE_BYTES = 536_870_912; // 512 MiB
-export const MAX_DROPBOX_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB (Team tier ceiling)
+export const MAX_DROPBOX_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GiB (hard schema ceiling)
+export const DEFAULT_DROPBOX_TTL_SECONDS = 604_800; // 7 days (Free plan ceiling)
 export const DEFAULT_DROPBOX_MAX_SUBMISSIONS = 10;
 export const MAX_DROPBOX_SUBMISSIONS = 100;
 
@@ -426,7 +427,7 @@ export const createDropboxSchema = z
       .int()
       .min(MIN_TTL_SECONDS)
       .max(MAX_TTL_SECONDS)
-      .default(MAX_TTL_SECONDS),
+      .default(DEFAULT_DROPBOX_TTL_SECONDS),
     intake_schema: dropboxIntakeSchema.nullable().optional(),
     checklist_slots: checklistSlotsArraySchema.nullable().optional(),
   })

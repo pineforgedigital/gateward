@@ -5,7 +5,6 @@ import { PiiPreflightBanner } from "@/components/send/PiiPreflightBanner";
 import { SendCompletedCard } from "@/components/send/SendCompletedCard";
 import { SendContextSelectors } from "@/components/send/SendContextSelectors";
 import { SendPayloadComposer } from "@/components/send/SendPayloadComposer";
-import { SendPresetsBar } from "@/components/send/SendPresetsBar";
 import { SendSecurityPolicyCard } from "@/components/send/SendSecurityPolicyCard";
 import { SendUndoBanner } from "@/components/send/SendUndoBanner";
 import { TransferProgressPanel } from "@/components/shared/TransferProgressPanel";
@@ -135,18 +134,6 @@ export function SendTransferForm({
 
       <Card padding="lg">
         <form onSubmit={(e) => void form.handleSubmit(e)} className="space-y-6">
-          <SendContextSelectors
-            initialTemplates={initialTemplates}
-            matterOptions={form.matterOptions}
-            hasMatters={initialMatters.length > 0}
-            policyClampedNotice={form.policyClampedNotice}
-            selectedTemplateId={form.selectedTemplateId}
-            selectedMatterId={form.selectedMatterId}
-            isSubmitting={submission.isSubmitting}
-            onSelectTemplate={form.applySendTemplate}
-            onSelectMatter={form.handleSelectMatter}
-          />
-
           <SendPayloadComposer
             mode={form.mode}
             secretText={form.secretText}
@@ -155,14 +142,6 @@ export function SendTransferForm({
             maxUploadBytes={form.maxUploadBytes}
             maxFilesPerBundle={form.limits.maxFilesPerBundle}
             isSubmitting={submission.isSubmitting}
-            showLabelSection={form.showLabelSection}
-            privateLabel={form.privateLabel}
-            privateTagsInput={form.privateTagsInput}
-            privateNote={form.privateNote}
-            isUnlocked={form.isUnlocked}
-            canUnlockVault={
-              form.canUnlockWithPassword || form.canUnlockWithPasskeyPrf
-            }
             onSecretChange={(val) => {
               form.setSecretText(val);
               submission.setErrorMessage(null);
@@ -173,13 +152,6 @@ export function SendTransferForm({
               submission.setUpgradeNotice(null);
             }}
             onValidationError={(msg) => submission.setErrorMessage(msg)}
-            onToggleLabelSection={() =>
-              form.setShowLabelSection((prev) => !prev)
-            }
-            onPrivateLabelChange={form.setPrivateLabel}
-            onPrivateTagsChange={form.setPrivateTagsInput}
-            onPrivateNoteChange={form.setPrivateNote}
-            onOpenUnlockModal={form.openUnlockModal}
           />
 
           {form.activePiiSummary &&
@@ -207,12 +179,6 @@ export function SendTransferForm({
             )}
 
           <div className="space-y-5 border-t border-border pt-6">
-            <SendPresetsBar
-              activePreset={form.activeScenarioPreset}
-              disabled={submission.isSubmitting}
-              onSelectPreset={form.handleSelectScenarioPreset}
-            />
-
             <SendSecurityPolicyCard
               deliveryChannel={form.deliveryChannel}
               recipientEmail={form.recipientEmail}
@@ -239,6 +205,28 @@ export function SendTransferForm({
               showMoreOptions={form.showMoreOptions}
               reminderOffsetHours={form.reminderOffsetHours}
               reminderEmail={form.reminderEmail}
+              activeScenarioPreset={form.activeScenarioPreset}
+              privateLabel={form.privateLabel}
+              privateTagsInput={form.privateTagsInput}
+              privateNote={form.privateNote}
+              selectedMatterId={form.selectedMatterId}
+              isUnlocked={form.isUnlocked}
+              canUnlockVault={
+                form.canUnlockWithPassword || form.canUnlockWithPasskeyPrf
+              }
+              contextSelectors={
+                <SendContextSelectors
+                  initialTemplates={initialTemplates}
+                  matterOptions={form.matterOptions}
+                  hasMatters={initialMatters.length > 0}
+                  policyClampedNotice={form.policyClampedNotice}
+                  selectedTemplateId={form.selectedTemplateId}
+                  selectedMatterId={form.selectedMatterId}
+                  isSubmitting={submission.isSubmitting}
+                  onSelectTemplate={form.applySendTemplate}
+                  onSelectMatter={form.handleSelectMatter}
+                />
+              }
               isSubmitting={submission.isSubmitting}
               onDeliveryChannelChange={(channel) => {
                 form.setDeliveryChannel(channel);
@@ -249,6 +237,7 @@ export function SendTransferForm({
                 submission.setErrorMessage(null);
               }}
               onSelectPreset={form.handleSelectExpirationPreset}
+              onSelectScenarioPreset={form.handleSelectScenarioPreset}
               onMaxDownloadsChange={form.handleMaxDownloadsChange}
               onAvailableAtChange={form.setAvailableAtLocal}
               onPinEnabledChange={form.handlePinEnabledChange}
@@ -264,6 +253,10 @@ export function SendTransferForm({
               }
               onReminderOffsetHoursChange={form.setReminderOffsetHours}
               onReminderEmailChange={form.setReminderEmail}
+              onPrivateLabelChange={form.setPrivateLabel}
+              onPrivateTagsChange={form.setPrivateTagsInput}
+              onPrivateNoteChange={form.setPrivateNote}
+              onOpenUnlockModal={form.openUnlockModal}
             />
           </div>
 
@@ -339,9 +332,9 @@ export function SendTransferForm({
             >
               {form.deliveryChannel === "email"
                 ? form.matchedContact
-                  ? "Encrypt & deliver to contact"
-                  : "Encrypt & send by email"
-                : "Encrypt & create private link"}
+                  ? "Deliver to contact"
+                  : "Send via email"
+                : "Create private link"}
             </Button>
           </div>
         </form>

@@ -13,10 +13,10 @@ export interface ExpirationPreset {
 
 export const EXPIRATION_PRESETS: readonly ExpirationPreset[] = [
   { id: "24h", label: "24 hours (Default)", ttlSeconds: 86400, burnAfterView: false },
-  { id: "burn", label: "Burn After Viewing (1 reveal)", ttlSeconds: 604800, burnAfterView: true },
+  { id: "burn", label: "Delete after viewing (1 open)", ttlSeconds: 604800, burnAfterView: true },
   { id: "1h", label: "1 hour", ttlSeconds: 3600, burnAfterView: false },
   { id: "3d", label: "3 days", ttlSeconds: 259200, burnAfterView: false },
-  { id: "7d", label: "7 days (Max)", ttlSeconds: 604800, burnAfterView: false },
+  { id: "7d", label: "7 days", ttlSeconds: 604800, burnAfterView: false },
 ];
 
 export interface RevealedContactSecret {

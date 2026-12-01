@@ -16,7 +16,7 @@ This runbook documents Gateward's locked-in production topology, provisioning st
 | **PostgreSQL** | **Supabase PostgreSQL** (Shared Pooler **Session Mode**, port `5432`) | IPv4-compatible session pooler (`*.pooler.supabase.com:5432/postgres?...`) supporting `pg_advisory_xact_lock` & `db:migrate`; 7-day rolling metadata-only backups |
 | **Object Storage** | **Cloudflare R2** | Private non-public bucket, **versioning disabled**, zero backups, strict CORS for `https://gateward.dev`, 8-day incomplete-multipart/orphan fail-safe lifecycle rule |
 | **Transactional Email** | **Resend SMTP** (`smtp.resend.com`) | Port `465` (`SMTP_SECURE=true`) or `587` (`SMTP_SECURE=false`), user `resend`, domain-scoped `re_*` API key, sending as `Gateward <noreply@gateward.dev>` |
-| **Human Inboxes** | 3 monitored mailboxes | `support@gateward.dev` (support/billing/extension store), `security@gateward.dev` (disclosures/DMARC/abuse), `hello@gateward.dev` (founder & initial `OPERATOR_EMAILS`) |
+| **Human Inboxes** | 3 monitored mailboxes | `support@gateward.dev` (support/billing/extension store), `security@gateward.dev` (disclosures/DMARC/abuse), `contact@gateward.dev` (founder & initial `OPERATOR_EMAILS`) |
 | **Billing** | **Stripe Live Mode** | Webhook endpoint `https://gateward.dev/api/billing/webhooks/stripe` |
 
 > **Important Railway convention:** Configure both Railway services directly in the Railway dashboard from the root `Dockerfile`. Do **not** commit a legacy `railway.json` or `railway.toml`.
@@ -103,7 +103,7 @@ This runbook documents Gateward's locked-in production topology, provisioning st
 4. **Provision 3 human-monitored inboxes** on your mail host:
    - `support@gateward.dev` — customer support, billing inquiries, browser extension store contact.
    - `security@gateward.dev` — `/.well-known/security.txt`, DMARC aggregate/failure reports, abuse escalations.
-   - `hello@gateward.dev` — founder inbox and initial verified account in `OPERATOR_EMAILS`.
+   - `contact@gateward.dev` — founder inbox and initial verified account in `OPERATOR_EMAILS`.
 
 ### 2.4 Stripe Live Mode Setup
 
@@ -159,7 +159,7 @@ Create one Railway project linked to the GitHub repository with two services sha
    - **Start Command:** default `CMD ["node", "server.js"]` (honors Railway's injected `PORT` and `HOSTNAME=0.0.0.0`)
    - **Healthcheck Path:** `/api/health` (timeout `10s`)
    - **Public Networking:** Attach custom domain `gateward.dev` (TLS 1.3 enforced).
-   - **Shared Environment Variables:** Set all production variables from `.env.example` (`NODE_ENV=production`, `NEXT_PUBLIC_APP_URL=https://gateward.dev`, `POW_DIFFICULTY_BITS=16`, `OPERATOR_EMAILS=hello@gateward.dev`, all `ENABLE_DEV_*` and `ALLOW_DEV_*` flags set to `false`).
+   - **Shared Environment Variables:** Set all production variables from `.env.example` (`NODE_ENV=production`, `NEXT_PUBLIC_APP_URL=https://gateward.dev`, `POW_DIFFICULTY_BITS=16`, `OPERATOR_EMAILS=contact@gateward.dev`, all `ENABLE_DEV_*` and `ALLOW_DEV_*` flags set to `false`).
 2. **Service 2 — `gateward-worker`:**
    - **Builder:** Same `Dockerfile`
    - **Start Command:** `node scripts/worker.mjs`
@@ -263,7 +263,7 @@ Both `webhooks.secret_ciphertext` (`WEBHOOK_SECRET_ENCRYPTION_KEY`) and `org_sto
 
 ### 5.1 Emergency Abuse Triage & Resource Takedown (`/app/operator`)
 
-1. Sign in to `https://gateward.dev/login` using an email listed in `OPERATOR_EMAILS` (`hello@gateward.dev`) whose `email_verified_at` is non-null. (Bearer API keys are strictly rejected on `/api/operator/*`.)
+1. Sign in to `https://gateward.dev/login` using an email listed in `OPERATOR_EMAILS` (`contact@gateward.dev`) whose `email_verified_at` is non-null. (Bearer API keys are strictly rejected on `/api/operator/*`.)
 2. Navigate to **`/app/operator`**.
 3. Review pending `abuse_reports` (`target_kind`, `target_id`, `reason`, redacted reporter notes — zero `#fragment` keys or plaintext ever stored).
 4. Execute **Burn / Takedown** by ID if AUP-violating; Gateward immediately burns the resource, purges R2 ciphertext chunks, clears envelopes, records `operator.resource_takedown` in `governance_audit_events`, and resolves the report.
@@ -314,7 +314,7 @@ Complete and check off every item before opening public traffic on `gateward.dev
 - [ ] `DATABASE_URL` uses Supabase Shared Pooler **Session Mode (port `5432`)** with TLS (`?sslmode=verify-full` + `DATABASE_SSL_CA` or `?sslmode=require&uselibpqcompat=true`).
 - [ ] Cloudflare R2 bucket has **public access OFF**, **versioning DISABLED**, strict CORS (`https://gateward.dev` only), and 8-day fail-safe expiration lifecycle rule active.
 - [ ] Resend SMTP verified (`mail.gateward.dev` or `gateward.dev`), SPF/DKIM/DMARC `p=quarantine` live, and test password-reset/verification email delivered cleanly.
-- [ ] `support@gateward.dev`, `security@gateward.dev`, and `hello@gateward.dev` inboxes live and tested; `hello@gateward.dev` verified in DB and listed in `OPERATOR_EMAILS`.
+- [ ] `support@gateward.dev`, `security@gateward.dev`, and `contact@gateward.dev` inboxes live and tested; `contact@gateward.dev` verified in DB and listed in `OPERATOR_EMAILS`.
 - [ ] Stripe live prices + webhook `https://gateward.dev/api/billing/webhooks/stripe` tested end-to-end with a real `$1` / live checkout test or Stripe webhook ping.
 - [ ] Verify live response headers on `https://gateward.dev`:
   ```bash

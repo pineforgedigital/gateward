@@ -8,6 +8,7 @@ import {
   CardContent,
   DownloadIcon,
   EmptyState,
+  HelpTip,
   MessageSquareLockIcon,
   StatusBadge,
 } from "@/components/ui";
@@ -32,15 +33,15 @@ export function RoomsListPanel({
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-fg-secondary">
-          Your exchange rooms ({rooms.length})
+          Your Client Rooms ({rooms.length})
         </h2>
       </div>
 
       {rooms.length === 0 ? (
         <EmptyState
           icon={<MessageSquareLockIcon className="h-5 w-5" />}
-          title="No exchange rooms yet"
-          description="Create an Exchange Room above when you and a client need a temporary two-way space to trade notes and files back and forth without creating client accounts."
+          title="No Client Rooms yet"
+          description="Create a Client Room above when you and a client need a temporary two-way space to trade notes and files back and forth without creating client accounts."
         />
       ) : (
         <div className="space-y-2.5">
@@ -95,14 +96,21 @@ export function RoomsListPanel({
                       >
                         Open room
                       </Button>
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="sm"
-                        onClick={() => onBurnRoom(room.id)}
-                      >
-                        Delete now
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => onBurnRoom(room.id)}
+                        >
+                          Close &amp; burn
+                        </Button>
+                        <HelpTip
+                          align="end"
+                          label="About Close & burn"
+                          text="Immediately closes this Client Room and permanently deletes all notes and files inside it."
+                        />
+                      </div>
                     </>
                   )}
                   <Button

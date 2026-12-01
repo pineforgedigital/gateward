@@ -44,9 +44,18 @@ function requiredTierForSize(sizeBytes: number): PlanTier {
 function formatMiBOrGiB(bytes: number): string {
   const gib = 1024 * 1024 * 1024;
   if (bytes >= gib) {
-    return `${Math.round(bytes / gib)} GiB`;
+    return `${Math.round(bytes / gib)} GB`;
   }
-  return `${Math.round(bytes / (1024 * 1024))} MiB`;
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
+function formatTtlDays(seconds: number): string {
+  const days = Math.round(seconds / 86_400);
+  if (days >= 1) {
+    return days === 1 ? "1 day" : `${days} days`;
+  }
+  const hours = Math.round(seconds / 3600);
+  return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
 export function checkTransferInitEntitlement(
@@ -72,11 +81,11 @@ export function checkTransferInitEntitlement(
     };
   }
 
-  // Burn After View always permits up to 7 days unopened on every tier.
+  // Delete after viewing permits up to 7 days unopened on every tier.
   if (!params.burnAfterView && params.ttlSeconds > limits.maxTtlSeconds) {
     return {
       code: "MAX_TTL_EXCEEDED",
-      message: `Your ${limits.displayName} plan limits non-burn retention to 24 hours. Upgrade to Pro for up to 7 days (or enable Burn After Viewing).`,
+      message: `Your ${limits.displayName} plan limits link lifetime to ${formatTtlDays(limits.maxTtlSeconds)}. Upgrade to Pro for up to ${formatTtlDays(getPlanLimits("pro").maxTtlSeconds)}.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxTtlSeconds,
@@ -90,7 +99,7 @@ export function checkTransferInitEntitlement(
   ) {
     return {
       code: "MAX_ACTIVE_TRANSFERS",
-      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveTransfers} active outbound transfers. Upgrade to Pro for unlimited active transfers.`,
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveTransfers} active outbound links. Upgrade to Pro for unlimited active links.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxActiveTransfers,
@@ -158,7 +167,7 @@ export function checkDropboxCreateEntitlement(
   ) {
     return {
       code: "MAX_ACTIVE_DROPBOXES",
-      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveDropboxes} active dropbox. Upgrade to Pro for unlimited inbound dropboxes.`,
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveDropboxes} active File Requests. Upgrade to Pro for unlimited File Requests.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxActiveDropboxes,
@@ -170,7 +179,7 @@ export function checkDropboxCreateEntitlement(
     const req = requiredTierForSize(params.maxSizeBytes);
     return {
       code: "MAX_TRANSFER_SIZE",
-      message: `Your ${limits.displayName} plan limits dropbox size caps to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger dropboxes.`,
+      message: `Your ${limits.displayName} plan limits File Request size caps to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger File Requests.`,
       requiredTier: req,
       currentTier: tier,
       limit: limits.maxTransferSizeBytes,
@@ -181,7 +190,7 @@ export function checkDropboxCreateEntitlement(
   if (params.ttlSeconds > limits.maxTtlSeconds) {
     return {
       code: "MAX_TTL_EXCEEDED",
-      message: `Your ${limits.displayName} plan limits dropbox lifetime to 24 hours. Upgrade to Pro for 7-day dropboxes.`,
+      message: `Your ${limits.displayName} plan limits File Request lifetime to ${formatTtlDays(limits.maxTtlSeconds)}. Upgrade to Pro for ${formatTtlDays(getPlanLimits("pro").maxTtlSeconds)} File Requests.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxTtlSeconds,
@@ -200,7 +209,7 @@ export function checkDropboxChaseEntitlement(
   if (checkpointCount > limits.maxReminderCheckpoints) {
     return {
       code: "MAX_REMINDER_CHECKPOINTS",
-      message: `Your ${limits.displayName} plan supports ${limits.maxReminderCheckpoints} reminder checkpoint per dropbox. Upgrade to Pro for escalating multi-step reminders.`,
+      message: `Your ${limits.displayName} plan supports ${limits.maxReminderCheckpoints} reminder checkpoint per File Request. Upgrade to Pro for escalating multi-step Automatic Reminders.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxReminderCheckpoints,
@@ -227,7 +236,7 @@ export function checkRoomCreateEntitlement(
   ) {
     return {
       code: "MAX_ACTIVE_ROOMS",
-      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveRooms} active client exchange room. Upgrade to Pro for unlimited rooms.`,
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveRooms} active Client Rooms. Upgrade to Pro for unlimited Client Rooms.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxActiveRooms,
@@ -239,7 +248,7 @@ export function checkRoomCreateEntitlement(
     const req = requiredTierForSize(params.maxTotalBytes);
     return {
       code: "MAX_TRANSFER_SIZE",
-      message: `Your ${limits.displayName} plan limits exchange room storage caps to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger rooms.`,
+      message: `Your ${limits.displayName} plan limits Client Room storage caps to ${formatMiBOrGiB(limits.maxTransferSizeBytes)}. Upgrade to ${getPlanLimits(req).displayName} for larger rooms.`,
       requiredTier: req,
       currentTier: tier,
       limit: limits.maxTransferSizeBytes,
@@ -250,7 +259,7 @@ export function checkRoomCreateEntitlement(
   if (params.ttlSeconds > limits.maxTtlSeconds) {
     return {
       code: "MAX_TTL_EXCEEDED",
-      message: `Your ${limits.displayName} plan limits room lifetime to 24 hours. Upgrade to Pro for 7-day exchange rooms.`,
+      message: `Your ${limits.displayName} plan limits Client Room lifetime to ${formatTtlDays(limits.maxTtlSeconds)}. Upgrade to Pro for ${formatTtlDays(getPlanLimits("pro").maxTtlSeconds)} Client Rooms.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxTtlSeconds,
@@ -261,7 +270,7 @@ export function checkRoomCreateEntitlement(
   if (params.maxItems > limits.maxRoomItems) {
     return {
       code: "MAX_ACTIVE_ROOMS",
-      message: `Your ${limits.displayName} plan limits exchange rooms to ${limits.maxRoomItems} items. Upgrade to Pro for up to 100 items per room.`,
+      message: `Your ${limits.displayName} plan limits Client Rooms to ${limits.maxRoomItems} items. Upgrade to Pro for up to 100 items per room.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxRoomItems,
@@ -283,7 +292,7 @@ export function checkMatterCreateEntitlement(
   ) {
     return {
       code: "MAX_ACTIVE_MATTERS",
-      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveMatters} active client matters. Upgrade to Pro for unlimited matters.`,
+      message: `Your ${limits.displayName} plan allows up to ${limits.maxActiveMatters} active Client Folders. Upgrade to Pro for unlimited Client Folders.`,
       requiredTier: "pro",
       currentTier: tier,
       limit: limits.maxActiveMatters,
@@ -377,7 +386,7 @@ export function checkAuditExportEntitlement(
     return {
       code: "AUDIT_EXPORT_REQUIRED",
       message:
-        "Compliance CSV/JSON audit log export requires Pro or Team. In-browser audit viewing and SHA-256 chain verification remain free.",
+        "Compliance CSV/JSON Audit Log export requires Pro or Team. In-browser activity viewing remains free.",
       requiredTier: "pro",
       currentTier: tier,
       limit: false,
@@ -394,7 +403,7 @@ export function checkOrgCreateEntitlement(
     return {
       code: "TEAM_PLAN_REQUIRED",
       message:
-        "Organizations and Zero-Knowledge Team Dropboxes require the Team plan.",
+        "Organizations and Team File Requests require the Team plan.",
       requiredTier: "team",
       currentTier: tier,
       limit: limits.teamSeatAllowance,

@@ -23,7 +23,7 @@ test.describe("Flow 2: Zero-Knowledge Send -> Reveal & #fragment Scrub", () => {
     await page.goto("/app/send");
     await page.locator("#secret-textarea").fill(secretText);
     await page
-      .getByRole("button", { name: /Encrypt & create private link/i })
+      .getByRole("button", { name: /Create private link/i })
       .click();
 
     const linkOutput = page.locator("#magic-link-output");

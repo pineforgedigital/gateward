@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
+  HelpTip,
   Input,
   PlusIcon,
   Select,
@@ -174,7 +175,7 @@ export function CreateDropboxCard({
   }
   if (reminderOffsetsHours.length > 0) {
     activeChips.push(
-      `Auto-chase (${reminderOffsetsHours.map((h) => `${h}h`).join(", ")})`,
+      `Automatic Reminders (${reminderOffsetsHours.map((h) => `${h}h`).join(", ")})`,
     );
   }
   if (intakeDrafts.length > 0) {
@@ -225,14 +226,14 @@ export function CreateDropboxCard({
           {matterOptions.length > 0 && (
             <Select
               id="dropbox-matter"
-              label="File under client matter (optional)"
+              label="Link to Client Folder (optional)"
               value={selectedMatterId}
               onChange={(e) => onMatterChange(e.target.value)}
               wrapperClassName={
                 templates.length > 0 ? "sm:col-span-2" : "sm:col-span-4"
               }
             >
-              <option value="">Standalone request (no matter)</option>
+              <option value="">Standalone request (no folder)</option>
               {matterOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.label}
@@ -363,7 +364,15 @@ export function CreateDropboxCard({
                 {selectedOrg && selectedOrg.activeMemberCount >= 2 && (
                   <Select
                     id="dropbox-quorum"
-                    label="Team approval required"
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>Team Approval</span>
+                        <HelpTip
+                          label="About Team Approval"
+                          text="Requires a chosen number of team members to approve before an uploaded file can be opened."
+                        />
+                      </span>
+                    }
                     value={quorumThreshold ?? ""}
                     onChange={(e) =>
                       onQuorumThresholdChange(
@@ -391,12 +400,16 @@ export function CreateDropboxCard({
                 {selectedOrg &&
                   (selectedOrg.role === "owner" ||
                     selectedOrg.role === "admin") && (
-                    <div className="sm:col-span-4 rounded-md border border-border bg-canvas px-3.5 py-2.5">
+                    <div className="sm:col-span-4 flex items-center gap-2 rounded-md border border-border bg-canvas px-3.5 py-2.5">
                       <Checkbox
                         id="dropbox-listed-on-portal"
                         label="Show this request on your public firm portal (/p/[slug])"
                         checked={listedOnPortal}
                         onChange={(e) => onListedOnPortalChange(e.target.checked)}
+                      />
+                      <HelpTip
+                        label="About firm portal listing"
+                        text="Displays this File Request link on your organization's branded public intake directory."
                       />
                     </div>
                   )}
@@ -404,8 +417,12 @@ export function CreateDropboxCard({
                 <div className="sm:col-span-4 space-y-3 rounded-md border border-border bg-canvas p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-semibold text-fg">
-                        Automated checklist reminders (Auto-Chase)
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+                        <span>Automatic Reminders</span>
+                        <HelpTip
+                          label="About Automatic Reminders"
+                          text="Sends privacy-safe progress reminders only while required checklist items remain missing."
+                        />
                       </p>
                       <p className="text-[11px] text-muted">
                         Sends privacy-safe count reminders only while required

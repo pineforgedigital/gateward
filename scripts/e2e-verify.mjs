@@ -2272,7 +2272,7 @@ async function main() {
       body: JSON.stringify({
         chunk_count: 1,
         total_size_bytes: 16,
-        ttl_seconds: 604800,
+        ttl_seconds: 2592000,
         burn_after_view: false,
         delivery_mode: "magic_link",
       }),
@@ -2306,7 +2306,7 @@ async function main() {
     assert.equal(bobBox1.status, 201);
     createdDropboxIds.push(bobBox1.json.dropbox.id);
 
-    const bobBox2Denied = await bob.req("/api/dropboxes", {
+    const bobBox2 = await bob.req("/api/dropboxes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2315,8 +2315,20 @@ async function main() {
         ttl_seconds: 86400,
       }),
     });
-    assert.equal(bobBox2Denied.status, 403);
-    assert.equal(bobBox2Denied.json.code, "MAX_ACTIVE_DROPBOXES");
+    assert.equal(bobBox2.status, 201);
+    createdDropboxIds.push(bobBox2.json.dropbox.id);
+
+    const bobBox3Denied = await bob.req("/api/dropboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Bob Third Box",
+        max_size_bytes: 100 * 1024 * 1024,
+        ttl_seconds: 86400,
+      }),
+    });
+    assert.equal(bobBox3Denied.status, 403);
+    assert.equal(bobBox3Denied.json.code, "MAX_ACTIVE_DROPBOXES");
 
     const bobAuditExportDenied = await bob.req("/api/audit?export=json");
     assert.equal(bobAuditExportDenied.status, 403);
@@ -2376,8 +2388,8 @@ async function main() {
     });
     assert.equal(bobToTeam.status, 200);
     assert.equal(bobToTeam.json.plan_tier, "team");
-    assert.equal(bobToTeam.json.limits.teamSeatAllowance, 10);
-    assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 10 * 1024 * 1024 * 1024);
+    assert.equal(bobToTeam.json.limits.teamSeatAllowance, 3);
+    assert.equal(bobToTeam.json.limits.maxTransferSizeBytes, 5 * 1024 * 1024 * 1024);
 
     console.log(
       "[12/29] SaaS tiers, entitlements enforcement, local billing simulator & /pricing passed",
@@ -2852,17 +2864,17 @@ async function main() {
 
     // 14. Public Growth Site (/, /how-it-works, /product/*, /solutions/*, /compare/*, /help, /docs, /about, /changelog, /verify, /sitemap.xml) & Passkey PRF Vault APIs
     for (const [pubPath, marker] of [
-      ["/", "Split-Key Email"],
+      ["/", "6-digit email verification"],
       ["/how-it-works", "What Gateward never sees"],
       ["/product/send", "In-browser image redaction"],
       ["/product/dropboxes", "Checklist-style named file slots"],
       ["/product/rooms", "Two-way back-and-forth without logins"],
-      ["/product/matters", "Private encrypted matter folders"],
+      ["/product/matters", "Private encrypted Client Folders"],
       ["/solutions", "CPA & Tax Advisory Firms"],
       ["/solutions/accounting", "Collect tax documents in seconds"],
       ["/solutions/legal", "Confidential closing rooms"],
       ["/solutions/agencies", "production secrets into Slack"],
-      ["/solutions/it-security", "BYOS S3 & Cloudflare R2 isolation"],
+      ["/solutions/it-security", "Custom Storage (S3 & Cloudflare R2)"],
       ["/compare/email", "Standard email attachments"],
       ["/compare/cloud-drives", "Google Drive & Dropbox"],
       ["/compare/client-portals", "Traditional client portals"],
@@ -8451,7 +8463,7 @@ async function main() {
       assert.equal(holdingRootRes.status, 200);
       assert.ok(
         holdingRootRes.body.includes(
-          "This private transfer portal uses direct encrypted invitations.",
+          "This private portal uses direct encrypted invitations.",
         ),
       );
       assert.equal(holdingRootRes.body.includes("M15 Listed Client Intake"), false);

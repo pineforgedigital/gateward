@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Client Dropboxes & Smart Intake — Gateward",
+  title: "File Requests & Smart Intake — Gateward",
   description:
-    "Collect documents through zero-login branded upload links with checklist document slots, local QR phone scanning, team approvals, and custom domains.",
+    "Collect documents through zero-login branded upload links with checklist document slots, local QR phone scanning, Team Approval, and custom domains.",
   openGraph: {
-    title: "Client Dropboxes & Smart Intake — Gateward",
+    title: "File Requests & Smart Intake — Gateward",
     description:
       "Guided file requests that clients finish in seconds without creating an account.",
     type: "website",
@@ -39,7 +39,7 @@ const DROPBOX_FEATURES = [
       "Clients on a desktop click Scan with phone, point their phone camera at a locally rendered QR code, snap pages, straighten crops, and upload directly.",
   },
   {
-    title: "Multi-person team approval",
+    title: "Multi-person Team Approval",
     description:
       "For sensitive financial or legal submissions, require 2-of-N or M-of-N team members to approve an unlock request before any single person can decrypt.",
   },
@@ -61,12 +61,12 @@ export default async function ProductDropboxesPage() {
   return (
     <div>
       <MarketingHero
-        eyebrow="Product · Client File Requests"
+        eyebrow="Product · File Requests"
         title="Collect exact client documents without asking anyone to log in."
         description="Send a guided upload checklist branded for your firm. Clients attach files or scan paper pages with their phone camera — locked directly to your account keys."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
-          label: session ? "Create a dropbox" : "Get started free",
+          label: session ? "Create a File Request" : "Get started free",
         }}
         secondaryCta={{
           href: "/how-it-works",
@@ -107,7 +107,7 @@ export default async function ProductDropboxesPage() {
             "No external QR image APIs — phone QR codes render 100% locally in the browser",
             "Reused request templates stamp out standard tax, onboarding, or diligence checklists",
             "Invite individual clients cleanly from Bulk Dispatch when collecting dozens of packets",
-            "Automatic expiration timers ensure old uploads never linger past 7 days",
+            "Automatic expiration timers ensure old uploads never linger past 7 days (Free) or 30 days (Pro & Team)",
           ]}
           visual={<DropboxMockup />}
           cta={{ href: "/solutions", label: "See CPA, agency & legal workflows" }}
@@ -116,10 +116,10 @@ export default async function ProductDropboxesPage() {
 
       <MarketingCtaBand
         title="Collect your next client package without portal passwords"
-        description="Launch a checklist dropbox in under 30 seconds and invite clients via link or email."
+        description="Launch a checklist File Request in under 30 seconds and invite clients via link or email."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
-          label: session ? "Open Dropboxes" : "Get started free",
+          label: session ? "Open File Requests" : "Get started free",
         }}
         secondaryCta={{
           href: "/how-it-works",
@@ -127,7 +127,7 @@ export default async function ProductDropboxesPage() {
         }}
         tertiaryCta={{
           href: "/product/rooms",
-          label: "Next: Exchange rooms",
+          label: "Next: Client Rooms",
         }}
       />
     </div>

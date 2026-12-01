@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   EmptyState,
+  HelpTip,
   InboxIcon,
   StatusBadge,
 } from "@/components/ui";
@@ -77,7 +78,7 @@ export function InboundSubmissionsTab({
                     label={item.liveStatus}
                   />
                   <span className="text-sm font-semibold text-fg">
-                    {item.dropboxTitle ?? "Dropbox submission"}
+                    {item.dropboxTitle ?? "File Request submission"}
                   </span>
                   {item.organizationName && (
                     <Badge variant="info">Team · {item.organizationName}</Badge>
@@ -149,14 +150,21 @@ export function InboundSubmissionsTab({
                       <Badge variant="neutral">Uploaded before you joined</Badge>
                     )}
                     {item.canBurn && (
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="sm"
-                        onClick={() => onBurnSubmission(item.id)}
-                      >
-                        Delete now
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => onBurnSubmission(item.id)}
+                        >
+                          Burn now
+                        </Button>
+                        <HelpTip
+                          align="end"
+                          label="About Burn now"
+                          text="Permanently deletes this received submission and its encrypted files from storage."
+                        />
+                      </div>
                     )}
                     {item.dropboxId &&
                       item.checklistSlotId &&

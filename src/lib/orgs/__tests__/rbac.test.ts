@@ -97,7 +97,7 @@ describe("Organizations RBAC, Slug Validation & Entitlements", () => {
     ).toBe(false);
   });
 
-  it("enforces Team tier requirement and 10-seat allowance", () => {
+  it("enforces Team tier requirement and 3-seat allowance", () => {
     expect(checkOrgCreateEntitlement("free")).toMatchObject({
       code: "TEAM_PLAN_REQUIRED",
       requiredTier: "team",
@@ -111,11 +111,11 @@ describe("Organizations RBAC, Slug Validation & Entitlements", () => {
     expect(checkOrgSeatEntitlement("pro", 1)).toMatchObject({
       code: "TEAM_PLAN_REQUIRED",
     });
-    expect(checkOrgSeatEntitlement("team", 9)).toBeNull();
-    expect(checkOrgSeatEntitlement("team", 10)).toMatchObject({
+    expect(checkOrgSeatEntitlement("team", 2)).toBeNull();
+    expect(checkOrgSeatEntitlement("team", 3)).toMatchObject({
       code: "TEAM_SEAT_LIMIT_EXCEEDED",
-      limit: 10,
-      currentUsage: 10,
+      limit: 3,
+      currentUsage: 3,
     });
   });
 });

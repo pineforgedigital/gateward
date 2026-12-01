@@ -31,7 +31,7 @@ export function SendContextSelectors({
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-surface-subtle p-4">
+    <div className="space-y-3 rounded-md border border-border bg-surface p-3.5">
       {policyClampedNotice && (
         <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
       )}
@@ -57,12 +57,12 @@ export function SendContextSelectors({
         {hasMatters && (
           <Select
             id="send-matter-select"
-            label="File under client matter (optional)"
+            label="Link to Client Folder (optional)"
             disabled={isSubmitting}
             value={selectedMatterId}
             onChange={(e) => onSelectMatter(e.target.value)}
           >
-            <option value="">Standalone transfer (no matter)</option>
+            <option value="">Standalone link (no folder)</option>
             {matterOptions.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}

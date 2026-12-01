@@ -66,14 +66,14 @@ Gateward is a standalone, zero-knowledge encrypted file transfer, secret handoff
 
 ## 4. Plan Tier Entitlements (`src/lib/entitlements/plans.ts`)
 
-| Capability | Free (`\$0`) | Pro (`\$15/mo` · `\$12/mo` annual) | Team (`\$39/mo` · `\$32/mo` annual) |
+| Capability | Free (`\$0`) | Pro (`\$12/mo` · `\$10/mo` annual) | Team (`\$29/mo` for 3 seats + `\$9`/extra seat) |
 | :--- | :--- | :--- | :--- |
-| Max transfer size | `100 MiB` | `5 GiB` | `10 GiB` |
-| Max active transfers / dropboxes / rooms / matters / templates | `5` / `1` / `1` / `3` / `3` | Unlimited | Unlimited |
-| Max TTL | `24h` (Burn allows up to `7d` unopened) | `7 days` | `7 days` |
+| Max transfer size | `100 MB` | `2 GB` | `5 GB` |
+| Max active transfers / File Requests / Client Rooms / Client Folders / templates | `5` / `2` / `2` / `3` / `3` | Unlimited | Unlimited |
+| Max TTL | `7 days` | `30 days` | `30 days` |
 | Max files per bundle / room items / bulk recipients | `5` / `25` / `5` | `50` / `100` / `25` | `50` / `100` / `50` |
 | Custom branding & audit exports | No | Yes | Yes |
-| Team seats included | `1` | `1` | `10` |
+| Team seats included | `1` | `1` | `3` (`+\$9`/extra seat) |
 
 ---
 

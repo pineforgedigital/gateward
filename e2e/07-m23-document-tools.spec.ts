@@ -70,16 +70,16 @@ test.describe("Flow 7: M23 In-Browser Document Power Tools & Hardened Viewing", 
       page.getByText(/Redacted PDF · metadata stripped/i),
     ).toBeVisible();
 
-    // 2. Enable Attestation + Watermark + Fence View
+    // 2. Enable Sign-Off Receipt + Watermark + Privacy Curtain
     await page
-      .getByRole("button", { name: /More security & delivery options/i })
+      .getByRole("button", { name: /Advanced security & compliance/i })
       .click();
     await page.locator("#transfer-attestation-switch").click();
     await page.locator("#transfer-watermark-switch").click();
     await page.locator("#transfer-fence-view-switch").click();
 
     await page
-      .getByRole("button", { name: /Encrypt & create private link/i })
+      .getByRole("button", { name: /Create private link/i })
       .click();
 
     const linkOutput = page.locator("#magic-link-output");
@@ -136,7 +136,7 @@ test.describe("Flow 7: M23 In-Browser Document Power Tools & Hardened Viewing", 
     await guestPage.locator("#attest-typed-initials").fill("J.D.");
 
     await guestPage
-      .getByRole("button", { name: /Sign & Record Attestation/i })
+      .getByRole("button", { name: /Sign & Record Receipt/i })
       .click();
 
     await expect(

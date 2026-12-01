@@ -41,10 +41,10 @@ export function IdentityKeyVersionCard({
         <div>
           <p className="text-xs font-semibold text-accent">Forward Secrecy</p>
           <CardTitle>
-            X25519 Identity Key Version (v{activeKeyVersion})
+            Identity Key Version (v{activeKeyVersion})
           </CardTitle>
           <CardDescription>
-            Rotate your asymmetric dropbox &amp; contact public key while keeping
+            Rotate your File Request &amp; contact public key while keeping
             historical versions decrypt-only so older inbound deliveries stay
             readable.
           </CardDescription>
@@ -58,9 +58,9 @@ export function IdentityKeyVersionCard({
           onClick={onRotateIdentityKey}
         >
           {rotatingKey
-            ? "Rotating X25519 key..."
+            ? "Rotating key..."
             : isUnlocked
-              ? "Rotate X25519 Identity Key"
+              ? "Rotate Identity Key"
               : "Unlock vault to rotate key"}
         </Button>
       </CardHeader>

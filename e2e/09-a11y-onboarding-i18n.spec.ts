@@ -26,11 +26,19 @@ test.describe("M24B: WCAG AA Accessibility, Starter Packs, & Recipient i18n", ()
     await skipLink.press("Enter");
     await expect(page.locator("#main-content")).toBeFocused();
 
-    // 2. Onboarding checklist guides new senders with Next step badge & workflow links
+    // 2. First-run picker guides new senders with 3 clear action cards
     await expect(
-      page.getByText(/Secure your zero-knowledge workspace/i),
+      page.getByRole("heading", { name: /What do you want to do first\?/i }),
     ).toBeVisible();
-    await expect(page.getByText("Next step")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Send a private link/i }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Request files from a client/i }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Open a Client Room/i }),
+    ).toBeVisible();
 
     // 3. CommandPaletteModal traps Tab/Shift+Tab and restores focus on Escape
     const paletteTrigger = page.getByRole("button", {
@@ -103,6 +111,15 @@ test.describe("M24B: WCAG AA Accessibility, Starter Packs, & Recipient i18n", ()
     await expect(
       page.getByText(/One-click starter template packs/i),
     ).toBeVisible();
+
+    // HelpTip opens on focus/click and closes on Escape
+    const helpTipTrigger = page.getByRole("button", {
+      name: /About File Requests/i,
+    });
+    await helpTipTrigger.focus();
+    await expect(page.getByRole("tooltip")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
 
     const taxCard = page
       .locator("div")

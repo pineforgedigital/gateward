@@ -32,11 +32,11 @@ export default function TermsOfServicePage() {
         >
           Gateward is an ephemeral encrypted transfer relay, not a permanent
           password manager, cloud drive, or backup archive. Every payload is
-          automatically destroyed upon expiration (24 hours default, 7-day hard
-          maximum). Gateward is <strong>not HIPAA-compliant</strong>, Pineforge
-          Digital LLC does not enter into Business Associate Agreements (BAAs),
-          and you are strictly prohibited from uploading Protected Health
-          Information (PHI).
+          automatically destroyed upon expiration (24 hours default; up to 7 days
+          on Free, up to 30 days on Pro and Team). Gateward is{" "}
+          <strong>not HIPAA-compliant</strong>, Pineforge Digital LLC does not
+          enter into Business Associate Agreements (BAAs), and you are strictly
+          prohibited from uploading Protected Health Information (PHI).
         </AlertBanner>
 
         <section className="space-y-2">
@@ -45,8 +45,8 @@ export default function TermsOfServicePage() {
           </h2>
           <p className="text-xs leading-relaxed text-fg-secondary">
             By creating an account, clicking &ldquo;I agree&rdquo; during
-            signup, initiating a transfer, or accessing any transfer, dropbox,
-            or exchange room portal on{" "}
+            signup, initiating a transfer, or accessing any transfer, File
+            Request, or Client Room portal on{" "}
             <span className="font-mono text-fg">gateward.dev</span>{" "}
             (&ldquo;Gateward&rdquo;), you agree to be bound by these Terms of
             Service with <strong>Pineforge Digital LLC</strong>, a Wisconsin
@@ -59,14 +59,14 @@ export default function TermsOfServicePage() {
             2. Ephemeral Lifecycle &amp; Storage Ceilings
           </h2>
           <p className="text-xs leading-relaxed text-fg-secondary">
-            All encrypted secrets, files, and exchange rooms are temporary by
-            design. Outbound magic links, inbound dropbox submissions, direct
-            contact drops, and client exchange rooms expire automatically
+            All encrypted secrets, files, and Client Rooms are temporary by
+            design. Outbound private links, inbound File Request submissions,
+            direct contact drops, and Client Rooms expire automatically
             according to their configured timer (default 24 hours, minimum 1
-            hour, hard maximum 7 days). Payloads marked{" "}
-            <em>Burn After Viewing</em> are invalidated upon the first explicit
-            recipient reveal or at the 7-day ceiling if left unopened. Always
-            retain your own independent backup of important files and
+            hour, maximum 7 days on Free or 30 days on Pro and Team). Payloads
+            marked <em>Delete after viewing</em> are invalidated upon the first
+            explicit recipient reveal or at the 7-day ceiling if left unopened.
+            Always retain your own independent backup of important files and
             credentials.
           </p>
         </section>

@@ -173,7 +173,7 @@ export function FilePreviewModal({
               </Badge>
               {fenceView && (
                 <Badge variant="info" size="sm">
-                  Fence View
+                  Privacy Curtain
                 </Badge>
               )}
               <span className="font-mono text-[11px] text-muted">

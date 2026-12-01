@@ -41,7 +41,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Long-term tax/legal archiving",
     portals: "Designed for multi-year document retrieval & billing",
-    gateward: "Intentionally ephemeral (max 7 days) so old liabilities disappear",
+    gateward: "Intentionally ephemeral (max 7d Free, 30d Pro/Team) so old liabilities disappear",
   },
   {
     dimension: "Firm branding & domain",
@@ -165,9 +165,9 @@ export default async function CompareClientPortalsPage() {
         description="Clients see your branding, slot list, and QR phone scanner immediately — and never get stuck on a login prompt."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
-          label: session ? "Create checklist dropbox" : "Get started free",
+          label: session ? "Create checklist File Request" : "Get started free",
         }}
-        secondaryCta={{ href: "/product/dropboxes", label: "Explore Dropboxes" }}
+        secondaryCta={{ href: "/product/dropboxes", label: "Explore File Requests" }}
       />
     </div>
   );

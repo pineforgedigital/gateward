@@ -26,7 +26,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Gateward — Zero-Knowledge Encrypted Transfer",
   description:
-    "Ephemeral, client-side encrypted file and secret transfers powered by Web Crypto AES-256-GCM.",
+    "Self-destructing, browser-encrypted file transfers, client File Requests, and Client Rooms.",
 };
 
 export default async function RootLayout({
