@@ -17,6 +17,7 @@ import {
   getSystemSettings,
   invalidateSystemSettingsCache,
   mapSystemSettingsRow,
+  revokeNonOperatorSessionsForMaintenance,
   type AnnouncementLevel,
   type SystemSettings,
 } from "@/lib/operator/settings";
@@ -1069,6 +1070,8 @@ export async function updateSystemSettingsAction(params: {
   input: {
     maintenance_mode?: boolean;
     maintenance_message?: string | null;
+    countdown_seconds?: number;
+    maintenance_revoke_sessions?: boolean;
     signups_paused?: boolean;
     guest_uploads_paused?: boolean;
     announcement_banner?: string | null;
@@ -1079,78 +1082,183 @@ export async function updateSystemSettingsAction(params: {
 }): Promise<SystemSettings> {
   const { input, operatorUserId, ipHash } = params;
 
-  const updated = await withTransaction(async (client) => {
-    await client.query(
-      `INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`,
-    );
+  const { updated, shouldRevokeImmediately } = await withTransaction(
+    async (client) => {
+      await client.query(
+        `INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`,
+      );
 
-    const setMaintenanceMsg = input.maintenance_message !== undefined;
-    const setAnnouncementBanner = input.announcement_banner !== undefined;
+      const prevRes = await client.query<{
+        maintenance_mode: boolean;
+        maintenance_starts_at: Date | null;
+      }>(
+        `SELECT maintenance_mode, maintenance_starts_at
+         FROM system_settings
+         WHERE id = 1
+         FOR UPDATE`,
+      );
+      const prevRow = prevRes.rows[0];
+      const wasMaintenance = Boolean(prevRow?.maintenance_mode);
 
-    const res = await client.query<{
-      maintenance_mode: boolean;
-      maintenance_message: string | null;
-      signups_paused: boolean;
-      guest_uploads_paused: boolean;
-      announcement_banner: string | null;
-      announcement_level: string;
-      updated_by_user_id: string | null;
-      updated_at: Date;
-    }>(
-      `UPDATE system_settings
-       SET maintenance_mode = COALESCE($1, maintenance_mode),
-           maintenance_message = CASE WHEN $2::boolean THEN $3 ELSE maintenance_message END,
-           signups_paused = COALESCE($4, signups_paused),
-           guest_uploads_paused = COALESCE($5, guest_uploads_paused),
-           announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
-           announcement_level = COALESCE($8, announcement_level),
-           updated_by_user_id = $9,
-           updated_at = NOW()
-       WHERE id = 1
-       RETURNING
-         maintenance_mode,
-         maintenance_message,
-         signups_paused,
-         guest_uploads_paused,
-         announcement_banner,
-         announcement_level,
-         updated_by_user_id,
-         updated_at`,
-      [
-        input.maintenance_mode ?? null,
-        setMaintenanceMsg,
-        input.maintenance_message ?? null,
-        input.signups_paused ?? null,
-        input.guest_uploads_paused ?? null,
-        setAnnouncementBanner,
-        input.announcement_banner ?? null,
-        input.announcement_level ?? null,
-        operatorUserId,
-      ],
-    );
+      let setStartsAt = false;
+      let nextStartsAtIso: string | null = null;
+      let setRevokeFlag = false;
+      let nextRevokeFlag = false;
+      let resetRevokedAt = false;
+      let maintenanceTransition: "scheduled" | "cancelled" | null = null;
+      let countdownSecUsed: number | null = null;
 
-    const mapped = mapSystemSettingsRow(res.rows[0]!);
+      if (input.maintenance_mode === true && !wasMaintenance) {
+        const countdownSec =
+          typeof input.countdown_seconds === "number"
+            ? input.countdown_seconds
+            : 30;
+        countdownSecUsed = countdownSec;
+        setStartsAt = true;
+        nextStartsAtIso =
+          countdownSec > 0
+            ? new Date(Date.now() + countdownSec * 1000).toISOString()
+            : new Date().toISOString();
+        setRevokeFlag = true;
+        nextRevokeFlag = Boolean(input.maintenance_revoke_sessions);
+        resetRevokedAt = true;
+        maintenanceTransition = "scheduled";
+      } else if (input.maintenance_mode === false && wasMaintenance) {
+        setStartsAt = true;
+        nextStartsAtIso = null;
+        setRevokeFlag = true;
+        nextRevokeFlag = false;
+        resetRevokedAt = true;
+        maintenanceTransition = "cancelled";
+      } else if (
+        wasMaintenance &&
+        input.maintenance_revoke_sessions !== undefined
+      ) {
+        setRevokeFlag = true;
+        nextRevokeFlag = Boolean(input.maintenance_revoke_sessions);
+      }
 
-    await insertGovernanceAuditEvent(client, {
-      scopeType: "user",
-      scopeId: operatorUserId,
-      actorUserId: operatorUserId,
-      eventType: "operator.settings_updated",
-      targetId: "system_settings:1",
-      metadata: {
-        maintenance_mode: mapped.maintenanceMode,
-        signups_paused: mapped.signupsPaused,
-        guest_uploads_paused: mapped.guestUploadsPaused,
-        has_announcement: Boolean(mapped.announcementBanner),
-        announcement_level: mapped.announcementLevel,
-      },
-      ipHash,
-    });
+      const setMaintenanceMsg = input.maintenance_message !== undefined;
+      const setAnnouncementBanner = input.announcement_banner !== undefined;
 
-    return mapped;
-  });
+      const res = await client.query<{
+        maintenance_mode: boolean;
+        maintenance_message: string | null;
+        maintenance_starts_at: Date | null;
+        maintenance_revoke_sessions: boolean;
+        maintenance_sessions_revoked_at: Date | null;
+        signups_paused: boolean;
+        guest_uploads_paused: boolean;
+        announcement_banner: string | null;
+        announcement_level: string;
+        updated_by_user_id: string | null;
+        updated_at: Date;
+      }>(
+        `UPDATE system_settings
+         SET maintenance_mode = COALESCE($1, maintenance_mode),
+             maintenance_message = CASE WHEN $2::boolean THEN $3 ELSE maintenance_message END,
+             maintenance_starts_at = CASE WHEN $10::boolean THEN $11::timestamptz ELSE maintenance_starts_at END,
+             maintenance_revoke_sessions = CASE WHEN $12::boolean THEN $13::boolean ELSE maintenance_revoke_sessions END,
+             maintenance_sessions_revoked_at = CASE WHEN $14::boolean THEN NULL ELSE maintenance_sessions_revoked_at END,
+             signups_paused = COALESCE($4, signups_paused),
+             guest_uploads_paused = COALESCE($5, guest_uploads_paused),
+             announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
+             announcement_level = COALESCE($8, announcement_level),
+             updated_by_user_id = $9,
+             updated_at = NOW()
+         WHERE id = 1
+         RETURNING
+           maintenance_mode,
+           maintenance_message,
+           maintenance_starts_at,
+           maintenance_revoke_sessions,
+           maintenance_sessions_revoked_at,
+           signups_paused,
+           guest_uploads_paused,
+           announcement_banner,
+           announcement_level,
+           updated_by_user_id,
+           updated_at`,
+        [
+          input.maintenance_mode ?? null,
+          setMaintenanceMsg,
+          input.maintenance_message ?? null,
+          input.signups_paused ?? null,
+          input.guest_uploads_paused ?? null,
+          setAnnouncementBanner,
+          input.announcement_banner ?? null,
+          input.announcement_level ?? null,
+          operatorUserId,
+          setStartsAt,
+          nextStartsAtIso,
+          setRevokeFlag,
+          nextRevokeFlag,
+          resetRevokedAt,
+        ],
+      );
+
+      const mapped = mapSystemSettingsRow(res.rows[0]!);
+
+      if (maintenanceTransition === "scheduled") {
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "user",
+          scopeId: operatorUserId,
+          actorUserId: operatorUserId,
+          eventType: "operator.maintenance_scheduled",
+          targetId: "system_settings:1",
+          metadata: {
+            countdown_seconds: countdownSecUsed,
+            maintenance_starts_at: mapped.maintenanceStartsAt,
+            maintenance_revoke_sessions: mapped.maintenanceRevokeSessions,
+          },
+          ipHash,
+        });
+      } else if (maintenanceTransition === "cancelled") {
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "user",
+          scopeId: operatorUserId,
+          actorUserId: operatorUserId,
+          eventType: "operator.maintenance_cancelled",
+          targetId: "system_settings:1",
+          metadata: {},
+          ipHash,
+        });
+      } else {
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "user",
+          scopeId: operatorUserId,
+          actorUserId: operatorUserId,
+          eventType: "operator.settings_updated",
+          targetId: "system_settings:1",
+          metadata: {
+            maintenance_mode: mapped.maintenanceMode,
+            signups_paused: mapped.signupsPaused,
+            guest_uploads_paused: mapped.guestUploadsPaused,
+            has_announcement: Boolean(mapped.announcementBanner),
+            announcement_level: mapped.announcementLevel,
+          },
+          ipHash,
+        });
+      }
+
+      const revokeNow =
+        mapped.maintenanceMode &&
+        mapped.maintenanceRevokeSessions &&
+        !mapped.maintenanceSessionsRevokedAt &&
+        (!mapped.maintenanceStartsAt ||
+          Date.parse(mapped.maintenanceStartsAt) <= Date.now());
+
+      return { updated: mapped, shouldRevokeImmediately: revokeNow };
+    },
+  );
 
   invalidateSystemSettingsCache();
+
+  if (shouldRevokeImmediately) {
+    await revokeNonOperatorSessionsForMaintenance();
+    return getSystemSettings();
+  }
+
   return updated;
 }
 

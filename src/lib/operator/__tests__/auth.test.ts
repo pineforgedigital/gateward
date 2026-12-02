@@ -1,18 +1,26 @@
 import { describe, expect, it } from "vitest";
 import type { AuthenticatedSession } from "@/lib/auth/session";
 import {
+  isOperatorConsoleUnlocked,
   isOperatorEmail,
   isVerifiedOperatorSession,
   parseOperatorEmailAllowlist,
   requireOperatorApiSession,
+  sanitizeOperatorNextPath,
 } from "@/lib/operator/auth";
 
 function makeSession(overrides?: {
   email?: string;
   emailVerifiedAt?: string | null;
+  operatorUnlockedUntil?: string | null;
 }): AuthenticatedSession {
+  const defaultUnlockedUntil = new Date(Date.now() + 20 * 60_000).toISOString();
   return {
     sessionId: "sess-1",
+    operatorUnlockedUntil:
+      overrides?.operatorUnlockedUntil === undefined
+        ? defaultUnlockedUntil
+        : overrides.operatorUnlockedUntil,
     user: {
       id: "user-1",
       email: overrides?.email ?? "ops@gateward.dev",
@@ -97,12 +105,82 @@ describe("Strict operator allowlist & session guards (P2-8)", () => {
       expect(regularUserRes.response.status).toBe(404);
     }
 
-    // Verified allowlisted interactive session -> ok
+    // Verified allowlisted interactive session with active unlock -> ok
     const okRes = await requireOperatorApiSession(
       new Request("http://localhost:3000/api/operator/overview"),
       env,
       async () => makeSession(),
     );
     expect(okRes.ok).toBe(true);
+  });
+
+  it("requires operator_unlocked_until by default (403 OPERATOR_UNLOCK_REQUIRED) and respects requireUnlock=false", async () => {
+    const env = { OPERATOR_EMAILS: "ops@gateward.dev" };
+
+    expect(isOperatorConsoleUnlocked(makeSession({ operatorUnlockedUntil: null }))).toBe(
+      false,
+    );
+    expect(
+      isOperatorConsoleUnlocked(
+        makeSession({
+          operatorUnlockedUntil: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      ),
+    ).toBe(false);
+    expect(isOperatorConsoleUnlocked(makeSession())).toBe(true);
+
+    // Null unlock -> 403 OPERATOR_UNLOCK_REQUIRED
+    const nullUnlockRes = await requireOperatorApiSession(
+      new Request("http://localhost:3000/api/operator/overview"),
+      env,
+      async () => makeSession({ operatorUnlockedUntil: null }),
+    );
+    expect(nullUnlockRes.ok).toBe(false);
+    if (!nullUnlockRes.ok) {
+      expect(nullUnlockRes.response.status).toBe(403);
+      const body = (await nullUnlockRes.response.json()) as { code?: string };
+      expect(body.code).toBe("OPERATOR_UNLOCK_REQUIRED");
+    }
+
+    // Expired unlock -> 403 OPERATOR_UNLOCK_REQUIRED
+    const expiredUnlockRes = await requireOperatorApiSession(
+      new Request("http://localhost:3000/api/operator/overview"),
+      env,
+      async () =>
+        makeSession({
+          operatorUnlockedUntil: new Date(Date.now() - 5_000).toISOString(),
+        }),
+    );
+    expect(expiredUnlockRes.ok).toBe(false);
+    if (!expiredUnlockRes.ok) {
+      expect(expiredUnlockRes.response.status).toBe(403);
+      const body = (await expiredUnlockRes.response.json()) as { code?: string };
+      expect(body.code).toBe("OPERATOR_UNLOCK_REQUIRED");
+    }
+
+    // requireUnlock: false permits verified operator even when console is locked
+    const bypassUnlockRes = await requireOperatorApiSession(
+      new Request("http://localhost:3000/api/operator/unlock/status"),
+      env,
+      async () => makeSession({ operatorUnlockedUntil: null }),
+      { requireUnlock: false },
+    );
+    expect(bypassUnlockRes.ok).toBe(true);
+  });
+
+  it("strictly sanitizes operator post-unlock next redirect targets", () => {
+    expect(sanitizeOperatorNextPath("/operator")).toBe("/operator");
+    expect(sanitizeOperatorNextPath("/operator/users?q=abc")).toBe(
+      "/operator/users?q=abc",
+    );
+    expect(sanitizeOperatorNextPath("//evil.com/operator")).toBe("/operator");
+    expect(sanitizeOperatorNextPath("https://evil.com")).toBe("/operator");
+    expect(sanitizeOperatorNextPath("/app")).toBe("/operator");
+    expect(sanitizeOperatorNextPath("/operator/unlock")).toBe("/operator");
+    expect(sanitizeOperatorNextPath("/operator/unlock?next=/operator/users")).toBe(
+      "/operator",
+    );
+    expect(sanitizeOperatorNextPath("/operator\\evil")).toBe("/operator");
+    expect(sanitizeOperatorNextPath(null)).toBe("/operator");
   });
 });

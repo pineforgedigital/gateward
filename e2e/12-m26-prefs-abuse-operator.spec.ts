@@ -6,6 +6,22 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
   const createdEmails: string[] = [];
 
   test.afterEach(async () => {
+    const pool = createTestPool();
+    try {
+      await pool.query(
+        `UPDATE system_settings
+         SET maintenance_mode = FALSE,
+             maintenance_starts_at = NULL,
+             maintenance_revoke_sessions = FALSE,
+             maintenance_sessions_revoked_at = NULL
+         WHERE id = 1`,
+      );
+      await pool.query(`DELETE FROM operator_sandbox_sessions`);
+    } catch {
+      // Ignore if test ended before schema initialization
+    } finally {
+      await pool.end();
+    }
     await cleanupTestUsersByEmail(createdEmails);
     createdEmails.length = 0;
   });
@@ -57,16 +73,25 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     const nonOpAdminPage = await page.request.get("/operator");
     expect(nonOpAdminPage.status()).toBe(404);
     for (const p2Path of [
+      "/operator/unlock",
+      "/operator/sandbox",
       "/operator/resources",
       "/operator/queues",
       "/operator/orgs",
+      "/api/operator/unlock/status",
+      "/api/operator/sandbox",
       "/api/operator/resources",
       "/api/operator/queues",
       "/api/operator/orgs",
+      "/api/operator/blocklist",
+      "/api/operator/step-up/status",
+      "/api/operator/audit/export",
     ]) {
       const res = await page.request.get(p2Path);
       expect(res.status()).toBe(404);
     }
+    const nonOpVerify = await page.request.post("/api/operator/audit/verify");
+    expect(nonOpVerify.status()).toBe(404);
 
     // 2. Sender creates an encrypted transfer
     await page.goto("/app/send");
@@ -145,8 +170,20 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       opPage.getByRole("link", { name: /^Admin Console$/i }),
     ).toBeVisible({ timeout: 15_000 });
 
-    // Legacy /app/operator redirects verified operators to standalone /operator
+    // Locked operator gets 403 OPERATOR_UNLOCK_REQUIRED on API & redirects to /operator/unlock
+    const lockedOpApi = await opPage.request.get("/api/operator/overview");
+    expect(lockedOpApi.status()).toBe(403);
+    const lockedOpJson = (await lockedOpApi.json()) as { code?: string };
+    expect(lockedOpJson.code).toBe("OPERATOR_UNLOCK_REQUIRED");
+
+    // Legacy /app/operator redirects verified operators to /operator -> /operator/unlock
     await opPage.goto("/app/operator");
+    await expect(
+      opPage.getByRole("heading", { name: /Unlock Gateward Admin Console/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await opPage.locator("#operator-unlock-password").fill("M26Operator!2026#");
+    await opPage.getByRole("button", { name: /^Unlock Admin Console$/i }).click();
+
     await expect(
       opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
     ).toBeVisible({ timeout: 15_000 });
@@ -181,6 +218,9 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     await expect(
       opPage.getByText(/secretFragKey1234567890abcdef/),
     ).toHaveCount(0);
+    await expect(
+      opPage.getByRole("heading", { name: /IP & Email-Domain Blocklist/i }),
+    ).toBeVisible();
 
     // Inspect target ID then execute confirmed Burn & Action
     await opPage.getByRole("button", { name: /^Inspect ID$/i }).first().click();
@@ -201,6 +241,107 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
 
     await expect(
       opPage.getByText(/Resource burned & reports actioned/i),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Navigate to Audit Log and verify SHA-256 governance hash chain
+    await opPage.getByRole("link", { name: /^Audit Log$/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Operator Audit Log/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await opPage.getByRole("button", { name: /Verify Hash Chain/i }).click();
+    await expect(
+      opPage.getByText(/SHA-256 governance hash chain integrity verified/i),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Navigate to Sandbox Preview, start private banner draft, and verify zero-leak isolation
+    await opPage.getByRole("link", { name: /^Sandbox Preview$/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Private Sandbox Preview Mode/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await opPage
+      .locator("#sandbox-announcement-banner")
+      .fill("Private Sandbox Banner Check");
+    await opPage.getByRole("button", { name: /^Start Sandbox$/i }).click();
+    await expect(
+      opPage.getByText(/SANDBOX PREVIEW — Only visible to you/i),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Operator sees sandbox bar & draft banner in /app; regular user (even with forged cookie) never sees it
+    await opPage.goto("/app");
+    await expect(opPage.getByText(/Private Sandbox Banner Check/i)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(opPage.getByText(/SANDBOX PREVIEW/i)).toBeVisible();
+
+    await page.context().addCookies([
+      {
+        name: "gw_operator_sandbox",
+        value: "1",
+        url: new URL(page.url()).origin,
+      },
+    ]);
+    await page.goto("/app");
+    await expect(opPage.getByText(/Private Sandbox Banner Check/i)).toBeVisible();
+    await expect(page.getByText(/Private Sandbox Banner Check/i)).toHaveCount(0);
+
+    // Exit sandbox cleanly via /operator/sandbox
+    await opPage.goto("/operator/sandbox");
+    await expect(
+      opPage.getByRole("heading", { name: /Private Sandbox Preview Mode/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await opPage
+      .getByRole("button", { name: /Discard & Exit Sandbox/i })
+      .click();
+    await expect(opPage.getByText(/Sandbox inactive/i)).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Enable immediate Maintenance Mode (0s countdown) and confirm operator immunity vs non-operator 503
+    await opPage.getByRole("link", { name: /^Overview & Controls$/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await opPage.locator("#toggle-maintenance-mode").click();
+    await expect(opPage.locator("#maintenance-countdown-seconds")).toBeVisible({
+      timeout: 10_000,
+    });
+    await opPage.locator("#maintenance-countdown-seconds").fill("0");
+    await opPage
+      .getByRole("button", { name: /^Enable maintenance mode$/i })
+      .click();
+
+    const stepUpPasswordInput = opPage.locator("#operator-step-up-password");
+    await expect(stepUpPasswordInput).toBeVisible({ timeout: 15_000 });
+    await stepUpPasswordInput.fill("M26Operator!2026#");
+    await opPage
+      .getByRole("button", { name: /^Verify Password & Continue$/i })
+      .click();
+
+    await expect(
+      opPage.getByText(/Maintenance lockout active \(503\)/i),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Verified operator stays signed in on /app and /operator while regular visitor receives 503
+    const nonOpMaintPage = await page.request.get("/app");
+    expect(nonOpMaintPage.status()).toBe(503);
+    const opAppMaint = await opPage.request.get("/app");
+    expect(opAppMaint.status()).toBe(200);
+
+    // Disable maintenance mode cleanly
+    await opPage
+      .getByRole("button", { name: /^Disable Maintenance Mode$/i })
+      .click();
+    await expect(
+      opPage.getByText(/Maintenance lockout active \(503\)/i),
+    ).toHaveCount(0, { timeout: 15_000 });
+
+    // Lock Admin Console and verify /operator redirects back to /operator/unlock
+    await opPage.getByRole("button", { name: /^Lock Admin Console$/i }).click();
+    await expect(opPage).toHaveURL(/\/app$/, { timeout: 15_000 });
+    await opPage.goto("/operator");
+    await expect(
+      opPage.getByRole("heading", { name: /Unlock Gateward Admin Console/i }),
     ).toBeVisible({ timeout: 15_000 });
 
     // 5. Guest re-opens the transfer link via full document load (not a same-document hash change) and confirms it is now unavailable

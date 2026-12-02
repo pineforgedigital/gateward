@@ -308,7 +308,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   ip_hash_prefix TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  operator_step_up_until TIMESTAMPTZ,
+  operator_unlocked_until TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
@@ -508,7 +510,19 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'operator.job_dismissed',
       'operator.reaper_triggered',
       'operator.webhooks_triggered',
-      'operator.org_portal_toggled'
+      'operator.org_portal_toggled',
+      'operator.blocklist_added',
+      'operator.blocklist_revoked',
+      'operator.audit_verified',
+      'operator.audit_exported',
+      'operator.step_up_verified',
+      'operator.console_unlocked',
+      'operator.console_locked',
+      'operator.maintenance_scheduled',
+      'operator.maintenance_cancelled',
+      'operator.sandbox_updated',
+      'operator.sandbox_exited',
+      'operator.sandbox_published'
     )
   ),
   target_id TEXT,
@@ -1003,6 +1017,9 @@ CREATE TABLE IF NOT EXISTS system_settings (
   id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
   maintenance_message TEXT,
+  maintenance_starts_at TIMESTAMPTZ,
+  maintenance_revoke_sessions BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_sessions_revoked_at TIMESTAMPTZ,
   signups_paused BOOLEAN NOT NULL DEFAULT FALSE,
   guest_uploads_paused BOOLEAN NOT NULL DEFAULT FALSE,
   announcement_banner TEXT,
@@ -1014,3 +1031,40 @@ CREATE TABLE IF NOT EXISTS system_settings (
 );
 
 INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- 30. Operator Blocklist (salted IP hashes and normalized lowercase email domains)
+CREATE TABLE IF NOT EXISTS operator_blocklist (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind TEXT NOT NULL CHECK (kind IN ('ip_hash', 'email_domain')),
+  value TEXT NOT NULL,
+  value_display TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  expires_at TIMESTAMPTZ,
+  created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_operator_blocklist_active_unique
+  ON operator_blocklist(kind, value)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_operator_blocklist_active_lookup
+  ON operator_blocklist(kind, expires_at)
+  WHERE revoked_at IS NULL;
+
+-- 31. Private Operator Sandbox Preview Sessions
+CREATE TABLE IF NOT EXISTS operator_sandbox_sessions (
+  session_id UUID PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  operator_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  draft_settings_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  preview_plan_tier TEXT CHECK (
+    preview_plan_tier IS NULL OR preview_plan_tier IN ('free', 'pro', 'team')
+  ),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_operator_sandbox_sessions_expires
+  ON operator_sandbox_sessions(expires_at);

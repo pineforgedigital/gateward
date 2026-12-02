@@ -11493,6 +11493,23 @@ async function main() {
         "Operator API must reject Bearer gw_live_* API keys with uniform 404",
       );
 
+      // Before unlocking /operator, verified operator receives 403 OPERATOR_UNLOCK_REQUIRED
+      const lockedOv = await opJar.req("/api/operator/overview");
+      assert.equal(lockedOv.status, 403);
+      assert.equal(lockedOv.json.code, "OPERATOR_UNLOCK_REQUIRED");
+
+      // Unlock /operator console via client-side derived verifier (zero-knowledge)
+      const unlockRes = await opJar.req("/api/operator/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "password",
+          passwordVerifier: b64uEncode(opBundle.authVerifier),
+        }),
+      });
+      assert.equal(unlockRes.status, 200);
+      assert.equal(unlockRes.json.ok, true);
+
       const opOv = await opJar.req("/api/operator/overview");
       assert.equal(opOv.status, 200);
       assert.ok(opOv.json.overview.counts.open_reports >= 2);
@@ -11581,6 +11598,101 @@ async function main() {
         [opUserId],
       );
       assert.ok(govAuditRes.rowCount >= 2);
+
+      // Private Operator Sandbox isolation & Cache-Control check
+      const sandboxUpsert = await opJar.req("/api/operator/sandbox", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          announcement_banner: "Private Sandbox Banner E2E",
+          announcement_level: "warning",
+          preview_plan_tier: "free",
+        }),
+      });
+      assert.equal(sandboxUpsert.status, 200);
+      assert.equal(
+        sandboxUpsert.headers.get("cache-control"),
+        "private, no-store",
+      );
+
+      const opSandboxStatus = await opJar.req("/api/system/status");
+      assert.equal(opSandboxStatus.status, 200);
+      assert.equal(opSandboxStatus.json.is_operator, true);
+      assert.equal(opSandboxStatus.json.is_sandbox, true);
+
+      // Even if a regular user forges gw_operator_sandbox=1, server never serves sandbox state
+      const prevUserCookie = m26UserJar.cookie;
+      m26UserJar.cookie = `${prevUserCookie}; gw_operator_sandbox=1`;
+      const userStatusDuringSandbox = await m26UserJar.req("/api/system/status");
+      m26UserJar.cookie = prevUserCookie;
+      assert.equal(userStatusDuringSandbox.status, 200);
+      assert.equal(userStatusDuringSandbox.json.is_sandbox, false);
+
+      const sandboxExit = await opJar.req("/api/operator/sandbox/exit", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+      assert.equal(sandboxExit.status, 200);
+
+      // Maintenance mode operator immunity, 503 non-operator lockout & session revocation
+      try {
+        const stepUpVerifyRes = await opJar.req("/api/operator/step-up/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "password",
+            passwordVerifier: b64uEncode(opBundle.authVerifier),
+          }),
+        });
+        assert.equal(stepUpVerifyRes.status, 200);
+
+        const enableMaint = await opJar.req("/api/operator/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            maintenance_mode: true,
+            countdown_seconds: 0,
+            maintenance_revoke_sessions: true,
+            maintenance_message: "E2E emergency maintenance check",
+          }),
+        });
+        assert.equal(enableMaint.status, 200);
+        assert.equal(enableMaint.json.settings.maintenanceMode, true);
+
+        // Verified operator stays signed in across /operator, /api/operator/*, and /app
+        assert.equal((await opJar.req("/api/operator/overview")).status, 200);
+        assert.equal((await opJar.req("/app")).status, 200);
+        assert.equal((await opJar.req("/api/auth/me")).status, 200);
+
+        // Guest traffic receives 503 and normal user session was revoked
+        const guestMaintRes = await fetch(`${BASE_URL}/`);
+        assert.equal(guestMaintRes.status, 503);
+        const revokedUserMe = await m26UserJar.req("/api/auth/me");
+        assert.equal(revokedUserMe.status, 401);
+      } finally {
+        await opJar
+          .req("/api/operator/settings", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ maintenance_mode: false }),
+          })
+          .catch(() => undefined);
+        await pool.query(
+          `UPDATE system_settings
+           SET maintenance_mode = FALSE,
+               maintenance_starts_at = NULL,
+               maintenance_revoke_sessions = FALSE,
+               maintenance_sessions_revoked_at = NULL
+           WHERE id = 1`,
+        );
+      }
+
+      // Locking Admin Console immediately requires unlock again
+      const lockRes = await opJar.req("/api/operator/lock", { method: "POST" });
+      assert.equal(lockRes.status, 200);
+      const afterLockOv = await opJar.req("/api/operator/overview");
+      assert.equal(afterLockOv.status, 403);
+      assert.equal(afterLockOv.json.code, "OPERATOR_UNLOCK_REQUIRED");
 
       console.log(
         "[33/33] M26 Notification Preferences, Zero-Oracle PoW Abuse Reporting & Operator Console passed",

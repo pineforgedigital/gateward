@@ -6,7 +6,9 @@ import {
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
-import { getSystemSettings } from "@/lib/operator/settings";
+import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
@@ -43,7 +45,19 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  const settings = await getSystemSettings();
+  const { effective: settings, operator } =
+    await getEffectiveSystemSettingsForRequest(request);
+
+  if (!operator.isVerifiedOperator && (await isIpHashBlocked(hashClientIp(request)))) {
+    return jsonNoStore(
+      {
+        error: "Access from this network has been restricted.",
+        code: "IP_BLOCKED",
+      },
+      403,
+    );
+  }
+
   if (settings.guestUploadsPaused) {
     return jsonNoStore(
       {

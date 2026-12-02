@@ -1,12 +1,14 @@
 import { CHUNK_SIZE_BYTES } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
-import { getSystemSettings } from "@/lib/operator/settings";
+import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { authorizeRoomActor } from "@/lib/rooms/auth";
 import {
   initRoomFileItemSchema,
   roomIdSchema,
   UNIFORM_ROOM_UNAVAILABLE_BODY,
 } from "@/lib/rooms/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createRoomItemPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -40,7 +42,18 @@ export async function POST(
   }
 
   if (actor.role === "guest") {
-    const settings = await getSystemSettings();
+    if (await isIpHashBlocked(hashClientIp(request))) {
+      return jsonNoStore(
+        {
+          error: "Access from this network has been restricted.",
+          code: "IP_BLOCKED",
+        },
+        403,
+      );
+    }
+
+    const { effective: settings } =
+      await getEffectiveSystemSettingsForRequest(request);
     if (settings.guestUploadsPaused) {
       return jsonNoStore(
         {

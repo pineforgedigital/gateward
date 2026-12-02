@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { stripFragmentKeysFromText } from "@/lib/abuse/validation";
-import { emailSchema } from "@/lib/auth/validation";
+import { authVerifierSchema, emailSchema } from "@/lib/auth/validation";
 import { GOVERNANCE_EVENT_TYPES } from "@/lib/audit/governance";
 import { PLAN_TIERS } from "@/lib/entitlements/plans";
 import { SUPPORTED_JOB_TYPES } from "@/lib/jobs/handlers";
+import { BLOCKLIST_KINDS, normalizeEmailDomain } from "@/lib/operator/blocklist";
 import { ANNOUNCEMENT_LEVELS } from "@/lib/operator/settings";
 
 export const operatorUuidSchema = z
@@ -27,6 +28,13 @@ export const updateSystemSettingsSchema = z
         (val) => val === undefined || val === null || val.length <= 500,
         "Maintenance message must be 500 characters or fewer.",
       ),
+    countdown_seconds: z.coerce
+      .number()
+      .int("Countdown duration must be a whole number of seconds.")
+      .min(0, "Countdown cannot be negative.")
+      .max(300, "Countdown cannot exceed 300 seconds.")
+      .optional(),
+    maintenance_revoke_sessions: z.boolean().optional(),
     signups_paused: z.boolean().optional(),
     guest_uploads_paused: z.boolean().optional(),
     announcement_banner: z
@@ -259,4 +267,134 @@ export const operatorOrgsQuerySchema = z.object({
 export const operatorOrgPortalSchema = z.object({
   portal_enabled: z.boolean(),
   reason: sanitizedOperatorReasonSchema("reason"),
+});
+
+export const operatorStepUpVerifySchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("password"),
+    passwordVerifier: authVerifierSchema,
+  }),
+  z.object({
+    mode: z.literal("passkey"),
+    challenge_id: z.string().uuid("Invalid WebAuthn challenge identifier."),
+    response: z.unknown(),
+  }),
+]);
+
+export const operatorBlocklistQuerySchema = z.object({
+  include_revoked: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .transform((v) => v === "true"),
+  kind: z.enum(["all", ...BLOCKLIST_KINDS]).optional().default("all"),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
+});
+
+const EMAIL_DOMAIN_REGEX =
+  /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+const optionalExpiresHoursSchema = z
+  .union([z.coerce.number().int().min(1).max(8760), z.null(), z.undefined()])
+  .optional()
+  .transform((val) => (typeof val === "number" ? val : null));
+
+export const operatorAddBlocklistSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("email_domain"),
+    domain: z
+      .string()
+      .transform(normalizeEmailDomain)
+      .refine(
+        (val) => EMAIL_DOMAIN_REGEX.test(val),
+        "Enter a valid domain name (e.g. tempmail.example).",
+      ),
+    reason: sanitizedOperatorReasonSchema("blocklist reason"),
+    expires_hours: optionalExpiresHoursSchema,
+  }),
+  z.object({
+    kind: z.literal("ip_raw"),
+    ip: z
+      .string()
+      .trim()
+      .min(3, "Enter a valid IPv4 or IPv6 address.")
+      .max(64, "IP address is too long."),
+    reason: sanitizedOperatorReasonSchema("blocklist reason"),
+    expires_hours: optionalExpiresHoursSchema,
+  }),
+  z.object({
+    kind: z.literal("abuse_report_ip"),
+    report_id: z.string().uuid("Abuse report ID must be a valid UUID."),
+    reason: sanitizedOperatorReasonSchema("blocklist reason"),
+    expires_hours: optionalExpiresHoursSchema,
+  }),
+]);
+
+export const operatorAuditExportQuerySchema = z.object({
+  format: z.enum(["json", "csv"]).optional().default("json"),
+  event_type: z
+    .string()
+    .trim()
+    .optional()
+    .default("all")
+    .refine(
+      (val) => val === "all" || val === "" || OPERATOR_AUDIT_EVENT_SET.has(val),
+      "Invalid operator audit event filter.",
+    ),
+  limit: z.coerce.number().int().min(1).max(5000).optional().default(1000),
+});
+
+export const operatorUnlockSchema = operatorStepUpVerifySchema;
+
+export const operatorSandboxUpsertSchema = z.object({
+  maintenance_mode: z.boolean().optional(),
+  maintenance_message: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      const cleaned = stripFragmentKeysFromText(val).sanitized;
+      return cleaned.length > 0 ? cleaned : null;
+    })
+    .refine(
+      (val) => val === undefined || val === null || val.length <= 500,
+      "Maintenance message must be 500 characters or fewer.",
+    ),
+  maintenance_countdown_seconds: z.coerce
+    .number()
+    .int("Countdown must be whole seconds.")
+    .min(0, "Countdown cannot be negative.")
+    .max(300, "Countdown cannot exceed 300 seconds.")
+    .optional(),
+  signups_paused: z.boolean().optional(),
+  guest_uploads_paused: z.boolean().optional(),
+  announcement_banner: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      const cleaned = stripFragmentKeysFromText(val).sanitized;
+      return cleaned.length > 0 ? cleaned : null;
+    })
+    .refine(
+      (val) => val === undefined || val === null || val.length <= 500,
+      "Announcement banner must be 500 characters or fewer.",
+    ),
+  announcement_level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
+  preview_plan_tier: z.enum(PLAN_TIERS).nullable().optional(),
+});
+
+export const operatorSandboxPublishSchema = z.object({
+  countdown_seconds: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(300)
+    .optional(),
+  maintenance_revoke_sessions: z.boolean().optional(),
 });

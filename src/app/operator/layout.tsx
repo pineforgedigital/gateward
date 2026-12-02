@@ -1,8 +1,15 @@
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
 import { OperatorShell } from "@/components/operator/OperatorShell";
 import { getCurrentSession } from "@/lib/auth/session";
-import { isVerifiedOperatorSession } from "@/lib/operator/auth";
+import {
+  isOperatorConsoleUnlocked,
+  isVerifiedOperatorSession,
+  sanitizeOperatorNextPath,
+} from "@/lib/operator/auth";
+import { getActiveOperatorSandbox } from "@/lib/operator/sandbox";
+import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +23,33 @@ export default async function OperatorLayout({
     notFound();
   }
 
+  const hdrs = await headers();
+  const pathname = hdrs.get(GATEWARD_PATHNAME_HEADER) ?? "/operator";
+  if (
+    pathname === "/operator/unlock" ||
+    pathname.startsWith("/operator/unlock/")
+  ) {
+    return <>{children}</>;
+  }
+
+  if (!isOperatorConsoleUnlocked(session)) {
+    const safeNext = sanitizeOperatorNextPath(pathname);
+    const suffix =
+      safeNext === "/operator" ? "" : `?next=${encodeURIComponent(safeNext)}`;
+    redirect(`/operator/unlock${suffix}`);
+  }
+
+  const sandbox = await getActiveOperatorSandbox(session);
+
   return (
-    <OperatorShell userEmail={session.user.email}>{children}</OperatorShell>
+    <OperatorShell
+      userEmail={session.user.email}
+      initialUnlockedUntil={session.operatorUnlockedUntil ?? null}
+      initialStepUpUntil={session.operatorStepUpUntil ?? null}
+      hasActiveSandbox={Boolean(sandbox)}
+      serverTime={new Date().toISOString()}
+    >
+      {children}
+    </OperatorShell>
   );
 }

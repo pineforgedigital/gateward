@@ -1,6 +1,7 @@
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import { updateSystemSettingsAction } from "@/lib/operator/service";
 import { getSystemSettings } from "@/lib/operator/settings";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { updateSystemSettingsSchema } from "@/lib/operator/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -48,6 +49,11 @@ export async function PATCH(request: Request): Promise<Response> {
       },
       400,
     );
+  }
+
+  if (parsed.data.maintenance_mode === true) {
+    const stepUp = requireOperatorStepUp(auth.session);
+    if (!stepUp.ok) return stepUp.response;
   }
 
   const settings = await updateSystemSettingsAction({

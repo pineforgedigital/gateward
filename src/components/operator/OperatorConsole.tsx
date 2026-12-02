@@ -106,6 +106,17 @@ export function OperatorConsole({
   const [takedownBusy, setTakedownBusy] = useState(false);
   const [takedownError, setTakedownError] = useState<string | null>(null);
 
+  // Ban Reporter IP modal state
+  const [banReportTarget, setBanReportTarget] = useState<AbuseReportSummary | null>(
+    null,
+  );
+  const [banReason, setBanReason] = useState(
+    "Abusive reporter IP banned from operator safety queue",
+  );
+  const [banExpiresHours, setBanExpiresHours] = useState("");
+  const [banBusy, setBanBusy] = useState(false);
+  const [banError, setBanError] = useState<string | null>(null);
+
   async function refreshOverviewAndReports(nextFilter: ReportFilterValue) {
     setLoadingReports(true);
     setActionError(null);
@@ -267,6 +278,52 @@ export function OperatorConsole({
       );
     } finally {
       setTakedownBusy(false);
+    }
+  }
+
+  async function handleConfirmBanReporterIp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!banReportTarget) return;
+    setBanBusy(true);
+    setBanError(null);
+    try {
+      const parsedExpiry =
+        banExpiresHours.trim().length > 0 ? Number(banExpiresHours) : null;
+      const res = await fetch("/api/operator/blocklist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "abuse_report_ip",
+          report_id: banReportTarget.id,
+          reason: banReason.trim(),
+          expires_hours: parsedExpiry,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        entry?: { value_display: string };
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error ?? "Unable to ban reporter IP hash.");
+      }
+
+      toast.success(
+        "Reporter IP hash banned",
+        `Added ${data.entry?.value_display ?? banReportTarget.reporter_ip_hash_prefix} to active blocklist.`,
+      );
+      setBanReportTarget(null);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("gateward:operator-blocklist-updated"),
+        );
+      }
+    } catch (err) {
+      setBanError(
+        err instanceof Error ? err.message : "Unable to ban reporter IP.",
+      );
+    } finally {
+      setBanBusy(false);
     }
   }
 
@@ -447,6 +504,21 @@ export function OperatorConsole({
                         }
                       >
                         Inspect ID
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setBanError(null);
+                          setBanReason(
+                            "Abusive reporter IP banned from operator safety queue",
+                          );
+                          setBanExpiresHours("");
+                          setBanReportTarget(report);
+                        }}
+                      >
+                        Ban Reporter IP
                       </Button>
                       {report.status === "open" && (
                         <>
@@ -786,6 +858,74 @@ export function OperatorConsole({
                 loadingLabel="Burning resource..."
               >
                 Confirm burn &amp; action
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={banReportTarget !== null}
+        onClose={() => {
+          if (!banBusy) setBanReportTarget(null);
+        }}
+        title="Ban reporter IP hash"
+        description="Blocks the full server-side HMAC-SHA-256 IP hash recorded on this abuse report across public signups, guest uploads, and abuse reports."
+        preventClose={banBusy}
+      >
+        {banReportTarget && (
+          <form
+            onSubmit={(e) => void handleConfirmBanReporterIp(e)}
+            className="space-y-4"
+          >
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-xs">
+              <p className="font-medium text-muted">Reporter IP hash prefix</p>
+              <p className="mt-1 font-mono text-fg">
+                {banReportTarget.reporter_ip_hash_prefix}
+              </p>
+            </div>
+
+            <Input
+              id="operator-ban-reason"
+              label="Blocklist reason"
+              value={banReason}
+              onChange={(e) => setBanReason(e.target.value)}
+              minLength={3}
+              maxLength={300}
+              required
+            />
+
+            <Input
+              id="operator-ban-expires"
+              type="number"
+              min={1}
+              max={8760}
+              label="TTL hours (optional)"
+              hint="Leave blank for a permanent blocklist rule."
+              value={banExpiresHours}
+              onChange={(e) => setBanExpiresHours(e.target.value)}
+              placeholder="Permanent"
+            />
+
+            {banError && <AlertBanner variant="danger">{banError}</AlertBanner>}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={banBusy}
+                onClick={() => setBanReportTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                size="sm"
+                loading={banBusy}
+              >
+                Confirm IP Ban
               </Button>
             </div>
           </form>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
   Badge,
@@ -86,6 +87,7 @@ export function OperatorUsersConsole({
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [stepUpOpen, setStepUpOpen] = useState(false);
 
   async function fetchUsers(params: {
     q: string;
@@ -366,8 +368,7 @@ export function OperatorUsersConsole({
     setDeleteError(null);
   }
 
-  async function handleSubmitDelete(e: React.FormEvent) {
-    e.preventDefault();
+  async function executeDeleteUser() {
     if (!deleteUser) return;
     setDeleteBusy(true);
     setDeleteError(null);
@@ -389,7 +390,12 @@ export function OperatorUsersConsole({
         purged_rooms?: number;
         closed_dropboxes?: number;
         error?: string;
+        code?: string;
       } | null;
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to delete user.");
       }
@@ -415,6 +421,11 @@ export function OperatorUsersConsole({
     } finally {
       setDeleteBusy(false);
     }
+  }
+
+  async function handleSubmitDelete(e: React.FormEvent) {
+    e.preventDefault();
+    await executeDeleteUser();
   }
 
   const pageStart = data.total === 0 ? 0 : data.offset + 1;
@@ -925,6 +936,16 @@ export function OperatorUsersConsole({
           </div>
         </form>
       </Modal>
+
+      <OperatorStepUpModal
+        isOpen={stepUpOpen}
+        onClose={() => setStepUpOpen(false)}
+        actionDescription="Confirm your operator identity before permanently deleting a user account and purging all associated ciphertext."
+        onVerified={async () => {
+          setStepUpOpen(false);
+          await executeDeleteUser();
+        }}
+      />
     </div>
   );
 }

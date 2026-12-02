@@ -1,15 +1,23 @@
+import { OperatorBlocklistPanel } from "@/components/operator/OperatorBlocklistPanel";
 import { OperatorConsole } from "@/components/operator/OperatorConsole";
+import { requireUnlockedOperatorPage } from "@/lib/operator/auth";
+import { listOperatorBlocklist } from "@/lib/operator/blocklist";
 import { getOperatorOverview, listAbuseReports } from "@/lib/operator/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function OperatorSafetyPage() {
-  const [overview, reports] = await Promise.all([
+  await requireUnlockedOperatorPage("/operator/safety");
+  const [overview, reports, blocklist] = await Promise.all([
     getOperatorOverview(),
     listAbuseReports({ status: "open", limit: 50 }),
+    listOperatorBlocklist({ limit: 50, offset: 0 }),
   ]);
 
   return (
-    <OperatorConsole initialOverview={overview} initialReports={reports} />
+    <div className="space-y-10">
+      <OperatorConsole initialOverview={overview} initialReports={reports} />
+      <OperatorBlocklistPanel initialData={blocklist} />
+    </div>
   );
 }

@@ -20,9 +20,13 @@ vi.mock("@/lib/security/rate-limit", () => ({
   },
 }));
 
-vi.mock("@/lib/auth/session", () => ({
-  getCurrentSession: mocks.getCurrentSessionMock,
-}));
+vi.mock("@/lib/auth/session", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
+  return {
+    ...actual,
+    getCurrentSession: mocks.getCurrentSessionMock,
+  };
+});
 
 vi.mock("@/lib/orgs/domains", () => ({
   CUSTOM_HOSTNAME_HEADER: "x-gateward-custom-hostname",

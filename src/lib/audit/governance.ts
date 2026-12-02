@@ -64,6 +64,18 @@ export const GOVERNANCE_EVENT_TYPES = [
   "operator.reaper_triggered",
   "operator.webhooks_triggered",
   "operator.org_portal_toggled",
+  "operator.blocklist_added",
+  "operator.blocklist_revoked",
+  "operator.audit_verified",
+  "operator.audit_exported",
+  "operator.step_up_verified",
+  "operator.console_unlocked",
+  "operator.console_locked",
+  "operator.maintenance_scheduled",
+  "operator.maintenance_cancelled",
+  "operator.sandbox_updated",
+  "operator.sandbox_exited",
+  "operator.sandbox_published",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

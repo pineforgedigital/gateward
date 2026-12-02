@@ -1,9 +1,11 @@
 import { headers } from "next/headers";
+import { OperatorSandboxBar } from "@/components/operator/OperatorSandboxBar";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { PublicHeader } from "@/components/public/PublicHeader";
 import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
+import { MaintenanceWatcher } from "@/components/shared/MaintenanceWatcher";
 import { getCurrentSession } from "@/lib/auth/session";
-import { getSystemSettings } from "@/lib/operator/settings";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +20,10 @@ export default async function PublicLayout({
     return <>{children}</>;
   }
 
-  const [session, systemSettings] = await Promise.all([
-    getCurrentSession(),
-    getSystemSettings(),
-  ]);
+  const session = await getCurrentSession();
+  const { settings: systemSettings, sandbox } =
+    await getEffectiveSystemSettingsForSession(session);
+  const serverTime = new Date().toISOString();
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-fg">
@@ -31,6 +33,15 @@ export default async function PublicLayout({
       >
         Skip to main content
       </a>
+      {sandbox && (
+        <OperatorSandboxBar
+          draftSettings={sandbox.draft_settings}
+          previewPlanTier={sandbox.preview_plan_tier}
+          expiresAt={sandbox.expires_at}
+          serverTime={serverTime}
+        />
+      )}
+      <MaintenanceWatcher />
       <AnnouncementBanner
         message={systemSettings.announcementBanner}
         level={systemSettings.announcementLevel}

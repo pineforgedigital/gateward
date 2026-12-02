@@ -1,6 +1,7 @@
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import { executeOperatorBulkTakedown } from "@/lib/operator/phase2-service";
 import { OperatorActionError } from "@/lib/operator/service";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { operatorBulkTakedownSchema } from "@/lib/operator/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -34,6 +35,11 @@ export async function POST(request: Request): Promise<Response> {
       },
       400,
     );
+  }
+
+  if (parsed.data.target_ids.length > 1) {
+    const stepUp = requireOperatorStepUp(auth.session);
+    if (!stepUp.ok) return stepUp.response;
   }
 
   try {

@@ -3,7 +3,12 @@ import { withTransaction } from "@/lib/db";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { signupSchema } from "@/lib/auth/validation";
-import { getSystemSettings } from "@/lib/operator/settings";
+import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
+import {
+  isEmailDomainBlocked,
+  isIpHashBlocked,
+} from "@/lib/operator/blocklist";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -18,7 +23,8 @@ interface InsertedUserRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const settings = await getSystemSettings();
+  const { effective: settings, operator } =
+    await getEffectiveSystemSettingsForRequest(request);
   if (settings.signupsPaused) {
     return jsonNoStore(
       {
@@ -27,6 +33,16 @@ export async function POST(request: Request): Promise<Response> {
         code: "SIGNUPS_PAUSED",
       },
       503,
+    );
+  }
+
+  if (!operator.isVerifiedOperator && (await isIpHashBlocked(hashClientIp(request)))) {
+    return jsonNoStore(
+      {
+        error: "Access from this network has been restricted.",
+        code: "IP_BLOCKED",
+      },
+      403,
     );
   }
 
@@ -61,6 +77,16 @@ export async function POST(request: Request): Promise<Response> {
     encrypted_private_key,
     recovery_encrypted_private_key,
   } = parsed.data;
+
+  if (await isEmailDomainBlocked(email)) {
+    return jsonNoStore(
+      {
+        error: "Signups from this email domain are not permitted.",
+        code: "EMAIL_DOMAIN_BLOCKED",
+      },
+      403,
+    );
+  }
 
   const passwordVerifierHash = await hashAuthVerifier(auth_verifier);
 

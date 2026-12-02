@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
   Badge,
@@ -79,6 +80,7 @@ export function OperatorResourcesConsole({
   const [bulkReason, setBulkReason] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [stepUpOpen, setStepUpOpen] = useState(false);
 
   // Single Burn modal
   const [burnTarget, setBurnTarget] = useState<OperatorResourceSummary | null>(
@@ -201,8 +203,7 @@ export function OperatorResourcesConsole({
     setSelectedIds(data.resources.map((row) => row.id));
   }
 
-  async function handleConfirmBulkBurn(e: React.FormEvent) {
-    e.preventDefault();
+  async function executeBulkBurn() {
     if (selectedIds.length === 0) return;
     setBulkBusy(true);
     setBulkError(null);
@@ -222,7 +223,12 @@ export function OperatorResourcesConsole({
         purged_count?: number;
         reports_actioned?: number;
         error?: string;
+        code?: string;
       } | null;
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Bulk takedown failed.");
       }
@@ -241,6 +247,11 @@ export function OperatorResourcesConsole({
     } finally {
       setBulkBusy(false);
     }
+  }
+
+  async function handleConfirmBulkBurn(e: React.FormEvent) {
+    e.preventDefault();
+    await executeBulkBurn();
   }
 
   async function handleConfirmSingleBurn(e: React.FormEvent) {
@@ -873,6 +884,16 @@ export function OperatorResourcesConsole({
           </div>
         </form>
       </Modal>
+
+      <OperatorStepUpModal
+        isOpen={stepUpOpen}
+        onClose={() => setStepUpOpen(false)}
+        actionDescription={`Confirm your operator identity before executing bulk burn & purge on ${selectedIds.length} resources.`}
+        onVerified={async () => {
+          setStepUpOpen(false);
+          await executeBulkBurn();
+        }}
+      />
     </div>
   );
 }

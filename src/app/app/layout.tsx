@@ -6,11 +6,13 @@ import {
   VaultKeyProvider,
   type VaultPrfPasskey,
 } from "@/components/app/VaultKeyProvider";
+import { OperatorSandboxBar } from "@/components/operator/OperatorSandboxBar";
+import { MaintenanceWatcher } from "@/components/shared/MaintenanceWatcher";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { isVerifiedOperatorSession } from "@/lib/operator/auth";
-import { getSystemSettings } from "@/lib/operator/settings";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +50,13 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const [cookieStore, keyRes, prfRes, keyVersionsRes, systemSettings] = await Promise.all([
+  const [
+    cookieStore,
+    keyRes,
+    prfRes,
+    keyVersionsRes,
+    effectiveSettingsRes,
+  ] = await Promise.all([
     cookies(),
     query<UserVaultKeyRow>(
       `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes
@@ -74,8 +82,11 @@ export default async function AuthenticatedAppLayout({
        ORDER BY version DESC`,
       [session.user.id],
     ),
-    getSystemSettings(),
+    getEffectiveSystemSettingsForSession(session),
   ]);
+
+  const { settings: systemSettings, sandbox } = effectiveSettingsRes;
+  const serverTime = new Date().toISOString();
 
   const initialSidebar = parseSidebarPreference(
     cookieStore.get(SIDEBAR_COOKIE_NAME)?.value,
@@ -131,6 +142,15 @@ export default async function AuthenticatedAppLayout({
       initialKeyVersions={initialKeyVersions}
       initialAutoLockMinutes={initialAutoLockMinutes}
     >
+      {sandbox && (
+        <OperatorSandboxBar
+          draftSettings={sandbox.draft_settings}
+          previewPlanTier={sandbox.preview_plan_tier}
+          expiresAt={sandbox.expires_at}
+          serverTime={serverTime}
+        />
+      )}
+      <MaintenanceWatcher />
       <AppShell
         userEmail={session.user.email}
         planTier={session.user.planTier}

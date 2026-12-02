@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
   Badge,
@@ -11,6 +13,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Input,
   Modal,
   SectionHeader,
@@ -21,6 +24,7 @@ import {
 } from "@/components/ui";
 import { formatBytes, formatShortTimestamp } from "@/lib/operator/format";
 import type { OperatorOverviewData } from "@/lib/operator/service";
+import { getMaintenanceState } from "@/lib/operator/maintenance";
 import type {
   AnnouncementLevel,
   SystemSettings,
@@ -28,20 +32,35 @@ import type {
 
 interface OperatorOverviewConsoleProps {
   initialOverview: OperatorOverviewData;
+  serverTime?: string;
+}
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 export function OperatorOverviewConsole({
   initialOverview,
+  serverTime,
 }: OperatorOverviewConsoleProps) {
+  const router = useRouter();
   const toast = useToast();
   const [overview, setOverview] =
     useState<OperatorOverviewData>(initialOverview);
   const [settings, setSettings] = useState<SystemSettings>(
     initialOverview.settings,
   );
+  const [nowMs, setNowMs] = useState<number>(() =>
+    serverTime ? new Date(serverTime).getTime() : 0,
+  );
   const [maintenanceMessageDraft, setMaintenanceMessageDraft] = useState(
     initialOverview.settings.maintenanceMessage ?? "",
   );
+  const [countdownSecondsDraft, setCountdownSecondsDraft] = useState("30");
+  const [revokeSessionsDraft, setRevokeSessionsDraft] = useState(false);
   const [announcementDraft, setAnnouncementDraft] = useState(
     initialOverview.settings.announcementBanner ?? "",
   );
@@ -51,16 +70,52 @@ export function OperatorOverviewConsole({
   const [savingControl, setSavingControl] = useState<string | null>(null);
   const [controlError, setControlError] = useState<string | null>(null);
   const [confirmMaintenanceOpen, setConfirmMaintenanceOpen] = useState(false);
+  const [stepUpOpen, setStepUpOpen] = useState(false);
+
+  const maintenanceState = getMaintenanceState(settings, nowMs);
+  const remainingCountdownSeconds =
+    maintenanceState === "countdown" && settings.maintenanceStartsAt
+      ? Math.max(
+          0,
+          Math.ceil(
+            (new Date(settings.maintenanceStartsAt).getTime() - nowMs) / 1000,
+          ),
+        )
+      : 0;
+
+  useEffect(() => {
+    if (!settings.maintenanceMode || !settings.maintenanceStartsAt) {
+      return;
+    }
+    const targetMs = new Date(settings.maintenanceStartsAt).getTime();
+    if (!Number.isFinite(targetMs)) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= targetMs) {
+        window.clearInterval(interval);
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [settings.maintenanceMode, settings.maintenanceStartsAt]);
 
   async function refreshOverview() {
     const res = await fetch("/api/operator/overview", { cache: "no-store" });
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
+      code?: string;
       overview?: OperatorOverviewData;
     } | null;
+    if (res.status === 403 && data?.code === "OPERATOR_UNLOCK_REQUIRED") {
+      router.push("/operator/unlock?next=%2Foperator");
+      return;
+    }
     if (res.ok && data?.ok && data.overview) {
       setOverview(data.overview);
       setSettings(data.overview.settings);
+      setNowMs(Date.now());
     }
   }
 
@@ -69,6 +124,8 @@ export function OperatorOverviewConsole({
     payload: {
       maintenance_mode?: boolean;
       maintenance_message?: string | null;
+      countdown_seconds?: number;
+      maintenance_revoke_sessions?: boolean;
       signups_paused?: boolean;
       guest_uploads_paused?: boolean;
       announcement_banner?: string | null;
@@ -88,12 +145,22 @@ export function OperatorOverviewConsole({
         ok?: boolean;
         settings?: SystemSettings;
         error?: string;
+        code?: string;
       } | null;
+      if (res.status === 403 && data?.code === "OPERATOR_UNLOCK_REQUIRED") {
+        router.push("/operator/unlock?next=%2Foperator");
+        return false;
+      }
+      if (res.status === 403 && data?.code === "STEP_UP_REQUIRED") {
+        setStepUpOpen(true);
+        return false;
+      }
       if (!res.ok || !data?.ok || !data.settings) {
         throw new Error(data?.error ?? "Unable to update site settings.");
       }
 
       setSettings(data.settings);
+      setNowMs(Date.now());
       setMaintenanceMessageDraft(data.settings.maintenanceMessage ?? "");
       setAnnouncementDraft(data.settings.announcementBanner ?? "");
       setAnnouncementLevelDraft(data.settings.announcementLevel);
@@ -115,22 +182,63 @@ export function OperatorOverviewConsole({
       setConfirmMaintenanceOpen(true);
       return;
     }
+    const wasCountdown = maintenanceState === "countdown";
     await patchSettings(
       "maintenance_mode",
       { maintenance_mode: false },
-      "Maintenance mode disabled",
+      wasCountdown
+        ? "Maintenance countdown cancelled"
+        : "Maintenance mode disabled",
     );
   }
 
-  async function handleConfirmEnableMaintenance() {
+  async function handleConfirmEnableMaintenance(options?: {
+    skipStepUpCheck?: boolean;
+  }) {
+    if (!options?.skipStepUpCheck) {
+      setSavingControl("maintenance_mode");
+      setControlError(null);
+      try {
+        const statusRes = await fetch("/api/operator/step-up/status", {
+          cache: "no-store",
+        });
+        const statusData = (await statusRes.json().catch(() => null)) as {
+          ok?: boolean;
+          verified?: boolean;
+          code?: string;
+        } | null;
+        if (
+          statusRes.status === 403 &&
+          statusData?.code === "OPERATOR_UNLOCK_REQUIRED"
+        ) {
+          router.push("/operator/unlock?next=%2Foperator");
+          return;
+        }
+        if (statusRes.ok && statusData?.ok && !statusData.verified) {
+          setStepUpOpen(true);
+          return;
+        }
+      } finally {
+        setSavingControl(null);
+      }
+    }
+
     const trimmed = maintenanceMessageDraft.trim();
+    const parsedCountdown = Number.parseInt(countdownSecondsDraft, 10);
+    const countdownValue = Number.isNaN(parsedCountdown)
+      ? 30
+      : Math.max(0, Math.min(300, parsedCountdown));
     const ok = await patchSettings(
       "maintenance_mode",
       {
         maintenance_mode: true,
         maintenance_message: trimmed.length > 0 ? trimmed : null,
+        countdown_seconds: countdownValue,
+        maintenance_revoke_sessions: revokeSessionsDraft,
       },
-      "Maintenance mode enabled",
+      countdownValue > 0
+        ? "Maintenance countdown scheduled"
+        : "Maintenance mode enabled",
     );
     if (ok) {
       setConfirmMaintenanceOpen(false);
@@ -288,6 +396,55 @@ export function OperatorOverviewConsole({
                 label="Maintenance mode (emergency 503 gate)"
                 description="Serve a 503 maintenance notice to all public visitors and normal users while keeping verified operator sessions unlocked."
               />
+              {maintenanceState === "countdown" && (
+                <AlertBanner
+                  variant="warning"
+                  title={`Countdown active: ${formatCountdown(remainingCountdownSeconds)}`}
+                  className="mt-3"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p>
+                      Active users see a live shutdown warning before 503
+                      lockout engages. Verified operator sessions remain
+                      exempt.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      loading={savingControl === "maintenance_mode"}
+                      disabled={savingControl !== null}
+                      onClick={() => void handleMaintenanceToggle(false)}
+                    >
+                      Cancel Countdown
+                    </Button>
+                  </div>
+                </AlertBanner>
+              )}
+              {maintenanceState === "active" && (
+                <AlertBanner
+                  variant="danger"
+                  title="Maintenance lockout active (503)"
+                  className="mt-3"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p>
+                      Non-operator traffic is receiving HTTP 503 Maintenance
+                      Mode. Your verified operator session remains active.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      loading={savingControl === "maintenance_mode"}
+                      disabled={savingControl !== null}
+                      onClick={() => void handleMaintenanceToggle(false)}
+                    >
+                      Disable Maintenance Mode
+                    </Button>
+                  </div>
+                </AlertBanner>
+              )}
               <form
                 onSubmit={handleSaveMaintenanceMessage}
                 className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"
@@ -539,18 +696,48 @@ export function OperatorOverviewConsole({
               variant="danger"
               size="sm"
               loading={savingControl === "maintenance_mode"}
-              onClick={handleConfirmEnableMaintenance}
+              onClick={() => void handleConfirmEnableMaintenance()}
             >
               Enable maintenance mode
             </Button>
           </div>
         }
       >
-        <p className="text-sm text-fg-secondary">
-          Your verified operator session and authentication routes remain
-          accessible so you can disable maintenance mode at any time.
-        </p>
+        <div className="space-y-4">
+          <p className="text-sm text-fg-secondary">
+            Your verified operator session and authentication routes remain
+            accessible so you can cancel the countdown or disable maintenance
+            mode at any time.
+          </p>
+          <Input
+            id="maintenance-countdown-seconds"
+            type="number"
+            min={0}
+            max={300}
+            label="Countdown before 503 lockout (seconds)"
+            hint="Default is 30 seconds to warn active users before engagement. Set 0 for immediate 503 lockout (max 300 seconds)."
+            value={countdownSecondsDraft}
+            onChange={(e) => setCountdownSecondsDraft(e.target.value)}
+          />
+          <Checkbox
+            id="maintenance-revoke-sessions"
+            checked={revokeSessionsDraft}
+            onChange={(e) => setRevokeSessionsDraft(e.target.checked)}
+            label="Revoke non-operator sessions when lockout engages"
+            description="Automatically signs out all non-operator users once the countdown completes. Verified operator sessions remain unaffected."
+          />
+        </div>
       </Modal>
+
+      <OperatorStepUpModal
+        isOpen={stepUpOpen}
+        onClose={() => setStepUpOpen(false)}
+        actionDescription="Confirm your operator identity before enabling site-wide Maintenance Mode."
+        onVerified={async () => {
+          setStepUpOpen(false);
+          await handleConfirmEnableMaintenance({ skipStepUpCheck: true });
+        }}
+      />
     </div>
   );
 }

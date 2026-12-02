@@ -5,15 +5,20 @@ import {
   AlertBanner,
   Badge,
   Button,
+  buttonStyles,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  DownloadIcon,
   SectionHeader,
   Select,
+  ShieldIcon,
+  useToast,
 } from "@/components/ui";
 import { GOVERNANCE_EVENT_TYPES } from "@/lib/audit/governance";
+import type { GovernanceAuditVerifyResult } from "@/lib/operator/audit-tools";
 import { formatShortTimestamp } from "@/lib/operator/format";
 import type { OperatorAuditLogEntry } from "@/lib/operator/service";
 
@@ -67,6 +72,10 @@ export function OperatorAuditConsole({
   const [eventTypeFilter, setEventTypeFilter] = useState("all");
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [verifyingChain, setVerifyingChain] = useState(false);
+  const [verifyResult, setVerifyResult] =
+    useState<GovernanceAuditVerifyResult | null>(null);
+  const toast = useToast();
 
   async function fetchAudit(nextEventType: string, nextOffset: number) {
     setLoading(true);
@@ -110,17 +119,116 @@ export function OperatorAuditConsole({
     await fetchAudit(nextType, 0);
   }
 
+  async function handleVerifyChain() {
+    setVerifyingChain(true);
+    setErrorBanner(null);
+    try {
+      const res = await fetch("/api/operator/audit/verify", {
+        method: "POST",
+      });
+      const payload = (await res.json().catch(() => null)) as
+        | (GovernanceAuditVerifyResult & { ok?: boolean; error?: string })
+        | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(
+          payload?.error ?? "Unable to verify governance hash chain.",
+        );
+      }
+
+      setVerifyResult(payload);
+      toast.success(
+        payload.valid ? "Governance chain verified" : "Chain integrity issue detected",
+        `Checked ${payload.events_checked} event(s) across ${payload.chains_checked} chain(s).`,
+      );
+      await fetchAudit(eventTypeFilter, offset);
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Hash chain verification failed.",
+      );
+    } finally {
+      setVerifyingChain(false);
+    }
+  }
+
+  function exportHref(format: "json" | "csv"): string {
+    const qs = new URLSearchParams({
+      format,
+      event_type: eventTypeFilter,
+      limit: "5000",
+    });
+    return `/api/operator/audit/export?${qs.toString()}`;
+  }
+
   const pageStart = total === 0 ? 0 : offset + 1;
   const pageEnd = Math.min(offset + events.length, total);
 
   return (
     <div className="space-y-6">
-      <SectionHeader
-        as="h1"
-        eyebrow="Gateward Admin"
-        title="Operator Audit Log"
-        description="Immutable SHA-256 chained governance records for every operator action, site settings update, takedown, and account intervention."
-      />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <SectionHeader
+          as="h1"
+          eyebrow="Gateward Admin"
+          title="Operator Audit Log"
+          description="Immutable SHA-256 chained governance records for every operator action, site settings update, takedown, and account intervention."
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            loading={verifyingChain}
+            disabled={verifyingChain || loading}
+            leftIcon={
+              !verifyingChain ? <ShieldIcon className="h-3.5 w-3.5" /> : undefined
+            }
+            onClick={() => void handleVerifyChain()}
+          >
+            Verify Hash Chain
+          </Button>
+          <a
+            href={exportHref("json")}
+            download
+            className={buttonStyles({ variant: "outline", size: "sm" })}
+          >
+            <DownloadIcon className="h-3.5 w-3.5" />
+            Export JSON
+          </a>
+          <a
+            href={exportHref("csv")}
+            download
+            className={buttonStyles({ variant: "outline", size: "sm" })}
+          >
+            <DownloadIcon className="h-3.5 w-3.5" />
+            Export CSV
+          </a>
+        </div>
+      </div>
+
+      {verifyResult && (
+        <AlertBanner
+          variant={verifyResult.valid ? "success" : "danger"}
+          title={
+            verifyResult.valid
+              ? "SHA-256 governance hash chain integrity verified"
+              : "Governance hash chain mismatch detected"
+          }
+        >
+          <p>
+            Verified {verifyResult.events_checked} event(s) across{" "}
+            {verifyResult.chains_checked} chain(s) at{" "}
+            {formatShortTimestamp(verifyResult.verified_at)}.
+          </p>
+          {verifyResult.broken_chains.length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-5 font-mono text-xs">
+              {verifyResult.broken_chains.map((broken) => (
+                <li key={`${broken.scope_type}:${broken.scope_id}:${broken.broken_at_seq}`}>
+                  {broken.scope_type}:{broken.scope_id} seq #{broken.broken_at_seq}{" "}
+                  ({broken.event_id}) — {broken.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </AlertBanner>
+      )}
 
       <Card>
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

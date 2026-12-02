@@ -1,5 +1,7 @@
 import { submitAbuseReportSchema } from "@/lib/abuse/validation";
 import { query } from "@/lib/db";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -8,6 +10,20 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
+  const ipHash = hashClientIp(request);
+  if (
+    (await isIpHashBlocked(ipHash)) &&
+    !(await isRequestFromVerifiedOperator(request))
+  ) {
+    return jsonNoStore(
+      {
+        error: "Access from this network has been restricted.",
+        code: "IP_BLOCKED",
+      },
+      403,
+    );
+  }
+
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.abuseReport);
   if (limited) return limited;
 
@@ -31,8 +47,6 @@ export async function POST(request: Request): Promise<Response> {
       400,
     );
   }
-
-  const ipHash = hashClientIp(request);
 
   // Strict Zero-Oracle: never query transfers, dropboxes, or exchange_rooms here.
   // Any syntactically valid UUID + category is accepted uniformly.

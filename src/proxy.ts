@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import {
+  getMaintenanceState,
   getSystemSettings,
   isMaintenanceExemptPath,
   renderMaintenanceHtml,
+  revokeNonOperatorSessionsForMaintenance,
 } from "@/lib/operator/settings";
 import {
   CUSTOM_HOSTNAME_HEADER,
@@ -18,9 +20,12 @@ import {
 } from "@/lib/security/csp";
 import { isDevLoopbackStorageAllowed } from "@/lib/security/ssrf";
 
+export const GATEWARD_PATHNAME_HEADER = "x-gateward-pathname";
+
 /**
- * Applies a fresh per-request CSP nonce, hardened security headers, and verified
- * multi-tenant custom domain context across all dynamic pages and API routes.
+ * Applies a fresh per-request CSP nonce, hardened security headers, verified
+ * multi-tenant custom domain context, two-stage maintenance lockout (with full
+ * operator immunity), and private operator sandbox preview isolation.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const isDev = process.env.NODE_ENV !== "production";
@@ -54,9 +59,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   });
 
   const requestHeaders = new Headers(request.headers);
-  // Strip any untrusted client-supplied custom-domain headers before resolving Host.
+  // Strip any untrusted client-supplied custom-domain/pathname headers before resolving Host.
   requestHeaders.delete(CUSTOM_ORG_ID_HEADER);
   requestHeaders.delete(CUSTOM_HOSTNAME_HEADER);
+  requestHeaders.delete(GATEWARD_PATHNAME_HEADER);
+  requestHeaders.set(GATEWARD_PATHNAME_HEADER, pathname);
 
   const resolvedTenant = await resolveVerifiedCustomDomainOrgId(
     request.headers.get("host"),
@@ -72,43 +79,83 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     securityHeaders["Content-Security-Policy"] ?? "",
   );
 
-  const systemSettings = await getSystemSettings();
-  if (systemSettings.maintenanceMode && !isMaintenanceExemptPath(pathname)) {
-    const isOperator = await isRequestFromVerifiedOperator(request);
-    if (!isOperator) {
-      const maintenanceMsg =
-        systemSettings.maintenanceMessage ||
-        "Gateward is undergoing scheduled maintenance. Please try again shortly.";
+  const { live, effective, operator } =
+    await getEffectiveSystemSettingsForRequest(request);
 
-      if (pathname.startsWith("/api/")) {
-        const res = NextResponse.json(
-          { error: maintenanceMsg, code: "MAINTENANCE_MODE" },
-          { status: 503 },
-        );
-        for (const [header, value] of Object.entries(securityHeaders)) {
-          res.headers.set(header, value);
-        }
-        res.headers.set("Cache-Control", "no-store");
-        res.headers.set("Retry-After", "300");
-        return res;
-      }
+  let currentLive = live;
+  const nowMs = Date.now();
+  if (
+    getMaintenanceState(currentLive, nowMs) === "active" &&
+    currentLive.maintenanceRevokeSessions &&
+    !currentLive.maintenanceSessionsRevokedAt
+  ) {
+    await revokeNonOperatorSessionsForMaintenance();
+    currentLive = await getSystemSettings();
+  }
 
-      const res = new NextResponse(
-        renderMaintenanceHtml(systemSettings.maintenanceMessage, nonce),
+  const hasActiveSandbox = Boolean(
+    operator.isVerifiedOperator && operator.sandbox,
+  );
+  const liveMaintenanceState = getMaintenanceState(currentLive, nowMs);
+  const sandboxMaintenanceState = hasActiveSandbox
+    ? getMaintenanceState(effective, nowMs)
+    : "off";
+
+  const shouldLockLiveVisitor =
+    !operator.isVerifiedOperator &&
+    liveMaintenanceState === "active" &&
+    !isMaintenanceExemptPath(pathname);
+
+  const shouldLockSandboxPreview =
+    hasActiveSandbox &&
+    sandboxMaintenanceState === "active" &&
+    !isMaintenanceExemptPath(pathname);
+
+  if (shouldLockLiveVisitor || shouldLockSandboxPreview) {
+    const maintenanceMsg =
+      (shouldLockSandboxPreview
+        ? effective.maintenanceMessage
+        : currentLive.maintenanceMessage) ||
+      "Gateward is undergoing scheduled maintenance. Please check back shortly.";
+
+    if (pathname.startsWith("/api/")) {
+      const res = NextResponse.json(
         {
-          status: 503,
-          headers: {
-            "Content-Type": "text/html; charset=utf-8",
-            "Cache-Control": "no-store",
-            "Retry-After": "300",
-          },
+          error: maintenanceMsg,
+          code: "MAINTENANCE_MODE",
+          is_sandbox: shouldLockSandboxPreview,
         },
+        { status: 503 },
       );
       for (const [header, value] of Object.entries(securityHeaders)) {
         res.headers.set(header, value);
       }
+      res.headers.set("Cache-Control", "private, no-store");
+      res.headers.set("Retry-After", "300");
       return res;
     }
+
+    const res = new NextResponse(
+      renderMaintenanceHtml(
+        shouldLockSandboxPreview
+          ? effective.maintenanceMessage
+          : currentLive.maintenanceMessage,
+        nonce,
+        { isSandbox: shouldLockSandboxPreview },
+      ),
+      {
+        status: 503,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "private, no-store",
+          "Retry-After": "300",
+        },
+      },
+    );
+    for (const [header, value] of Object.entries(securityHeaders)) {
+      res.headers.set(header, value);
+    }
+    return res;
   }
 
   const response = NextResponse.next({
@@ -119,6 +166,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   for (const [header, value] of Object.entries(securityHeaders)) {
     response.headers.set(header, value);
+  }
+  if (hasActiveSandbox) {
+    response.headers.set("Cache-Control", "private, no-store");
   }
 
   return response;
