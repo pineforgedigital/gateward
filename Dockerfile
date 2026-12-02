@@ -6,6 +6,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+FROM node:22.18-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
 FROM node:22.18-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
@@ -25,6 +30,7 @@ RUN addgroup -S -g 1001 gateward \
   && adduser -S -u 1001 -G gateward gateward
 
 COPY --from=builder --chown=gateward:gateward /app/.next/standalone ./
+COPY --from=prod-deps --chown=gateward:gateward /app/node_modules ./node_modules
 COPY --from=builder --chown=gateward:gateward /app/.next/static ./.next/static
 COPY --from=builder --chown=gateward:gateward /app/public ./public
 COPY --from=builder --chown=gateward:gateward /app/scripts/worker.mjs ./scripts/worker.mjs

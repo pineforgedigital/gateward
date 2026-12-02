@@ -219,4 +219,48 @@ describe("Production environment validator & SSL/SMTP helpers", () => {
       }),
     ).toMatchObject({ host: "127.0.0.1", port: 1025, secure: false, requireTLS: false });
   });
+
+  it("accepts RESEND_API_KEY with EMAIL_FROM (or SMTP_FROM) without SMTP_* config and rejects invalid Resend config", () => {
+    const withEmailFrom = buildValidProdEnv();
+    delete withEmailFrom.SMTP_HOST;
+    delete withEmailFrom.SMTP_PORT;
+    delete withEmailFrom.SMTP_SECURE;
+    delete withEmailFrom.SMTP_USER;
+    delete withEmailFrom.SMTP_PASS;
+    delete withEmailFrom.SMTP_FROM;
+    withEmailFrom.RESEND_API_KEY = "re_live_example_key_12345";
+    withEmailFrom.EMAIL_FROM = "Gateward <noreply@gateward.dev>";
+
+    const resEmailFrom = validateProductionEnv(withEmailFrom);
+    expect(resEmailFrom.ok).toBe(true);
+    expect(resEmailFrom.errors).toEqual([]);
+    expect(resEmailFrom.warnings).toEqual([]);
+
+    const withSmtpFromFallback = buildValidProdEnv();
+    delete withSmtpFromFallback.SMTP_HOST;
+    delete withSmtpFromFallback.SMTP_PORT;
+    delete withSmtpFromFallback.SMTP_SECURE;
+    delete withSmtpFromFallback.SMTP_USER;
+    delete withSmtpFromFallback.SMTP_PASS;
+    withSmtpFromFallback.RESEND_API_KEY = "re_live_example_key_12345";
+
+    const resFallback = validateProductionEnv(withSmtpFromFallback);
+    expect(resFallback.ok).toBe(true);
+    expect(resFallback.errors).toEqual([]);
+
+    const invalidResend = buildValidProdEnv();
+    delete invalidResend.SMTP_HOST;
+    delete invalidResend.SMTP_PORT;
+    delete invalidResend.SMTP_SECURE;
+    delete invalidResend.SMTP_FROM;
+    invalidResend.RESEND_API_KEY = "replace-with-key";
+    invalidResend.EMAIL_FROM = "not-an-email";
+
+    const badRes = validateProductionEnv(invalidResend);
+    expect(badRes.ok).toBe(false);
+    const badCodes = badRes.errors.map((e) => e.code);
+    expect(badCodes).toContain("RESEND_API_KEY_INVALID");
+    expect(badCodes).toContain("EMAIL_FROM_INVALID");
+    expect(JSON.stringify(badRes)).not.toContain("replace-with-key");
+  });
 });

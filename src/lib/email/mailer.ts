@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import nodemailer, { type Transporter } from "nodemailer";
 
 export interface EmailMessage {
@@ -11,6 +12,11 @@ export interface EmailTransport {
   send(message: EmailMessage): Promise<void>;
 }
 
+export interface ResendApiConfig {
+  readonly apiKey: string;
+  readonly from: string;
+}
+
 export interface SmtpConfig {
   readonly host: string;
   readonly port: number;
@@ -19,6 +25,22 @@ export interface SmtpConfig {
   readonly user: string | null;
   readonly pass: string | null;
   readonly from: string;
+}
+
+const DEFAULT_EMAIL_FROM = "Gateward <noreply@gateward.dev>";
+const RESEND_EMAILS_ENDPOINT = "https://api.resend.com/emails";
+const RESEND_TIMEOUT_MS = 15_000;
+
+export function resolveResendApiConfig(
+  env: Record<string, string | undefined> = process.env,
+): ResendApiConfig | null {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    return null;
+  }
+  const from =
+    env.EMAIL_FROM?.trim() || env.SMTP_FROM?.trim() || DEFAULT_EMAIL_FROM;
+  return { apiKey, from };
 }
 
 function isLoopbackSmtpHost(host: string): boolean {
@@ -38,7 +60,7 @@ export function resolveSmtpConfig(
   const requireTLS = !secure && port === 587 && !isLoopbackSmtpHost(host);
   const user = env.SMTP_USER?.trim() || null;
   const pass = env.SMTP_PASS?.trim() || null;
-  const from = env.SMTP_FROM?.trim() || "Gateward <noreply@gateward.dev>";
+  const from = env.SMTP_FROM?.trim() || DEFAULT_EMAIL_FROM;
 
   return {
     host,
@@ -49,6 +71,42 @@ export function resolveSmtpConfig(
     pass,
     from,
   };
+}
+
+export class ResendApiEmailTransport implements EmailTransport {
+  private readonly apiKey: string;
+  private readonly fromAddress: string;
+
+  constructor(config: ResendApiConfig) {
+    this.apiKey = config.apiKey;
+    this.fromAddress = config.from;
+  }
+
+  async send(message: EmailMessage): Promise<void> {
+    const response = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: this.fromAddress,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+      }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    });
+
+    await response.body?.cancel().catch(() => undefined);
+
+    if (!response.ok) {
+      throw new Error(
+        `Resend API email delivery failed (HTTP ${response.status}).`,
+      );
+    }
+  }
 }
 
 class SmtpEmailTransport implements EmailTransport {
@@ -83,11 +141,27 @@ let cachedTransport: EmailTransport | null = null;
 let cachedConfigKey: string | null = null;
 
 /**
- * Returns the configured provider-agnostic email transport (defaults to local SMTP/Mailpit).
+ * Returns the configured email transport: Resend HTTPS API when RESEND_API_KEY
+ * is set, falling back to provider-agnostic SMTP (e.g., Mailpit in local dev).
  */
-export function getEmailTransport(): EmailTransport {
-  const config = resolveSmtpConfig();
-  const key = `${config.host}:${config.port}:${config.secure}:${config.user ?? ""}:${config.from}`;
+export function getEmailTransport(
+  env: Record<string, string | undefined> = process.env,
+): EmailTransport {
+  const resendConfig = resolveResendApiConfig(env);
+  if (resendConfig) {
+    const apiKeyDigest = createHash("sha256")
+      .update(resendConfig.apiKey)
+      .digest("hex");
+    const key = `resend:${apiKeyDigest}:${resendConfig.from}`;
+    if (!cachedTransport || cachedConfigKey !== key) {
+      cachedTransport = new ResendApiEmailTransport(resendConfig);
+      cachedConfigKey = key;
+    }
+    return cachedTransport;
+  }
+
+  const config = resolveSmtpConfig(env);
+  const key = `smtp:${config.host}:${config.port}:${config.secure}:${config.user ?? ""}:${config.from}`;
   if (!cachedTransport || cachedConfigKey !== key) {
     cachedTransport = new SmtpEmailTransport(config);
     cachedConfigKey = key;

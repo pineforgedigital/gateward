@@ -482,7 +482,9 @@ export function validateProductionEnv(
     }
   }
 
-  // 7. SMTP / Email Delivery (Resend SMTP or production relay)
+  // 7. Outgoing Email Delivery (Resend HTTPS API or SMTP relay)
+  const resendApiKey = trimmed(env, "RESEND_API_KEY");
+  const emailFrom = trimmed(env, "EMAIL_FROM");
   const smtpHost = trimmed(env, "SMTP_HOST");
   const smtpPortRaw = trimmed(env, "SMTP_PORT");
   const smtpSecureRaw = trimmed(env, "SMTP_SECURE").toLowerCase();
@@ -490,58 +492,80 @@ export function validateProductionEnv(
   const smtpPass = trimmed(env, "SMTP_PASS");
   const smtpFrom = trimmed(env, "SMTP_FROM");
 
-  if (!smtpHost) {
-    pushError(
-      "SMTP_HOST_MISSING",
-      "SMTP_HOST",
-      "SMTP_HOST must be configured in production (e.g., smtp.resend.com).",
-    );
-  } else if (isLoopbackHost(smtpHost)) {
-    pushError(
-      "SMTP_HOST_LOOPBACK",
-      "SMTP_HOST",
-      "SMTP_HOST must not point to localhost/Mailpit in production.",
-    );
-  }
+  if (resendApiKey) {
+    if (
+      resendApiKey.length < 8 ||
+      /replace-with|changeme|placeholder/i.test(resendApiKey)
+    ) {
+      pushError(
+        "RESEND_API_KEY_INVALID",
+        "RESEND_API_KEY",
+        "RESEND_API_KEY must be a valid Resend API key (not a placeholder) in production.",
+      );
+    }
 
-  const smtpPort = smtpPortRaw ? Number.parseInt(smtpPortRaw, 10) : Number.NaN;
-  if (!smtpPortRaw || !Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
-    pushError(
-      "SMTP_PORT_INVALID",
-      "SMTP_PORT",
-      "SMTP_PORT must be set to a valid TCP port (465 or 587) in production.",
-    );
+    const resolvedFrom = emailFrom || smtpFrom;
+    if (!resolvedFrom || !resolvedFrom.includes("@")) {
+      pushError(
+        "EMAIL_FROM_INVALID",
+        "EMAIL_FROM",
+        "EMAIL_FROM (or SMTP_FROM) must be set to a valid sender address (e.g., Gateward <noreply@gateward.dev>) when RESEND_API_KEY is configured.",
+      );
+    }
   } else {
-    if (smtpPort === 465 && smtpSecureRaw !== "true") {
+    if (!smtpHost) {
       pushError(
-        "SMTP_TLS_MISMATCH",
-        "SMTP_SECURE",
-        "SMTP_SECURE must be 'true' when SMTP_PORT=465 (implicit TLS).",
+        "SMTP_HOST_MISSING",
+        "SMTP_HOST",
+        "RESEND_API_KEY or SMTP_HOST must be configured in production (e.g., smtp.resend.com).",
+      );
+    } else if (isLoopbackHost(smtpHost)) {
+      pushError(
+        "SMTP_HOST_LOOPBACK",
+        "SMTP_HOST",
+        "SMTP_HOST must not point to localhost/Mailpit in production.",
       );
     }
-    if (smtpPort === 587 && smtpSecureRaw === "true") {
+
+    const smtpPort = smtpPortRaw ? Number.parseInt(smtpPortRaw, 10) : Number.NaN;
+    if (!smtpPortRaw || !Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
       pushError(
-        "SMTP_TLS_MISMATCH",
-        "SMTP_SECURE",
-        "SMTP_SECURE must be 'false' when SMTP_PORT=587 (STARTTLS).",
+        "SMTP_PORT_INVALID",
+        "SMTP_PORT",
+        "SMTP_PORT must be set to a valid TCP port (465 or 587) in production.",
+      );
+    } else {
+      if (smtpPort === 465 && smtpSecureRaw !== "true") {
+        pushError(
+          "SMTP_TLS_MISMATCH",
+          "SMTP_SECURE",
+          "SMTP_SECURE must be 'true' when SMTP_PORT=465 (implicit TLS).",
+        );
+      }
+      if (smtpPort === 587 && smtpSecureRaw === "true") {
+        pushError(
+          "SMTP_TLS_MISMATCH",
+          "SMTP_SECURE",
+          "SMTP_SECURE must be 'false' when SMTP_PORT=587 (STARTTLS).",
+        );
+      }
+    }
+
+    if (!smtpFrom || !smtpFrom.includes("@")) {
+      pushError(
+        "SMTP_FROM_INVALID",
+        "SMTP_FROM",
+        "SMTP_FROM must be set to a valid sender address (e.g., Gateward <noreply@gateward.dev>).",
       );
     }
-  }
 
-  if (!smtpFrom || !smtpFrom.includes("@")) {
-    pushError(
-      "SMTP_FROM_INVALID",
-      "SMTP_FROM",
-      "SMTP_FROM must be set to a valid sender address (e.g., Gateward <noreply@gateward.dev>).",
-    );
-  }
-
-  if (!smtpUser || !smtpPass) {
-    pushWarning(
-      "SMTP_AUTH_UNSET",
-      "SMTP_USER",
-      "SMTP_USER or SMTP_PASS is unset; verify your SMTP relay authenticates outbound mail.",
-    );
+    if (!smtpUser || !smtpPass) {
+      pushWarning(
+        "SMTP_AUTH_UNSET",
+        "SMTP_USER",
+        "SMTP_USER or SMTP_PASS is unset; verify your SMTP relay authenticates outbound mail.",
+      );
+    }
   }
 
   // 8. Proof-of-Work Difficulty
