@@ -46,12 +46,16 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       "false",
     );
 
-    // Non-operator must never see Operator nav link and must get 404 via API/page request
-    await expect(page.getByRole("link", { name: /^Operator$/i })).toHaveCount(0);
+    // Non-operator must never see Admin Console nav link and must get 404 via API/page requests
+    await expect(
+      page.getByRole("link", { name: /^Admin Console$/i }),
+    ).toHaveCount(0);
     const nonOpApi = await page.request.get("/api/operator/overview");
     expect(nonOpApi.status()).toBe(404);
-    const nonOpPage = await page.request.get("/app/operator");
-    expect(nonOpPage.status()).toBe(404);
+    const nonOpLegacyPage = await page.request.get("/app/operator");
+    expect(nonOpLegacyPage.status()).toBe(404);
+    const nonOpAdminPage = await page.request.get("/operator");
+    expect(nonOpAdminPage.status()).toBe(404);
 
     // 2. Sender creates an encrypted transfer
     await page.goto("/app/send");
@@ -125,11 +129,25 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       await pool.end();
     }
 
+    await opPage.goto("/app");
+    await expect(
+      opPage.getByRole("link", { name: /^Admin Console$/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Legacy /app/operator redirects verified operators to standalone /operator
     await opPage.goto("/app/operator");
+    await expect(
+      opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      opPage.getByRole("link", { name: /Back to Workspace/i }),
+    ).toBeVisible();
+
+    // Navigate to Safety & Takedowns subpage for abuse triage & takedowns
+    await opPage.getByRole("link", { name: /Safety & Takedowns/i }).click();
     await expect(
       opPage.getByRole("heading", { name: /Metadata-Only Operator Console/i }),
     ).toBeVisible({ timeout: 15_000 });
-    await expect(opPage.getByRole("link", { name: /^Operator$/i })).toBeVisible();
 
     // Verify pasted #fragment secret was scrubbed before storage/display
     await expect(opPage.getByText("#[fragment-redacted]")).toBeVisible();

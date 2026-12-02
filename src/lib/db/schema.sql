@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS users (
   brand_accent_hex TEXT,                     -- Optional B2B branding (e.g., '#0F766E')
   plan_tier TEXT NOT NULL DEFAULT 'free' CHECK (plan_tier IN ('free', 'pro', 'team')),
   plan_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  plan_override_tier TEXT CHECK (plan_override_tier IS NULL OR plan_override_tier IN ('free', 'pro', 'team')),
+  plan_override_expires_at TIMESTAMPTZ,
+  plan_override_note TEXT,
+  suspended_at TIMESTAMPTZ,
+  suspended_reason TEXT,
   billing_customer_id TEXT,
   billing_subscription_id TEXT,
   vault_auto_lock_minutes INT NOT NULL DEFAULT 60 CHECK (vault_auto_lock_minutes IN (0, 15, 60)),
@@ -488,7 +493,14 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'batch.revoked',
       'compliance.pack_exported',
       'operator.report_triaged',
-      'operator.resource_takedown'
+      'operator.resource_takedown',
+      'operator.user_verified',
+      'operator.user_suspended',
+      'operator.user_unsuspended',
+      'operator.user_sessions_revoked',
+      'operator.user_plan_overridden',
+      'operator.user_deleted',
+      'operator.settings_updated'
     )
   ),
   target_id TEXT,
@@ -973,3 +985,24 @@ CREATE INDEX IF NOT EXISTS idx_abuse_reports_status_created
 
 CREATE INDEX IF NOT EXISTS idx_abuse_reports_target
   ON abuse_reports(target_kind, target_id, created_at DESC);
+
+-- 29. Operator Admin Controls (User suspension index & singleton system_settings)
+CREATE INDEX IF NOT EXISTS idx_users_suspended_at
+  ON users(suspended_at)
+  WHERE suspended_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_message TEXT,
+  signups_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  guest_uploads_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  announcement_banner TEXT,
+  announcement_level TEXT NOT NULL DEFAULT 'info' CHECK (
+    announcement_level IN ('info', 'warning', 'critical')
+  ),
+  updated_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;

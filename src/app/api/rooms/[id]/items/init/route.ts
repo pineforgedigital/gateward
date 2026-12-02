@@ -1,5 +1,6 @@
 import { CHUNK_SIZE_BYTES } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { getSystemSettings } from "@/lib/operator/settings";
 import { authorizeRoomActor } from "@/lib/rooms/auth";
 import {
   initRoomFileItemSchema,
@@ -36,6 +37,20 @@ export async function POST(
   const actor = await authorizeRoomActor(request, roomId, "transfers:write");
   if (!actor.ok) {
     return actor.response;
+  }
+
+  if (actor.role === "guest") {
+    const settings = await getSystemSettings();
+    if (settings.guestUploadsPaused) {
+      return jsonNoStore(
+        {
+          error:
+            "Guest uploads are temporarily paused. Please try again later.",
+          code: "GUEST_UPLOADS_PAUSED",
+        },
+        503,
+      );
+    }
   }
 
   let rawBody: unknown;

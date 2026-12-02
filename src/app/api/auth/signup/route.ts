@@ -3,6 +3,7 @@ import { withTransaction } from "@/lib/db";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { signupSchema } from "@/lib/auth/validation";
+import { getSystemSettings } from "@/lib/operator/settings";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -17,6 +18,18 @@ interface InsertedUserRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const settings = await getSystemSettings();
+  if (settings.signupsPaused) {
+    return jsonNoStore(
+      {
+        error:
+          "New account signups are temporarily paused. Please try again later.",
+        code: "SIGNUPS_PAUSED",
+      },
+      503,
+    );
+  }
+
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
   if (limited) return limited;
 

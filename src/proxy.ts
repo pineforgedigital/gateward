@@ -1,4 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import {
+  getSystemSettings,
+  isMaintenanceExemptPath,
+  renderMaintenanceHtml,
+} from "@/lib/operator/settings";
 import {
   CUSTOM_HOSTNAME_HEADER,
   CUSTOM_ORG_ID_HEADER,
@@ -65,6 +71,45 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     "Content-Security-Policy",
     securityHeaders["Content-Security-Policy"] ?? "",
   );
+
+  const systemSettings = await getSystemSettings();
+  if (systemSettings.maintenanceMode && !isMaintenanceExemptPath(pathname)) {
+    const isOperator = await isRequestFromVerifiedOperator(request);
+    if (!isOperator) {
+      const maintenanceMsg =
+        systemSettings.maintenanceMessage ||
+        "Gateward is undergoing scheduled maintenance. Please try again shortly.";
+
+      if (pathname.startsWith("/api/")) {
+        const res = NextResponse.json(
+          { error: maintenanceMsg, code: "MAINTENANCE_MODE" },
+          { status: 503 },
+        );
+        for (const [header, value] of Object.entries(securityHeaders)) {
+          res.headers.set(header, value);
+        }
+        res.headers.set("Cache-Control", "no-store");
+        res.headers.set("Retry-After", "300");
+        return res;
+      }
+
+      const res = new NextResponse(
+        renderMaintenanceHtml(systemSettings.maintenanceMessage, nonce),
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": "300",
+          },
+        },
+      );
+      for (const [header, value] of Object.entries(securityHeaders)) {
+        res.headers.set(header, value);
+      }
+      return res;
+    }
+  }
 
   const response = NextResponse.next({
     request: {

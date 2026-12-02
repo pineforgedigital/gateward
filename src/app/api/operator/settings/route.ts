@@ -1,0 +1,60 @@
+import { requireOperatorApiSession } from "@/lib/operator/auth";
+import { updateSystemSettingsAction } from "@/lib/operator/service";
+import { getSystemSettings } from "@/lib/operator/settings";
+import { updateSystemSettingsSchema } from "@/lib/operator/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request): Promise<Response> {
+  const auth = await requireOperatorApiSession(request);
+  if (!auth.ok) return auth.response;
+
+  const limited = await enforceUserRateLimit(
+    auth.session.user.id,
+    RATE_LIMITS.operatorAction,
+  );
+  if (limited) return limited;
+
+  const settings = await getSystemSettings();
+  return jsonNoStore({ ok: true, settings });
+}
+
+export async function PATCH(request: Request): Promise<Response> {
+  const auth = await requireOperatorApiSession(request);
+  if (!auth.ok) return auth.response;
+
+  const limited = await enforceUserRateLimit(
+    auth.session.user.id,
+    RATE_LIMITS.operatorAction,
+  );
+  if (limited) return limited;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = updateSystemSettingsSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid system settings payload.",
+      },
+      400,
+    );
+  }
+
+  const settings = await updateSystemSettingsAction({
+    input: parsed.data,
+    operatorUserId: auth.session.user.id,
+    ipHash: hashClientIp(request),
+  });
+
+  return jsonNoStore({ ok: true, settings });
+}

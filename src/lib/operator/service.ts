@@ -3,13 +3,44 @@ import type {
   AbuseReportStatus,
   AbuseTargetKind,
 } from "@/lib/abuse/validation";
+import { cancelStripeSubscription } from "@/lib/billing/stripe";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { dispatchTransferBurnedNotification } from "@/lib/email/notifications";
+import {
+  normalizePlanTier,
+  resolveEffectivePlanTier,
+  type PlanTier,
+} from "@/lib/entitlements/plans";
+import {
+  getSystemSettings,
+  invalidateSystemSettingsCache,
+  mapSystemSettingsRow,
+  type AnnouncementLevel,
+  type SystemSettings,
+} from "@/lib/operator/settings";
 import { burnAndPurgeRoom } from "@/lib/rooms/auth";
-import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
+import {
+  deleteRoomPrefixObjects,
+  deleteTransferPrefixObjects,
+} from "@/lib/storage/s3";
 import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
+
+export interface OperatorPlatformStats {
+  readonly total_users: number;
+  readonly users_by_plan: {
+    readonly free: number;
+    readonly pro: number;
+    readonly team: number;
+  };
+  readonly signups_24h: number;
+  readonly signups_7d: number;
+  readonly active_transfers: number;
+  readonly active_dropboxes: number;
+  readonly active_rooms: number;
+  readonly active_storage_bytes: number;
+}
 
 export interface OperatorOverviewData {
   readonly counts: {
@@ -22,6 +53,8 @@ export interface OperatorOverviewData {
     readonly unpurged_expired_transfers: number;
     readonly unpurged_expired_rooms: number;
   };
+  readonly platform: OperatorPlatformStats;
+  readonly settings: SystemSettings;
   readonly recent_audit: readonly OperatorAuditSummary[];
 }
 
@@ -105,61 +138,148 @@ export type ResourceMetadataLookup =
     };
 
 export async function getOperatorOverview(): Promise<OperatorOverviewData> {
-  const [reportsRes, jobsRes, transfersRes, roomsRes, auditRes] =
-    await Promise.all([
-      query<{
-        open_count: number;
-        actioned_count: number;
-        dismissed_count: number;
-      }>(
-        `SELECT
-           COUNT(*) FILTER (WHERE status = 'open')::int AS open_count,
-           COUNT(*) FILTER (WHERE status = 'actioned')::int AS actioned_count,
-           COUNT(*) FILTER (WHERE status = 'dismissed')::int AS dismissed_count
-         FROM abuse_reports`,
-      ),
-      query<{
-        dead_letter_count: number;
-        failed_count: number;
-        pending_count: number;
-      }>(
-        `SELECT
-           COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS dead_letter_count,
-           COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
-           COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count
-         FROM background_jobs`,
-      ),
-      query<{ unpurged_count: number }>(
-        `SELECT COUNT(*)::int AS unpurged_count
-         FROM transfers
-         WHERE storage_purged_at IS NULL
-           AND (status IN ('expired', 'burned') OR expires_at <= NOW())`,
-      ),
-      query<{ unpurged_count: number }>(
-        `SELECT COUNT(*)::int AS unpurged_count
-         FROM exchange_rooms
-         WHERE storage_purged_at IS NULL
-           AND (status = 'burned' OR expires_at <= NOW())`,
-      ),
-      query<{
-        id: string;
-        event_type: string;
-        target_id: string | null;
-        metadata_json: Record<string, unknown>;
-        created_at: Date;
-      }>(
-        `SELECT id, event_type, target_id, metadata_json, created_at
-         FROM governance_audit_events
-         WHERE event_type IN ('operator.report_triaged', 'operator.resource_takedown')
-         ORDER BY seq DESC
-         LIMIT 20`,
-      ),
-    ]);
+  const [
+    reportsRes,
+    jobsRes,
+    transfersRes,
+    roomsRes,
+    auditRes,
+    usersStatsRes,
+    activeCountsRes,
+    settings,
+  ] = await Promise.all([
+    query<{
+      open_count: number;
+      actioned_count: number;
+      dismissed_count: number;
+    }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'open')::int AS open_count,
+         COUNT(*) FILTER (WHERE status = 'actioned')::int AS actioned_count,
+         COUNT(*) FILTER (WHERE status = 'dismissed')::int AS dismissed_count
+       FROM abuse_reports`,
+    ),
+    query<{
+      dead_letter_count: number;
+      failed_count: number;
+      pending_count: number;
+    }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS dead_letter_count,
+         COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
+         COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count
+       FROM background_jobs`,
+    ),
+    query<{ unpurged_count: number }>(
+      `SELECT COUNT(*)::int AS unpurged_count
+       FROM transfers
+       WHERE storage_purged_at IS NULL
+         AND (status IN ('expired', 'burned') OR expires_at <= NOW())`,
+    ),
+    query<{ unpurged_count: number }>(
+      `SELECT COUNT(*)::int AS unpurged_count
+       FROM exchange_rooms
+       WHERE storage_purged_at IS NULL
+         AND (status = 'burned' OR expires_at <= NOW())`,
+    ),
+    query<{
+      id: string;
+      event_type: string;
+      target_id: string | null;
+      metadata_json: Record<string, unknown>;
+      created_at: Date;
+    }>(
+      `SELECT id, event_type, target_id, metadata_json, created_at
+       FROM governance_audit_events
+       WHERE event_type LIKE 'operator.%'
+       ORDER BY seq DESC
+       LIMIT 20`,
+    ),
+    query<{
+      total_users: number;
+      free_users: number;
+      pro_users: number;
+      team_users: number;
+      signups_24h: number;
+      signups_7d: number;
+    }>(
+      `WITH eff AS (
+         SELECT
+           created_at,
+           CASE
+             WHEN plan_override_tier IS NOT NULL
+               AND (plan_override_expires_at IS NULL OR plan_override_expires_at > NOW())
+             THEN plan_override_tier
+             ELSE plan_tier
+           END AS effective_tier
+         FROM users
+       )
+       SELECT
+         COUNT(*)::int AS total_users,
+         COUNT(*) FILTER (WHERE effective_tier = 'free')::int AS free_users,
+         COUNT(*) FILTER (WHERE effective_tier = 'pro')::int AS pro_users,
+         COUNT(*) FILTER (WHERE effective_tier = 'team')::int AS team_users,
+         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS signups_24h,
+         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS signups_7d
+       FROM eff`,
+    ),
+    query<{
+      active_transfers: number;
+      active_dropboxes: number;
+      active_rooms: number;
+      active_storage_bytes: string;
+    }>(
+      `SELECT
+         (
+           SELECT COUNT(*)::int
+           FROM transfers
+           WHERE status IN ('pending', 'active')
+             AND expires_at > NOW()
+         ) AS active_transfers,
+         (
+           SELECT COUNT(*)::int
+           FROM dropboxes
+           WHERE status = 'active'
+             AND expires_at > NOW()
+         ) AS active_dropboxes,
+         (
+           SELECT COUNT(*)::int
+           FROM exchange_rooms
+           WHERE status = 'active'
+             AND expires_at > NOW()
+         ) AS active_rooms,
+         (
+           COALESCE(
+             (
+               SELECT SUM(total_size_bytes)
+               FROM transfers
+               WHERE status IN ('pending', 'active')
+                 AND storage_purged_at IS NULL
+                 AND expires_at > NOW()
+             ),
+             0
+           ) +
+           COALESCE(
+             (
+               SELECT SUM(used_bytes)
+               FROM exchange_rooms
+               WHERE status = 'active'
+                 AND storage_purged_at IS NULL
+                 AND expires_at > NOW()
+             ),
+             0
+           )
+         )::text AS active_storage_bytes`,
+    ),
+    getSystemSettings(),
+  ]);
 
   const r = reportsRes.rows[0];
   const j = jobsRes.rows[0];
   const t = transfersRes.rows[0];
   const rm = roomsRes.rows[0];
+  const uStats = usersStatsRes.rows[0];
+  const act = activeCountsRes.rows[0];
 
   return {
     counts: {
@@ -172,6 +292,21 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
       unpurged_expired_transfers: t?.unpurged_count ?? 0,
       unpurged_expired_rooms: rm?.unpurged_count ?? 0,
     },
+    platform: {
+      total_users: uStats?.total_users ?? 0,
+      users_by_plan: {
+        free: uStats?.free_users ?? 0,
+        pro: uStats?.pro_users ?? 0,
+        team: uStats?.team_users ?? 0,
+      },
+      signups_24h: uStats?.signups_24h ?? 0,
+      signups_7d: uStats?.signups_7d ?? 0,
+      active_transfers: act?.active_transfers ?? 0,
+      active_dropboxes: act?.active_dropboxes ?? 0,
+      active_rooms: act?.active_rooms ?? 0,
+      active_storage_bytes: Number(act?.active_storage_bytes ?? 0),
+    },
+    settings,
     recent_audit: auditRes.rows.map((row) => ({
       id: row.id,
       event_type: row.event_type,
@@ -918,5 +1053,959 @@ export async function executeOperatorTakedown(params: {
     new_status: existingRoom ? "burned" : null,
     storage_purged: roomPurged,
     reports_actioned: reportsActioned,
+  };
+}
+
+export class OperatorActionError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function updateSystemSettingsAction(params: {
+  input: {
+    maintenance_mode?: boolean;
+    maintenance_message?: string | null;
+    signups_paused?: boolean;
+    guest_uploads_paused?: boolean;
+    announcement_banner?: string | null;
+    announcement_level?: AnnouncementLevel;
+  };
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<SystemSettings> {
+  const { input, operatorUserId, ipHash } = params;
+
+  const updated = await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`,
+    );
+
+    const setMaintenanceMsg = input.maintenance_message !== undefined;
+    const setAnnouncementBanner = input.announcement_banner !== undefined;
+
+    const res = await client.query<{
+      maintenance_mode: boolean;
+      maintenance_message: string | null;
+      signups_paused: boolean;
+      guest_uploads_paused: boolean;
+      announcement_banner: string | null;
+      announcement_level: string;
+      updated_by_user_id: string | null;
+      updated_at: Date;
+    }>(
+      `UPDATE system_settings
+       SET maintenance_mode = COALESCE($1, maintenance_mode),
+           maintenance_message = CASE WHEN $2::boolean THEN $3 ELSE maintenance_message END,
+           signups_paused = COALESCE($4, signups_paused),
+           guest_uploads_paused = COALESCE($5, guest_uploads_paused),
+           announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
+           announcement_level = COALESCE($8, announcement_level),
+           updated_by_user_id = $9,
+           updated_at = NOW()
+       WHERE id = 1
+       RETURNING
+         maintenance_mode,
+         maintenance_message,
+         signups_paused,
+         guest_uploads_paused,
+         announcement_banner,
+         announcement_level,
+         updated_by_user_id,
+         updated_at`,
+      [
+        input.maintenance_mode ?? null,
+        setMaintenanceMsg,
+        input.maintenance_message ?? null,
+        input.signups_paused ?? null,
+        input.guest_uploads_paused ?? null,
+        setAnnouncementBanner,
+        input.announcement_banner ?? null,
+        input.announcement_level ?? null,
+        operatorUserId,
+      ],
+    );
+
+    const mapped = mapSystemSettingsRow(res.rows[0]!);
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.settings_updated",
+      targetId: "system_settings:1",
+      metadata: {
+        maintenance_mode: mapped.maintenanceMode,
+        signups_paused: mapped.signupsPaused,
+        guest_uploads_paused: mapped.guestUploadsPaused,
+        has_announcement: Boolean(mapped.announcementBanner),
+        announcement_level: mapped.announcementLevel,
+      },
+      ipHash,
+    });
+
+    return mapped;
+  });
+
+  invalidateSystemSettingsCache();
+  return updated;
+}
+
+export interface OperatorUserSummary {
+  readonly id: string;
+  readonly email: string;
+  readonly plan_tier: PlanTier;
+  readonly effective_plan_tier: PlanTier;
+  readonly plan_override_tier: PlanTier | null;
+  readonly plan_override_expires_at: string | null;
+  readonly plan_override_note: string | null;
+  readonly billing_customer_id: string | null;
+  readonly billing_subscription_id: string | null;
+  readonly email_verified_at: string | null;
+  readonly suspended_at: string | null;
+  readonly suspended_reason: string | null;
+  readonly active_session_count: number;
+  readonly active_transfer_count: number;
+  readonly active_room_count: number;
+  readonly active_storage_bytes: number;
+  readonly created_at: string;
+}
+
+export interface OperatorUsersListResult {
+  readonly users: readonly OperatorUserSummary[];
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+interface OperatorUserQueryRow {
+  id: string;
+  email: string;
+  plan_tier: string;
+  plan_override_tier: string | null;
+  plan_override_expires_at: Date | null;
+  plan_override_note: string | null;
+  billing_customer_id: string | null;
+  billing_subscription_id: string | null;
+  email_verified_at: Date | null;
+  suspended_at: Date | null;
+  suspended_reason: string | null;
+  active_session_count: number;
+  active_transfer_count: number;
+  active_room_count: number;
+  active_storage_bytes: string;
+  created_at: Date;
+  total_count: number;
+}
+
+export async function listOperatorUsers(params: {
+  q?: string;
+  plan?: "all" | PlanTier;
+  status?: "all" | "active" | "suspended" | "unverified";
+  limit?: number;
+  offset?: number;
+}): Promise<OperatorUsersListResult> {
+  const q = params.q?.trim() ?? "";
+  const plan = params.plan ?? "all";
+  const status = params.status ?? "all";
+  const limit = Math.min(100, Math.max(1, params.limit ?? 25));
+  const offset = Math.max(0, params.offset ?? 0);
+
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+
+  if (q.length > 0) {
+    values.push(`%${q}%`);
+    const idx = values.length;
+    conditions.push(`(u.email ILIKE $${idx} OR u.id::text ILIKE $${idx})`);
+  }
+
+  if (plan !== "all") {
+    values.push(plan);
+    const idx = values.length;
+    conditions.push(
+      `(CASE
+         WHEN u.plan_override_tier IS NOT NULL
+           AND (u.plan_override_expires_at IS NULL OR u.plan_override_expires_at > NOW())
+         THEN u.plan_override_tier
+         ELSE u.plan_tier
+       END) = $${idx}`,
+    );
+  }
+
+  if (status === "active") {
+    conditions.push(`u.suspended_at IS NULL AND u.email_verified_at IS NOT NULL`);
+  } else if (status === "suspended") {
+    conditions.push(`u.suspended_at IS NOT NULL`);
+  } else if (status === "unverified") {
+    conditions.push(`u.suspended_at IS NULL AND u.email_verified_at IS NULL`);
+  }
+
+  const whereClause =
+    conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  values.push(limit, offset);
+  const limitIdx = values.length - 1;
+  const offsetIdx = values.length;
+
+  const res = await query<OperatorUserQueryRow>(
+    `SELECT
+       u.id,
+       u.email,
+       u.plan_tier,
+       u.plan_override_tier,
+       u.plan_override_expires_at,
+       u.plan_override_note,
+       u.billing_customer_id,
+       u.billing_subscription_id,
+       u.email_verified_at,
+       u.suspended_at,
+       u.suspended_reason,
+       (
+         SELECT COUNT(*)::int
+         FROM sessions s
+         WHERE s.user_id = u.id
+           AND s.expires_at > NOW()
+       ) AS active_session_count,
+       (
+         SELECT COUNT(*)::int
+         FROM transfers t
+         WHERE t.sender_id = u.id
+           AND t.status IN ('pending', 'active')
+           AND t.expires_at > NOW()
+       ) AS active_transfer_count,
+       (
+         SELECT COUNT(*)::int
+         FROM exchange_rooms er
+         WHERE er.creator_user_id = u.id
+           AND er.status = 'active'
+           AND er.expires_at > NOW()
+       ) AS active_room_count,
+       (
+         COALESCE(
+           (
+             SELECT SUM(t.total_size_bytes)
+             FROM transfers t
+             WHERE (t.sender_id = u.id OR t.recipient_id = u.id)
+               AND t.status IN ('pending', 'active')
+               AND t.storage_purged_at IS NULL
+               AND t.expires_at > NOW()
+           ),
+           0
+         ) +
+         COALESCE(
+           (
+             SELECT SUM(er.used_bytes)
+             FROM exchange_rooms er
+             WHERE er.creator_user_id = u.id
+               AND er.status = 'active'
+               AND er.storage_purged_at IS NULL
+               AND er.expires_at > NOW()
+           ),
+           0
+         )
+       )::text AS active_storage_bytes,
+       u.created_at,
+       COUNT(*) OVER()::int AS total_count
+     FROM users u
+     ${whereClause}
+     ORDER BY u.created_at DESC
+     LIMIT $${limitIdx}
+     OFFSET $${offsetIdx}`,
+    values,
+  );
+
+  const total = res.rows[0]?.total_count ?? 0;
+
+  return {
+    users: res.rows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      plan_tier: normalizePlanTier(row.plan_tier),
+      effective_plan_tier: resolveEffectivePlanTier(
+        row.plan_tier,
+        row.plan_override_tier,
+        row.plan_override_expires_at,
+      ),
+      plan_override_tier: row.plan_override_tier
+        ? normalizePlanTier(row.plan_override_tier)
+        : null,
+      plan_override_expires_at: row.plan_override_expires_at
+        ? row.plan_override_expires_at.toISOString()
+        : null,
+      plan_override_note: row.plan_override_note,
+      billing_customer_id: row.billing_customer_id,
+      billing_subscription_id: row.billing_subscription_id,
+      email_verified_at: row.email_verified_at
+        ? row.email_verified_at.toISOString()
+        : null,
+      suspended_at: row.suspended_at ? row.suspended_at.toISOString() : null,
+      suspended_reason: row.suspended_reason,
+      active_session_count: row.active_session_count,
+      active_transfer_count: row.active_transfer_count,
+      active_room_count: row.active_room_count,
+      active_storage_bytes: Number(row.active_storage_bytes ?? 0),
+      created_at: row.created_at.toISOString(),
+    })),
+    total,
+    limit,
+    offset,
+  };
+}
+
+export async function verifyOperatorUserEmail(params: {
+  targetUserId: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{ id: string; email: string; email_verified_at: string }> {
+  return withTransaction(async (client) => {
+    const res = await client.query<{
+      id: string;
+      email: string;
+      email_verified_at: Date;
+    }>(
+      `UPDATE users
+       SET email_verified_at = COALESCE(email_verified_at, NOW()),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, email, email_verified_at`,
+      [params.targetUserId],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: params.operatorUserId,
+      actorUserId: params.operatorUserId,
+      eventType: "operator.user_verified",
+      targetId: row.id,
+      metadata: { target_user_id: row.id },
+      ipHash: params.ipHash,
+    });
+
+    return {
+      id: row.id,
+      email: row.email,
+      email_verified_at: row.email_verified_at.toISOString(),
+    };
+  });
+}
+
+export async function setOperatorUserPlanOverride(params: {
+  targetUserId: string;
+  tier: PlanTier | null;
+  expiresAt: string | null;
+  note: string | null;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{
+  id: string;
+  plan_tier: PlanTier;
+  effective_plan_tier: PlanTier;
+  plan_override_tier: PlanTier | null;
+  plan_override_expires_at: string | null;
+  plan_override_note: string | null;
+}> {
+  const { targetUserId, tier, expiresAt, note, operatorUserId, ipHash } =
+    params;
+
+  return withTransaction(async (client) => {
+    const res = await client.query<{
+      id: string;
+      plan_tier: string;
+      plan_override_tier: string | null;
+      plan_override_expires_at: Date | null;
+      plan_override_note: string | null;
+    }>(
+      `UPDATE users
+       SET plan_override_tier = $2,
+           plan_override_expires_at = CASE WHEN $2::text IS NULL THEN NULL ELSE $3::timestamptz END,
+           plan_override_note = CASE WHEN $2::text IS NULL THEN NULL ELSE $4 END,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING
+         id,
+         plan_tier,
+         plan_override_tier,
+         plan_override_expires_at,
+         plan_override_note`,
+      [targetUserId, tier, expiresAt, note],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.user_plan_overridden",
+      targetId: row.id,
+      metadata: {
+        override_tier: row.plan_override_tier,
+        expires_at: row.plan_override_expires_at
+          ? row.plan_override_expires_at.toISOString()
+          : null,
+        has_note: Boolean(row.plan_override_note),
+      },
+      ipHash,
+    });
+
+    return {
+      id: row.id,
+      plan_tier: normalizePlanTier(row.plan_tier),
+      effective_plan_tier: resolveEffectivePlanTier(
+        row.plan_tier,
+        row.plan_override_tier,
+        row.plan_override_expires_at,
+      ),
+      plan_override_tier: row.plan_override_tier
+        ? normalizePlanTier(row.plan_override_tier)
+        : null,
+      plan_override_expires_at: row.plan_override_expires_at
+        ? row.plan_override_expires_at.toISOString()
+        : null,
+      plan_override_note: row.plan_override_note,
+    };
+  });
+}
+
+export async function revokeOperatorUserSessions(params: {
+  targetUserId: string;
+  currentSessionId: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{ id: string; revoked_count: number }> {
+  const { targetUserId, currentSessionId, operatorUserId, ipHash } = params;
+
+  return withTransaction(async (client) => {
+    const userRes = await client.query<{ id: string }>(
+      `SELECT id FROM users WHERE id = $1 LIMIT 1`,
+      [targetUserId],
+    );
+    if (!userRes.rows[0]) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+
+    const delRes =
+      targetUserId === operatorUserId
+        ? await client.query(
+            `DELETE FROM sessions WHERE user_id = $1 AND id <> $2`,
+            [targetUserId, currentSessionId],
+          )
+        : await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
+            targetUserId,
+          ]);
+
+    const revokedCount = delRes.rowCount ?? 0;
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.user_sessions_revoked",
+      targetId: targetUserId,
+      metadata: {
+        revoked_count: revokedCount,
+        kept_current_session: targetUserId === operatorUserId,
+      },
+      ipHash,
+    });
+
+    return { id: targetUserId, revoked_count: revokedCount };
+  });
+}
+
+export async function suspendOperatorUser(params: {
+  targetUserId: string;
+  reason: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{ id: string; suspended_at: string; suspended_reason: string }> {
+  const { targetUserId, reason, operatorUserId, ipHash } = params;
+
+  if (targetUserId === operatorUserId) {
+    throw new OperatorActionError(
+      400,
+      "Operators cannot suspend their own account.",
+    );
+  }
+
+  return withTransaction(async (client) => {
+    const res = await client.query<{
+      id: string;
+      suspended_at: Date;
+      suspended_reason: string;
+    }>(
+      `UPDATE users
+       SET suspended_at = COALESCE(suspended_at, NOW()),
+           suspended_reason = $2,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, suspended_at, suspended_reason`,
+      [targetUserId, reason],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+
+    const sessDel = await client.query(
+      `DELETE FROM sessions WHERE user_id = $1`,
+      [targetUserId],
+    );
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.user_suspended",
+      targetId: row.id,
+      metadata: {
+        reason: row.suspended_reason,
+        sessions_revoked: sessDel.rowCount ?? 0,
+      },
+      ipHash,
+    });
+
+    return {
+      id: row.id,
+      suspended_at: row.suspended_at.toISOString(),
+      suspended_reason: row.suspended_reason,
+    };
+  });
+}
+
+export async function unsuspendOperatorUser(params: {
+  targetUserId: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{ id: string; suspended_at: null }> {
+  const { targetUserId, operatorUserId, ipHash } = params;
+
+  return withTransaction(async (client) => {
+    const res = await client.query<{ id: string }>(
+      `UPDATE users
+       SET suspended_at = NULL,
+           suspended_reason = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id`,
+      [targetUserId],
+    );
+    if (!res.rows[0]) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.user_unsuspended",
+      targetId: targetUserId,
+      metadata: { target_user_id: targetUserId },
+      ipHash,
+    });
+
+    return { id: targetUserId, suspended_at: null };
+  });
+}
+
+export async function deleteOperatorUser(params: {
+  targetUserId: string;
+  confirmEmail: string;
+  reason: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{
+  ok: true;
+  deleted_user_id: string;
+  purged_transfers: number;
+  purged_rooms: number;
+  closed_dropboxes: number;
+}> {
+  const { targetUserId, confirmEmail, reason, operatorUserId, ipHash } = params;
+
+  if (targetUserId === operatorUserId) {
+    throw new OperatorActionError(
+      400,
+      "Operators cannot delete their own account.",
+    );
+  }
+
+  const userRes = await query<{
+    id: string;
+    email: string;
+    billing_subscription_id: string | null;
+  }>(
+    `SELECT id, email, billing_subscription_id
+     FROM users
+     WHERE id = $1
+     LIMIT 1`,
+    [targetUserId],
+  );
+  const targetUser = userRes.rows[0];
+  if (!targetUser) {
+    throw new OperatorActionError(404, "User not found.");
+  }
+
+  if (confirmEmail.trim().toLowerCase() !== targetUser.email.toLowerCase()) {
+    throw new OperatorActionError(
+      400,
+      "Confirmation email does not match the selected user account.",
+    );
+  }
+
+  if (targetUser.billing_subscription_id) {
+    await cancelStripeSubscription(targetUser.billing_subscription_id).catch(
+      () => undefined,
+    );
+  }
+
+  // Identify sole-owned organizations that will cascade-delete when user is removed.
+  const ownedOrgsRes = await query<{
+    id: string;
+    active_other_owner_count: number;
+  }>(
+    `SELECT
+       o.id,
+       (
+         SELECT COUNT(*)::int
+         FROM organization_members om2
+         WHERE om2.organization_id = o.id
+           AND om2.role = 'owner'
+           AND om2.status = 'active'
+           AND om2.user_id <> $1
+       ) AS active_other_owner_count
+     FROM organizations o
+     JOIN organization_members om ON om.organization_id = o.id
+     WHERE om.user_id = $1
+       AND om.role = 'owner'
+       AND om.status = 'active'`,
+    [targetUserId],
+  );
+  const soleOwnedOrgIds = ownedOrgsRes.rows
+    .filter((o) => o.active_other_owner_count === 0)
+    .map((o) => o.id);
+
+  // Gather all transfers and rooms owned personally OR owned by sole-owned orgs
+  // to purge R2/S3 objects strictly before the Postgres transaction.
+  const [transfersToPurgeRes, roomsToPurgeRes] = await Promise.all([
+    query<{ id: string; storage_org_id: string | null }>(
+      `SELECT t.id, t.storage_org_id
+       FROM transfers t
+       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+       WHERE t.storage_purged_at IS NULL
+         AND (
+           (t.sender_id = $1 AND (t.dropbox_id IS NULL OR d.organization_id IS NULL OR d.organization_id = ANY($2::uuid[])))
+           OR (t.sender_id IS NULL AND t.recipient_id = $1 AND d.owner_id = $1 AND (d.organization_id IS NULL OR d.organization_id = ANY($2::uuid[])))
+           OR (t.storage_org_id = ANY($2::uuid[]))
+           OR (d.organization_id = ANY($2::uuid[]))
+         )`,
+      [targetUserId, soleOwnedOrgIds],
+    ),
+    query<{ id: string; storage_org_id: string | null }>(
+      `SELECT id, storage_org_id
+       FROM exchange_rooms
+       WHERE storage_purged_at IS NULL
+         AND (
+           (creator_user_id = $1 AND (organization_id IS NULL OR organization_id = ANY($2::uuid[])))
+           OR organization_id = ANY($2::uuid[])
+         )`,
+      [targetUserId, soleOwnedOrgIds],
+    ),
+  ]);
+
+  for (const t of transfersToPurgeRes.rows) {
+    await deleteTransferPrefixObjects(t.id, t.storage_org_id).catch(
+      () => undefined,
+    );
+  }
+  for (const r of roomsToPurgeRes.rows) {
+    await deleteRoomPrefixObjects(r.id, r.storage_org_id).catch(
+      () => undefined,
+    );
+  }
+
+  return withTransaction(async (client) => {
+    // Reassign multi-owner org ownership and org-scoped resources before removing user.
+    const survivingOrgsRes = await client.query<{
+      id: string;
+      owner_id: string;
+    }>(
+      `SELECT o.id, o.owner_id
+       FROM organizations o
+       WHERE o.owner_id = $1
+         AND NOT (o.id = ANY($2::uuid[]))
+       FOR UPDATE OF o`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    for (const org of survivingOrgsRes.rows) {
+      const successorRes = await client.query<{ user_id: string }>(
+        `SELECT user_id
+         FROM organization_members
+         WHERE organization_id = $1
+           AND role = 'owner'
+           AND status = 'active'
+           AND user_id <> $2
+         ORDER BY created_at ASC
+         LIMIT 1`,
+        [org.id, targetUserId],
+      );
+      const successor = successorRes.rows[0];
+      if (successor) {
+        await client.query(
+          `UPDATE organizations SET owner_id = $2 WHERE id = $1`,
+          [org.id, successor.user_id],
+        );
+      }
+    }
+
+    await client.query(
+      `UPDATE dropboxes d
+       SET owner_id = o.owner_id
+       FROM organizations o
+       WHERE d.organization_id = o.id
+         AND d.owner_id = $1
+         AND d.organization_id IS NOT NULL
+         AND NOT (d.organization_id = ANY($2::uuid[]))`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    await client.query(
+      `UPDATE exchange_rooms er
+       SET creator_user_id = o.owner_id
+       FROM organizations o
+       WHERE er.organization_id = o.id
+         AND er.creator_user_id = $1
+         AND er.organization_id IS NOT NULL
+         AND NOT (er.organization_id = ANY($2::uuid[]))`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    await client.query(
+      `UPDATE matters m
+       SET creator_user_id = o.owner_id
+       FROM organizations o
+       WHERE m.organization_id = o.id
+         AND m.creator_user_id = $1
+         AND m.organization_id IS NOT NULL
+         AND NOT (m.organization_id = ANY($2::uuid[]))`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    await client.query(
+      `UPDATE request_templates rt
+       SET creator_user_id = o.owner_id
+       FROM organizations o
+       WHERE rt.organization_id = o.id
+         AND rt.creator_user_id = $1
+         AND rt.organization_id IS NOT NULL
+         AND NOT (rt.organization_id = ANY($2::uuid[]))`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    await client.query(
+      `UPDATE dispatch_batches db
+       SET creator_user_id = o.owner_id,
+           encrypted_batch_label = NULL
+       FROM organizations o
+       WHERE db.organization_id = o.id
+         AND db.creator_user_id = $1
+         AND db.organization_id IS NOT NULL
+         AND NOT (db.organization_id = ANY($2::uuid[]))`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    const closedDropboxesRes = await client.query<{ id: string }>(
+      `UPDATE dropboxes
+       SET status = 'closed',
+           listed_on_portal = FALSE,
+           reminder_email = NULL,
+           reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+       WHERE (owner_id = $1 AND (organization_id IS NULL OR organization_id = ANY($2::uuid[])))
+          OR organization_id = ANY($2::uuid[])
+       RETURNING id`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+
+    const purgedTransferIdsRes = await client.query<{ id: string }>(
+      `UPDATE transfers t
+       SET status = 'burned',
+           server_key_share = NULL,
+           encrypted_sender_label = NULL,
+           reminder_email = NULL,
+           reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW()),
+           storage_purged_at = NOW(),
+           burn_grace_until = NULL
+       WHERE (t.sender_id = $1 AND (
+         t.dropbox_id IS NULL
+         OR EXISTS (SELECT 1 FROM dropboxes d WHERE d.id = t.dropbox_id AND (d.organization_id IS NULL OR d.organization_id = ANY($2::uuid[])))
+       ))
+       OR (t.sender_id IS NULL AND t.recipient_id = $1 AND EXISTS (
+         SELECT 1 FROM dropboxes d WHERE d.id = t.dropbox_id AND d.owner_id = $1 AND (d.organization_id IS NULL OR d.organization_id = ANY($2::uuid[]))
+       ))
+       OR t.storage_org_id = ANY($2::uuid[])
+       RETURNING t.id`,
+      [targetUserId, soleOwnedOrgIds],
+    );
+    const transferIds = purgedTransferIdsRes.rows.map((r) => r.id);
+    if (transferIds.length > 0) {
+      await client.query(
+        `DELETE FROM transfer_chunks WHERE transfer_id = ANY($1::uuid[])`,
+        [transferIds],
+      );
+      await client.query(
+        `DELETE FROM transfer_otps WHERE transfer_id = ANY($1::uuid[])`,
+        [transferIds],
+      );
+      await client.query(
+        `DELETE FROM transfer_key_envelopes WHERE transfer_id = ANY($1::uuid[])`,
+        [transferIds],
+      );
+    }
+
+    const purgedRoomsRes = await client.query<{ id: string }>(
+      `UPDATE exchange_rooms
+       SET status = 'burned',
+           burned_at = COALESCE(burned_at, NOW()),
+           storage_purged_at = NOW(),
+           encrypted_room_meta = $3
+       WHERE (creator_user_id = $1 AND (organization_id IS NULL OR organization_id = ANY($2::uuid[])))
+          OR organization_id = ANY($2::uuid[])
+       RETURNING id`,
+      [targetUserId, soleOwnedOrgIds, Buffer.alloc(0)],
+    );
+
+    if (soleOwnedOrgIds.length > 0) {
+      await client.query(`DELETE FROM organizations WHERE id = ANY($1::uuid[])`, [
+        soleOwnedOrgIds,
+      ]);
+    }
+
+    await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
+      targetUserId,
+    ]);
+    await client.query(`DELETE FROM users WHERE id = $1`, [targetUserId]);
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.user_deleted",
+      targetId: targetUserId,
+      metadata: {
+        reason,
+        purged_transfers: transferIds.length,
+        purged_rooms: purgedRoomsRes.rowCount ?? 0,
+        closed_dropboxes: closedDropboxesRes.rowCount ?? 0,
+        deleted_orgs: soleOwnedOrgIds.length,
+      },
+      ipHash,
+    });
+
+    return {
+      ok: true,
+      deleted_user_id: targetUserId,
+      purged_transfers: transferIds.length,
+      purged_rooms: purgedRoomsRes.rowCount ?? 0,
+      closed_dropboxes: closedDropboxesRes.rowCount ?? 0,
+    };
+  });
+}
+
+export interface OperatorAuditLogEntry {
+  readonly id: string;
+  readonly seq: number;
+  readonly event_type: string;
+  readonly actor_user_id: string | null;
+  readonly actor_email: string | null;
+  readonly target_id: string | null;
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly ip_hash_prefix: string;
+  readonly created_at: string;
+}
+
+export async function listOperatorAuditEvents(params: {
+  eventType?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{
+  readonly events: readonly OperatorAuditLogEntry[];
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+}> {
+  const rawType = params.eventType?.trim() ?? "all";
+  const hasTypeFilter = rawType !== "" && rawType !== "all";
+  const limit = Math.min(100, Math.max(1, params.limit ?? 50));
+  const offset = Math.max(0, params.offset ?? 0);
+
+  const values: unknown[] = [];
+  let filterSql = `WHERE g.event_type LIKE 'operator.%'`;
+  if (hasTypeFilter) {
+    values.push(rawType);
+    filterSql = `WHERE g.event_type = $1`;
+  }
+
+  values.push(limit, offset);
+  const limitIdx = values.length - 1;
+  const offsetIdx = values.length;
+
+  const res = await query<{
+    id: string;
+    seq: string;
+    event_type: string;
+    actor_user_id: string | null;
+    actor_email: string | null;
+    target_id: string | null;
+    metadata_json: Record<string, unknown>;
+    ip_hash: string;
+    created_at: Date;
+    total_count: number;
+  }>(
+    `SELECT
+       g.id,
+       g.seq::text AS seq,
+       g.event_type,
+       g.actor_user_id,
+       u.email AS actor_email,
+       g.target_id,
+       g.metadata_json,
+       g.ip_hash,
+       g.created_at,
+       COUNT(*) OVER()::int AS total_count
+     FROM governance_audit_events g
+     LEFT JOIN users u ON u.id = g.actor_user_id
+     ${filterSql}
+     ORDER BY g.seq DESC
+     LIMIT $${limitIdx}
+     OFFSET $${offsetIdx}`,
+    values,
+  );
+
+  return {
+    events: res.rows.map((row) => ({
+      id: row.id,
+      seq: Number(row.seq),
+      event_type: row.event_type,
+      actor_user_id: row.actor_user_id,
+      actor_email: row.actor_email,
+      target_id: row.target_id,
+      metadata: row.metadata_json ?? {},
+      ip_hash_prefix: row.ip_hash.slice(0, 12),
+      created_at: row.created_at.toISOString(),
+    })),
+    total: res.rows[0]?.total_count ?? 0,
+    limit,
+    offset,
   };
 }

@@ -6,6 +6,7 @@ import {
   UNIFORM_DROPBOX_UNAVAILABLE_BODY,
 } from "@/lib/dropboxes/validation";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { getSystemSettings } from "@/lib/operator/settings";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
@@ -42,6 +43,18 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const settings = await getSystemSettings();
+  if (settings.guestUploadsPaused) {
+    return jsonNoStore(
+      {
+        error:
+          "Guest uploads are temporarily paused. Please try again later.",
+        code: "GUEST_UPLOADS_PAUSED",
+      },
+      503,
+    );
+  }
+
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.dropboxInit);
   if (limited) return limited;
 

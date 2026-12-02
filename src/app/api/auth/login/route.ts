@@ -14,6 +14,7 @@ interface LoginUserRow {
   password_verifier_hash: string | null;
   public_key: Buffer;
   encrypted_private_key: Buffer;
+  suspended_at: Date | null;
   created_at: Date;
 }
 
@@ -41,6 +42,7 @@ export async function POST(request: Request): Promise<Response> {
        password_verifier_hash,
        public_key,
        encrypted_private_key,
+       suspended_at,
        created_at
      FROM users
      WHERE email = $1
@@ -59,6 +61,10 @@ export async function POST(request: Request): Promise<Response> {
   );
   if (!isValid) {
     return jsonNoStore({ error: "Invalid email or password." }, 401);
+  }
+
+  if (Boolean(user.suspended_at)) {
+    return jsonNoStore({ error: "This account has been suspended." }, 403);
   }
 
   const session = await createSession(user.id, request);

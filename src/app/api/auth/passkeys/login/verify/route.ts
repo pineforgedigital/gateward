@@ -25,6 +25,7 @@ interface PasskeyLoginRow {
   email: string;
   user_public_key: Buffer;
   encrypted_private_key: Buffer;
+  suspended_at: Date | null;
   user_created_at: Date;
 }
 
@@ -66,6 +67,7 @@ export async function POST(request: Request): Promise<Response> {
        u.email,
        u.public_key AS user_public_key,
        u.encrypted_private_key,
+       u.suspended_at,
        u.created_at AS user_created_at
      FROM passkeys p
      JOIN users u ON u.id = p.user_id
@@ -103,6 +105,10 @@ export async function POST(request: Request): Promise<Response> {
 
   if (!verification.verified) {
     return jsonNoStore({ error: "Passkey authentication failed." }, 401);
+  }
+
+  if (Boolean(row.suspended_at)) {
+    return jsonNoStore({ error: "This account has been suspended." }, 403);
   }
 
   await query(

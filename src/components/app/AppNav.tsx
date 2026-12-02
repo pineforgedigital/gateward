@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CommandPaletteModal } from "@/components/app/CommandPaletteModal";
 import { SignOutButton } from "@/components/app/SignOutButton";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
 import {
   Badge,
   BuildingIcon,
@@ -32,6 +33,7 @@ import {
   UsersIcon,
 } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
+import type { AnnouncementLevel } from "@/lib/operator/settings";
 import {
   buildPreferenceCookieString,
   SIDEBAR_COOKIE_NAME,
@@ -128,8 +130,8 @@ const ALL_NAV_ITEMS: readonly NavItem[] = [
 
 const OPERATOR_NAV_ITEMS: readonly NavItem[] = [
   {
-    href: "/app/operator",
-    label: "Operator",
+    href: "/operator",
+    label: "Admin Console",
     exact: false,
     icon: (cls) => <ShieldIcon className={cls} />,
   },
@@ -227,6 +229,8 @@ interface AppShellProps {
   planTier: PlanTier;
   isOperator?: boolean;
   initialSidebar?: SidebarPreference;
+  announcementBanner?: string | null;
+  announcementLevel?: AnnouncementLevel;
   children: ReactNode;
 }
 
@@ -235,6 +239,8 @@ export function AppShell({
   planTier,
   isOperator = false,
   initialSidebar = "expanded",
+  announcementBanner = null,
+  announcementLevel = "info",
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -498,6 +504,10 @@ export function AppShell({
       {/* Main Content Area + Top Utility Bar */}
       <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div>
+          <AnnouncementBanner
+            message={announcementBanner}
+            level={announcementLevel}
+          />
           <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">

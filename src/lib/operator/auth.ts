@@ -1,4 +1,10 @@
-import { getCurrentSession, type AuthenticatedSession } from "@/lib/auth/session";
+import {
+  getCurrentSession,
+  hashSessionToken,
+  SESSION_COOKIE_NAME,
+  type AuthenticatedSession,
+} from "@/lib/auth/session";
+import { query } from "@/lib/db";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 /**
@@ -76,4 +82,44 @@ export async function requireOperatorApiSession(
   }
 
   return { ok: true, session };
+}
+
+/**
+ * Lightweight request-level check used by proxy/middleware to allow verified
+ * operators through Maintenance Mode without trusting client headers.
+ */
+export async function isRequestFromVerifiedOperator(
+  request: {
+    cookies: { get(name: string): { value: string } | undefined };
+  },
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value?.trim();
+  if (!token || !process.env.DATABASE_URL?.trim()) {
+    return false;
+  }
+
+  try {
+    const tokenHash = hashSessionToken(token);
+    const res = await query<{
+      email: string;
+      email_verified_at: Date | null;
+      suspended_at: Date | null;
+    }>(
+      `SELECT u.email, u.email_verified_at, u.suspended_at
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1
+         AND s.expires_at > NOW()
+       LIMIT 1`,
+      [tokenHash],
+    );
+    const row = res.rows[0];
+    if (!row || !row.email_verified_at || Boolean(row.suspended_at)) {
+      return false;
+    }
+    return isOperatorEmail(row.email, env);
+  } catch {
+    return false;
+  }
 }

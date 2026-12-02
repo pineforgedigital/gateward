@@ -102,6 +102,31 @@ export function normalizePlanTier(value: unknown): PlanTier {
   return isPlanTier(value) ? value : "free";
 }
 
+/**
+ * Resolves a user's effective plan tier, applying an active `plan_override_tier`
+ * when present and unexpired without modifying Stripe billing fields.
+ */
+export function resolveEffectivePlanTier(
+  planTier: unknown,
+  overrideTier?: unknown,
+  overrideExpiresAt?: Date | string | null,
+  nowMs: number = Date.now(),
+): PlanTier {
+  if (isPlanTier(overrideTier)) {
+    if (overrideExpiresAt === null || overrideExpiresAt === undefined) {
+      return overrideTier;
+    }
+    const expiresMs =
+      overrideExpiresAt instanceof Date
+        ? overrideExpiresAt.getTime()
+        : Date.parse(String(overrideExpiresAt));
+    if (Number.isFinite(expiresMs) && expiresMs > nowMs) {
+      return overrideTier;
+    }
+  }
+  return normalizePlanTier(planTier);
+}
+
 export function getPlanLimits(tier: PlanTier): PlanLimits {
   return PLAN_CATALOG[tier];
 }

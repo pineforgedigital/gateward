@@ -1,6 +1,9 @@
 import { isStripeConfigured, StripeBillingProvider } from "@/lib/billing/stripe";
 import { query } from "@/lib/db";
-import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+import {
+  resolveEffectivePlanTier,
+  type PlanTier,
+} from "@/lib/entitlements/plans";
 
 export interface BillingSubscriptionStatus {
   readonly planTier: PlanTier;
@@ -49,6 +52,8 @@ export function isDevBillingSimulatorEnabled(
 
 interface UserBillingRow {
   plan_tier: string;
+  plan_override_tier: string | null;
+  plan_override_expires_at: Date | null;
   plan_updated_at: Date;
   billing_customer_id: string | null;
   billing_subscription_id: string | null;
@@ -62,7 +67,7 @@ class LocalDevBillingProvider implements BillingProvider {
     userId: string,
   ): Promise<BillingSubscriptionStatus> {
     const res = await query<UserBillingRow>(
-      `SELECT plan_tier, plan_updated_at, billing_customer_id, billing_subscription_id
+      `SELECT plan_tier, plan_override_tier, plan_override_expires_at, plan_updated_at, billing_customer_id, billing_subscription_id
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -75,7 +80,11 @@ class LocalDevBillingProvider implements BillingProvider {
     }
 
     return {
-      planTier: normalizePlanTier(row.plan_tier),
+      planTier: resolveEffectivePlanTier(
+        row.plan_tier,
+        row.plan_override_tier,
+        row.plan_override_expires_at,
+      ),
       planUpdatedAt: row.plan_updated_at.toISOString(),
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,
@@ -115,7 +124,7 @@ class LocalDevBillingProvider implements BillingProvider {
            plan_updated_at = NOW(),
            updated_at = NOW()
        WHERE id = $1
-       RETURNING plan_tier, plan_updated_at, billing_customer_id, billing_subscription_id`,
+       RETURNING plan_tier, plan_override_tier, plan_override_expires_at, plan_updated_at, billing_customer_id, billing_subscription_id`,
       [userId, targetTier],
     );
 
@@ -125,7 +134,11 @@ class LocalDevBillingProvider implements BillingProvider {
     }
 
     return {
-      planTier: normalizePlanTier(row.plan_tier),
+      planTier: resolveEffectivePlanTier(
+        row.plan_tier,
+        row.plan_override_tier,
+        row.plan_override_expires_at,
+      ),
       planUpdatedAt: row.plan_updated_at.toISOString(),
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,

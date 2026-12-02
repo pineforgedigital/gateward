@@ -49,6 +49,13 @@ export const GOVERNANCE_EVENT_TYPES = [
   "compliance.pack_exported",
   "operator.report_triaged",
   "operator.resource_takedown",
+  "operator.user_verified",
+  "operator.user_suspended",
+  "operator.user_unsuspended",
+  "operator.user_sessions_revoked",
+  "operator.user_plan_overridden",
+  "operator.user_deleted",
+  "operator.settings_updated",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

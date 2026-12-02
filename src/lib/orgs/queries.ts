@@ -1,5 +1,9 @@
 import { query } from "@/lib/db";
-import { getPlanLimits, normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+import {
+  getPlanLimits,
+  resolveEffectivePlanTier,
+  type PlanTier,
+} from "@/lib/entitlements/plans";
 import type {
   ActiveOrgOption,
   OrganizationSummary,
@@ -16,6 +20,8 @@ interface OrgRow {
   slug: string;
   owner_id: string;
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   my_role: OrgRole;
   brand_logo_url: string | null;
   brand_accent_hex: string | null;
@@ -53,6 +59,8 @@ interface ActiveOrgRow {
   slug: string;
   role: OrgRole;
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   active_member_count: number;
 }
 
@@ -76,6 +84,8 @@ export async function loadUserOrganizationsWorkspace(
          o.slug,
          o.owner_id,
          owner_u.plan_tier AS owner_plan_tier,
+         owner_u.plan_override_tier AS owner_plan_override_tier,
+         owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
          om.role AS my_role,
          o.brand_logo_url,
          o.brand_accent_hex,
@@ -151,7 +161,11 @@ export async function loadUserOrganizationsWorkspace(
 
   const organizations: OrganizationSummary[] = orgsRes.rows.map((row) => {
     const members = membersByOrg.get(row.id) ?? [];
-    const ownerPlanTier: PlanTier = normalizePlanTier(row.owner_plan_tier);
+    const ownerPlanTier: PlanTier = resolveEffectivePlanTier(
+      row.owner_plan_tier,
+      row.owner_plan_override_tier,
+      row.owner_plan_override_expires_at,
+    );
     const seatAllowance = getPlanLimits(ownerPlanTier).teamSeatAllowance;
     const usedSeats = members.filter(
       (m) => m.status === "active" || m.status === "pending",
@@ -215,6 +229,8 @@ export async function loadUserActiveOrganizations(
        o.slug,
        om.role,
        owner_u.plan_tier AS owner_plan_tier,
+       owner_u.plan_override_tier AS owner_plan_override_tier,
+       owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
        (
          SELECT COUNT(*)::int
          FROM organization_members m2
@@ -236,6 +252,10 @@ export async function loadUserActiveOrganizations(
     slug: row.slug,
     role: row.role,
     activeMemberCount: row.active_member_count,
-    ownerPlanTier: normalizePlanTier(row.owner_plan_tier),
+    ownerPlanTier: resolveEffectivePlanTier(
+      row.owner_plan_tier,
+      row.owner_plan_override_tier,
+      row.owner_plan_override_expires_at,
+    ),
   }));
 }

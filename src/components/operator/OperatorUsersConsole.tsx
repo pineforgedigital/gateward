@@ -1,0 +1,930 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Modal,
+  SectionHeader,
+  Select,
+  Textarea,
+  useToast,
+} from "@/components/ui";
+import type { PlanTier } from "@/lib/entitlements/plans";
+import { formatBytes, formatShortTimestamp } from "@/lib/operator/format";
+import type {
+  OperatorUserSummary,
+  OperatorUsersListResult,
+} from "@/lib/operator/service";
+
+interface OperatorUsersConsoleProps {
+  currentOperatorId: string;
+  initialData: OperatorUsersListResult;
+}
+
+type PlanFilter = "all" | PlanTier;
+type StatusFilter = "all" | "active" | "suspended" | "unverified";
+
+function toDatetimeLocalValue(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatPlanLabel(tier: PlanTier): string {
+  if (tier === "pro") return "Pro";
+  if (tier === "team") return "Team";
+  return "Free";
+}
+
+export function OperatorUsersConsole({
+  currentOperatorId,
+  initialData,
+}: OperatorUsersConsoleProps) {
+  const toast = useToast();
+  const [data, setData] = useState<OperatorUsersListResult>(initialData);
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [planFilter, setPlanFilter] = useState<PlanFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [loading, setLoading] = useState(false);
+  const [rowBusyId, setRowBusyId] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  // Plan Override Modal state
+  const [overrideUser, setOverrideUser] = useState<OperatorUserSummary | null>(
+    null,
+  );
+  const [overrideTier, setOverrideTier] = useState<"" | PlanTier>("");
+  const [overrideExpiresLocal, setOverrideExpiresLocal] = useState("");
+  const [overrideNote, setOverrideNote] = useState("");
+  const [overrideBusy, setOverrideBusy] = useState(false);
+  const [overrideError, setOverrideError] = useState<string | null>(null);
+
+  // Suspend Modal state
+  const [suspendUser, setSuspendUser] = useState<OperatorUserSummary | null>(
+    null,
+  );
+  const [suspendReason, setSuspendReason] = useState("");
+  const [suspendBusy, setSuspendBusy] = useState(false);
+  const [suspendError, setSuspendError] = useState<string | null>(null);
+
+  // Delete Modal state
+  const [deleteUser, setDeleteUser] = useState<OperatorUserSummary | null>(
+    null,
+  );
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function fetchUsers(params: {
+    q: string;
+    plan: PlanFilter;
+    status: StatusFilter;
+    offset: number;
+  }) {
+    setLoading(true);
+    setErrorBanner(null);
+    try {
+      const qs = new URLSearchParams();
+      if (params.q.trim()) qs.set("q", params.q.trim());
+      qs.set("plan", params.plan);
+      qs.set("status", params.status);
+      qs.set("limit", String(data.limit));
+      qs.set("offset", String(params.offset));
+
+      const res = await fetch(`/api/operator/users?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      const payload = (await res.json().catch(() => null)) as
+        | (OperatorUsersListResult & { ok?: boolean; error?: string })
+        | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to load users.");
+      }
+
+      setData({
+        users: payload.users,
+        total: payload.total,
+        limit: payload.limit,
+        offset: payload.offset,
+      });
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Failed to fetch user directory.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function refreshCurrentPage() {
+    await fetchUsers({
+      q: appliedSearch,
+      plan: planFilter,
+      status: statusFilter,
+      offset: data.offset,
+    });
+  }
+
+  async function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const nextQ = searchInput.trim();
+    setAppliedSearch(nextQ);
+    await fetchUsers({
+      q: nextQ,
+      plan: planFilter,
+      status: statusFilter,
+      offset: 0,
+    });
+  }
+
+  async function handlePlanChange(nextPlan: PlanFilter) {
+    setPlanFilter(nextPlan);
+    await fetchUsers({
+      q: appliedSearch,
+      plan: nextPlan,
+      status: statusFilter,
+      offset: 0,
+    });
+  }
+
+  async function handleStatusChange(nextStatus: StatusFilter) {
+    setStatusFilter(nextStatus);
+    await fetchUsers({
+      q: appliedSearch,
+      plan: planFilter,
+      status: nextStatus,
+      offset: 0,
+    });
+  }
+
+  async function handleVerifyEmail(user: OperatorUserSummary) {
+    setRowBusyId(user.id);
+    setErrorBanner(null);
+    try {
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(user.id)}/verify-email`,
+        { method: "POST" },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to verify email.");
+      }
+      toast.success("Email marked verified", user.email);
+      await refreshCurrentPage();
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Unable to verify email.",
+      );
+    } finally {
+      setRowBusyId(null);
+    }
+  }
+
+  async function handleRevokeSessions(user: OperatorUserSummary) {
+    setRowBusyId(user.id);
+    setErrorBanner(null);
+    try {
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(user.id)}/revoke-sessions`,
+        { method: "POST" },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        revoked_count?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to revoke sessions.");
+      }
+      toast.success(
+        "Sessions revoked",
+        `Revoked ${payload.revoked_count ?? 0} active session(s) for ${user.email}.`,
+      );
+      await refreshCurrentPage();
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Unable to revoke sessions.",
+      );
+    } finally {
+      setRowBusyId(null);
+    }
+  }
+
+  async function handleUnsuspend(user: OperatorUserSummary) {
+    setRowBusyId(user.id);
+    setErrorBanner(null);
+    try {
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(user.id)}/unsuspend`,
+        { method: "POST" },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to unsuspend user.");
+      }
+      toast.success("User unsuspended", user.email);
+      await refreshCurrentPage();
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Unable to unsuspend user.",
+      );
+    } finally {
+      setRowBusyId(null);
+    }
+  }
+
+  function openOverrideModal(user: OperatorUserSummary) {
+    setOverrideUser(user);
+    setOverrideTier(user.plan_override_tier ?? "");
+    setOverrideExpiresLocal(
+      toDatetimeLocalValue(user.plan_override_expires_at),
+    );
+    setOverrideNote(user.plan_override_note ?? "");
+    setOverrideError(null);
+  }
+
+  async function handleSubmitOverride(e: React.FormEvent) {
+    e.preventDefault();
+    if (!overrideUser) return;
+    setOverrideBusy(true);
+    setOverrideError(null);
+    try {
+      let expiresIso: string | null = null;
+      if (overrideTier && overrideExpiresLocal.trim().length > 0) {
+        const parsed = new Date(overrideExpiresLocal);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new Error("Invalid expiration date.");
+        }
+        expiresIso = parsed.toISOString();
+      }
+
+      const body =
+        overrideTier === ""
+          ? { tier: null, expires_at: null, note: null }
+          : {
+              tier: overrideTier,
+              expires_at: expiresIso,
+              note: overrideNote.trim() || null,
+            };
+
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(overrideUser.id)}/plan-override`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to update plan override.");
+      }
+
+      toast.success(
+        overrideTier === "" ? "Plan override cleared" : "Plan override saved",
+        overrideUser.email,
+      );
+      setOverrideUser(null);
+      await refreshCurrentPage();
+    } catch (err) {
+      setOverrideError(
+        err instanceof Error ? err.message : "Failed to save plan override.",
+      );
+    } finally {
+      setOverrideBusy(false);
+    }
+  }
+
+  function openSuspendModal(user: OperatorUserSummary) {
+    setSuspendUser(user);
+    setSuspendReason("");
+    setSuspendError(null);
+  }
+
+  async function handleSubmitSuspend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!suspendUser) return;
+    setSuspendBusy(true);
+    setSuspendError(null);
+    try {
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(suspendUser.id)}/suspend`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: suspendReason.trim() }),
+        },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to suspend account.");
+      }
+
+      toast.success(
+        "Account suspended",
+        `${suspendUser.email} sessions revoked and blocked from login.`,
+      );
+      setSuspendUser(null);
+      await refreshCurrentPage();
+    } catch (err) {
+      setSuspendError(
+        err instanceof Error ? err.message : "Failed to suspend account.",
+      );
+    } finally {
+      setSuspendBusy(false);
+    }
+  }
+
+  function openDeleteModal(user: OperatorUserSummary) {
+    setDeleteUser(user);
+    setDeleteConfirmEmail("");
+    setDeleteReason("");
+    setDeleteError(null);
+  }
+
+  async function handleSubmitDelete(e: React.FormEvent) {
+    e.preventDefault();
+    if (!deleteUser) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(deleteUser.id)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            confirmEmail: deleteConfirmEmail.trim(),
+            reason: deleteReason.trim(),
+          }),
+        },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        purged_transfers?: number;
+        purged_rooms?: number;
+        closed_dropboxes?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to delete user.");
+      }
+
+      toast.success(
+        "User deleted & storage purged",
+        `Removed ${deleteUser.email} (${payload.purged_transfers ?? 0} transfers, ${payload.purged_rooms ?? 0} rooms, ${payload.closed_dropboxes ?? 0} file requests).`,
+      );
+      setDeleteUser(null);
+      await fetchUsers({
+        q: appliedSearch,
+        plan: planFilter,
+        status: statusFilter,
+        offset:
+          data.users.length <= 1 && data.offset > 0
+            ? Math.max(0, data.offset - data.limit)
+            : data.offset,
+      });
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to delete account.",
+      );
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  const pageStart = data.total === 0 ? 0 : data.offset + 1;
+  const pageEnd = Math.min(data.offset + data.users.length, data.total);
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader
+        as="h1"
+        eyebrow="Gateward Admin"
+        title="Users & Billing Controls"
+        description="Search accounts by email or UUID, resolve verification or session lockouts, apply non-destructive plan overrides, or suspend abusive accounts without accessing encrypted user data."
+      />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>User directory</CardTitle>
+          <CardDescription>
+            Displaying metadata only: email, plan tier, verification/suspension
+            status, Stripe customer IDs, and aggregate active counts.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {errorBanner && (
+            <AlertBanner variant="danger" title="User action error">
+              <p>{errorBanner}</p>
+            </AlertBanner>
+          )}
+
+          {/* Filters */}
+          <form
+            onSubmit={handleSearchSubmit}
+            className="grid gap-3 md:grid-cols-12 md:items-end"
+          >
+            <div className="md:col-span-5">
+              <Input
+                id="operator-user-search"
+                label="Search email or user ID"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="alice@example.com or UUID..."
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Select
+                id="operator-user-plan-filter"
+                label="Effective plan"
+                value={planFilter}
+                onChange={(e) =>
+                  void handlePlanChange(e.target.value as PlanFilter)
+                }
+              >
+                <option value="all">All plans</option>
+                <option value="free">Free</option>
+                <option value="pro">Pro</option>
+                <option value="team">Team</option>
+              </Select>
+            </div>
+            <div className="md:col-span-2">
+              <Select
+                id="operator-user-status-filter"
+                label="Status"
+                value={statusFilter}
+                onChange={(e) =>
+                  void handleStatusChange(e.target.value as StatusFilter)
+                }
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="unverified">Unverified</option>
+                <option value="suspended">Suspended</option>
+              </Select>
+            </div>
+            <div className="flex gap-2 md:col-span-2">
+              <Button
+                type="submit"
+                size="sm"
+                loading={loading}
+                className="w-full justify-center"
+              >
+                Search
+              </Button>
+            </div>
+          </form>
+
+          {/* User Table */}
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="min-w-full divide-y divide-border text-left text-xs">
+              <thead className="bg-elevated/60 text-muted">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Account</th>
+                  <th className="px-4 py-3 font-medium">Plan & override</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Active usage</th>
+                  <th className="px-4 py-3 font-medium">Stripe IDs</th>
+                  <th className="px-4 py-3 font-medium">Created</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-surface">
+                {data.users.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-8 text-center text-sm text-muted"
+                    >
+                      No users match the current search or filter criteria.
+                    </td>
+                  </tr>
+                ) : (
+                  data.users.map((user) => {
+                    const isSelf = user.id === currentOperatorId;
+                    const busy = rowBusyId === user.id || loading;
+                    return (
+                      <tr key={user.id} className="align-top">
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-fg">
+                              {user.email}
+                            </span>
+                            {isSelf && <Badge variant="accent">You</Badge>}
+                          </div>
+                          <p className="mt-0.5 font-mono text-muted">
+                            {user.id}
+                          </p>
+                        </td>
+
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant={
+                                user.effective_plan_tier === "team"
+                                  ? "accent"
+                                  : user.effective_plan_tier === "pro"
+                                    ? "info"
+                                    : "neutral"
+                              }
+                            >
+                              {formatPlanLabel(user.effective_plan_tier)}
+                            </Badge>
+                            {user.plan_override_tier && (
+                              <Badge variant="warning">Override</Badge>
+                            )}
+                          </div>
+                          {user.plan_override_tier && (
+                            <p className="mt-1 text-muted">
+                              Base: {formatPlanLabel(user.plan_tier)} · Until:{" "}
+                              {user.plan_override_expires_at
+                                ? formatShortTimestamp(
+                                    user.plan_override_expires_at,
+                                  )
+                                : "No expiry"}
+                            </p>
+                          )}
+                          {user.plan_override_note && (
+                            <p className="mt-0.5 max-w-xs truncate text-muted">
+                              Note: {user.plan_override_note}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3">
+                          {user.suspended_at ? (
+                            <div className="space-y-1">
+                              <Badge variant="danger">Suspended</Badge>
+                              {user.suspended_reason && (
+                                <p className="max-w-xs text-danger-fg">
+                                  {user.suspended_reason}
+                                </p>
+                              )}
+                            </div>
+                          ) : !user.email_verified_at ? (
+                            <Badge variant="warning">Unverified</Badge>
+                          ) : (
+                            <Badge variant="success">Active</Badge>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3 text-fg-secondary">
+                          <p className="font-medium text-fg">
+                            {formatBytes(user.active_storage_bytes)}
+                          </p>
+                          <p className="mt-0.5 text-muted">
+                            {user.active_transfer_count} links ·{" "}
+                            {user.active_room_count} rooms ·{" "}
+                            {user.active_session_count} sessions
+                          </p>
+                        </td>
+
+                        <td className="px-4 py-3 font-mono text-muted">
+                          <p>{user.billing_customer_id ?? "—"}</p>
+                          {user.billing_subscription_id && (
+                            <p className="mt-0.5">
+                              {user.billing_subscription_id}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3 whitespace-nowrap text-muted">
+                          {formatShortTimestamp(user.created_at)}
+                        </td>
+
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {!user.email_verified_at && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                loading={rowBusyId === user.id}
+                                onClick={() => void handleVerifyEmail(user)}
+                              >
+                                Verify Email
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => openOverrideModal(user)}
+                            >
+                              Override Plan
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy || user.active_session_count === 0}
+                              onClick={() => void handleRevokeSessions(user)}
+                            >
+                              Revoke Sessions
+                            </Button>
+                            {user.suspended_at ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy || isSelf}
+                                onClick={() => void handleUnsuspend(user)}
+                              >
+                                Unsuspend
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                disabled={busy || isSelf}
+                                onClick={() => openSuspendModal(user)}
+                              >
+                                Suspend
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={busy || isSelf}
+                              onClick={() => openDeleteModal(user)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-muted">
+            <span>
+              Showing {pageStart}–{pageEnd} of {data.total} users
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loading || data.offset <= 0}
+                onClick={() =>
+                  void fetchUsers({
+                    q: appliedSearch,
+                    plan: planFilter,
+                    status: statusFilter,
+                    offset: Math.max(0, data.offset - data.limit),
+                  })
+                }
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loading || data.offset + data.limit >= data.total}
+                onClick={() =>
+                  void fetchUsers({
+                    q: appliedSearch,
+                    plan: planFilter,
+                    status: statusFilter,
+                    offset: data.offset + data.limit,
+                  })
+                }
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Plan Override Modal */}
+      <Modal
+        isOpen={Boolean(overrideUser)}
+        onClose={() => {
+          if (!overrideBusy) setOverrideUser(null);
+        }}
+        title="Override effective plan tier"
+        description={
+          overrideUser
+            ? `Comp or override ${overrideUser.email} without mutating Stripe billing records.`
+            : undefined
+        }
+        preventClose={overrideBusy}
+      >
+        <form onSubmit={handleSubmitOverride} className="space-y-4">
+          {overrideError && (
+            <AlertBanner variant="danger" title="Override failed">
+              <p>{overrideError}</p>
+            </AlertBanner>
+          )}
+          <Select
+            id="plan-override-tier"
+            label="Override tier"
+            value={overrideTier}
+            onChange={(e) => setOverrideTier(e.target.value as "" | PlanTier)}
+          >
+            <option value="">None (use Stripe / base plan)</option>
+            <option value="free">Free</option>
+            <option value="pro">Pro</option>
+            <option value="team">Team</option>
+          </Select>
+
+          {overrideTier !== "" && (
+            <>
+              <Input
+                id="plan-override-expires"
+                type="datetime-local"
+                label="Expiration (optional)"
+                hint="Leave blank for a non-expiring override."
+                value={overrideExpiresLocal}
+                onChange={(e) => setOverrideExpiresLocal(e.target.value)}
+              />
+              <Input
+                id="plan-override-note"
+                label="Operator note (optional)"
+                maxLength={240}
+                value={overrideNote}
+                onChange={(e) => setOverrideNote(e.target.value)}
+                placeholder="e.g. Support escalation comp, 30 days"
+              />
+            </>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={overrideBusy}
+              onClick={() => setOverrideUser(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" loading={overrideBusy}>
+              {overrideTier === "" ? "Clear override" : "Save override"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Suspend User Modal */}
+      <Modal
+        isOpen={Boolean(suspendUser)}
+        onClose={() => {
+          if (!suspendBusy) setSuspendUser(null);
+        }}
+        title="Suspend account"
+        description={
+          suspendUser
+            ? `Suspending ${suspendUser.email} revokes all active sessions immediately and blocks password and passkey sign-in.`
+            : undefined
+        }
+        preventClose={suspendBusy}
+      >
+        <form onSubmit={handleSubmitSuspend} className="space-y-4">
+          {suspendError && (
+            <AlertBanner variant="danger" title="Suspension failed">
+              <p>{suspendError}</p>
+            </AlertBanner>
+          )}
+          <Textarea
+            id="suspend-reason-input"
+            label="Suspension reason"
+            required
+            minLength={3}
+            maxLength={400}
+            rows={3}
+            value={suspendReason}
+            onChange={(e) => setSuspendReason(e.target.value)}
+            placeholder="Describe why this account is being suspended (logged to governance audit trail)..."
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={suspendBusy}
+              onClick={() => setSuspendUser(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              loading={suspendBusy}
+            >
+              Suspend account
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete User Modal */}
+      <Modal
+        isOpen={Boolean(deleteUser)}
+        onClose={() => {
+          if (!deleteBusy) setDeleteUser(null);
+        }}
+        title="Permanently delete user & purge ciphertext"
+        description={
+          deleteUser
+            ? `This permanently deletes ${deleteUser.email}, destroys all active transfers, Client Rooms, and File Requests, and purges stored ciphertexts from object storage.`
+            : undefined
+        }
+        preventClose={deleteBusy}
+      >
+        <form onSubmit={handleSubmitDelete} className="space-y-4">
+          {deleteError && (
+            <AlertBanner variant="danger" title="Deletion failed">
+              <p>{deleteError}</p>
+            </AlertBanner>
+          )}
+          <Input
+            id="delete-confirm-email"
+            label={
+              deleteUser
+                ? `Type ${deleteUser.email} to confirm`
+                : "Confirm email"
+            }
+            required
+            value={deleteConfirmEmail}
+            onChange={(e) => setDeleteConfirmEmail(e.target.value)}
+            placeholder={deleteUser?.email ?? ""}
+          />
+          <Textarea
+            id="delete-reason-input"
+            label="Audit reason"
+            required
+            minLength={3}
+            maxLength={400}
+            rows={2}
+            value={deleteReason}
+            onChange={(e) => setDeleteReason(e.target.value)}
+            placeholder="e.g. Verified account deletion request or confirmed abuse takedown"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={deleteBusy}
+              onClick={() => setDeleteUser(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              loading={deleteBusy}
+              disabled={
+                !deleteUser ||
+                deleteConfirmEmail.trim().toLowerCase() !==
+                  deleteUser.email.toLowerCase() ||
+                deleteReason.trim().length < 3
+              }
+            >
+              Delete account
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

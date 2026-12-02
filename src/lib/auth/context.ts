@@ -7,7 +7,7 @@ import {
 import { type AuthenticatedUser, getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
-import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
   enforceApiKeyRateLimit,
   RATE_LIMITS,
@@ -36,6 +36,9 @@ interface ApiKeyLookupRow {
   email: string;
   public_key: Buffer;
   plan_tier: string;
+  plan_override_tier: string | null;
+  plan_override_expires_at: Date | null;
+  suspended_at: Date | null;
   email_verified_at: Date | null;
   user_created_at: Date;
 }
@@ -79,6 +82,9 @@ export async function resolveAuthContext(
          u.email,
          u.public_key,
          u.plan_tier,
+         u.plan_override_tier,
+         u.plan_override_expires_at,
+         u.suspended_at,
          u.email_verified_at,
          u.created_at AS user_created_at
        FROM api_keys ak
@@ -91,7 +97,7 @@ export async function resolveAuthContext(
     );
 
     const row = result.rows[0];
-    if (!row) {
+    if (!row || Boolean(row.suspended_at)) {
       return {
         ok: false,
         response: jsonNoStore({ error: "Invalid or revoked API key." }, 401),
@@ -151,7 +157,11 @@ export async function resolveAuthContext(
           id: row.user_id,
           email: row.email,
           publicKeyBase64Url: encodeBase64Url(new Uint8Array(row.public_key)),
-          planTier: normalizePlanTier(row.plan_tier),
+          planTier: resolveEffectivePlanTier(
+            row.plan_tier,
+            row.plan_override_tier,
+            row.plan_override_expires_at,
+          ),
           emailVerifiedAt: row.email_verified_at
             ? row.email_verified_at.toISOString()
             : null,

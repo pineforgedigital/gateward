@@ -10,6 +10,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { isVerifiedOperatorSession } from "@/lib/operator/auth";
+import { getSystemSettings } from "@/lib/operator/settings";
 import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const [cookieStore, keyRes, prfRes, keyVersionsRes] = await Promise.all([
+  const [cookieStore, keyRes, prfRes, keyVersionsRes, systemSettings] = await Promise.all([
     cookies(),
     query<UserVaultKeyRow>(
       `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes
@@ -73,6 +74,7 @@ export default async function AuthenticatedAppLayout({
        ORDER BY version DESC`,
       [session.user.id],
     ),
+    getSystemSettings(),
   ]);
 
   const initialSidebar = parseSidebarPreference(
@@ -134,6 +136,8 @@ export default async function AuthenticatedAppLayout({
         planTier={session.user.planTier}
         isOperator={isVerifiedOperatorSession(session)}
         initialSidebar={initialSidebar}
+        announcementBanner={systemSettings.announcementBanner}
+        announcementLevel={systemSettings.announcementLevel}
       >
         {children}
       </AppShell>

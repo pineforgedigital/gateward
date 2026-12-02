@@ -1,0 +1,556 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Modal,
+  SectionHeader,
+  Select,
+  Switch,
+  Textarea,
+  useToast,
+} from "@/components/ui";
+import { formatBytes, formatShortTimestamp } from "@/lib/operator/format";
+import type { OperatorOverviewData } from "@/lib/operator/service";
+import type {
+  AnnouncementLevel,
+  SystemSettings,
+} from "@/lib/operator/settings";
+
+interface OperatorOverviewConsoleProps {
+  initialOverview: OperatorOverviewData;
+}
+
+export function OperatorOverviewConsole({
+  initialOverview,
+}: OperatorOverviewConsoleProps) {
+  const toast = useToast();
+  const [overview, setOverview] =
+    useState<OperatorOverviewData>(initialOverview);
+  const [settings, setSettings] = useState<SystemSettings>(
+    initialOverview.settings,
+  );
+  const [maintenanceMessageDraft, setMaintenanceMessageDraft] = useState(
+    initialOverview.settings.maintenanceMessage ?? "",
+  );
+  const [announcementDraft, setAnnouncementDraft] = useState(
+    initialOverview.settings.announcementBanner ?? "",
+  );
+  const [announcementLevelDraft, setAnnouncementLevelDraft] =
+    useState<AnnouncementLevel>(initialOverview.settings.announcementLevel);
+
+  const [savingControl, setSavingControl] = useState<string | null>(null);
+  const [controlError, setControlError] = useState<string | null>(null);
+  const [confirmMaintenanceOpen, setConfirmMaintenanceOpen] = useState(false);
+
+  async function refreshOverview() {
+    const res = await fetch("/api/operator/overview", { cache: "no-store" });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      overview?: OperatorOverviewData;
+    } | null;
+    if (res.ok && data?.ok && data.overview) {
+      setOverview(data.overview);
+      setSettings(data.overview.settings);
+    }
+  }
+
+  async function patchSettings(
+    key: string,
+    payload: {
+      maintenance_mode?: boolean;
+      maintenance_message?: string | null;
+      signups_paused?: boolean;
+      guest_uploads_paused?: boolean;
+      announcement_banner?: string | null;
+      announcement_level?: AnnouncementLevel;
+    },
+    successTitle: string,
+  ): Promise<boolean> {
+    setSavingControl(key);
+    setControlError(null);
+    try {
+      const res = await fetch("/api/operator/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        settings?: SystemSettings;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok || !data.settings) {
+        throw new Error(data?.error ?? "Unable to update site settings.");
+      }
+
+      setSettings(data.settings);
+      setMaintenanceMessageDraft(data.settings.maintenanceMessage ?? "");
+      setAnnouncementDraft(data.settings.announcementBanner ?? "");
+      setAnnouncementLevelDraft(data.settings.announcementLevel);
+      toast.success(successTitle, "Site settings updated and audited.");
+      await refreshOverview();
+      return true;
+    } catch (err) {
+      setControlError(
+        err instanceof Error ? err.message : "Failed to update site settings.",
+      );
+      return false;
+    } finally {
+      setSavingControl(null);
+    }
+  }
+
+  async function handleMaintenanceToggle(next: boolean) {
+    if (next) {
+      setConfirmMaintenanceOpen(true);
+      return;
+    }
+    await patchSettings(
+      "maintenance_mode",
+      { maintenance_mode: false },
+      "Maintenance mode disabled",
+    );
+  }
+
+  async function handleConfirmEnableMaintenance() {
+    const trimmed = maintenanceMessageDraft.trim();
+    const ok = await patchSettings(
+      "maintenance_mode",
+      {
+        maintenance_mode: true,
+        maintenance_message: trimmed.length > 0 ? trimmed : null,
+      },
+      "Maintenance mode enabled",
+    );
+    if (ok) {
+      setConfirmMaintenanceOpen(false);
+    }
+  }
+
+  async function handleSaveMaintenanceMessage(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = maintenanceMessageDraft.trim();
+    await patchSettings(
+      "maintenance_message",
+      { maintenance_message: trimmed.length > 0 ? trimmed : null },
+      "Maintenance message saved",
+    );
+  }
+
+  async function handleSaveAnnouncement(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = announcementDraft.trim();
+    await patchSettings(
+      "announcement",
+      {
+        announcement_banner: trimmed.length > 0 ? trimmed : null,
+        announcement_level: announcementLevelDraft,
+      },
+      trimmed.length > 0
+        ? "Announcement banner published"
+        : "Announcement banner cleared",
+    );
+  }
+
+  async function handleClearAnnouncement() {
+    setAnnouncementDraft("");
+    await patchSettings(
+      "announcement_clear",
+      { announcement_banner: null },
+      "Announcement banner cleared",
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <SectionHeader
+        as="h1"
+        eyebrow="Gateward Admin"
+        title="Overview & Site Controls"
+        description="Monitor platform capacity, enforce emergency kill-switches, and review operator governance activity without exposing plaintext files or keys."
+      />
+
+      {settings.maintenanceMode && (
+        <AlertBanner
+          variant="warning"
+          title="Maintenance mode is currently active"
+        >
+          <p>
+            Public traffic and non-operator API calls are returning HTTP 503.
+            Verified operator sessions remain exempt so you can manage the
+            platform and turn maintenance off.
+          </p>
+        </AlertBanner>
+      )}
+
+      {/* Platform KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardContent>
+            <p className="text-xs font-medium text-muted">Registered users</p>
+            <p className="mt-1 text-2xl font-semibold text-fg">
+              {overview.platform.total_users}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              +{overview.platform.signups_24h} in 24h · +
+              {overview.platform.signups_7d} in 7d
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent>
+            <p className="text-xs font-medium text-muted">Effective plan split</p>
+            <p className="mt-1 text-lg font-semibold text-fg">
+              {overview.platform.users_by_plan.free} Free ·{" "}
+              {overview.platform.users_by_plan.pro} Pro ·{" "}
+              {overview.platform.users_by_plan.team} Team
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              Includes active operator plan overrides
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent>
+            <p className="text-xs font-medium text-muted">
+              Active ciphertext usage
+            </p>
+            <p className="mt-1 text-2xl font-semibold text-fg">
+              {formatBytes(overview.platform.active_storage_bytes)}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {overview.platform.active_transfers} links ·{" "}
+              {overview.platform.active_dropboxes} file requests ·{" "}
+              {overview.platform.active_rooms} rooms
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent>
+            <p className="text-xs font-medium text-muted">
+              Queue & safety health
+            </p>
+            <p className="mt-1 text-2xl font-semibold text-fg">
+              {overview.counts.open_reports} open reports
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {overview.counts.pending_jobs} pending ·{" "}
+              {overview.counts.failed_jobs} retrying ·{" "}
+              {overview.counts.dead_letter_jobs} dead-letter jobs
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Site Kill-Switches & Announcements */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <CardTitle>Site controls & announcements</CardTitle>
+            <CardDescription>
+              Global traffic switches propagate across web and API routes within
+              seconds. Settings changes are recorded in the audit log.
+            </CardDescription>
+          </div>
+          {settings.updatedAt && (
+            <Badge variant="neutral">
+              Updated {formatShortTimestamp(settings.updatedAt)}
+            </Badge>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {controlError && (
+            <AlertBanner variant="danger" title="Settings update failed">
+              <p>{controlError}</p>
+            </AlertBanner>
+          )}
+
+          <div className="divide-y divide-border rounded-xl border border-border bg-elevated/30">
+            <div className="p-4">
+              <Switch
+                id="toggle-maintenance-mode"
+                checked={settings.maintenanceMode}
+                disabled={savingControl !== null}
+                onCheckedChange={handleMaintenanceToggle}
+                label="Maintenance mode (emergency 503 gate)"
+                description="Serve a 503 maintenance notice to all public visitors and normal users while keeping verified operator sessions unlocked."
+              />
+              <form
+                onSubmit={handleSaveMaintenanceMessage}
+                className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"
+              >
+                <div className="flex-1">
+                  <Input
+                    id="maintenance-message-input"
+                    label="Custom maintenance message"
+                    value={maintenanceMessageDraft}
+                    onChange={(e) => setMaintenanceMessageDraft(e.target.value)}
+                    maxLength={280}
+                    placeholder="Gateward is undergoing scheduled maintenance. Please check back shortly."
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  loading={savingControl === "maintenance_message"}
+                  disabled={savingControl !== null}
+                >
+                  Save message
+                </Button>
+              </form>
+            </div>
+
+            <div className="p-4">
+              <Switch
+                id="toggle-pause-signups"
+                checked={settings.signupsPaused}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "signups_paused",
+                    { signups_paused: next },
+                    next ? "New signups paused" : "New signups resumed",
+                  )
+                }
+                label="Pause new account signups"
+                description="Reject public POST /api/auth/signup requests with HTTP 503 while allowing existing users to sign in."
+              />
+            </div>
+
+            <div className="p-4">
+              <Switch
+                id="toggle-pause-guest-uploads"
+                checked={settings.guestUploadsPaused}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "guest_uploads_paused",
+                    { guest_uploads_paused: next },
+                    next
+                      ? "Guest uploads paused"
+                      : "Guest uploads resumed",
+                  )
+                }
+                label="Pause anonymous & guest uploads"
+                description="Block new public File Request submissions and Client Room guest uploads while keeping signed-in senders operational."
+              />
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleSaveAnnouncement}
+            className="space-y-4 rounded-xl border border-border bg-elevated/30 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium text-fg">
+                  Global announcement banner
+                </p>
+                <p className="text-xs text-muted">
+                  Displayed across the public site and signed-in workspace when
+                  non-empty.
+                </p>
+              </div>
+              {settings.announcementBanner && (
+                <Badge
+                  variant={
+                    settings.announcementLevel === "critical"
+                      ? "danger"
+                      : settings.announcementLevel === "warning"
+                        ? "warning"
+                        : "info"
+                  }
+                >
+                  Active: {settings.announcementLevel}
+                </Badge>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <Textarea
+                  id="announcement-banner-input"
+                  label="Banner text"
+                  rows={2}
+                  maxLength={280}
+                  value={announcementDraft}
+                  onChange={(e) => setAnnouncementDraft(e.target.value)}
+                  placeholder="Optional banner notice for visitors and workspace users (max 280 chars)..."
+                />
+              </div>
+              <Select
+                id="announcement-level-select"
+                label="Severity level"
+                value={announcementLevelDraft}
+                onChange={(e) =>
+                  setAnnouncementLevelDraft(e.target.value as AnnouncementLevel)
+                }
+              >
+                <option value="info">Info (indigo)</option>
+                <option value="warning">Warning (amber)</option>
+                <option value="critical">Critical (crimson)</option>
+              </Select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="submit"
+                size="sm"
+                loading={savingControl === "announcement"}
+                disabled={savingControl !== null}
+              >
+                Save banner
+              </Button>
+              {settings.announcementBanner && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={savingControl === "announcement_clear"}
+                  disabled={savingControl !== null}
+                  onClick={handleClearAnnouncement}
+                >
+                  Clear banner
+                </Button>
+              )}
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Reaper Backlog & Quick Links */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Expiration reaper backlog</CardTitle>
+            <CardDescription>
+              Expired resources waiting for the background worker cleanup sweep.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-fg-secondary">
+                Unpurged expired transfers
+              </span>
+              <span className="font-semibold text-fg">
+                {overview.counts.unpurged_expired_transfers}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-fg-secondary">Unpurged expired rooms</span>
+              <span className="font-semibold text-fg">
+                {overview.counts.unpurged_expired_rooms}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-fg-secondary">
+                Actioned / dismissed reports
+              </span>
+              <span className="font-semibold text-fg">
+                {overview.counts.actioned_reports} /{" "}
+                {overview.counts.dismissed_reports}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle>Recent operator activity</CardTitle>
+              <CardDescription>
+                Latest governance actions recorded on the audit chain.
+              </CardDescription>
+            </div>
+            <Link
+              href="/operator/audit"
+              className="text-xs font-medium text-accent hover:underline"
+            >
+              View full log
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {overview.recent_audit.length === 0 ? (
+              <p className="text-xs text-muted">
+                No operator actions recorded yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {overview.recent_audit.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex items-center justify-between gap-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-fg">
+                        {entry.event_type}
+                      </p>
+                      <p className="truncate text-muted">
+                        Target: {entry.target_id ?? "—"}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-muted">
+                      {formatShortTimestamp(entry.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Maintenance Confirmation Modal */}
+      <Modal
+        isOpen={confirmMaintenanceOpen}
+        onClose={() => {
+          if (savingControl === null) setConfirmMaintenanceOpen(false);
+        }}
+        title="Enable maintenance mode?"
+        description="Enabling maintenance mode immediately returns HTTP 503 for all public pages, downloads, uploads, and non-operator API endpoints."
+        preventClose={savingControl !== null}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={savingControl !== null}
+              onClick={() => setConfirmMaintenanceOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={savingControl === "maintenance_mode"}
+              onClick={handleConfirmEnableMaintenance}
+            >
+              Enable maintenance mode
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-fg-secondary">
+          Your verified operator session and authentication routes remain
+          accessible so you can disable maintenance mode at any time.
+        </p>
+      </Modal>
+    </div>
+  );
+}
