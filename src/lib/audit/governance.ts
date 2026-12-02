@@ -56,6 +56,14 @@ export const GOVERNANCE_EVENT_TYPES = [
   "operator.user_plan_overridden",
   "operator.user_deleted",
   "operator.settings_updated",
+  "operator.resource_bulk_takedown",
+  "operator.resource_expiry_updated",
+  "operator.job_retried",
+  "operator.jobs_bulk_retried",
+  "operator.job_dismissed",
+  "operator.reaper_triggered",
+  "operator.webhooks_triggered",
+  "operator.org_portal_toggled",
 ] as const;
 
 export type GovernanceEventType = (typeof GOVERNANCE_EVENT_TYPES)[number];

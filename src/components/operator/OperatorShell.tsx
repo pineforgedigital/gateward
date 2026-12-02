@@ -5,10 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   Badge,
+  BuildingIcon,
   Button,
   ChevronLeftIcon,
+  CodeIcon,
   Drawer,
   FileCheckIcon,
+  FolderLockIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
@@ -35,6 +38,24 @@ const OPERATOR_NAV_ITEMS: readonly OperatorNavItem[] = [
     label: "Users & Billing",
     exact: false,
     icon: (cls) => <UsersIcon className={cls} />,
+  },
+  {
+    href: "/operator/orgs",
+    label: "Organizations",
+    exact: false,
+    icon: (cls) => <BuildingIcon className={cls} />,
+  },
+  {
+    href: "/operator/resources",
+    label: "Resources",
+    exact: false,
+    icon: (cls) => <FolderLockIcon className={cls} />,
+  },
+  {
+    href: "/operator/queues",
+    label: "Worker & Queues",
+    exact: false,
+    icon: (cls) => <CodeIcon className={cls} />,
   },
   {
     href: "/operator/safety",

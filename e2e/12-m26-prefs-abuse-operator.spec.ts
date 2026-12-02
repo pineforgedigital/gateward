@@ -56,6 +56,17 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     expect(nonOpLegacyPage.status()).toBe(404);
     const nonOpAdminPage = await page.request.get("/operator");
     expect(nonOpAdminPage.status()).toBe(404);
+    for (const p2Path of [
+      "/operator/resources",
+      "/operator/queues",
+      "/operator/orgs",
+      "/api/operator/resources",
+      "/api/operator/queues",
+      "/api/operator/orgs",
+    ]) {
+      const res = await page.request.get(p2Path);
+      expect(res.status()).toBe(404);
+    }
 
     // 2. Sender creates an encrypted transfer
     await page.goto("/app/send");
@@ -142,6 +153,22 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     await expect(
       opPage.getByRole("link", { name: /Back to Workspace/i }),
     ).toBeVisible();
+
+    // Navigate through Phase 2 Admin Console pages
+    await opPage.getByRole("link", { name: /^Organizations$/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Organizations Overview/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await opPage.getByRole("link", { name: /^Resources$/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Resources Explorer & Bulk Burn/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await opPage.getByRole("link", { name: /^Worker & Queues$/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Worker & Queue Controls/i }),
+    ).toBeVisible({ timeout: 15_000 });
 
     // Navigate to Safety & Takedowns subpage for abuse triage & takedowns
     await opPage.getByRole("link", { name: /Safety & Takedowns/i }).click();

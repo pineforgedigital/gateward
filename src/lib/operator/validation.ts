@@ -3,6 +3,7 @@ import { stripFragmentKeysFromText } from "@/lib/abuse/validation";
 import { emailSchema } from "@/lib/auth/validation";
 import { GOVERNANCE_EVENT_TYPES } from "@/lib/audit/governance";
 import { PLAN_TIERS } from "@/lib/entitlements/plans";
+import { SUPPORTED_JOB_TYPES } from "@/lib/jobs/handlers";
 import { ANNOUNCEMENT_LEVELS } from "@/lib/operator/settings";
 
 export const operatorUuidSchema = z
@@ -140,4 +141,122 @@ export const operatorAuditQuerySchema = z.object({
     ),
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
   offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
+});
+
+export const OPERATOR_RESOURCE_KINDS = ["transfer", "dropbox", "room"] as const;
+export type OperatorResourceKind = (typeof OPERATOR_RESOURCE_KINDS)[number];
+
+export const OPERATOR_RESOURCE_STATUSES = [
+  "all",
+  "active",
+  "pending",
+  "expired",
+  "burned",
+  "closed",
+] as const;
+export type OperatorResourceStatusFilter =
+  (typeof OPERATOR_RESOURCE_STATUSES)[number];
+
+function sanitizedOperatorReasonSchema(label: string) {
+  return z
+    .string()
+    .transform((val) => stripFragmentKeysFromText(val).sanitized)
+    .refine(
+      (val) => val.length >= 3,
+      `Please enter a ${label} (at least 3 characters).`,
+    )
+    .refine(
+      (val) => val.length <= 300,
+      `Reason must be 300 characters or fewer.`,
+    );
+}
+
+export const operatorResourcesQuerySchema = z.object({
+  kind: z.enum(OPERATOR_RESOURCE_KINDS).optional().default("transfer"),
+  status: z.enum(OPERATOR_RESOURCE_STATUSES).optional().default("all"),
+  q: z.string().trim().max(120).optional().default(""),
+  unpurged_only: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .transform((v) => v === "true"),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+  offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
+});
+
+export const operatorBulkTakedownSchema = z.object({
+  target_kind: z.enum(OPERATOR_RESOURCE_KINDS),
+  target_ids: z
+    .array(z.string().uuid("Each target ID must be a valid UUID."))
+    .min(1, "Select at least one resource.")
+    .max(50, "Bulk takedown is limited to 50 resources per request.")
+    .transform((ids) => Array.from(new Set(ids))),
+  reason: sanitizedOperatorReasonSchema("bulk takedown reason"),
+});
+
+export const operatorResourceExpirySchema = z
+  .object({
+    target_kind: z.enum(OPERATOR_RESOURCE_KINDS),
+    target_id: z.string().uuid("Target identifier must be a valid UUID."),
+    action: z.enum(["expire_now", "extend"]),
+    extend_hours: z.coerce
+      .number()
+      .int("Extension hours must be a whole number.")
+      .min(1, "Extension must be at least 1 hour.")
+      .max(720, "Extension cannot exceed 720 hours (30 days).")
+      .optional(),
+    reason: sanitizedOperatorReasonSchema("reason"),
+  })
+  .refine(
+    (data) => data.action !== "extend" || data.extend_hours !== undefined,
+    {
+      message: "Specify extend_hours (1–720) when extending expiration.",
+      path: ["extend_hours"],
+    },
+  );
+
+export const OPERATOR_JOB_STATUSES = [
+  "all",
+  "dead_letter",
+  "failed",
+  "pending",
+  "running",
+  "completed",
+] as const;
+export type OperatorJobStatusFilter = (typeof OPERATOR_JOB_STATUSES)[number];
+
+export const operatorQueuesQuerySchema = z.object({
+  status: z.enum(OPERATOR_JOB_STATUSES).optional().default("all"),
+  job_type: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .default("")
+    .refine(
+      (val) =>
+        val === "" ||
+        val === "all" ||
+        (SUPPORTED_JOB_TYPES as readonly string[]).includes(val),
+      "Invalid background job type filter.",
+    ),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+  offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
+});
+
+export const operatorRetryDeadLetterSchema = z.object({
+  job_type: z
+    .enum(SUPPORTED_JOB_TYPES)
+    .optional(),
+});
+
+export const operatorOrgsQuerySchema = z.object({
+  q: z.string().trim().max(120).optional().default(""),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+  offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
+});
+
+export const operatorOrgPortalSchema = z.object({
+  portal_enabled: z.boolean(),
+  reason: sanitizedOperatorReasonSchema("reason"),
 });

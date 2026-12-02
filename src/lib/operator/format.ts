@@ -40,3 +40,24 @@ export function formatShortTimestamp(iso: string | null): string {
   const minutes = String(parsed.getUTCMinutes()).padStart(2, "0");
   return `${month} ${day}, ${year}, ${hours}:${minutes} UTC`;
 }
+
+export function formatRelativeDuration(
+  iso: string | null,
+  referenceIso: string,
+): string {
+  if (!iso) return "Never";
+  const targetMs = Date.parse(iso);
+  const refMs = Date.parse(referenceIso);
+  if (!Number.isFinite(targetMs) || !Number.isFinite(refMs)) {
+    return "—";
+  }
+
+  const diffSec = Math.max(0, Math.floor((refMs - targetMs) / 1000));
+  if (diffSec < 60) return diffSec <= 5 ? "just now" : `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 48) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d ago`;
+}

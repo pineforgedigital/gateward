@@ -1,0 +1,55 @@
+import { requireOperatorApiSession } from "@/lib/operator/auth";
+import { executeOperatorBulkTakedown } from "@/lib/operator/phase2-service";
+import { OperatorActionError } from "@/lib/operator/service";
+import { operatorBulkTakedownSchema } from "@/lib/operator/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { jsonNoStore } from "@/lib/transfers/responses";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request): Promise<Response> {
+  const auth = await requireOperatorApiSession(request);
+  if (!auth.ok) return auth.response;
+
+  const limited = await enforceUserRateLimit(
+    auth.session.user.id,
+    RATE_LIMITS.operatorAction,
+  );
+  if (limited) return limited;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const parsed = operatorBulkTakedownSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonNoStore(
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid bulk takedown payload.",
+      },
+      400,
+    );
+  }
+
+  try {
+    const summary = await executeOperatorBulkTakedown({
+      targetKind: parsed.data.target_kind,
+      targetIds: parsed.data.target_ids,
+      reason: parsed.data.reason,
+      operatorUserId: auth.session.user.id,
+      ipHash: hashClientIp(request),
+      origin: new URL(request.url).origin,
+    });
+    return jsonNoStore({ ok: true, ...summary });
+  } catch (err) {
+    if (err instanceof OperatorActionError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
+    throw err;
+  }
+}
