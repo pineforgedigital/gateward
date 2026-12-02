@@ -20,6 +20,7 @@ import {
   useToast,
 } from "@/components/ui";
 import type { AbuseReportStatus, AbuseTargetKind } from "@/lib/abuse/validation";
+import { formatShortTimestamp } from "@/lib/operator/format";
 import type {
   AbuseReportSummary,
   OperatorOverviewData,
@@ -429,7 +430,7 @@ export function OperatorConsole({
                         <span className="font-mono">
                           {report.reporter_ip_hash_prefix}
                         </span>{" "}
-                        · {new Date(report.created_at).toLocaleString()}
+                        · {formatShortTimestamp(report.created_at)}
                       </p>
                     </div>
 
@@ -719,7 +720,7 @@ export function OperatorConsole({
                     )}
                   </div>
                   <span className="text-muted">
-                    {new Date(entry.created_at).toLocaleString()}
+                    {formatShortTimestamp(entry.created_at)}
                   </span>
                 </div>
               ))}

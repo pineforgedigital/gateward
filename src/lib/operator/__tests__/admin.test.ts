@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
+import { formatShortTimestamp } from "@/lib/operator/format";
 import { isMaintenanceExemptPath } from "@/lib/operator/settings";
 import {
   operatorAuditQuerySchema,
@@ -132,5 +133,21 @@ describe("operator validation schemas", () => {
     expect(() =>
       operatorAuditQuerySchema.parse({ event_type: "member.invited" }),
     ).toThrow();
+  });
+});
+
+describe("formatShortTimestamp", () => {
+  it("formats valid ISO timestamps deterministically in UTC", () => {
+    expect(formatShortTimestamp("2026-12-02T04:15:30.000Z")).toBe(
+      "Dec 2, 2026, 04:15 UTC",
+    );
+    expect(formatShortTimestamp("2026-01-09T00:05:00+02:00")).toBe(
+      "Jan 8, 2026, 22:05 UTC",
+    );
+  });
+
+  it("handles null and invalid strings cleanly", () => {
+    expect(formatShortTimestamp(null)).toBe("—");
+    expect(formatShortTimestamp("not-a-timestamp")).toBe("not-a-timestamp");
   });
 });
