@@ -10,6 +10,7 @@ import {
   RevealAttestationCard,
   type RevealAttestationConfig,
 } from "@/components/reveal/RevealAttestationCard";
+import { SendSomethingBackCallout } from "@/components/reveal/SendSomethingBackCallout";
 import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
 import { FilePreviewModal } from "@/components/shared/FilePreviewModal";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
@@ -92,6 +93,7 @@ interface RevealSecretViewProps {
   revealedAtIso?: string;
   ackConfig: RevealAckConfig | null;
   attestConfig?: RevealAttestationConfig | null;
+  showConversionHook?: boolean;
 }
 
 export function RevealSecretView({
@@ -106,6 +108,7 @@ export function RevealSecretView({
   revealedAtIso,
   ackConfig,
   attestConfig = null,
+  showConversionHook = false,
 }: RevealSecretViewProps) {
   const { t } = useRecipientLocale();
   const p = t.reveal.payload;
@@ -203,6 +206,8 @@ export function RevealSecretView({
           { label: p.deliveryIdLabel, value: transferId, mono: true },
         ]}
       />
+
+      {showConversionHook && <SendSomethingBackCallout className="mt-4" />}
     </Card>
   );
 }
@@ -222,6 +227,7 @@ interface RevealFilesViewProps {
   revealedAtIso?: string;
   ackConfig: RevealAckConfig | null;
   attestConfig?: RevealAttestationConfig | null;
+  showConversionHook?: boolean;
   onDownloadEntry: (entry: BundleFileEntry) => void;
   onDownloadAll: () => void;
   onWipeTempStorage: () => void;
@@ -242,6 +248,7 @@ export function RevealFilesView({
   revealedAtIso,
   ackConfig,
   attestConfig = null,
+  showConversionHook = false,
   onDownloadEntry,
   onDownloadAll,
   onWipeTempStorage,
@@ -391,6 +398,8 @@ export function RevealFilesView({
           { label: p.deliveryIdLabel, value: transferId, mono: true },
         ]}
       />
+
+      {showConversionHook && <SendSomethingBackCallout className="mt-4" />}
     </Card>
   );
 }

@@ -18,6 +18,7 @@ import {
   forgetFragmentKey,
   scheduleFragmentKeyEviction,
 } from "@/lib/security/fragment-key-cache";
+import { shouldShowPostDownloadConversionHook } from "@/lib/transfers/conversion-hook";
 import {
   probeOpfsAvailability,
   removeOpfsTempFileMainThread,
@@ -37,6 +38,7 @@ interface RevealTransferClientProps {
   initialPinSalt: string | null;
   initialWatermarkPreview?: boolean;
   initialRequireFenceView?: boolean;
+  isAuthenticated?: boolean;
 }
 
 export function RevealTransferClient({
@@ -51,6 +53,7 @@ export function RevealTransferClient({
   initialPinSalt,
   initialWatermarkPreview = false,
   initialRequireFenceView = false,
+  isAuthenticated = false,
 }: RevealTransferClientProps) {
   const mtkRef = useRef<Uint8Array | null>(null);
   const decryptedChunksRef = useRef<Uint8Array<ArrayBuffer>[]>([]);
@@ -191,6 +194,11 @@ export function RevealTransferClient({
     opfsTempFilenameRef,
   });
 
+  const showConversionHook = shouldShowPostDownloadConversionHook({
+    isAuthenticated,
+    stateKind: state.kind,
+  });
+
   if (state.kind === "embargoed") {
     return (
       <RevealEmbargoCard availableAt={state.availableAt} nowMs={embargoNowMs} />
@@ -237,6 +245,7 @@ export function RevealTransferClient({
         revealedAtIso={state.revealedAtIso}
         ackConfig={ackConfig}
         attestConfig={attestConfig}
+        showConversionHook={showConversionHook}
       />
     );
   }
@@ -258,6 +267,7 @@ export function RevealTransferClient({
         revealedAtIso={state.revealedAtIso}
         ackConfig={ackConfig}
         attestConfig={attestConfig}
+        showConversionHook={showConversionHook}
         onDownloadEntry={actions.handleDownloadEntry}
         onDownloadAll={actions.handleDownloadAllEntries}
         onWipeTempStorage={() => void actions.handleWipeTempStorage()}
@@ -269,6 +279,7 @@ export function RevealTransferClient({
     <RevealStatusCard
       state={state}
       transferId={transferId}
+      showConversionHook={showConversionHook}
       onRetryDownload={() => void actions.handleRetryRemainingDownload()}
     />
   );

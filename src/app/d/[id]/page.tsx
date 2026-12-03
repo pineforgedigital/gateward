@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { PortalShell } from "@/components/branding/PortalShell";
 import { RevealTransferClient } from "@/components/reveal/RevealTransferClient";
+import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { CUSTOM_HOSTNAME_HEADER } from "@/lib/orgs/domains";
@@ -37,6 +38,7 @@ export default async function RevealPage({
   const hdrs = await headers();
   const nonce = hdrs.get("x-nonce") ?? undefined;
   const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
+  const session = await getCurrentSession();
 
   let initialAvailable = false;
   let initialBurnAfterView = false;
@@ -128,6 +130,7 @@ export default async function RevealPage({
         initialDeliveryMode={initialDeliveryMode}
         initialPinRequired={initialPinRequired}
         initialPinSalt={initialPinSalt}
+        isAuthenticated={Boolean(session)}
       />
     </PortalShell>
   );

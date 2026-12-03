@@ -1,6 +1,7 @@
 "use client";
 
 import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
+import { SendSomethingBackCallout } from "@/components/reveal/SendSomethingBackCallout";
 import type { RevealViewState } from "@/components/reveal/types";
 import { RequestNewLinkHelper } from "@/components/shared/RequestNewLinkHelper";
 import { TransferProgressPanel } from "@/components/shared/TransferProgressPanel";
@@ -23,12 +24,14 @@ type RevealStatusState = Extract<
 interface RevealStatusCardProps {
   state: RevealStatusState;
   transferId?: string;
+  showConversionHook?: boolean;
   onRetryDownload?: () => void;
 }
 
 export function RevealStatusCard({
   state,
   transferId,
+  showConversionHook = false,
   onRetryDownload,
 }: RevealStatusCardProps) {
   const { t } = useRecipientLocale();
@@ -90,6 +93,7 @@ export function RevealStatusCard({
           resourceId={transferId}
           reason="unavailable"
         />
+        {showConversionHook && <SendSomethingBackCallout />}
       </Card>
     );
   }

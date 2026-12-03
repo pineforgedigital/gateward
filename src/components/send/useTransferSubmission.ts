@@ -62,6 +62,14 @@ interface PendingResumeUpload {
   pinProtected: boolean;
   isSplitKeyEmail: boolean;
   recipientEmail: string;
+  contactDrop?: {
+    recipientEmail: string;
+    ephemeralPublicKey: string;
+    wrappedMtk: string;
+    recipientKeyVersion: number;
+    encryptedMetadata: string;
+    encryptedSenderLabel?: string;
+  };
 }
 
 export interface SubmitTransferParams {
@@ -481,6 +489,11 @@ export function useTransferSubmission() {
           initData.transfer_uuid,
         );
 
+        const encryptedContactLabel = await buildOptionalEncryptedLabel(
+          initData.transfer_uuid,
+          params,
+        );
+
         uploadControllerRef.current?.dispose();
         const contactController = new TransferController({
           attachWindowListeners: true,
@@ -509,6 +522,37 @@ export function useTransferSubmission() {
               });
             },
           });
+        } catch (uploadErr) {
+          if (uploadErr instanceof TransferCancelledError) {
+            setCanResumeUpload(false);
+            throw uploadErr;
+          }
+          pendingResumeRef.current = {
+            transferUuid: initData.transfer_uuid,
+            chunkSource,
+            chunkCount,
+            mtkCopy: new Uint8Array(0),
+            payloadKey: subkeys.payloadKey,
+            encryptedMetadata: new Uint8Array(encryptedMetadata),
+            encryptedOutboundLabel: encryptedContactLabel ?? null,
+            expiresAt: initData.expires_at,
+            burnAfterView: params.burnAfterView,
+            pinProtected: false,
+            isSplitKeyEmail: false,
+            recipientEmail: params.matchedContact.email,
+            contactDrop: {
+              recipientEmail: params.matchedContact.email,
+              ephemeralPublicKey: encodeBase64Url(wrapped.ephemeralPublicKey),
+              wrappedMtk: encodeBase64Url(wrapped.wrappedMtk),
+              recipientKeyVersion: params.matchedContact.keyVersion,
+              encryptedMetadata: encodeBase64Url(encryptedMetadata),
+              ...(encryptedContactLabel
+                ? { encryptedSenderLabel: encryptedContactLabel }
+                : {}),
+            },
+          };
+          setCanResumeUpload(true);
+          throw uploadErr;
         } finally {
           contactController.dispose();
           if (uploadControllerRef.current === contactController) {
@@ -517,11 +561,6 @@ export function useTransferSubmission() {
         }
 
         if (secretBytes) secretBytes.fill(0);
-
-        const encryptedContactLabel = await buildOptionalEncryptedLabel(
-          initData.transfer_uuid,
-          params,
-        );
 
         setPendingUndo({
           kind: "contact_drop",
@@ -870,6 +909,30 @@ export function useTransferSubmission() {
         if (uploadControllerRef.current === resumeController) {
           uploadControllerRef.current = null;
         }
+      }
+
+      if (resume.contactDrop) {
+        pendingResumeRef.current = null;
+        setCanResumeUpload(false);
+        setPendingUndo({
+          kind: "contact_drop",
+          transferUuid: resume.transferUuid,
+          recipientEmail: resume.contactDrop.recipientEmail,
+          ephemeralPublicKey: resume.contactDrop.ephemeralPublicKey,
+          wrappedMtk: resume.contactDrop.wrappedMtk,
+          recipientKeyVersion: resume.contactDrop.recipientKeyVersion,
+          encryptedMetadata: resume.contactDrop.encryptedMetadata,
+          ...(resume.contactDrop.encryptedSenderLabel
+            ? { encryptedSenderLabel: resume.contactDrop.encryptedSenderLabel }
+            : {}),
+          expiresAt: resume.expiresAt,
+          burnAfterView: resume.burnAfterView,
+        });
+        setUndoSecondsLeft(UNDO_SEND_SECONDS);
+        onResumedCleanup();
+        setProgress(null);
+        setTelemetry(null);
+        return;
       }
 
       const completeRes = await fetch(

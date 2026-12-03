@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   deriveTransferKeys,
@@ -148,5 +150,145 @@ describe("Bounded Parallel Chunk Uploader & Retry/Resume", () => {
     expect(uploadedOrder).toEqual([0, 1, 2]);
     expect(Array.from(sharedCompleted).sort()).toEqual([0, 1, 2]);
     controller.dispose();
+  });
+
+  it("auto-waits during offline network drops without burning retry budget and resumes next unsent chunk", async () => {
+    const mtk = generateMasterTransferKey();
+    const { payloadKey } = await deriveTransferKeys(mtk, TRANSFER_UUID);
+    const chunkSizeBytes = 1024;
+    const chunkCount = 3;
+    const payload = new Uint8Array(chunkSizeBytes * chunkCount);
+    payload.fill(0x33);
+
+    const controller = new TransferController({ attachWindowListeners: false });
+    const sharedCompleted = new Set<number>();
+    const uploadedChunks: number[] = [];
+    let droppedOnce = false;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const idx = Number(/chunk-(\d+)$/.exec(String(input))?.[1] ?? -1);
+      if (idx === 1 && !droppedOnce) {
+        droppedOnce = true;
+        controller.setOffline(true);
+        setTimeout(() => controller.setOffline(false), 25);
+        throw new TypeError("Failed to fetch");
+      }
+      uploadedChunks.push(idx);
+      return new Response(null, { status: 200 });
+    };
+
+    const result = await uploadEncryptedChunksParallel({
+      source: fromBytes(payload),
+      payloadKey,
+      transferUuid: TRANSFER_UUID,
+      chunkCount,
+      chunkSizeBytes,
+      uploadUrls: [
+        "https://storage.local/chunk-0",
+        "https://storage.local/chunk-1",
+        "https://storage.local/chunk-2",
+      ],
+      concurrency: 1,
+      maxRetries: 0, // Proves offline wait does not consume online retry budget
+      baseRetryDelayMs: 0,
+      fetchImpl: mockFetch,
+      controller,
+      completedIndices: sharedCompleted,
+    });
+
+    expect(result.uploadedCount).toBe(3);
+    expect(uploadedChunks).toEqual([0, 1, 2]);
+    expect(Array.from(sharedCompleted).sort()).toEqual([0, 1, 2]);
+    controller.dispose();
+  });
+
+  it("reconciles server-verified chunks on 403 presigned expiry and refreshes remaining URLs without double-counting", async () => {
+    const mtk = generateMasterTransferKey();
+    const { payloadKey } = await deriveTransferKeys(mtk, TRANSFER_UUID);
+    const chunkSizeBytes = 1024;
+    const chunkCount = 3;
+    const payload = new Uint8Array(chunkSizeBytes * chunkCount);
+    payload.fill(0x77);
+
+    const sharedCompleted = new Set<number>();
+    const putUrls: string[] = [];
+    const progressCounts: number[] = [];
+    let refreshCalls = 0;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      putUrls.push(url);
+      if (url === "https://storage.local/old-1") {
+        return new Response(null, { status: 403 });
+      }
+      return new Response(null, { status: 200 });
+    };
+
+    const result = await uploadEncryptedChunksParallel({
+      source: fromBytes(payload),
+      payloadKey,
+      transferUuid: TRANSFER_UUID,
+      chunkCount,
+      chunkSizeBytes,
+      uploadUrls: [
+        "https://storage.local/old-0",
+        "https://storage.local/old-1",
+        "https://storage.local/old-2",
+      ],
+      concurrency: 1,
+      maxRetries: 2,
+      baseRetryDelayMs: 0,
+      completedIndices: sharedCompleted,
+      fetchImpl: mockFetch,
+      onPresignedExpired: async () => {
+        refreshCalls += 1;
+        // Simulate /api/transfers/[id]/resume reporting chunk 1 already landed
+        sharedCompleted.add(1);
+        return {
+          2: "https://storage.local/fresh-2",
+        };
+      },
+      onProgress: ({ completedChunks }) => {
+        progressCounts.push(completedChunks);
+      },
+    });
+
+    expect(refreshCalls).toBe(1);
+    expect(putUrls).toEqual([
+      "https://storage.local/old-0",
+      "https://storage.local/old-1",
+      "https://storage.local/fresh-2",
+    ]);
+    expect(result.uploadedCount).toBe(2); // chunks 0 and 2 uploaded; chunk 1 reconciled
+    expect(progressCounts[progressCounts.length - 1]).toBe(3);
+    expect(Array.from(sharedCompleted).sort()).toEqual([0, 1, 2]);
+  });
+
+  it("keeps upload keys and resume state strictly in memory (zero localStorage/sessionStorage)", () => {
+    const filesToCheck = [
+      "src/lib/transfers/uploader.ts",
+      "src/lib/transfers/resilient-transfer.ts",
+      "src/components/send/useTransferSubmission.ts",
+      "src/components/dropbox/usePublicDropboxUpload.ts",
+    ];
+
+    for (const relPath of filesToCheck) {
+      const source = readFileSync(resolve(process.cwd(), relPath), "utf8");
+      expect(source).not.toContain("localStorage");
+      expect(source).not.toContain("sessionStorage");
+    }
+
+    const sendHook = readFileSync(
+      resolve(process.cwd(), "src/components/send/useTransferSubmission.ts"),
+      "utf8",
+    );
+    expect(sendHook).toContain('addEventListener("pagehide"');
+    expect(sendHook).toContain("mtkCopy.fill(0)");
+
+    const dropboxHook = readFileSync(
+      resolve(process.cwd(), "src/components/dropbox/usePublicDropboxUpload.ts"),
+      "utf8",
+    );
+    expect(dropboxHook).toContain('addEventListener("pagehide"');
   });
 });

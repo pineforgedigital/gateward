@@ -8,6 +8,7 @@ import {
   DEFAULT_RESILIENT_BASE_DELAY_MS,
   DEFAULT_RESILIENT_MAX_DELAY_MS,
   DEFAULT_RESILIENT_MAX_RETRIES,
+  isLikelyNetworkError,
   isRetryableHttpStatus,
   TransferCancelledError,
   type TransferController,
@@ -88,6 +89,7 @@ export async function uploadEncryptedChunksParallel({
   const safeConcurrency = Math.max(1, Math.min(8, Math.trunc(concurrency)));
   const urlTable: Record<number, string> = {};
   const pendingIndices: number[] = [];
+  const accountedChunks = new Set<number>();
   let completedChunks = 0;
   let initialBytes = 0;
 
@@ -97,6 +99,7 @@ export async function uploadEncryptedChunksParallel({
     const sliceLen = source.size === 0 ? 0 : Math.max(0, end - start);
 
     if (skipChunkIndices?.has(i) || completedIndices?.has(i)) {
+      accountedChunks.add(i);
       completedChunks += 1;
       initialBytes += sliceLen;
       completedIndices?.add(i);
@@ -181,9 +184,40 @@ export async function uploadEncryptedChunksParallel({
 
     const start = chunkIndex * chunkSizeBytes;
     const end = Math.min(source.size, start + chunkSizeBytes);
+    const plainLen = source.size === 0 ? 0 : Math.max(0, end - start);
+
+    const markChunkComplete = (countAsUploaded: boolean) => {
+      completedIndices?.add(chunkIndex);
+      if (!accountedChunks.has(chunkIndex)) {
+        accountedChunks.add(chunkIndex);
+        completedChunks += 1;
+        if (countAsUploaded) {
+          uploadedCount += 1;
+        }
+        telemetryTracker.recordChunk(plainLen, completedChunks);
+      }
+      if (activeRetryChunk === chunkIndex) {
+        activeRetryChunk = null;
+        activeRetryAttempt = 0;
+      }
+      const snap = emitTelemetry();
+      onProgress?.({
+        completedChunks,
+        totalChunks: chunkCount,
+        lastChunkIndex: chunkIndex,
+        bytesTransferred: snap.bytesTransferred,
+        totalBytes: snap.totalBytes,
+        telemetry: snap,
+      });
+    };
+
+    if (completedIndices?.has(chunkIndex)) {
+      markChunkComplete(false);
+      return;
+    }
+
     const plaintextSlice =
       source.size === 0 ? new Uint8Array(0) : await source.slice(start, end);
-    const plainLen = plaintextSlice.byteLength;
     const isLastChunk = chunkIndex === chunkCount - 1;
 
     let ciphertext: Uint8Array<ArrayBuffer>;
@@ -200,8 +234,17 @@ export async function uploadEncryptedChunksParallel({
     }
 
     try {
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      let attempt = 0;
+      let offlineWaits = 0;
+      const maxOfflineWaits = 10;
+
+      while (attempt <= maxRetries) {
         await controller?.waitUntilResumed();
+
+        if (completedIndices?.has(chunkIndex)) {
+          markChunkComplete(false);
+          return;
+        }
 
         const uploadUrl = urlTable[chunkIndex];
         if (!uploadUrl) {
@@ -217,23 +260,7 @@ export async function uploadEncryptedChunksParallel({
           });
 
           if (res.ok) {
-            completedIndices?.add(chunkIndex);
-            completedChunks += 1;
-            uploadedCount += 1;
-            if (activeRetryChunk === chunkIndex) {
-              activeRetryChunk = null;
-              activeRetryAttempt = 0;
-            }
-            telemetryTracker.recordChunk(plainLen, completedChunks);
-            const snap = emitTelemetry();
-            onProgress?.({
-              completedChunks,
-              totalChunks: chunkCount,
-              lastChunkIndex: chunkIndex,
-              bytesTransferred: snap.bytesTransferred,
-              totalBytes: snap.totalBytes,
-              telemetry: snap,
-            });
+            markChunkComplete(true);
             return;
           }
 
@@ -243,9 +270,14 @@ export async function uploadEncryptedChunksParallel({
             activeRetryAttempt = attempt + 1;
             emitTelemetry();
             await refreshUrlsOnce();
+            if (completedIndices?.has(chunkIndex)) {
+              markChunkComplete(false);
+              return;
+            }
+            attempt += 1;
             await waitDelay(
               computeBackoffDelayMs(
-                attempt + 1,
+                attempt,
                 baseRetryDelayMs,
                 DEFAULT_RESILIENT_MAX_DELAY_MS,
               ),
@@ -262,6 +294,19 @@ export async function uploadEncryptedChunksParallel({
           if (err instanceof TransferCancelledError || controller?.isCancelled()) {
             throw new TransferCancelledError();
           }
+          if (
+            controller?.isOffline() &&
+            isLikelyNetworkError(err) &&
+            offlineWaits < maxOfflineWaits
+          ) {
+            offlineWaits += 1;
+            telemetryTracker.markRetry();
+            activeRetryChunk = chunkIndex;
+            activeRetryAttempt = attempt;
+            emitTelemetry();
+            await controller.waitUntilResumed();
+            continue;
+          }
           if (attempt >= maxRetries) {
             throw err instanceof Error
               ? err
@@ -269,13 +314,14 @@ export async function uploadEncryptedChunksParallel({
           }
         }
 
+        attempt += 1;
         telemetryTracker.markRetry();
         activeRetryChunk = chunkIndex;
-        activeRetryAttempt = attempt + 1;
+        activeRetryAttempt = attempt;
         emitTelemetry();
         await waitDelay(
           computeBackoffDelayMs(
-            attempt + 1,
+            attempt,
             baseRetryDelayMs,
             DEFAULT_RESILIENT_MAX_DELAY_MS,
           ),

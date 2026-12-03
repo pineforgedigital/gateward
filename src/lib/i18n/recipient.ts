@@ -240,6 +240,11 @@ export interface RecipientMessages {
       readonly submitMulti: string;
       readonly submitSingle: string;
     };
+    readonly conversionHook: {
+      readonly heading: string;
+      readonly body: string;
+      readonly cta: string;
+    };
   };
   readonly dropbox: {
     readonly unavailableBadge: string;
@@ -580,6 +585,11 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         showPad: "+ Add visual signature or initials (optional)",
         submitMulti: "Sign confirmation {next} of {total}",
         submitSingle: "Sign & Record Receipt",
+      },
+      conversionHook: {
+        heading: "Need to send something back privately?",
+        body: "Create a free Gateward account to send files or passwords encrypted right in your browser—they expire automatically.",
+        cta: "Create free link",
       },
     },
     dropbox: {
@@ -952,6 +962,11 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         showPad: "+ Agregar firma o iniciales visuales (opcional)",
         submitMulti: "Firmar confirmación {next} de {total}",
         submitSingle: "Firmar y registrar recibo",
+      },
+      conversionHook: {
+        heading: "¿Necesitas enviar algo de vuelta en privado?",
+        body: "Crea una cuenta gratuita de Gateward para enviar archivos o contraseñas cifrados en tu navegador; caducan automáticamente.",
+        cta: "Crear enlace gratuito",
       },
     },
     dropbox: {
@@ -1328,6 +1343,11 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         showPad: "+ Ajouter une signature ou des initiales (facultatif)",
         submitMulti: "Signer la confirmation {next} sur {total}",
         submitSingle: "Signer et enregistrer le reçu",
+      },
+      conversionHook: {
+        heading: "Besoin de renvoyer quelque chose en privé ?",
+        body: "Créez un compte Gateward gratuit pour envoyer des fichiers ou mots de passe chiffrés dans votre navigateur — ils expirent automatiquement.",
+        cta: "Créer un lien gratuit",
       },
     },
     dropbox: {
