@@ -30,7 +30,7 @@ export async function DELETE(
       `DELETE FROM webhooks w
        WHERE w.id = $1
          AND (
-           w.user_id = $2
+           (w.organization_id IS NULL AND w.user_id = $2)
            OR (
              w.organization_id IS NOT NULL
              AND EXISTS (

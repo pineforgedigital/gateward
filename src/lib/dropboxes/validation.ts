@@ -479,6 +479,12 @@ export const dropboxInitSchema = z
       .optional(),
   })
   .superRefine((data, ctx) => {
+    if (
+      !Number.isSafeInteger(data.total_size_bytes) ||
+      data.total_size_bytes < 0
+    ) {
+      return;
+    }
     const expectedChunks = calculateChunkCount(data.total_size_bytes);
     if (data.chunk_count !== expectedChunks) {
       ctx.addIssue({

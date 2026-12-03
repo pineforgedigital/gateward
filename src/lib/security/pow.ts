@@ -66,6 +66,25 @@ export function resolvePowDifficultyBits(
     : DEFAULT_POW_DIFFICULTY_DEV;
 }
 
+function isLocalPowAuditEnvironment(
+  env: Record<string, string | undefined>,
+): boolean {
+  if (env.NODE_ENV !== "production") {
+    return true;
+  }
+  if (env.ALLOW_LOCAL_PROD_AUDIT?.trim().toLowerCase() !== "true") {
+    return false;
+  }
+  const appUrl = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!appUrl) return false;
+  try {
+    const host = new URL(appUrl).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves HMAC-SHA256 key material for stateless PoW challenge tokens.
  */
@@ -73,8 +92,15 @@ export function resolvePowHmacSecret(
   env: Record<string, string | undefined> = process.env,
 ): string {
   const explicit = env.POW_HMAC_SECRET?.trim();
-  if (explicit && explicit.length >= 16) {
+  if (
+    explicit &&
+    explicit.length >= 16 &&
+    !explicit.toLowerCase().startsWith("replace-with-")
+  ) {
     return explicit;
+  }
+  if (!isLocalPowAuditEnvironment(env)) {
+    throw new Error("POW_HMAC_SECRET must be set in production.");
   }
   const pepper = env.IP_HASH_PEPPER?.trim() || "gateward-dev-pow-secret";
   return `gateward-pow-v1:${pepper}`;

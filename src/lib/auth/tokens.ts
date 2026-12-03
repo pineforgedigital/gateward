@@ -1,5 +1,6 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { encodeBase64Url } from "@/lib/crypto";
+import { resolveIpHashPepper } from "@/lib/security/ip-hash";
 
 export const PASSWORD_RESET_TTL_MINUTES = 30;
 export const EMAIL_CHANGE_TTL_MINUTES = 30;
@@ -19,11 +20,12 @@ export function hashOpaqueToken(rawToken: string): string {
 }
 
 /**
- * Computes a deterministic non-PII SHA-256 hex prefix for email-scoped rate limits.
+ * Computes a deterministic salted HMAC-SHA-256 hex prefix for email-scoped rate limits.
  */
 export function hashEmailForRateLimit(normalizedEmail: string): string {
-  return createHash("sha256")
-    .update(normalizedEmail.trim().toLowerCase(), "utf8")
+  const pepper = resolveIpHashPepper();
+  return createHmac("sha256", pepper)
+    .update(`rate-limit-email:${normalizedEmail.trim().toLowerCase()}`, "utf8")
     .digest("hex")
     .slice(0, 32);
 }

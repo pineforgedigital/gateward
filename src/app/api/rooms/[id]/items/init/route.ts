@@ -146,8 +146,17 @@ export async function POST(
         );
       }
 
+      const pendingBytesRes = await client.query<{ pending_bytes: string }>(
+        `SELECT COALESCE(SUM(total_size_bytes), 0)::bigint AS pending_bytes
+         FROM room_items
+         WHERE room_id = $1
+           AND status = 'pending'`,
+        [roomId],
+      );
+      const pendingBytes = Number(pendingBytesRes.rows[0]?.pending_bytes ?? 0);
+
       if (
-        Number(lockedRoom.used_bytes) + total_size_bytes >
+        Number(lockedRoom.used_bytes) + pendingBytes + total_size_bytes >
         Number(lockedRoom.max_total_bytes)
       ) {
         throw new RoomInitError(
@@ -189,6 +198,7 @@ export async function POST(
       roomId,
       item_id,
       chunk_count,
+      total_size_bytes,
       initialized.storageOrgId,
     );
 

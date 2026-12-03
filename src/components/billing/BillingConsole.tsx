@@ -447,6 +447,36 @@ export function BillingConsole({
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardContent className="flex flex-col gap-3 text-xs text-fg-secondary sm:flex-row sm:items-center sm:justify-between">
+          <p className="leading-relaxed">
+            Paid subscriptions renew automatically until canceled in Account
+            Billing Settings and are non-refundable once billed. B2B Team
+            workspaces are covered by our Data Processing Addendum.
+          </p>
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 font-medium">
+            <Link
+              href="/legal/refunds"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Refund &amp; Cancellation Policy
+            </Link>
+            <Link
+              href="/legal/terms"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Terms of Service
+            </Link>
+            <Link
+              href="/legal/dpa"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Data Processing Addendum
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

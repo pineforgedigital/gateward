@@ -97,23 +97,35 @@ export async function POST(
         status: string;
         recipient_count: number;
         dispatched_count: number;
+        member_status: string | null;
       }>(
         `SELECT
-           id,
-           creator_user_id,
-           organization_id,
-           target_dropbox_id,
-           mode,
-           status,
-           recipient_count,
-           dispatched_count
-         FROM dispatch_batches
-         WHERE id = $1
-         FOR UPDATE`,
-        [batchId],
+           b.id,
+           b.creator_user_id,
+           b.organization_id,
+           b.target_dropbox_id,
+           b.mode,
+           b.status,
+           b.recipient_count,
+           b.dispatched_count,
+           om.status AS member_status
+         FROM dispatch_batches b
+         LEFT JOIN organization_members om
+           ON om.organization_id = b.organization_id
+          AND om.user_id = $2
+          AND om.status = 'active'
+         WHERE b.id = $1
+         FOR UPDATE OF b`,
+        [batchId, session.user.id],
       );
       const batch = batchRes.rows[0];
-      if (!batch || batch.creator_user_id !== session.user.id) {
+      const hasBatchAccess = batch
+        ? batch.organization_id
+          ? batch.member_status === "active" &&
+            batch.creator_user_id === session.user.id
+          : batch.creator_user_id === session.user.id
+        : false;
+      if (!batch || !hasBatchAccess) {
         throw new InvitePrecheckError(404, "Dispatch batch not found.");
       }
       const batchScopeDenied = assertApiKeyOrgAccess(

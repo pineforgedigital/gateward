@@ -10,6 +10,7 @@ import {
 import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -88,7 +89,19 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const userId = resetToken.user_id;
-    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    const lockedUserRes = await client.query<{ id: string; email: string }>(
+      `SELECT id, email FROM users WHERE id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const lockedUser = lockedUserRes.rows[0];
+    if (!lockedUser || isOperatorEmail(lockedUser.email)) {
+      return {
+        ok: false as const,
+        status: 403,
+        error: "Email password reset is disabled for operator accounts.",
+        code: "OPERATOR_RESET_FORBIDDEN",
+      };
+    }
 
     const existingKeysRes = await client.query<{
       version: number;
@@ -196,6 +209,15 @@ export async function POST(request: Request): Promise<Response> {
       [userId],
     );
 
+    const revokedApiKeysRes = await client.query<{ id: string }>(
+      `UPDATE api_keys
+       SET revoked_at = NOW()
+       WHERE user_id = $1
+         AND revoked_at IS NULL
+       RETURNING id`,
+      [userId],
+    );
+
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",
       scopeId: userId,
@@ -206,6 +228,7 @@ export async function POST(request: Request): Promise<Response> {
         previous_key_version: previousVersion,
         new_key_version: insertedKey.version,
         revoked_sessions: revokedSessionsRes.rowCount ?? 0,
+        revoked_api_keys: revokedApiKeysRes.rowCount ?? 0,
         cleared_prf_count: clearedPrfRes.rowCount ?? 0,
       },
       ipHash,
@@ -229,18 +252,26 @@ export async function POST(request: Request): Promise<Response> {
       ok: true as const,
       keyVersion: insertedKey.version,
       revokedSessions: revokedSessionsRes.rowCount ?? 0,
+      revokedApiKeys: revokedApiKeysRes.rowCount ?? 0,
       clearedPrfCount: clearedPrfRes.rowCount ?? 0,
     };
   });
 
   if (!outcome.ok) {
-    return jsonNoStore({ error: outcome.error }, outcome.status);
+    return jsonNoStore(
+      {
+        error: outcome.error,
+        ...("code" in outcome && outcome.code ? { code: outcome.code } : {}),
+      },
+      outcome.status,
+    );
   }
 
   return jsonNoStore({
     ok: true,
     key_version: outcome.keyVersion,
     revoked_sessions: outcome.revokedSessions,
+    revoked_api_keys: outcome.revokedApiKeys,
     cleared_prf_count: outcome.clearedPrfCount,
   });
 }

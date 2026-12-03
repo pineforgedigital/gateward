@@ -54,14 +54,33 @@ export async function PATCH(
     : null;
 
   const updated = await query<{ id: string }>(
-    `UPDATE transfers
+    `UPDATE transfers t
      SET encrypted_sender_label = $2
-     WHERE id = $1
+     WHERE t.id = $1
        AND (
-         sender_id = $3
-         OR (sender_id IS NULL AND recipient_id = $3)
+         t.sender_id = $3
+         OR (
+           t.sender_id IS NULL
+           AND t.recipient_id = $3
+           AND (
+             COALESCE(
+               t.organization_id,
+               (SELECT d.organization_id FROM dropboxes d WHERE d.id = t.dropbox_id LIMIT 1)
+             ) IS NULL
+             OR EXISTS (
+               SELECT 1
+               FROM organization_members om
+               WHERE om.organization_id = COALESCE(
+                 t.organization_id,
+                 (SELECT d.organization_id FROM dropboxes d WHERE d.id = t.dropbox_id LIMIT 1)
+               )
+                 AND om.user_id = $3
+                 AND om.status = 'active'
+             )
+           )
+         )
        )
-     RETURNING id`,
+     RETURNING t.id`,
     [id, labelBuffer, session.user.id],
   );
 

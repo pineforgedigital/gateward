@@ -57,6 +57,7 @@ export default defineConfig({
         process.env.S3_SECRET_ACCESS_KEY ?? "gateward_minio_dev_password",
       S3_FORCE_PATH_STYLE: "true",
       ALLOW_DEV_LOOPBACK_STORAGE: "true",
+      ALLOW_LOCAL_PROD_AUDIT: "true",
       IP_HASH_PEPPER:
         process.env.IP_HASH_PEPPER ??
         "e2e-dev-test-pepper-00000000000000000000000000000000",

@@ -422,6 +422,15 @@ export async function POST(request: Request): Promise<Response> {
         [session.user.id, session.sessionId],
       );
 
+      const revokedKeysRes = await client.query<{ id: string }>(
+        `UPDATE api_keys
+         SET revoked_at = NOW()
+         WHERE user_id = $1
+           AND revoked_at IS NULL
+         RETURNING id`,
+        [session.user.id],
+      );
+
       await insertGovernanceAuditEvent(client, {
         scopeType: "user",
         scopeId: session.user.id,
@@ -432,6 +441,7 @@ export async function POST(request: Request): Promise<Response> {
           method: "passkey_prf_reset",
           rewrapped_label_count: rewrapped_labels.length,
           revoked_other_sessions: revokedOtherRes.rowCount ?? 0,
+          revoked_api_keys: revokedKeysRes.rowCount ?? 0,
           cleared_prf_count: clearedPrfRes.rowCount ?? 0,
         },
         ipHash,

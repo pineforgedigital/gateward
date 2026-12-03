@@ -12,7 +12,7 @@ import { normalizePlanTier } from "@/lib/entitlements/plans";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { assertSafeStorageEndpoint } from "@/lib/security/ssrf";
+import { validateByosStorageTarget } from "@/lib/security/ssrf";
 import {
   decryptByosCredential,
   encryptByosCredential,
@@ -218,15 +218,16 @@ export async function PUT(
     enabled,
   } = parsed.data;
 
-  const ssrfCheck = await assertSafeStorageEndpoint(endpoint);
-  if (!ssrfCheck.ok || !ssrfCheck.normalizedUrl) {
-    return jsonNoStore(
-      { error: ssrfCheck.error ?? "Invalid BYOS storage endpoint URL." },
-      400,
-    );
+  const ssrfCheck = await validateByosStorageTarget({
+    endpoint,
+    bucket,
+    forcePathStyle: force_path_style,
+  });
+  if (!ssrfCheck.ok) {
+    return jsonNoStore({ error: ssrfCheck.error }, 400);
   }
 
-  const normalizedEndpoint = new URL(ssrfCheck.normalizedUrl).origin;
+  const normalizedEndpoint = ssrfCheck.normalizedEndpoint;
   const [encAccessKey, encSecretKey] = await Promise.all([
     encryptByosCredential(orgId, "access_key_id", access_key_id),
     encryptByosCredential(orgId, "secret_access_key", secret_access_key),

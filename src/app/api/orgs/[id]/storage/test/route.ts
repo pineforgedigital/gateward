@@ -10,7 +10,7 @@ import {
 import { normalizePlanTier } from "@/lib/entitlements/plans";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { assertSafeStorageEndpoint } from "@/lib/security/ssrf";
+import { validateByosStorageTarget } from "@/lib/security/ssrf";
 import { decryptByosCredential } from "@/lib/storage/byos-crypto";
 import { upsertOrgStorageSchema } from "@/lib/storage/byos-validation";
 import { testByosConnection } from "@/lib/storage/s3";
@@ -169,17 +169,18 @@ export async function POST(
     ]);
   }
 
-  const ssrfCheck = await assertSafeStorageEndpoint(endpoint);
-  if (!ssrfCheck.ok || !ssrfCheck.normalizedUrl) {
-    return jsonNoStore(
-      { error: ssrfCheck.error ?? "BYOS endpoint failed SSRF check." },
-      400,
-    );
+  const ssrfCheck = await validateByosStorageTarget({
+    endpoint,
+    bucket,
+    forcePathStyle,
+  });
+  if (!ssrfCheck.ok) {
+    return jsonNoStore({ error: ssrfCheck.error }, 400);
   }
 
   try {
     const probe = await testByosConnection({
-      endpoint: new URL(ssrfCheck.normalizedUrl).origin,
+      endpoint: ssrfCheck.normalizedEndpoint,
       region,
       bucket,
       forcePathStyle,

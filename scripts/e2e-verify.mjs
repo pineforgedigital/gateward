@@ -694,7 +694,10 @@ async function main() {
         ALLOW_DEV_LOOPBACK_WEBHOOKS: "true",
         ALLOW_DEV_LOOPBACK_STORAGE: "true",
         ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE: "true",
+        ALLOW_LOCAL_PROD_AUDIT: "true",
         POW_DIFFICULTY_BITS: "8",
+        POW_HMAC_SECRET:
+          "e2e-dev-pow-hmac-secret-0000000000000000000000000000",
         STRIPE_WEBHOOK_SECRET:
           "whsec_e2e_test_stripe_secret_000000000000000000000000",
         STRIPE_PRICE_PRO: "price_e2e_pro",
@@ -11696,6 +11699,334 @@ async function main() {
 
       console.log(
         "[33/33] M26 Notification Preferences, Zero-Oracle PoW Abuse Reporting & Operator Console passed",
+      );
+    }
+
+    // 34. Security Hardening Pass 1 Live Regression Checks
+    {
+      const secIpA = "198.51.100.241";
+      const secIpB = "198.51.100.242";
+      const secOwnerEmail = `sec-owner-${Date.now()}@example.com`;
+      const secMemberEmail = `sec-member-${Date.now()}@example.com`;
+      const secOwnerJar = new ClientJar(secIpA);
+      const secMemberJar = new ClientJar(secIpB);
+      const [secOwnerBundle, secMemberBundle] = await Promise.all([
+        createAccountBundle(secOwnerEmail, "SecOwnerPass!2026#"),
+        createAccountBundle(secMemberEmail, "SecMemberPass!2026#"),
+      ]);
+
+      const secOwnerSignup = await secOwnerJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", secIpA)),
+        },
+        body: JSON.stringify({
+          email: secOwnerBundle.email,
+          kdf_salt: b64uEncode(secOwnerBundle.kdfSalt),
+          auth_verifier: b64uEncode(secOwnerBundle.authVerifier),
+          public_key: b64uEncode(secOwnerBundle.publicKey),
+          encrypted_private_key: b64uEncode(secOwnerBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            secOwnerBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(secOwnerSignup.status, 201);
+      const secOwnerId = secOwnerSignup.json.user.id;
+      createdUserIds.push(secOwnerId);
+
+      const secMemberSignup = await secMemberJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", secIpB)),
+        },
+        body: JSON.stringify({
+          email: secMemberBundle.email,
+          kdf_salt: b64uEncode(secMemberBundle.kdfSalt),
+          auth_verifier: b64uEncode(secMemberBundle.authVerifier),
+          public_key: b64uEncode(secMemberBundle.publicKey),
+          encrypted_private_key: b64uEncode(secMemberBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            secMemberBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(secMemberSignup.status, 201);
+      const secMemberId = secMemberSignup.json.user.id;
+      createdUserIds.push(secMemberId);
+
+      // Operator email password reset disabled (H-4): returns uniform 200 without creating token or sending mail
+      await clearMailpitMessages();
+      const opResetReq = await new ClientJar("198.51.100.243").req(
+        "/api/auth/password-reset/request",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(await solvePowHeaders("password_reset", "198.51.100.243")),
+          },
+          body: JSON.stringify({ email: "operator-m26@example.com" }),
+        },
+      );
+      assert.equal(opResetReq.status, 200);
+      const opTokensRes = await pool.query(
+        `SELECT COUNT(*)::int AS c
+         FROM password_reset_tokens prt
+         JOIN users u ON u.id = prt.user_id
+         WHERE u.email = 'operator-m26@example.com'`,
+      );
+      assert.equal(opTokensRes.rows[0].c, 0);
+
+      // M-6: Negative total_size_bytes returns 400 (not 500)
+      const negSizeRes = await secMemberJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunk_count: 1, total_size_bytes: -1 }),
+      });
+      assert.equal(negSizeRes.status, 400);
+
+      // M-7: Free tier burn_after_view=true + 30d TTL rejected with 403 MAX_TTL_EXCEEDED
+      const freeTtlBurnRes = await secMemberJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 64,
+          ttl_seconds: 2592000,
+          burn_after_view: true,
+        }),
+      });
+      assert.equal(freeTtlBurnRes.status, 403);
+      assert.equal(freeTtlBurnRes.json.code, "MAX_TTL_EXCEEDED");
+
+      // M-3: Cross-origin & Sec-Fetch-Site: cross-site POST rejected 403 by proxy CSRF guard
+      const csrfOriginRes = await secMemberJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://evil.example",
+        },
+        body: JSON.stringify({ chunk_count: 1, total_size_bytes: 64 }),
+      });
+      assert.equal(csrfOriginRes.status, 403);
+
+      const csrfFetchSiteRes = await secMemberJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Sec-Fetch-Site": "cross-site",
+        },
+        body: JSON.stringify({ chunk_count: 1, total_size_bytes: 64 }),
+      });
+      assert.equal(csrfFetchSiteRes.status, 403);
+
+      // H-6: Presigned PUT rejects oversized payload because Content-Length is signed
+      const freeInitOk = await secMemberJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunk_count: 1, total_size_bytes: 16 }),
+      });
+      assert.equal(freeInitOk.status, 201);
+      createdTransferIds.push(freeInitOk.json.transfer_uuid);
+      const oversizePut = await fetch(freeInitOk.json.upload_urls[0], {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Uint8Array(128),
+      });
+      assert.ok(!oversizePut.ok && oversizePut.status >= 400);
+
+      // H-1, H-2, H-3, M-4: Revoked member IDORs + Org API key isolation
+      await pool.query(
+        `UPDATE users SET plan_tier = 'team', email_verified_at = NOW() WHERE id = $1`,
+        [secOwnerId],
+      );
+      const secOrgRes = await secOwnerJar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Sec Hardening Test Org" }),
+      });
+      assert.equal(secOrgRes.status, 201);
+      const secOrgId = secOrgRes.json.organization.id;
+      createdOrgIds.push(secOrgId);
+
+      await pool.query(
+        `INSERT INTO organization_members (organization_id, user_id, role, status)
+         VALUES ($1, $2, 'admin', 'active')`,
+        [secOrgId, secMemberId],
+      );
+
+      // Personal transfer by owner + org-scoped API key must reject personal scope
+      const ownerPersonalTx = await secOwnerJar.req("/api/transfers/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunk_count: 1, total_size_bytes: 16 }),
+      });
+      assert.equal(ownerPersonalTx.status, 201);
+      createdTransferIds.push(ownerPersonalTx.json.transfer_uuid);
+
+      const secOrgKeyRes = await secOwnerJar.req("/api/developer/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Org Scoped Key",
+          organization_id: secOrgId,
+          scopes: ["transfers:read", "transfers:write"],
+        }),
+      });
+      assert.equal(secOrgKeyRes.status, 201);
+      const secOrgApiKey = secOrgKeyRes.json.token;
+
+      const orgKeyPersonalInit = await fetch(`${BASE_URL}/api/transfers/init`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secOrgApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          chunk_count: 1,
+          total_size_bytes: 16,
+          organization_id: null,
+        }),
+      });
+      assert.equal(orgKeyPersonalInit.status, 403);
+
+      const orgKeyPersonalResume = await fetch(
+        `${BASE_URL}/api/transfers/${ownerPersonalTx.json.transfer_uuid}/resume`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${secOrgApiKey}`,
+          },
+        },
+      );
+      assert.equal(orgKeyPersonalResume.status, 403);
+
+      const orgKeyTransfersList = await fetch(`${BASE_URL}/api/transfers`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${secOrgApiKey}`,
+        },
+      });
+      assert.equal(orgKeyTransfersList.status, 200);
+      const orgKeyListJson = await orgKeyTransfersList.json();
+      assert.equal(
+        (orgKeyListJson.transfers ?? []).some(
+          (t) => t.id === ownerPersonalTx.json.transfer_uuid,
+        ),
+        false,
+        "Org-scoped API key must never list personal transfers",
+      );
+
+      // Member creates org room, org batch, org webhook, then is revoked
+      const secRoomId = webcrypto.randomUUID();
+      const memberRoomRes = await secMemberJar.req("/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_id: secRoomId,
+          organization_id: secOrgId,
+          encrypted_room_meta: b64uEncode(new Uint8Array(40).fill(5)),
+          access_verifier: b64uEncode(new Uint8Array(32).fill(3)),
+          ttl_seconds: 86400,
+          recipient_envelopes: [
+            {
+              user_id: secMemberId,
+              ephemeral_public_key: b64uEncode(new Uint8Array(32).fill(1)),
+              wrapped_room_key: b64uEncode(new Uint8Array(60).fill(2)),
+              recipient_key_version: 1,
+            },
+          ],
+        }),
+      });
+      assert.equal(memberRoomRes.status, 201);
+      createdRoomIds.push(secRoomId);
+
+      const memberBatchRes = await secMemberJar.req("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "transfer",
+          recipient_count: 1,
+          organization_id: secOrgId,
+        }),
+      });
+      assert.equal(memberBatchRes.status, 201);
+      const secBatchId = memberBatchRes.json.batch.id;
+      createdBatchIds.push(secBatchId);
+
+      const memberWebhookRes = await secMemberJar.req("/api/developer/webhooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: "http://127.0.0.1:49999/hook",
+          events: ["transfer.created"],
+          organization_id: secOrgId,
+        }),
+      });
+      assert.equal(memberWebhookRes.status, 201);
+      const secWebhookId = memberWebhookRes.json.webhook.id;
+
+      // Revoke membership and verify all creator shortcuts are blocked
+      await pool.query(
+        `UPDATE organization_members
+         SET status = 'revoked'
+         WHERE organization_id = $1 AND user_id = $2`,
+        [secOrgId, secMemberId],
+      );
+
+      const revokedReceiptStatus = (
+        await secMemberJar.req(`/api/rooms/${secRoomId}/receipt`)
+      ).status;
+      assert.ok([403, 404].includes(revokedReceiptStatus));
+
+      const revokedBurnStatus = (
+        await secMemberJar.req(`/api/rooms/${secRoomId}/burn`, {
+          method: "POST",
+        })
+      ).status;
+      assert.ok([403, 404].includes(revokedBurnStatus));
+
+      const revokedBatchRevokeStatus = (
+        await secMemberJar.req(`/api/batches/${secBatchId}/revoke`, {
+          method: "POST",
+        })
+      ).status;
+      assert.ok([403, 404].includes(revokedBatchRevokeStatus));
+      assert.equal(
+        (await secMemberJar.req(`/api/batches/${secBatchId}`)).status,
+        404,
+      );
+      assert.equal(
+        (
+          await secMemberJar.req(`/api/developer/webhooks/${secWebhookId}`, {
+            method: "DELETE",
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await secMemberJar.req(
+            `/api/developer/webhooks/${secWebhookId}/deliveries`,
+          )
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await secMemberJar.req(`/api/developer/webhooks/${secWebhookId}/test`, {
+            method: "POST",
+          })
+        ).status,
+        404,
+      );
+
+      console.log(
+        "[34/34] Security Hardening Pass 1 regressions (IDORs, API key isolation, operator reset, CSRF, Content-Length, TTL & Fuzz) passed",
       );
     }
 

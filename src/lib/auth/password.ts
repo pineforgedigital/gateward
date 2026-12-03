@@ -31,6 +31,21 @@ export async function hashAuthVerifier(
   return hash(authVerifierBase64Url, ARGON2_OPTIONS);
 }
 
+const DUMMY_ARGON2_INPUT = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+let dummyVerifierHashPromise: Promise<string> | null = null;
+
+async function getDummyVerifierHash(): Promise<string> {
+  if (!dummyVerifierHashPromise) {
+    dummyVerifierHashPromise = hash(DUMMY_ARGON2_INPUT, ARGON2_OPTIONS).catch(
+      (err) => {
+        dummyVerifierHashPromise = null;
+        throw err;
+      },
+    );
+  }
+  return dummyVerifierHashPromise;
+}
+
 /**
  * Verifies a client-derived `authVerifier` (Base64URL) against a stored Argon2id hash.
  */
@@ -43,6 +58,22 @@ export async function verifyAuthVerifier(
     return await verify(storedHash, authVerifierBase64Url, ARGON2_OPTIONS);
   } catch {
     return false;
+  }
+}
+
+/**
+ * Performs an equivalent-cost dummy Argon2id verification on unknown-user logins
+ * to mitigate account-enumeration timing side channels.
+ */
+export async function verifyDummyAuthVerifier(
+  authVerifierBase64Url: string,
+): Promise<void> {
+  try {
+    assertValidAuthVerifier(authVerifierBase64Url);
+    const dummyHash = await getDummyVerifierHash();
+    await verify(dummyHash, authVerifierBase64Url, ARGON2_OPTIONS);
+  } catch {
+    // Always discard result; callers always fail authentication afterward.
   }
 }
 

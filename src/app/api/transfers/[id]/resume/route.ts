@@ -53,7 +53,7 @@ export async function POST(
     `SELECT
        t.id,
        t.direction,
-       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
+       COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        t.chunk_count,
        t.total_size_bytes,
        t.storage_org_id,
@@ -120,6 +120,8 @@ export async function POST(
       ? await createPresignedPutUrlsForIndices(
           pending.id,
           missingChunks,
+          pending.chunk_count,
+          totalSizeBytes,
           pending.storage_org_id,
         )
       : {};

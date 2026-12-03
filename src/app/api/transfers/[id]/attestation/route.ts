@@ -40,7 +40,7 @@ export async function GET(
     `SELECT
        t.sender_id,
        t.direction,
-       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
+       COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        ta.attestation_step,
        t.required_attestation_count,
        ta.receipt_json,
@@ -54,13 +54,16 @@ export async function GET(
      WHERE t.id = $1
        AND (
          t.sender_id = $2
-         OR t.recipient_id = $2
          OR (
-           COALESCE(d.organization_id, m.organization_id) IS NOT NULL
+           COALESCE(t.organization_id, d.organization_id) IS NULL
+           AND t.recipient_id = $2
+         )
+         OR (
+           COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) IS NOT NULL
            AND EXISTS (
              SELECT 1
              FROM organization_members om
-             WHERE om.organization_id = COALESCE(d.organization_id, m.organization_id)
+             WHERE om.organization_id = COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id)
                AND om.user_id = $2
                AND om.status = 'active'
                AND om.role IN ('owner', 'admin')

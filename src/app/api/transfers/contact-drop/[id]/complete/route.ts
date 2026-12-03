@@ -11,6 +11,7 @@ import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderContactDropNotificationEmail } from "@/lib/email/templates";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import {
   persistVerifiedChunks,
   verifyTransferChunksInStorage,
@@ -136,6 +137,12 @@ export async function POST(
     Number(preCheck.total_size_bytes),
   );
   if (!verification.ok) {
+    if (
+      verification.mismatchedChunks.length > 0 ||
+      verification.extraChunks.length > 0
+    ) {
+      await deleteTransferPrefixObjects(preCheck.id).catch(() => undefined);
+    }
     return jsonNoStore(
       {
         error: verification.error,

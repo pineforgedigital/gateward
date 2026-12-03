@@ -1061,6 +1061,7 @@ export class OperatorActionError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -1614,6 +1615,16 @@ export async function revokeOperatorUserSessions(params: {
 
     const revokedCount = delRes.rowCount ?? 0;
 
+    const revokedKeysRes = await client.query<{ id: string }>(
+      `UPDATE api_keys
+       SET revoked_at = NOW()
+       WHERE user_id = $1
+         AND revoked_at IS NULL
+       RETURNING id`,
+      [targetUserId],
+    );
+    const revokedApiKeys = revokedKeysRes.rowCount ?? 0;
+
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",
       scopeId: operatorUserId,
@@ -1622,6 +1633,7 @@ export async function revokeOperatorUserSessions(params: {
       targetId: targetUserId,
       metadata: {
         revoked_count: revokedCount,
+        revoked_api_keys: revokedApiKeys,
         kept_current_session: targetUserId === operatorUserId,
       },
       ipHash,

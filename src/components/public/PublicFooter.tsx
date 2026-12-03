@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { ShieldIcon } from "@/components/ui";
+import {
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_DOCUMENTS,
+  LEGAL_REPORT_ABUSE_MAILTO,
+} from "@/lib/legal/config";
 
 export function PublicFooter() {
   return (
     <footer className="border-t border-border bg-surface text-xs text-muted">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-2.5">
             <p className="text-xs font-semibold text-fg">Product</p>
             <ul className="space-y-2">
@@ -115,11 +120,16 @@ export function PublicFooter() {
                   Live Verify Lab
                 </Link>
               </li>
+              <li>
+                <a href={LEGAL_REPORT_ABUSE_MAILTO} className="hover:text-fg">
+                  Report abuse
+                </a>
+              </li>
             </ul>
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-fg">Company &amp; legal</p>
+            <p className="text-xs font-semibold text-fg">Company</p>
             <ul className="space-y-2">
               <li>
                 <Link href="/about" className="hover:text-fg">
@@ -142,25 +152,28 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/legal/terms" className="hover:text-fg">
-                  Terms of Service
-                </Link>
-              </li>
-              <li>
-                <Link href="/legal/privacy" className="hover:text-fg">
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <a href="mailto:support@gateward.dev" className="hover:text-fg">
-                  support@gateward.dev
+                <a
+                  href={`mailto:${LEGAL_CONTACT_EMAIL}`}
+                  className="hover:text-fg"
+                >
+                  {LEGAL_CONTACT_EMAIL}
                 </a>
               </li>
-              <li>
-                <a href="mailto:security@gateward.dev" className="hover:text-fg">
-                  security@gateward.dev
-                </a>
-              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold text-fg">
+              Legal &amp; Compliance
+            </p>
+            <ul className="space-y-2">
+              {LEGAL_DOCUMENTS.map((doc) => (
+                <li key={doc.slug}>
+                  <Link href={doc.href} className="hover:text-fg">
+                    {doc.title}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
         </div>

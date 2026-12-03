@@ -1,9 +1,17 @@
+import type { LookupAddress, LookupOptions } from "node:dns";
 import { lookup } from "node:dns/promises";
-import { isIPv4, isIPv6 } from "node:net";
+import { Agent as HttpAgent, request as httpRequest } from "node:http";
+import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
+import { isIPv4, isIPv6, type LookupFunction } from "node:net";
 
 export type DnsLookupFn = (
   hostname: string,
 ) => Promise<{ address: string; family: number }[]>;
+
+export interface ResolvedIpRecord {
+  readonly address: string;
+  readonly family: number;
+}
 
 export interface SsrfValidationOptions {
   readonly allowDevLoopback?: boolean;
@@ -14,6 +22,7 @@ export interface SsrfValidationOptions {
 export interface SsrfValidationResult {
   readonly ok: boolean;
   readonly normalizedUrl?: string;
+  readonly resolvedAddresses?: readonly ResolvedIpRecord[];
   readonly error?: string;
 }
 
@@ -231,12 +240,35 @@ export function isBlockedIpAddress(
     return isBlockedIpv4Int(mappedV4, allowLoopback);
   }
 
+  // NAT64 well-known (64:ff9b::/96) & local-use (64:ff9b:1::/48)
+  if (
+    hextets[0] === 0x0064 &&
+    hextets[1] === 0xff9b &&
+    ((hextets[2] === 0 &&
+      hextets[3] === 0 &&
+      hextets[4] === 0 &&
+      hextets[5] === 0) ||
+      hextets[2] === 0x0001)
+  ) {
+    return true;
+  }
+  // 6to4 (2002::/16) wrapping embedded IPv4 in hextets 1..2
+  if (hextets[0] === 0x2002) {
+    const embeddedV4 = (((hextets[1]! << 16) | hextets[2]!) >>> 0) >>> 0;
+    if (isBlockedIpv4Int(embeddedV4, allowLoopback)) {
+      return true;
+    }
+  }
   // fc00::/7 Unique Local IPv6
   if ((hextets[0]! & 0xfe00) === 0xfc00) {
     return true;
   }
   // fe80::/10 Link-Local IPv6
   if ((hextets[0]! & 0xffc0) === 0xfe80) {
+    return true;
+  }
+  // fec0::/10 Deprecated Site-Local IPv6
+  if ((hextets[0]! & 0xffc0) === 0xfec0) {
     return true;
   }
   // ff00::/8 Multicast IPv6
@@ -279,9 +311,13 @@ function validateTargetUrlSyntax(
     };
   }
 
-  const hostname = parsed.hostname.toLowerCase();
+  const rawHostname = parsed.hostname.toLowerCase();
+  const hostname = rawHostname.replace(/\.+$/, "");
   if (!hostname) {
     return { ok: false, error: `${targetLabel} is missing a hostname.` };
+  }
+  if (rawHostname !== hostname) {
+    parsed.hostname = hostname;
   }
 
   const isLoopbackHost = isLoopbackLiteralOrLocalhost(hostname);
@@ -366,7 +402,10 @@ async function assertSafeTargetUrl(
   const allowLoopbackIp = allowDevLoopback && isLoopbackHost;
 
   if (isIPv4(bareHost) || isIPv6(bareHost)) {
-    return syntax;
+    return {
+      ...syntax,
+      resolvedAddresses: [{ address: bareHost, family: isIPv4(bareHost) ? 4 : 6 }],
+    };
   }
 
   let resolved: { address: string; family: number }[];
@@ -396,7 +435,10 @@ async function assertSafeTargetUrl(
     }
   }
 
-  return syntax;
+  return {
+    ...syntax,
+    resolvedAddresses: resolved,
+  };
 }
 
 /**
@@ -429,4 +471,262 @@ export async function assertSafeStorageEndpoint(
     isDevLoopbackStorageAllowed(),
     options,
   );
+}
+
+function normalizeLookupHostname(hostname: string): string {
+  return hostname.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+}
+
+/**
+ * Builds a `net.LookupFunction` pinned exclusively to pre-validated IP addresses
+ * so socket connections never re-resolve via DNS (preventing DNS-rebinding TOCTOU).
+ * Supports both single-record callbacks and `{ all: true }` (Node 26 autoSelectFamily).
+ */
+export function createPinnedLookup(
+  pinnedHosts: ReadonlyMap<string, readonly ResolvedIpRecord[]>,
+): LookupFunction {
+  const normalizedMap = new Map<string, readonly ResolvedIpRecord[]>();
+  for (const [host, records] of pinnedHosts.entries()) {
+    normalizedMap.set(normalizeLookupHostname(host), records);
+  }
+
+  return ((
+    hostname: string,
+    options: LookupOptions,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | LookupAddress[],
+      family?: number,
+    ) => void,
+  ) => {
+    const records = normalizedMap.get(normalizeLookupHostname(hostname));
+    if (!records || records.length === 0) {
+      const err = Object.assign(
+        new Error(`Pinned DNS lookup rejected unexpected host: ${hostname}`),
+        { code: "ENOTFOUND" },
+      ) as NodeJS.ErrnoException;
+      if (options?.all) {
+        callback(err, []);
+      } else {
+        callback(err, "", 4);
+      }
+      return;
+    }
+
+    const familyFilter =
+      options?.family === 4 || options?.family === 6 ? options.family : null;
+    const filtered = familyFilter
+      ? records.filter((r) => r.family === familyFilter)
+      : records;
+
+    if (filtered.length === 0) {
+      const err = Object.assign(
+        new Error(`Pinned DNS lookup had no matching address family for ${hostname}`),
+        { code: "ENOTFOUND" },
+      ) as NodeJS.ErrnoException;
+      if (options?.all) {
+        callback(err, []);
+      } else {
+        callback(err, "", 4);
+      }
+      return;
+    }
+
+    if (options?.all) {
+      callback(
+        null,
+        filtered.map((r) => ({ address: r.address, family: r.family })),
+      );
+      return;
+    }
+
+    const first = filtered[0]!;
+    callback(null, first.address, first.family);
+  }) as LookupFunction;
+}
+
+/**
+ * Creates non-pooled Node `http.Agent` / `https.Agent` instances bound to pinned IPs.
+ */
+export function createPinnedHttpAgents(
+  pinnedHosts: ReadonlyMap<string, readonly ResolvedIpRecord[]>,
+): { httpAgent: HttpAgent; httpsAgent: HttpsAgent } {
+  const lookupFn = createPinnedLookup(pinnedHosts);
+  return {
+    httpAgent: new HttpAgent({ keepAlive: false, lookup: lookupFn }),
+    httpsAgent: new HttpsAgent({ keepAlive: false, lookup: lookupFn }),
+  };
+}
+
+export interface PinnedHttpResponse {
+  readonly status: number;
+  readonly bodyBuffer: Buffer;
+}
+
+/**
+ * Sends a single outbound HTTP/HTTPS request pinned to validated IP addresses with
+ * redirects disabled (`manual`) and bounded response buffering.
+ */
+export async function sendPinnedHttpRequest(params: {
+  url: string;
+  resolvedAddresses: readonly ResolvedIpRecord[];
+  method?: "POST" | "GET";
+  headers?: Readonly<Record<string, string>>;
+  body?: string;
+  timeoutMs: number;
+  maxResponseBytes: number;
+}): Promise<PinnedHttpResponse> {
+  const parsed = new URL(params.url);
+  const bareHost = normalizeLookupHostname(parsed.hostname);
+  const pinnedMap = new Map<string, readonly ResolvedIpRecord[]>([
+    [bareHost, params.resolvedAddresses],
+  ]);
+  const { httpAgent, httpsAgent } = createPinnedHttpAgents(pinnedMap);
+  const isHttps = parsed.protocol === "https:";
+  const requestFn = isHttps ? httpsRequest : httpRequest;
+
+  return new Promise<PinnedHttpResponse>((resolve, reject) => {
+    let settled = false;
+    const finishResolve = (res: PinnedHttpResponse) => {
+      if (settled) return;
+      settled = true;
+      httpAgent.destroy();
+      httpsAgent.destroy();
+      resolve(res);
+    };
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      httpAgent.destroy();
+      httpsAgent.destroy();
+      reject(err);
+    };
+
+    const req = requestFn(
+      parsed,
+      {
+        method: params.method ?? "POST",
+        headers: params.headers,
+        agent: isHttps ? httpsAgent : httpAgent,
+        timeout: params.timeoutMs,
+      },
+      (res) => {
+        const status = res.statusCode ?? 500;
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        let truncated = false;
+
+        res.on("data", (chunk: Buffer | string) => {
+          const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+          if (totalBytes >= params.maxResponseBytes) {
+            return;
+          }
+          const remaining = params.maxResponseBytes - totalBytes;
+          const slice =
+            buf.byteLength > remaining ? buf.subarray(0, remaining) : buf;
+          chunks.push(slice);
+          totalBytes += slice.byteLength;
+          if (totalBytes >= params.maxResponseBytes) {
+            truncated = true;
+            res.destroy();
+            finishResolve({ status, bodyBuffer: Buffer.concat(chunks) });
+          }
+        });
+
+        res.on("end", () => {
+          finishResolve({ status, bodyBuffer: Buffer.concat(chunks) });
+        });
+
+        res.on("close", () => {
+          if (truncated) {
+            finishResolve({ status, bodyBuffer: Buffer.concat(chunks) });
+          }
+        });
+
+        res.on("error", (err) => {
+          if (truncated) {
+            finishResolve({ status, bodyBuffer: Buffer.concat(chunks) });
+            return;
+          }
+          finishReject(err);
+        });
+      },
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Outbound request timed out after ${params.timeoutMs}ms.`));
+    });
+
+    req.on("error", (err) => {
+      finishReject(err);
+    });
+
+    if (params.body !== undefined) {
+      req.write(params.body);
+    }
+    req.end();
+  });
+}
+
+export type ByosValidationResult =
+  | {
+      readonly ok: true;
+      readonly normalizedEndpoint: string;
+      readonly hostRecords: ReadonlyMap<string, readonly ResolvedIpRecord[]>;
+    }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Validates BYOS S3/R2 endpoints and (when `forcePathStyle === false`) virtual-hosted
+ * `${bucket}.${endpointHost}` DNS resolution to prevent S3-specific SSRF/DNS rebinding.
+ */
+export async function validateByosStorageTarget(params: {
+  endpoint: string;
+  bucket: string;
+  forcePathStyle: boolean;
+  options?: SsrfValidationOptions;
+}): Promise<ByosValidationResult> {
+  const baseCheck = await assertSafeStorageEndpoint(
+    params.endpoint,
+    params.options,
+  );
+  if (!baseCheck.ok || !baseCheck.normalizedUrl || !baseCheck.resolvedAddresses) {
+    return {
+      ok: false,
+      error: baseCheck.error ?? "Invalid BYOS storage endpoint URL.",
+    };
+  }
+
+  const parsedBase = new URL(baseCheck.normalizedUrl);
+  const hostRecords = new Map<string, readonly ResolvedIpRecord[]>([
+    [
+      normalizeLookupHostname(parsedBase.hostname),
+      baseCheck.resolvedAddresses,
+    ],
+  ]);
+
+  const trimmedBucket = params.bucket.trim();
+  if (!params.forcePathStyle && trimmedBucket.length > 0) {
+    const vhostUrl = `${parsedBase.protocol}//${trimmedBucket}.${parsedBase.host}`;
+    const vhostCheck = await assertSafeStorageEndpoint(vhostUrl, params.options);
+    if (!vhostCheck.ok || !vhostCheck.normalizedUrl || !vhostCheck.resolvedAddresses) {
+      return {
+        ok: false,
+        error:
+          vhostCheck.error ??
+          "Virtual-hosted BYOS bucket hostname failed SSRF validation.",
+      };
+    }
+    const parsedVhost = new URL(vhostCheck.normalizedUrl);
+    hostRecords.set(
+      normalizeLookupHostname(parsedVhost.hostname),
+      vhostCheck.resolvedAddresses,
+    );
+  }
+
+  return {
+    ok: true,
+    normalizedEndpoint: parsedBase.origin,
+    hostRecords,
+  };
 }

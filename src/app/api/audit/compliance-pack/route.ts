@@ -328,7 +328,7 @@ export async function GET(request: Request): Promise<Response> {
 
     const attConditions =
       scopeType === "org"
-        ? ["COALESCE(d.organization_id, m.organization_id) = $1"]
+        ? ["COALESCE(t.organization_id, d.organization_id, m.organization_id) = $1"]
         : ["(t.sender_id = $1 OR t.recipient_id = $1)"];
     const attValues: unknown[] = [scopeId];
     if (fromIso) {

@@ -9,6 +9,7 @@ import {
   UNIFORM_ROOM_UNAVAILABLE_BODY,
 } from "@/lib/rooms/validation";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { deleteRoomItemPrefixObjects } from "@/lib/storage/s3";
 import {
   persistVerifiedRoomItemChunks,
   verifyRoomItemChunksInStorage,
@@ -115,6 +116,16 @@ export async function POST(
     actor.room.storage_org_id,
   );
   if (!verification.ok) {
+    if (
+      verification.mismatchedChunks.length > 0 ||
+      verification.extraChunks.length > 0
+    ) {
+      await deleteRoomItemPrefixObjects(
+        roomId,
+        itemId,
+        actor.room.storage_org_id,
+      ).catch(() => undefined);
+    }
     return jsonNoStore(
       {
         error: verification.error,

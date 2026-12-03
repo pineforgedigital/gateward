@@ -37,6 +37,9 @@ function isLocalAppEnvironment(
   if (env.NODE_ENV !== "production") {
     return true;
   }
+  if (env.ALLOW_LOCAL_PROD_AUDIT?.trim().toLowerCase() !== "true") {
+    return false;
+  }
   const appUrl = env.NEXT_PUBLIC_APP_URL?.trim();
   if (!appUrl) return false;
   try {

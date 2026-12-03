@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   AES_GCM_OVERHEAD_BYTES,
+  calculateChunkCount,
   decodeBase64Url,
   PIN_AUTH_VERIFIER_BYTES,
   PIN_SALT_BYTES,
@@ -171,19 +172,36 @@ export const createRoomNoteSchema = z.object({
   ),
 });
 
-export const initRoomFileItemSchema = z.object({
-  item_id: roomItemIdSchema,
-  chunk_count: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_CHUNK_COUNT),
-  total_size_bytes: z
-    .number()
-    .int()
-    .min(0)
-    .max(MAX_TOTAL_SIZE_BYTES),
-});
+export const initRoomFileItemSchema = z
+  .object({
+    item_id: roomItemIdSchema,
+    chunk_count: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_CHUNK_COUNT),
+    total_size_bytes: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_TOTAL_SIZE_BYTES),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      !Number.isSafeInteger(data.total_size_bytes) ||
+      data.total_size_bytes < 0
+    ) {
+      return;
+    }
+    const expectedChunks = calculateChunkCount(data.total_size_bytes);
+    if (data.chunk_count !== expectedChunks) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["chunk_count"],
+        message: `chunk_count must equal ${expectedChunks} for ${data.total_size_bytes} bytes.`,
+      });
+    }
+  });
 
 export const completeRoomFileItemSchema = z.object({
   encrypted_metadata: base64UrlByteLengthSchema(

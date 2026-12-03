@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const DEV_FALLBACK_PEPPER = "gateward-dev-only-ip-hash-pepper-do-not-use-prod";
 const PLACEHOLDER_PEPPER = "replace-with-32-byte-random-hex";
 
-function resolveIpHashPepper(overridePepper?: string): string {
+export function resolveIpHashPepper(overridePepper?: string): string {
   const candidate = overridePepper?.trim() || process.env.IP_HASH_PEPPER?.trim();
   const isProd = process.env.NODE_ENV === "production";
 
@@ -22,11 +22,27 @@ function resolveIpHashPepper(overridePepper?: string): string {
  * Extracts the client IP from proxy headers without persisting or logging the raw value.
  */
 export function extractClientIp(headers: Headers): string {
+  const cfConnectingIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfConnectingIp) {
+    return cfConnectingIp;
+  }
+
   const forwardedFor = headers.get("x-forwarded-for");
   if (forwardedFor) {
-    const firstHop = forwardedFor.split(",")[0]?.trim();
-    if (firstHop) {
-      return firstHop;
+    const hops = forwardedFor
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (hops.length > 0) {
+      const rawTrustedHops = process.env.TRUSTED_PROXY_HOPS?.trim();
+      if (rawTrustedHops && /^[1-9]\d*$/.test(rawTrustedHops)) {
+        const trustedHops = Number.parseInt(rawTrustedHops, 10);
+        return hops[Math.max(0, hops.length - trustedHops)]!;
+      }
+      if (process.env.NODE_ENV === "production") {
+        return hops[hops.length - 1]!;
+      }
+      return hops[0]!;
     }
   }
 

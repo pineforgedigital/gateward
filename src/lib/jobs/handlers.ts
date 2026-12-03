@@ -12,7 +12,10 @@ import {
   scrubReminderEmailOnTarget,
 } from "@/lib/reminders";
 import { hashIp } from "@/lib/security/ip-hash";
-import { assertSafeWebhookTarget } from "@/lib/security/ssrf";
+import {
+  assertSafeWebhookTarget,
+  sendPinnedHttpRequest,
+} from "@/lib/security/ssrf";
 import {
   deleteRoomItemPrefixObjects,
   deleteRoomPrefixObjects,
@@ -82,36 +85,6 @@ const emailSendPayloadSchema = z.object({
   html: z.string().min(1).max(128_000),
 });
 
-async function readBoundedResponseSnippet(response: Response): Promise<string> {
-  if (!response.body) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  try {
-    while (total < MAX_ERROR_BODY_BYTES) {
-      const { value, done } = await reader.read();
-      if (done || !value) break;
-      const remaining = MAX_ERROR_BODY_BYTES - total;
-      const slice =
-        value.byteLength > remaining ? value.subarray(0, remaining) : value;
-      chunks.push(slice);
-      total += slice.byteLength;
-      if (value.byteLength > remaining) break;
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-
-  return Buffer.concat(chunks)
-    .toString("utf8")
-    .replace(/[\r\n\t]+/g, " ")
-    .trim()
-    .slice(0, 300);
-}
-
 /**
  * Purges expired/orphaned/burned transfer objects and cleans expired tokens/locks.
  */
@@ -121,7 +94,7 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
      FROM transfers
      WHERE storage_purged_at IS NULL
        AND (
-         (status = 'pending' AND (created_at <= NOW() - INTERVAL '24 hours' OR expires_at <= NOW()))
+         (status = 'pending' AND (created_at <= NOW() - INTERVAL '4 hours' OR expires_at <= NOW()))
          OR (status = 'active' AND expires_at <= NOW())
          OR status = 'expired'
          OR (status = 'burned' AND (burn_grace_until IS NULL OR burn_grace_until <= NOW()))
@@ -277,7 +250,7 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
        )`,
   );
 
-  // Purge expired/burned exchange rooms & >24h abandoned pending room file items.
+  // Purge expired/burned exchange rooms & >4h abandoned pending room file items.
   const roomCandidates = await query<{
     id: string;
     storage_org_id: string | null;
@@ -336,7 +309,7 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
      FROM room_items ri
      JOIN exchange_rooms er ON er.id = ri.room_id
      WHERE ri.status = 'pending'
-       AND ri.created_at <= NOW() - INTERVAL '24 hours'
+       AND ri.created_at <= NOW() - INTERVAL '4 hours'
      LIMIT 50`,
   );
 
@@ -487,7 +460,7 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
 
     try {
       const ssrf = await assertSafeWebhookTarget(job.url);
-      if (!ssrf.ok || !ssrf.normalizedUrl) {
+      if (!ssrf.ok || !ssrf.normalizedUrl || !ssrf.resolvedAddresses) {
         throw new Error(ssrf.error ?? "Webhook target blocked by SSRF check.");
       }
 
@@ -498,7 +471,9 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
       const rawBody = JSON.stringify(job.payload_json);
       const signed = await signWebhookPayload(secret, rawBody);
 
-      const response = await fetch(ssrf.normalizedUrl, {
+      const response = await sendPinnedHttpRequest({
+        url: ssrf.normalizedUrl,
+        resolvedAddresses: ssrf.resolvedAddresses,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -509,19 +484,21 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
           "X-Gateward-Signature": signed.header,
         },
         body: rawBody,
-        redirect: "manual",
-        signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
+        timeoutMs: OUTBOUND_TIMEOUT_MS,
+        maxResponseBytes: MAX_ERROR_BODY_BYTES,
       });
 
       statusCode = response.status;
       if (response.status >= 200 && response.status < 300) {
-        await response.body?.cancel().catch(() => undefined);
         succeeded = true;
       } else if (response.status >= 300 && response.status < 400) {
-        await response.body?.cancel().catch(() => undefined);
         failureReason = `HTTP ${response.status} redirect rejected by webhook SSRF policy.`;
       } else {
-        const snippet = await readBoundedResponseSnippet(response);
+        const snippet = response.bodyBuffer
+          .toString("utf8")
+          .replace(/[\r\n\t]+/g, " ")
+          .trim()
+          .slice(0, 300);
         failureReason = snippet
           ? `HTTP ${response.status}: ${snippet}`
           : `HTTP ${response.status}`;

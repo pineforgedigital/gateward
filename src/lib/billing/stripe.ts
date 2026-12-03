@@ -4,6 +4,10 @@ import {
   resolveEffectivePlanTier,
   type PlanTier,
 } from "@/lib/entitlements/plans";
+import {
+  LEGAL_TERMS_VERSION,
+  STRIPE_CHECKOUT_LEGAL_NOTICE,
+} from "@/lib/legal/config";
 
 const STRIPE_API_TIMEOUT_MS = 10_000;
 
@@ -80,6 +84,35 @@ export function mapStripePriceIdToPlanTier(
     return "team";
   }
   return null;
+}
+
+export function buildStripeCheckoutFormParams(params: {
+  priceId: string;
+  userId: string;
+  targetTier: PlanTier;
+  origin: string;
+  billingCustomerId: string | null;
+  customerEmail: string;
+}): URLSearchParams {
+  const form = new URLSearchParams();
+  form.set("mode", "subscription");
+  form.set("line_items[0][price]", params.priceId);
+  form.set("line_items[0][quantity]", "1");
+  form.set("client_reference_id", params.userId);
+  form.set("metadata[gateward_user_id]", params.userId);
+  form.set("metadata[target_tier]", params.targetTier);
+  form.set("metadata[terms_version]", LEGAL_TERMS_VERSION);
+  form.set("subscription_data[metadata][gateward_user_id]", params.userId);
+  form.set("subscription_data[metadata][target_tier]", params.targetTier);
+  form.set("custom_text[submit][message]", STRIPE_CHECKOUT_LEGAL_NOTICE);
+  form.set("success_url", `${params.origin}/app/billing?checkout=success`);
+  form.set("cancel_url", `${params.origin}/app/billing?checkout=cancel`);
+  if (params.billingCustomerId) {
+    form.set("customer", params.billingCustomerId);
+  } else {
+    form.set("customer_email", params.customerEmail);
+  }
+  return form;
 }
 
 export class StripeBillingProvider implements BillingProvider {
@@ -176,22 +209,14 @@ export class StripeBillingProvider implements BillingProvider {
     }
 
     const origin = getAppOrigin();
-    const form = new URLSearchParams();
-    form.set("mode", "subscription");
-    form.set("line_items[0][price]", priceId);
-    form.set("line_items[0][quantity]", "1");
-    form.set("client_reference_id", userId);
-    form.set("metadata[gateward_user_id]", userId);
-    form.set("metadata[target_tier]", targetTier);
-    form.set("subscription_data[metadata][gateward_user_id]", userId);
-    form.set("subscription_data[metadata][target_tier]", targetTier);
-    form.set("success_url", `${origin}/app/billing?checkout=success`);
-    form.set("cancel_url", `${origin}/app/billing?checkout=cancel`);
-    if (user.billing_customer_id) {
-      form.set("customer", user.billing_customer_id);
-    } else {
-      form.set("customer_email", user.email);
-    }
+    const form = buildStripeCheckoutFormParams({
+      priceId,
+      userId,
+      targetTier,
+      origin,
+      billingCustomerId: user.billing_customer_id,
+      customerEmail: user.email,
+    });
 
     const session = await this.postStripeForm<{ url?: string }>(
       "/v1/checkout/sessions",

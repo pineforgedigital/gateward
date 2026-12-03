@@ -72,7 +72,8 @@ export const signupSchema = z.object({
   encrypted_private_key: wrappedPrivateKeySchema,
   recovery_encrypted_private_key: wrappedPrivateKeySchema,
   tos_accepted: z.literal(true, {
-    error: "You must accept the Terms of Service and Acceptable Use Policy.",
+    error:
+      "You must accept the Terms of Service, Acceptable Use Policy, and Privacy Policy.",
   }),
 });
 

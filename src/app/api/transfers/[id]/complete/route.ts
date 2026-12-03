@@ -9,6 +9,7 @@ import {
   type ReminderOffsetHours,
 } from "@/lib/reminders";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import {
   persistVerifiedChunks,
   verifyTransferChunksInStorage,
@@ -81,7 +82,7 @@ export async function POST(
     `SELECT
        t.id,
        t.direction,
-       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
+       COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        t.chunk_count,
        t.total_size_bytes,
        t.storage_org_id
@@ -113,6 +114,15 @@ export async function POST(
     pending.storage_org_id,
   );
   if (!verification.ok) {
+    if (
+      verification.mismatchedChunks.length > 0 ||
+      verification.extraChunks.length > 0
+    ) {
+      await deleteTransferPrefixObjects(
+        pending.id,
+        pending.storage_org_id,
+      ).catch(() => undefined);
+    }
     return jsonNoStore(
       {
         error: verification.error,

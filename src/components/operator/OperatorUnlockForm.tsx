@@ -29,6 +29,7 @@ interface UnlockStatusResponse {
   kdf_salt?: string | null;
   has_password?: boolean;
   has_passkeys?: boolean;
+  passkey_required?: boolean;
   passkey_challenge_id?: string | null;
   passkey_options?: Parameters<typeof startAuthentication>[0]["optionsJSON"] | null;
   error?: string;
@@ -48,6 +49,7 @@ export function OperatorUnlockForm({
   const [kdfSalt, setKdfSalt] = useState<string | null>(null);
   const [hasPassword, setHasPassword] = useState(false);
   const [hasPasskeys, setHasPasskeys] = useState(false);
+  const [passkeyRequired, setPasskeyRequired] = useState(false);
   const [password, setPassword] = useState("");
   const [busyMode, setBusyMode] = useState<"password" | "passkey" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -66,6 +68,9 @@ export function OperatorUnlockForm({
         setKdfSalt(data.kdf_salt ?? null);
         setHasPassword(Boolean(data.has_password));
         setHasPasskeys(Boolean(data.has_passkeys));
+        setPasskeyRequired(
+          Boolean(data.passkey_required ?? data.has_passkeys),
+        );
       })
       .catch((err) => {
         if (!cancelled) {
@@ -222,7 +227,7 @@ export function OperatorUnlockForm({
               </p>
             ) : (
               <>
-                {hasPassword && kdfSalt && (
+                {!passkeyRequired && hasPassword && kdfSalt && (
                   <form onSubmit={handlePasswordUnlock} className="space-y-3">
                     <Input
                       id="operator-unlock-password"
@@ -252,13 +257,21 @@ export function OperatorUnlockForm({
                 )}
 
                 {hasPasskeys && (
-                  <div className="space-y-2 border-t border-border pt-3">
+                  <div
+                    className={
+                      !passkeyRequired && hasPassword && kdfSalt
+                        ? "space-y-2 border-t border-border pt-3"
+                        : "space-y-3"
+                    }
+                  >
                     <p className="text-xs text-muted">
-                      Or unlock using an enrolled Passkey:
+                      {passkeyRequired
+                        ? "Passkey verification is required for operator unlock when a passkey is enrolled on your account."
+                        : "Or unlock using an enrolled Passkey:"}
                     </p>
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant={passkeyRequired ? "primary" : "secondary"}
                       className="w-full justify-center"
                       loading={busyMode === "passkey"}
                       disabled={busyMode !== null}

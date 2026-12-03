@@ -81,8 +81,8 @@ export function checkTransferInitEntitlement(
     };
   }
 
-  // Delete after viewing permits up to 7 days unopened on every tier.
-  if (!params.burnAfterView && params.ttlSeconds > limits.maxTtlSeconds) {
+  // Plan TTL caps apply uniformly, including Delete-after-viewing links.
+  if (params.ttlSeconds > limits.maxTtlSeconds) {
     return {
       code: "MAX_TTL_EXCEEDED",
       message: `Your ${limits.displayName} plan limits link lifetime to ${formatTtlDays(limits.maxTtlSeconds)}. Upgrade to Pro for up to ${formatTtlDays(getPlanLimits("pro").maxTtlSeconds)}.`,

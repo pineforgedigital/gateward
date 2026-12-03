@@ -21,6 +21,7 @@ interface StepUpStatusResponse {
   kdf_salt?: string | null;
   has_password?: boolean;
   has_passkeys?: boolean;
+  passkey_required?: boolean;
   passkey_challenge_id?: string | null;
   passkey_options?: Parameters<typeof startAuthentication>[0]["optionsJSON"] | null;
   error?: string;
@@ -49,6 +50,7 @@ function StepUpModalBody({
   const [kdfSalt, setKdfSalt] = useState<string | null>(null);
   const [hasPassword, setHasPassword] = useState(false);
   const [hasPasskeys, setHasPasskeys] = useState(false);
+  const [passkeyRequired, setPasskeyRequired] = useState(false);
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -67,6 +69,9 @@ function StepUpModalBody({
         setKdfSalt(data.kdf_salt ?? null);
         setHasPassword(Boolean(data.has_password));
         setHasPasskeys(Boolean(data.has_passkeys));
+        setPasskeyRequired(
+          Boolean(data.passkey_required ?? data.has_passkeys),
+        );
       })
       .catch((err) => {
         if (!cancelled) {
@@ -216,7 +221,7 @@ function StepUpModalBody({
         <p className="text-xs text-muted">Loading verification options...</p>
       ) : (
         <>
-          {hasPassword && kdfSalt && (
+          {!passkeyRequired && hasPassword && kdfSalt && (
             <form onSubmit={handlePasswordVerify} className="space-y-3">
               <Input
                 id="operator-step-up-password"
@@ -257,12 +262,20 @@ function StepUpModalBody({
           )}
 
           {hasPasskeys && (
-            <div className="space-y-2 border-t border-border pt-3">
+            <div
+              className={
+                !passkeyRequired && hasPassword && kdfSalt
+                  ? "space-y-2 border-t border-border pt-3"
+                  : "space-y-3"
+              }
+            >
               <p className="text-xs text-muted">
-                Or verify with an enrolled Passkey:
+                {passkeyRequired
+                  ? "Passkey verification is required because this operator account has passkeys enrolled."
+                  : "Or verify with an enrolled Passkey:"}
               </p>
               <div className="flex justify-end gap-2">
-                {(!hasPassword || !kdfSalt) && (
+                {(passkeyRequired || !hasPassword || !kdfSalt) && (
                   <Button
                     type="button"
                     variant="outline"
@@ -275,7 +288,7 @@ function StepUpModalBody({
                 )}
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant={passkeyRequired ? "primary" : "secondary"}
                   size="sm"
                   loading={busyMode === "passkey"}
                   disabled={busyMode !== null}

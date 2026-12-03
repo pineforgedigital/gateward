@@ -166,11 +166,19 @@ describe("Production environment validator & SSL/SMTP helpers", () => {
         NODE_ENV: "production",
         NEXT_PUBLIC_APP_URL: "http://localhost:3000",
       }),
+    ).toBe(true);
+    expect(
+      shouldEnforceProductionBootCheck({
+        NODE_ENV: "production",
+        NEXT_PUBLIC_APP_URL: "http://localhost:3000",
+        ALLOW_LOCAL_PROD_AUDIT: "true",
+      }),
     ).toBe(false);
     expect(
       shouldEnforceProductionBootCheck({
         NODE_ENV: "production",
         NEXT_PUBLIC_APP_URL: "http://localhost:3000",
+        ALLOW_LOCAL_PROD_AUDIT: "true",
         GATEWARD_STRICT_ENV_CHECK: "true",
       }),
     ).toBe(true);

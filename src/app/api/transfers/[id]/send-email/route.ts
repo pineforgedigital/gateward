@@ -1,6 +1,6 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
-import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
+import { sendEmail } from "@/lib/email/mailer";
 import { renderSplitKeyHandoffEmail } from "@/lib/email/templates";
 import {
   evaluateRecipientDomainAgainstPolicy,
@@ -58,7 +58,7 @@ export async function POST(
   }>(
     `SELECT
        t.batch_id,
-       COALESCE(m.organization_id, t.storage_org_id) AS org_id
+       COALESCE(t.organization_id, m.organization_id, t.storage_org_id) AS org_id
      FROM transfers t
      LEFT JOIN matters m ON m.id = t.matter_id
      WHERE t.id = $1
@@ -198,29 +198,21 @@ export async function POST(
     pinRequired: claim.row.pin_required,
   });
 
-  let delivery: { delivered: boolean; queuedForRetry: boolean };
+  // Dispatch strictly in-memory via SMTP transport; never persist split-key fragments to background_jobs.
   try {
-    delivery = await sendEmailWithRetryFallback(message);
+    await sendEmail(message);
   } catch {
-    // Clear email_sent_at if both immediate SMTP and retry queue fallback fail.
     await query(`UPDATE transfers SET email_sent_at = NULL WHERE id = $1`, [
       claim.row.id,
     ]).catch(() => undefined);
 
     return jsonNoStore(
-      { error: "Failed to dispatch email via SMTP. Please try again." },
-      502,
-    );
-  }
-
-  if (delivery.queuedForRetry) {
-    return jsonNoStore(
       {
-        sent: false,
-        queued: true,
-        transfer_uuid: claim.row.id,
+        error:
+          "Email delivery is temporarily unavailable. Share the magic link manually or retry.",
+        code: "EMAIL_TRANSPORT_UNAVAILABLE",
       },
-      202,
+      503,
     );
   }
 

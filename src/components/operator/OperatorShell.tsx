@@ -84,6 +84,7 @@ interface OperatorShellProps {
   initialUnlockedUntil?: string | null;
   initialStepUpUntil?: string | null;
   hasActiveSandbox?: boolean;
+  hasPasskeys?: boolean;
   serverTime?: string;
   children: ReactNode;
 }
@@ -105,6 +106,7 @@ export function OperatorShell({
   initialUnlockedUntil = null,
   initialStepUpUntil = null,
   hasActiveSandbox = false,
+  hasPasskeys = true,
   serverTime,
   children,
 }: OperatorShellProps) {
@@ -240,6 +242,21 @@ export function OperatorShell({
             </div>
             <p className="text-xs font-medium text-muted">Signed in operator</p>
             <p className="truncate text-xs font-medium text-fg">{userEmail}</p>
+            {!hasPasskeys && (
+              <div className="rounded-lg border border-warning/30 bg-warning/10 p-2 text-xs text-fg-secondary">
+                <p className="font-medium text-fg">Enroll a Passkey</p>
+                <p className="mt-0.5 leading-snug">
+                  Add a hardware or platform passkey in{" "}
+                  <Link
+                    href="/app/settings"
+                    className="font-medium text-accent underline"
+                  >
+                    Account settings
+                  </Link>{" "}
+                  for phishing-resistant unlock.
+                </p>
+              </div>
+            )}
           </div>
           <div className="space-y-2">
             <Button

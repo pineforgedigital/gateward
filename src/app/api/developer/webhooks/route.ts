@@ -60,18 +60,20 @@ export async function GET(): Promise<Response> {
        w.disabled_at
      FROM webhooks w
      LEFT JOIN organizations o ON o.id = w.organization_id
-     WHERE w.user_id = $1
-        OR (
-          w.organization_id IS NOT NULL
-          AND EXISTS (
-            SELECT 1
-            FROM organization_members om
-            WHERE om.organization_id = w.organization_id
-              AND om.user_id = $1
-              AND om.status = 'active'
-              AND om.role IN ('owner', 'admin')
-          )
-        )
+     WHERE (
+         (w.organization_id IS NULL AND w.user_id = $1)
+         OR (
+           w.organization_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1
+             FROM organization_members om
+             WHERE om.organization_id = w.organization_id
+               AND om.user_id = $1
+               AND om.status = 'active'
+               AND om.role IN ('owner', 'admin')
+           )
+         )
+       )
      ORDER BY w.created_at DESC
      LIMIT 100`,
     [session.user.id],

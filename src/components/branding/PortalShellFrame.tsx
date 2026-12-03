@@ -13,6 +13,7 @@ import {
 } from "@/components/i18n/RecipientLocaleProvider";
 import { LockIcon, ShieldIcon } from "@/components/ui";
 import type { PortalBadgeKey } from "@/lib/i18n/recipient";
+import { LEGAL_REPORT_ABUSE_MAILTO } from "@/lib/legal/config";
 import type { BrandingConfig } from "@/lib/settings/branding";
 
 interface PortalShellFrameProps {
@@ -72,12 +73,52 @@ function PortalShellInner({
         </main>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-6 text-xs text-muted">
-        <span>{t.shell.footerBrand}</span>
-        <div className="flex flex-wrap items-center gap-3">
-          <span>{t.shell.footerRetention}</span>
-          {reportTarget && <ReportAbuseModal target={reportTarget} />}
+      <footer className="mx-auto flex w-full max-w-3xl flex-col gap-3 border-t border-border/80 pt-6 text-xs text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{t.shell.footerBrand}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>{t.shell.footerRetention}</span>
+            {reportTarget ? (
+              <ReportAbuseModal target={reportTarget} />
+            ) : (
+              <a
+                href={LEGAL_REPORT_ABUSE_MAILTO}
+                className="text-muted underline transition-colors hover:text-fg"
+              >
+                Report Abuse
+              </a>
+            )}
+          </div>
         </div>
+        <nav
+          aria-label="Portal legal links"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]"
+        >
+          <a
+            href="/legal/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-fg hover:underline"
+          >
+            Terms of Service
+          </a>
+          <a
+            href="/legal/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-fg hover:underline"
+          >
+            Privacy Policy
+          </a>
+          <a
+            href="/legal/acceptable-use"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-fg hover:underline"
+          >
+            Acceptable Use Policy
+          </a>
+        </nav>
       </footer>
     </>
   );

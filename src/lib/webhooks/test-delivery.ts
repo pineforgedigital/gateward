@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { assertSafeWebhookTarget } from "@/lib/security/ssrf";
+import {
+  assertSafeWebhookTarget,
+  sendPinnedHttpRequest,
+} from "@/lib/security/ssrf";
 import { signWebhookPayload } from "@/lib/webhooks/signing";
 
 export const WEBHOOK_TEST_EVENT = "webhook.test" as const;
@@ -139,7 +142,7 @@ export async function deliverWebhookTestEvent(params: {
   };
 
   const ssrf = await assertSafeWebhookTarget(params.targetUrl);
-  if (!ssrf.ok || !ssrf.normalizedUrl) {
+  if (!ssrf.ok || !ssrf.normalizedUrl || !ssrf.resolvedAddresses) {
     return {
       delivered: false,
       deliveryId,
@@ -153,38 +156,60 @@ export async function deliverWebhookTestEvent(params: {
   }
 
   const startedAt = Date.now();
-  const fetchFn = params.fetchImpl ?? fetch;
 
   try {
-    const response = await fetchFn(ssrf.normalizedUrl, {
-      method: "POST",
-      headers: { ...headers },
-      body: rawBody,
-      redirect: "manual",
-      signal: AbortSignal.timeout(WEBHOOK_TEST_TIMEOUT_MS),
-    });
+    let statusCode: number;
+    let snippet: string;
+
+    if (params.fetchImpl) {
+      const response = await params.fetchImpl(ssrf.normalizedUrl, {
+        method: "POST",
+        headers: { ...headers },
+        body: rawBody,
+        redirect: "manual",
+        signal: AbortSignal.timeout(WEBHOOK_TEST_TIMEOUT_MS),
+      });
+      statusCode = response.status;
+      snippet = await readBoundedWebhookResponseSnippet(response);
+    } else {
+      const pinnedRes = await sendPinnedHttpRequest({
+        url: ssrf.normalizedUrl,
+        resolvedAddresses: ssrf.resolvedAddresses,
+        method: "POST",
+        headers: { ...headers },
+        body: rawBody,
+        timeoutMs: WEBHOOK_TEST_TIMEOUT_MS,
+        maxResponseBytes: MAX_TEST_RESPONSE_BYTES,
+      });
+      statusCode = pinnedRes.status;
+      snippet =
+        pinnedRes.bodyBuffer.byteLength > 0
+          ? new TextDecoder("utf-8", { fatal: false }).decode(
+              pinnedRes.bodyBuffer,
+            )
+          : "";
+    }
 
     const latencyMs = Math.max(0, Date.now() - startedAt);
-    const snippet = await readBoundedWebhookResponseSnippet(response);
 
-    if (response.status >= 300 && response.status < 400) {
+    if (statusCode >= 300 && statusCode < 400) {
       return {
         delivered: false,
         deliveryId,
-        statusCode: response.status,
+        statusCode,
         latencyMs,
-        error: `Endpoint responded with HTTP ${response.status} redirect (redirects are blocked)`,
+        error: `Endpoint responded with HTTP ${statusCode} redirect (redirects are blocked)`,
         responseSnippet: snippet || null,
         headers,
         payload,
       };
     }
 
-    if (response.status >= 200 && response.status < 300) {
+    if (statusCode >= 200 && statusCode < 300) {
       return {
         delivered: true,
         deliveryId,
-        statusCode: response.status,
+        statusCode,
         latencyMs,
         error: null,
         responseSnippet: snippet || null,
@@ -196,11 +221,11 @@ export async function deliverWebhookTestEvent(params: {
     return {
       delivered: false,
       deliveryId,
-      statusCode: response.status,
+      statusCode,
       latencyMs,
       error: snippet
-        ? `HTTP ${response.status}: ${snippet.slice(0, 200)}`
-        : `HTTP ${response.status}`,
+        ? `HTTP ${statusCode}: ${snippet.slice(0, 200)}`
+        : `HTTP ${statusCode}`,
       responseSnippet: snippet || null,
       headers,
       payload,

@@ -46,7 +46,10 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore({ ok: true, ...result });
   } catch (err) {
     if (err instanceof OperatorActionError) {
-      return jsonNoStore({ error: err.message }, err.status);
+      return jsonNoStore(
+        { error: err.message, ...(err.code ? { code: err.code } : {}) },
+        err.status,
+      );
     }
     throw err;
   }

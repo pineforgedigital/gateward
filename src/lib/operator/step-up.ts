@@ -64,6 +64,7 @@ export interface OperatorCredentialStatusPayload {
   readonly kdf_salt: string | null;
   readonly has_password: boolean;
   readonly has_passkeys: boolean;
+  readonly passkey_required: boolean;
   readonly passkey_challenge_id: string | null;
   readonly passkey_options:
     | Awaited<ReturnType<typeof generateAuthenticationOptions>>
@@ -108,7 +109,7 @@ async function fetchOperatorCredentialOptions(params: {
     const config = getWebAuthnConfig();
     passkeyOptions = await generateAuthenticationOptions({
       rpID: config.rpID,
-      userVerification: "preferred",
+      userVerification: "required",
       allowCredentials: passkeys.map((row) => ({
         id: row.id,
         transports: (row.transports ?? undefined) as
@@ -132,6 +133,7 @@ async function fetchOperatorCredentialOptions(params: {
         : null,
     has_password: Boolean(userRow?.password_verifier_hash),
     has_passkeys: hasPasskeys,
+    passkey_required: hasPasskeys,
     passkey_challenge_id: challengeId,
     passkey_options: passkeyOptions,
   };
@@ -158,6 +160,7 @@ export interface OperatorUnlockStatusResult {
   readonly kdf_salt: string | null;
   readonly has_password: boolean;
   readonly has_passkeys: boolean;
+  readonly passkey_required: boolean;
   readonly passkey_challenge_id: string | null;
   readonly passkey_options:
     | Awaited<ReturnType<typeof generateAuthenticationOptions>>
@@ -181,6 +184,7 @@ export async function getOperatorUnlockStatus(
     kdf_salt: payload.kdf_salt,
     has_password: payload.has_password,
     has_passkeys: payload.has_passkeys,
+    passkey_required: payload.passkey_required,
     passkey_challenge_id: payload.passkey_challenge_id,
     passkey_options: payload.passkey_options,
   };
@@ -197,6 +201,21 @@ async function verifyOperatorCredential(params: {
   const { userId, input } = params;
 
   if (input.mode === "password") {
+    const passkeyCheck = await query<{ exists: number }>(
+      `SELECT 1 AS exists
+       FROM passkeys
+       WHERE user_id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    if (passkeyCheck.rows.length > 0) {
+      throw new OperatorActionError(
+        403,
+        "Passkey verification is required because this operator account has passkeys enrolled.",
+        "PASSKEY_REQUIRED",
+      );
+    }
+
     const userRes = await query<{ password_verifier_hash: string | null }>(
       `SELECT password_verifier_hash
        FROM users
@@ -262,7 +281,7 @@ async function verifyOperatorCredential(params: {
           | AuthenticatorTransport[]
           | undefined,
       },
-      requireUserVerification: false,
+      requireUserVerification: true,
     });
   } catch {
     throw new OperatorActionError(401, "Passkey verification failed.");

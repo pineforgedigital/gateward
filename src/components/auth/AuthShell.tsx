@@ -68,6 +68,9 @@ export function AuthShell({
           <Link href="/legal/privacy" className="hover:text-fg">
             Privacy
           </Link>
+          <Link href="/legal/acceptable-use" className="hover:text-fg">
+            Acceptable Use
+          </Link>
         </nav>
       </footer>
     </div>

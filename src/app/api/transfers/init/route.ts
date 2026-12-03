@@ -322,6 +322,7 @@ export async function POST(request: Request): Promise<Response> {
            burn_after_view,
            max_downloads,
            available_at,
+           organization_id,
            storage_org_id,
            matter_id,
            batch_id,
@@ -363,8 +364,9 @@ export async function POST(request: Request): Promise<Response> {
            $20,
            $21,
            $22,
+           $23,
            'pending',
-           NOW() + make_interval(secs => $23)
+           NOW() + make_interval(secs => $24)
          )
          RETURNING id, expires_at, available_at`,
         [
@@ -376,6 +378,7 @@ export async function POST(request: Request): Promise<Response> {
           effectiveBurnAfterView,
           effectiveMaxDownloads,
           effectiveAvailableAt,
+          targetOrgId,
           storageOrgId,
           resolvedMatterId,
           resolvedBatchId,
@@ -412,6 +415,7 @@ export async function POST(request: Request): Promise<Response> {
   const uploadUrls = await createPresignedPutUrls(
     created.id,
     chunk_count,
+    total_size_bytes,
     storageOrgId,
   );
 

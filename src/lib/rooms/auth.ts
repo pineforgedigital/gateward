@@ -103,23 +103,27 @@ export async function isRoomOrgAdminOrCreator(
   room: Pick<ExchangeRoomRow, "creator_user_id" | "organization_id">,
   userId: string,
 ): Promise<boolean> {
-  if (room.creator_user_id === userId) {
-    return true;
-  }
   if (!room.organization_id) {
-    return false;
+    return room.creator_user_id === userId;
   }
-  const res = await query<{ ok: number }>(
-    `SELECT 1 AS ok
+  const res = await query<{ role: string }>(
+    `SELECT role
      FROM organization_members
      WHERE organization_id = $1
        AND user_id = $2
        AND status = 'active'
-       AND role IN ('owner', 'admin')
      LIMIT 1`,
     [room.organization_id, userId],
   );
-  return res.rowCount === 1;
+  const member = res.rows[0];
+  if (!member) {
+    return false;
+  }
+  return (
+    member.role === "owner" ||
+    member.role === "admin" ||
+    room.creator_user_id === userId
+  );
 }
 
 export type AuthorizeRoomActorResult =

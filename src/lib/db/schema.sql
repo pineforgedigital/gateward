@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS users (
   onboarding_dismissed_at TIMESTAMPTZ,
   emergency_kit_saved_at TIMESTAMPTZ,
   recovery_key_rotated_at TIMESTAMPTZ,
+  terms_accepted_at TIMESTAMPTZ,
+  terms_version TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -143,6 +145,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   checklist_slot_id UUID,
   matter_id UUID,
   batch_id UUID,
+  organization_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
   direction TEXT NOT NULL CHECK (direction IN ('outbound_link', 'inbound_dropbox', 'contact_drop')),
   encrypted_metadata BYTEA NOT NULL,         -- AES-256-GCM (IV || ciphertext || tag)
   ephemeral_public_key BYTEA,                -- X25519 ephPub (32 bytes; required for dropbox/contact drops)
@@ -191,6 +194,7 @@ CREATE TABLE IF NOT EXISTS transfer_chunks (
 
 CREATE INDEX IF NOT EXISTS idx_transfers_sender ON transfers(sender_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfers_recipient ON transfers(recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_organization ON transfers(organization_id) WHERE organization_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_transfers_reaper ON transfers(status, expires_at) WHERE storage_purged_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_transfers_reminder_due ON transfers(expires_at ASC) WHERE reminder_email IS NOT NULL AND reminder_sent_at IS NULL;
 

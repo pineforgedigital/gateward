@@ -40,6 +40,16 @@ describe("Gateward SaaS Entitlements Engine", () => {
       }),
     ).toBeNull();
 
+    // > 7-day TTL (30d) on Free MUST fail even with burnAfterView enabled -> Pro
+    const ttlBurnViolation = checkTransferInitEntitlement("free", {
+      totalSizeBytes: 1024,
+      ttlSeconds: 2_592_000,
+      burnAfterView: true,
+      currentActiveTransfers: 0,
+    });
+    expect(ttlBurnViolation?.code).toBe("MAX_TTL_EXCEEDED");
+    expect(ttlBurnViolation?.requiredTier).toBe("pro");
+
     // > 7-day TTL (30d) on Free MUST fail -> Pro
     const ttlViolation = checkTransferInitEntitlement("free", {
       totalSizeBytes: 1024,

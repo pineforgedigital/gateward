@@ -14,6 +14,7 @@ import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { dispatchDropboxSubmissionNotification } from "@/lib/email/notifications";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import {
   persistVerifiedChunks,
   verifyTransferChunksInStorage,
@@ -130,6 +131,15 @@ export async function POST(
     pendingTransfer.storage_org_id,
   );
   if (!verification.ok) {
+    if (
+      verification.mismatchedChunks.length > 0 ||
+      verification.extraChunks.length > 0
+    ) {
+      await deleteTransferPrefixObjects(
+        transfer_uuid,
+        pendingTransfer.storage_org_id,
+      ).catch(() => undefined);
+    }
     return jsonNoStore(
       {
         error: verification.error,

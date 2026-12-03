@@ -8,7 +8,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { query } from "@/lib/db";
+import {
+  createPinnedHttpAgents,
+  validateByosStorageTarget,
+  type ResolvedIpRecord,
+} from "@/lib/security/ssrf";
 import { decryptByosCredential } from "@/lib/storage/byos-crypto";
+import { expectedChunkCiphertextBytes } from "@/lib/storage/verify-chunks";
 
 export const PRESIGNED_PUT_EXPIRES_SECONDS = 600; // 10 minutes
 export const PRESIGNED_GET_EXPIRES_SECONDS = 300; // 5 minutes base
@@ -83,7 +89,11 @@ function getStorageConfig(): StorageConfig {
   };
 }
 
-function createS3Client(endpoint: string, config: StorageConfig): S3Client {
+function createS3Client(
+  endpoint: string,
+  config: StorageConfig,
+  pinnedHosts?: ReadonlyMap<string, readonly ResolvedIpRecord[]>,
+): S3Client {
   return new S3Client({
     endpoint,
     region: config.region,
@@ -92,6 +102,7 @@ function createS3Client(endpoint: string, config: StorageConfig): S3Client {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
     },
+    ...(pinnedHosts ? { requestHandler: createPinnedHttpAgents(pinnedHosts) } : {}),
     // Avoid injecting SDK CRC32 checksum headers into browser presigned PUT URLs.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
@@ -202,7 +213,16 @@ export async function resolveStorageBackend(
     ),
   ]);
 
-  const normalizedEndpoint = row.endpoint.replace(/\/+$/, "");
+  const byosSsrf = await validateByosStorageTarget({
+    endpoint: row.endpoint,
+    bucket: row.bucket,
+    forcePathStyle: row.force_path_style,
+  });
+  if (!byosSsrf.ok) {
+    throw new Error(`BYOS storage endpoint blocked: ${byosSsrf.error}`);
+  }
+
+  const normalizedEndpoint = byosSsrf.normalizedEndpoint;
   const config: StorageConfig = {
     internalEndpoint: normalizedEndpoint,
     publicEndpoint: normalizedEndpoint,
@@ -212,11 +232,16 @@ export async function resolveStorageBackend(
     secretAccessKey,
     forcePathStyle: row.force_path_style,
   };
-  const client = createS3Client(normalizedEndpoint, config);
+  const internalClient = createS3Client(
+    normalizedEndpoint,
+    config,
+    byosSsrf.hostRecords,
+  );
+  const presignClient = createS3Client(normalizedEndpoint, config);
   return {
     config,
-    internalClient: client,
-    presignClient: client,
+    internalClient,
+    presignClient,
   };
 }
 
@@ -231,16 +256,29 @@ export async function testByosConnection(params: {
   accessKeyId: string;
   secretAccessKey: string;
 }): Promise<{ ok: true; latencyMs: number }> {
-  const endpoint = params.endpoint.replace(/\/+$/, "");
-  const client = createS3Client(endpoint, {
-    internalEndpoint: endpoint,
-    publicEndpoint: endpoint,
-    region: params.region,
+  const byosSsrf = await validateByosStorageTarget({
+    endpoint: params.endpoint,
     bucket: params.bucket,
-    accessKeyId: params.accessKeyId,
-    secretAccessKey: params.secretAccessKey,
     forcePathStyle: params.forcePathStyle,
   });
+  if (!byosSsrf.ok) {
+    throw new Error(byosSsrf.error);
+  }
+
+  const endpoint = byosSsrf.normalizedEndpoint;
+  const client = createS3Client(
+    endpoint,
+    {
+      internalEndpoint: endpoint,
+      publicEndpoint: endpoint,
+      region: params.region,
+      bucket: params.bucket,
+      accessKeyId: params.accessKeyId,
+      secretAccessKey: params.secretAccessKey,
+      forcePathStyle: params.forcePathStyle,
+    },
+    byosSsrf.hostRecords,
+  );
 
   const startedAt = Date.now();
   try {
@@ -293,6 +331,7 @@ export function computePresignedGetTtlSeconds(chunkCount: number): number {
 export async function createPresignedPutUrls(
   transferId: string,
   chunkCount: number,
+  totalSizeBytes: number,
   storageOrgId?: string | null,
 ): Promise<string[]> {
   const indices: number[] = [];
@@ -302,27 +341,38 @@ export async function createPresignedPutUrls(
   const map = await createPresignedPutUrlsForIndices(
     transferId,
     indices,
+    chunkCount,
+    totalSizeBytes,
     storageOrgId,
   );
   return indices.map((i) => map[i]!);
 }
 
 /**
- * Generates short-lived (10-minute) S3 presigned PUT URLs keyed by explicit chunk indices.
+ * Generates short-lived (10-minute) S3 presigned PUT URLs keyed by explicit chunk indices,
+ * with `ContentLength` bound to the exact expected AES-GCM ciphertext byte length.
  */
 export async function createPresignedPutUrlsForIndices(
   transferId: string,
   chunkIndices: readonly number[],
+  chunkCount: number,
+  totalSizeBytes: number,
   storageOrgId?: string | null,
 ): Promise<Record<number, string>> {
   const { config, presignClient } = await resolveStorageBackend(storageOrgId);
 
   const entries = await Promise.all(
     chunkIndices.map(async (chunkIndex) => {
+      const contentLength = expectedChunkCiphertextBytes(
+        totalSizeBytes,
+        chunkCount,
+        chunkIndex,
+      );
       const command = new PutObjectCommand({
         Bucket: config.bucket,
         Key: getChunkObjectKey(transferId, chunkIndex),
         ContentType: "application/octet-stream",
+        ContentLength: contentLength,
       });
       const url = await getSignedUrl(presignClient, command, {
         expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
@@ -475,7 +525,7 @@ async function deletePrefixObjects(
 
     for (let i = 0; i < keys.length; i += DELETE_BATCH_LIMIT) {
       const batch = keys.slice(i, i + DELETE_BATCH_LIMIT);
-      await internalClient.send(
+      const delRes = await internalClient.send(
         new DeleteObjectsCommand({
           Bucket: config.bucket,
           Delete: {
@@ -484,6 +534,14 @@ async function deletePrefixObjects(
           },
         }),
       );
+      if (delRes.Errors && delRes.Errors.length > 0) {
+        const codes = delRes.Errors.slice(0, 5)
+          .map((e) => `${e.Key ?? "unknown"}:${e.Code ?? "Error"}`)
+          .join(", ");
+        throw new Error(
+          `S3 DeleteObjects reported ${delRes.Errors.length} error(s) for prefix ${prefix}: ${codes}`,
+        );
+      }
       deletedCount += batch.length;
     }
 
@@ -497,15 +555,22 @@ export async function createRoomItemPresignedPutUrls(
   roomId: string,
   itemId: string,
   chunkCount: number,
+  totalSizeBytes: number,
   storageOrgId?: string | null,
 ): Promise<string[]> {
   const { config, presignClient } = await resolveStorageBackend(storageOrgId);
   const tasks: Promise<string>[] = [];
   for (let i = 0; i < chunkCount; i++) {
+    const contentLength = expectedChunkCiphertextBytes(
+      totalSizeBytes,
+      chunkCount,
+      i,
+    );
     const command = new PutObjectCommand({
       Bucket: config.bucket,
       Key: getRoomItemChunkKey(roomId, itemId, i),
       ContentType: "application/octet-stream",
+      ContentLength: contentLength,
     });
     tasks.push(
       getSignedUrl(presignClient, command, {

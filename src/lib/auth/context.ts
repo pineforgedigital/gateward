@@ -233,7 +233,7 @@ export function resolveScopedTargetOrgId(
 
 /**
  * Enforces org-scoped API key boundaries on transfer records (`contact_drop` and
- * personal `inbound_dropbox` are strictly personal; org-attached transfers must match `resolvedOrgId`).
+ * personal transfers are strictly personal; org-scoped API keys must match `resolvedOrgId`).
  */
 export function assertTransferApiKeyOrgAccess(
   auth: Pick<AuthContext, "authType" | "apiKeyOrganizationId">,
@@ -242,14 +242,8 @@ export function assertTransferApiKeyOrgAccess(
     resolvedOrgId: string | null;
   },
 ): Response | null {
-  if (
-    transfer.direction === "contact_drop" ||
-    (transfer.direction === "inbound_dropbox" && transfer.resolvedOrgId === null)
-  ) {
-    return assertApiKeyOrgAccess(auth, null);
-  }
-  if (transfer.resolvedOrgId !== null) {
-    return assertApiKeyOrgAccess(auth, transfer.resolvedOrgId);
-  }
-  return null;
+  return assertApiKeyOrgAccess(
+    auth,
+    transfer.direction === "contact_drop" ? null : transfer.resolvedOrgId,
+  );
 }

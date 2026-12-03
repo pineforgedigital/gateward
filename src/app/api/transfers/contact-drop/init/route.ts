@@ -149,7 +149,11 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const uploadUrls = await createPresignedPutUrls(created.id, chunk_count);
+  const uploadUrls = await createPresignedPutUrls(
+    created.id,
+    chunk_count,
+    total_size_bytes,
+  );
 
   return jsonNoStore(
     {

@@ -73,9 +73,10 @@ export async function POST(
       }
 
       const isAuthorized = batch.organization_id
-        ? batch.creator_user_id === session.user.id ||
-          (batch.member_status === "active" &&
-            (batch.member_role === "owner" || batch.member_role === "admin"))
+        ? batch.member_status === "active" &&
+          (batch.creator_user_id === session.user.id ||
+            batch.member_role === "owner" ||
+            batch.member_role === "admin")
         : batch.creator_user_id === session.user.id;
       if (!isAuthorized) {
         throw new RevokeAccessError(404, "Dispatch batch not found.");

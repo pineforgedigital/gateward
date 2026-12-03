@@ -3,6 +3,7 @@ import { withTransaction } from "@/lib/db";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { signupSchema } from "@/lib/auth/validation";
+import { LEGAL_TERMS_VERSION } from "@/lib/legal/config";
 import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import {
   isEmailDomainBlocked,
@@ -100,9 +101,11 @@ export async function POST(request: Request): Promise<Response> {
            kdf_salt,
            public_key,
            encrypted_private_key,
-           recovery_encrypted_private_key
+           recovery_encrypted_private_key,
+           terms_accepted_at,
+           terms_version
          )
-         VALUES ($1, $2, $3, $4, $5, $6)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
          RETURNING id, email, public_key, created_at`,
         [
           email,
@@ -111,6 +114,7 @@ export async function POST(request: Request): Promise<Response> {
           Buffer.from(decodeBase64Url(public_key)),
           Buffer.from(decodeBase64Url(encrypted_private_key)),
           Buffer.from(decodeBase64Url(recovery_encrypted_private_key)),
+          LEGAL_TERMS_VERSION,
         ],
       );
       const created = result.rows[0];

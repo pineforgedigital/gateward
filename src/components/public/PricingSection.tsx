@@ -288,25 +288,63 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                   </ul>
                 </div>
 
-                <Link
-                  href={isAuthenticated ? "/app/billing" : "/signup"}
-                  className={buttonStyles({
-                    variant: highlighted ? "primary" : "secondary",
-                    size: "md",
-                    fullWidth: true,
-                    className: "mt-6",
-                  })}
-                >
-                  {isAuthenticated
-                    ? "Manage Plan in App"
-                    : tier === "free"
-                      ? "Create Free Account"
-                      : `Start with ${plan.displayName}`}
-                </Link>
+                <div className="mt-6 space-y-2">
+                  <Link
+                    href={isAuthenticated ? "/app/billing" : "/signup"}
+                    className={buttonStyles({
+                      variant: highlighted ? "primary" : "secondary",
+                      size: "md",
+                      fullWidth: true,
+                    })}
+                  >
+                    {isAuthenticated
+                      ? "Manage Plan in App"
+                      : tier === "free"
+                        ? "Create Free Account"
+                        : `Start with ${plan.displayName}`}
+                  </Link>
+                  {tier === "team" && (
+                    <p className="text-center text-[11px] text-muted">
+                      Includes B2B{" "}
+                      <Link
+                        href="/legal/dpa"
+                        className="text-accent underline hover:text-accent-hover"
+                      >
+                        Data Processing Addendum (DPA)
+                      </Link>
+                      .
+                    </p>
+                  )}
+                </div>
               </Card>
             );
           })}
         </div>
+
+        <p className="mt-6 border-t border-border pt-4 text-xs leading-relaxed text-muted">
+          Paid subscriptions automatically renew until canceled in Account Billing Settings and are non-refundable once billed, except as described in our{" "}
+          <Link
+            href="/legal/refunds"
+            className="text-accent underline hover:text-accent-hover"
+          >
+            Refund &amp; Cancellation Policy
+          </Link>
+          . All plans are governed by our{" "}
+          <Link
+            href="/legal/terms"
+            className="text-accent underline hover:text-accent-hover"
+          >
+            Terms of Service
+          </Link>
+          ; B2B organizations are also covered by our{" "}
+          <Link
+            href="/legal/dpa"
+            className="text-accent underline hover:text-accent-hover"
+          >
+            Data Processing Addendum
+          </Link>
+          .
+        </p>
       </Card>
 
       <AlertBanner

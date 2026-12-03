@@ -72,7 +72,18 @@ export function sanitizeOperatorNextPath(raw?: string | null): string {
   ) {
     return "/operator";
   }
-  if (trimmed === "/operator/unlock" || trimmed.startsWith("/operator/unlock?")) {
+  const pathOnly = trimmed.split("?")[0] ?? "";
+  if (
+    pathOnly !== "/operator" &&
+    !pathOnly.startsWith("/operator/")
+  ) {
+    return "/operator";
+  }
+  const normalizedPath = pathOnly.replace(/\/+$/, "") || "/operator";
+  if (
+    normalizedPath === "/operator/unlock" ||
+    normalizedPath.startsWith("/operator/unlock/")
+  ) {
     return "/operator";
   }
   return trimmed;

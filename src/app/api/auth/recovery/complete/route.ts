@@ -96,10 +96,17 @@ export async function POST(request: Request): Promise<Response> {
       [challenge.user_id, Buffer.from(decodeBase64Url(encrypted_private_key))],
     );
 
-    // Invalidate all existing sessions and clear password-KEK PRF vault blobs after rotation.
+    // Invalidate all existing sessions, API keys, and password-KEK PRF vault blobs after rotation.
     await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
       challenge.user_id,
     ]);
+    await client.query(
+      `UPDATE api_keys
+       SET revoked_at = NOW()
+       WHERE user_id = $1
+         AND revoked_at IS NULL`,
+      [challenge.user_id],
+    );
     await client.query(
       `UPDATE passkeys
        SET prf_salt = NULL,

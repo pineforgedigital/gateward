@@ -110,16 +110,27 @@ export async function GET(request: Request): Promise<Response> {
          LIMIT 1
        ) latest ON TRUE
      ) tat ON TRUE
-     WHERE (t.sender_id = $1 OR t.recipient_id = $1)
+     WHERE (
+         t.sender_id = $1
+         OR (
+           t.recipient_id = $1
+           AND (
+             COALESCE(t.organization_id, d_scope.organization_id) IS NULL
+             OR EXISTS (
+               SELECT 1
+               FROM organization_members om_rec
+               WHERE om_rec.organization_id = COALESCE(t.organization_id, d_scope.organization_id)
+                 AND om_rec.user_id = $1
+                 AND om_rec.status = 'active'
+             )
+           )
+         )
+       )
        AND (
          $2::uuid IS NULL
          OR (
            t.direction <> 'contact_drop'
-           AND NOT (t.direction = 'inbound_dropbox' AND d_scope.organization_id IS NULL)
-           AND (
-             COALESCE(d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) IS NULL
-             OR COALESCE(d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) = $2
-           )
+           AND COALESCE(t.organization_id, d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) = $2
          )
        )
      ORDER BY t.created_at DESC

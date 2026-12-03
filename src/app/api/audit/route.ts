@@ -176,7 +176,7 @@ export async function GET(request: Request): Promise<Response> {
   if (session.apiKeyOrganizationId) {
     values.push(session.apiKeyOrganizationId);
     conditions.push(
-      `COALESCE(d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) = $${values.length}`,
+      `COALESCE(t.organization_id, d_scope.organization_id, m_scope.organization_id, b_scope.organization_id, t.storage_org_id) = $${values.length}`,
     );
   }
 

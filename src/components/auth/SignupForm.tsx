@@ -82,7 +82,7 @@ export function SignupForm() {
     }
     if (!tosAccepted) {
       setErrorMessage(
-        "You must accept the Terms of Service and Acceptable Use Policy.",
+        "You must accept the Terms of Service, Acceptable Use Policy, and Privacy Policy.",
       );
       return;
     }
@@ -468,8 +468,17 @@ export function SignupForm() {
                       className="text-accent underline hover:text-accent-hover"
                     >
                       Terms of Service
-                    </a>{" "}
-                    and{" "}
+                    </a>
+                    ,{" "}
+                    <a
+                      href="/legal/acceptable-use"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-accent underline hover:text-accent-hover"
+                    >
+                      Acceptable Use Policy
+                    </a>
+                    , and{" "}
                     <a
                       href="/legal/privacy"
                       target="_blank"
@@ -477,14 +486,14 @@ export function SignupForm() {
                       className="text-accent underline hover:text-accent-hover"
                     >
                       Privacy Policy
-                    </a>{" "}
-                    operated by Pineforge Digital LLC, and acknowledge that
-                    Gateward is an ephemeral transfer service (not
-                    HIPAA-compliant or intended for Protected Health
-                    Information).
+                    </a>
+                    .
                   </span>
                 }
               />
+              <p className="mt-1.5 pl-6 text-xs text-muted">
+                Operated by Pineforge Digital LLC.
+              </p>
             </div>
 
             {progressStage && (

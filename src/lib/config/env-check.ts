@@ -648,8 +648,8 @@ export function validateProductionEnv(
 
 /**
  * Determines whether boot-time fail-fast environment validation should run.
- * Skips non-production dev/test runs, `next build` phases, and local loopback
- * `next start` test harnesses unless `GATEWARD_STRICT_ENV_CHECK=true`.
+ * Skips non-production dev/test runs, `next build` phases, and explicit local
+ * loopback `next start` test harnesses (`ALLOW_LOCAL_PROD_AUDIT=true`) unless `GATEWARD_STRICT_ENV_CHECK=true`.
  */
 export function shouldEnforceProductionBootCheck(
   env: Record<string, string | undefined> = process.env,
@@ -663,7 +663,10 @@ export function shouldEnforceProductionBootCheck(
   if (trimmed(env, "GATEWARD_STRICT_ENV_CHECK").toLowerCase() === "true") {
     return true;
   }
-  if (isLocalLoopbackOrigin(env.NEXT_PUBLIC_APP_URL)) {
+  if (
+    trimmed(env, "ALLOW_LOCAL_PROD_AUDIT").toLowerCase() === "true" &&
+    isLocalLoopbackOrigin(env.NEXT_PUBLIC_APP_URL)
+  ) {
     return false;
   }
   return true;

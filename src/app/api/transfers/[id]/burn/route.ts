@@ -47,7 +47,7 @@ export async function POST(
        t.recipient_id,
        t.direction,
        d.organization_id,
-       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
+       COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        t.storage_org_id,
        t.chunk_count,
        t.status,
@@ -59,13 +59,13 @@ export async function POST(
      WHERE t.id = $1
        AND (
          t.sender_id = $2
-         OR (d.organization_id IS NULL AND t.recipient_id = $2)
+         OR (COALESCE(t.organization_id, d.organization_id) IS NULL AND t.recipient_id = $2)
          OR (
-           d.organization_id IS NOT NULL
+           COALESCE(t.organization_id, d.organization_id) IS NOT NULL
            AND EXISTS (
              SELECT 1
              FROM organization_members om
-             WHERE om.organization_id = d.organization_id
+             WHERE om.organization_id = COALESCE(t.organization_id, d.organization_id)
                AND om.user_id = $2
                AND om.status = 'active'
                AND om.role IN ('owner', 'admin')
@@ -113,11 +113,11 @@ export async function POST(
             AND om.status = 'active'
            WHERE d.id = t.dropbox_id
              AND (
-               (d.organization_id IS NULL AND t.recipient_id = $2)
+               (d.organization_id IS NULL AND t.organization_id IS NULL AND t.recipient_id = $2)
                OR (d.organization_id IS NOT NULL AND om.role IN ('owner', 'admin'))
              )
          )
-         OR (t.dropbox_id IS NULL AND t.recipient_id = $2)
+         OR (t.dropbox_id IS NULL AND t.organization_id IS NULL AND t.recipient_id = $2)
        )
      RETURNING t.status`,
     [row.id, session.user.id],

@@ -8,6 +8,7 @@ import { emailSchema } from "@/lib/auth/validation";
 import { query, withTransaction } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderPasswordResetEmail } from "@/lib/email/templates";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
 import { enforcePow } from "@/lib/security/pow";
 import {
   checkRateLimit,
@@ -81,7 +82,7 @@ export async function POST(request: Request): Promise<Response> {
     [normalizedEmail],
   );
   const user = userRes.rows[0];
-  if (user) {
+  if (user && !isOperatorEmail(user.email)) {
     const rawToken = generateOpaqueToken();
     const tokenHash = hashOpaqueToken(rawToken);
 

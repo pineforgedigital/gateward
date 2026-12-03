@@ -14,6 +14,7 @@ export const RATE_LIMITS = {
   transferResume: { prefix: "transfer_resume", maxRequests: 60, windowSeconds: 3600 },
   dropboxInit: { prefix: "dropbox_init", maxRequests: 10, windowSeconds: 3600 },
   auth: { prefix: "auth", maxRequests: 10, windowSeconds: 900 },
+  authLoginEmail: { prefix: "auth_login_email", maxRequests: 10, windowSeconds: 900 },
   sendEmail: { prefix: "send_email", maxRequests: 10, windowSeconds: 3600 },
   otpRequestIp: { prefix: "otp_req_ip", maxRequests: 5, windowSeconds: 300 },
   otpRequestTransfer: { prefix: "otp_req_tx", maxRequests: 5, windowSeconds: 900 },

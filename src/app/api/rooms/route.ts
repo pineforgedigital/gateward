@@ -103,7 +103,7 @@ export async function GET(request: Request): Promise<Response> {
        ON rke.room_id = er.id
       AND rke.recipient_user_id = $1
      WHERE (
-         er.creator_user_id = $1
+         (er.organization_id IS NULL AND er.creator_user_id = $1)
          OR (
            er.organization_id IS NOT NULL
            AND EXISTS (

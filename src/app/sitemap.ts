@@ -50,6 +50,9 @@ const PUBLIC_SITEMAP_ROUTES: readonly {
   { path: "/verify", changeFrequency: "monthly", priority: 0.8 },
   { path: "/legal/terms", changeFrequency: "monthly", priority: 0.3 },
   { path: "/legal/privacy", changeFrequency: "monthly", priority: 0.3 },
+  { path: "/legal/acceptable-use", changeFrequency: "monthly", priority: 0.3 },
+  { path: "/legal/dpa", changeFrequency: "monthly", priority: 0.3 },
+  { path: "/legal/refunds", changeFrequency: "monthly", priority: 0.3 },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

@@ -58,6 +58,70 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     allowInsecureLocalStorage: allowLoopbackStorage,
   });
 
+  // Server-side CSRF guard on state-changing browser API requests (exempts Bearer/API keys & Stripe webhook).
+  const method = request.method.toUpperCase();
+  if (
+    pathname.startsWith("/api/") &&
+    (method === "POST" ||
+      method === "PUT" ||
+      method === "PATCH" ||
+      method === "DELETE") &&
+    pathname !== "/api/billing/webhooks/stripe" &&
+    !request.headers.get("authorization")
+  ) {
+    const secFetchSite = request.headers
+      .get("sec-fetch-site")
+      ?.trim()
+      .toLowerCase();
+    if (
+      secFetchSite &&
+      secFetchSite !== "same-origin" &&
+      secFetchSite !== "same-site" &&
+      secFetchSite !== "none"
+    ) {
+      const res = NextResponse.json(
+        { error: "Cross-site state-changing request blocked." },
+        { status: 403 },
+      );
+      for (const [header, value] of Object.entries(securityHeaders)) {
+        res.headers.set(header, value);
+      }
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
+    }
+
+    const originHeader = request.headers.get("origin")?.trim();
+    if (originHeader) {
+      const allowedOrigins = new Set<string>([
+        request.nextUrl.origin.toLowerCase(),
+      ]);
+      const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+      if (configuredAppUrl) {
+        try {
+          allowedOrigins.add(new URL(configuredAppUrl).origin.toLowerCase());
+        } catch {
+          // Ignore malformed NEXT_PUBLIC_APP_URL here.
+        }
+      }
+      const hostHeader = request.headers.get("host")?.trim().toLowerCase();
+      if (hostHeader) {
+        allowedOrigins.add(`https://${hostHeader}`);
+        allowedOrigins.add(`http://${hostHeader}`);
+      }
+      if (!allowedOrigins.has(originHeader.toLowerCase())) {
+        const res = NextResponse.json(
+          { error: "Cross-origin state-changing request blocked." },
+          { status: 403 },
+        );
+        for (const [header, value] of Object.entries(securityHeaders)) {
+          res.headers.set(header, value);
+        }
+        res.headers.set("Cache-Control", "private, no-store");
+        return res;
+      }
+    }
+  }
+
   const requestHeaders = new Headers(request.headers);
   // Strip any untrusted client-supplied custom-domain/pathname headers before resolving Host.
   requestHeaders.delete(CUSTOM_ORG_ID_HEADER);

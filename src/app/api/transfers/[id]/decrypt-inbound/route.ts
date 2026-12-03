@@ -3,7 +3,10 @@ import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
-import { createPresignedGetUrls, deleteTransferChunks } from "@/lib/storage/s3";
+import {
+  createPresignedGetUrls,
+  deleteTransferPrefixObjects,
+} from "@/lib/storage/s3";
 import { createBurnToken } from "@/lib/transfers/burn-token";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -30,12 +33,12 @@ interface LockedTransferRow {
 
 async function purgeExpiredInbound(
   transferId: string,
-  chunkCount: number,
+  _chunkCount: number,
   storageOrgId: string | null,
   ipHash: string,
 ): Promise<void> {
   try {
-    await deleteTransferChunks(transferId, chunkCount, storageOrgId);
+    await deleteTransferPrefixObjects(transferId, storageOrgId);
     await withTransaction(async (client) => {
       await client.query(
         `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,

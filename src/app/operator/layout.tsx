@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { OperatorShell } from "@/components/operator/OperatorShell";
 import { getCurrentSession } from "@/lib/auth/session";
+import { query } from "@/lib/db";
 import {
   isOperatorConsoleUnlocked,
   isVerifiedOperatorSession,
@@ -39,7 +40,14 @@ export default async function OperatorLayout({
     redirect(`/operator/unlock${suffix}`);
   }
 
-  const sandbox = await getActiveOperatorSandbox(session);
+  const [sandbox, passkeyRes] = await Promise.all([
+    getActiveOperatorSandbox(session),
+    query<{ exists: number }>(
+      `SELECT 1 AS exists FROM passkeys WHERE user_id = $1 LIMIT 1`,
+      [session.user.id],
+    ),
+  ]);
+  const hasPasskeys = passkeyRes.rows.length > 0;
 
   return (
     <OperatorShell
@@ -47,6 +55,7 @@ export default async function OperatorLayout({
       initialUnlockedUntil={session.operatorUnlockedUntil ?? null}
       initialStepUpUntil={session.operatorStepUpUntil ?? null}
       hasActiveSandbox={Boolean(sandbox)}
+      hasPasskeys={hasPasskeys}
       serverTime={new Date().toISOString()}
     >
       {children}

@@ -47,7 +47,7 @@ export async function GET(
     `SELECT
        t.id,
        t.direction,
-       COALESCE(d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
+       COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id, t.storage_org_id) AS resolved_org_id,
        t.status,
        t.chunk_count,
        t.created_at,
@@ -65,18 +65,18 @@ export async function GET(
      WHERE t.id = $1
        AND (
          t.sender_id = $2
-         OR (d.organization_id IS NULL AND t.recipient_id = $2)
+         OR (COALESCE(t.organization_id, d.organization_id) IS NULL AND t.recipient_id = $2)
          OR (
-           d.organization_id IS NOT NULL
+           COALESCE(t.organization_id, d.organization_id) IS NOT NULL
            AND EXISTS (
              SELECT 1
              FROM organization_members om
-             WHERE om.organization_id = d.organization_id
+             WHERE om.organization_id = COALESCE(t.organization_id, d.organization_id)
                AND om.user_id = $2
                AND om.status = 'active'
            )
          )
-         OR (t.dropbox_id IS NULL AND t.recipient_id = $2)
+         OR (t.dropbox_id IS NULL AND t.organization_id IS NULL AND t.recipient_id = $2)
        )
      LIMIT 1`,
     [id, session.user.id],
