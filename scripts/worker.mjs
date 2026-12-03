@@ -68,8 +68,8 @@ const envCheckMod = await import(
   pathToFileURL(path.join(srcRoot, "lib", "config", "env-check.ts")).href
 );
 
-const { query, closePool } = dbMod;
-const { enqueueJob, processJobBatch } = workerMod;
+const { closePool } = dbMod;
+const { enqueuePeriodicJobIfAbsent, generateWorkerId, processJobBatch } = workerMod;
 const { assertProductionEnv, shouldEnforceProductionBootCheck } = envCheckMod;
 
 if (shouldEnforceProductionBootCheck(process.env)) {
@@ -103,20 +103,6 @@ const WEBHOOKS_INTERVAL_MS = parseBoundedInt(
 );
 const BATCH_LIMIT = parseBoundedInt(process.env.WORKER_BATCH_LIMIT, 20, 1, 100);
 
-async function enqueuePeriodicJobIfAbsent(jobType) {
-  const existing = await query(
-    `SELECT 1
-     FROM background_jobs
-     WHERE job_type = $1
-       AND status IN ('pending', 'running')
-     LIMIT 1`,
-    [jobType],
-  );
-  if (existing.rows.length === 0) {
-    await enqueueJob(jobType, {});
-  }
-}
-
 async function runSingleTick(state) {
   const nowMs = Date.now();
   if (nowMs - state.lastReaperEnqueueMs >= REAPER_INTERVAL_MS) {
@@ -135,7 +121,7 @@ async function runSingleTick(state) {
 
 async function main() {
   const onceMode = process.argv.includes("--once");
-  const workerId = `daemon-${process.pid}`;
+  const workerId = generateWorkerId("daemon");
   const state = {
     workerId,
     lastReaperEnqueueMs: 0,

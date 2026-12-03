@@ -23,6 +23,93 @@ export interface GovernanceAuditVerifyResult {
   readonly verified_at: string;
 }
 
+export const GOVERNANCE_VERIFY_PAGE_SIZE = 500;
+
+interface ChainCursorState {
+  expectedPrev: string;
+  broken: boolean;
+}
+
+/**
+ * Incremental SHA-256 governance ledger verifier keeping only O(chains) cursor state in memory
+ * so arbitrarily large ledgers can be streamed in keyset-paginated batches.
+ */
+export function createGovernanceChainVerifier() {
+  const chains = new Map<string, ChainCursorState>();
+  const brokenChains: BrokenGovernanceChainEntry[] = [];
+  let eventsChecked = 0;
+
+  async function processBatch(
+    entries: readonly GovernanceAuditEntry[],
+  ): Promise<void> {
+    for (const entry of entries) {
+      eventsChecked += 1;
+      const key = `${entry.scopeType}:${entry.scopeId}`;
+      let state = chains.get(key);
+      if (!state) {
+        state = { expectedPrev: GOVERNANCE_GENESIS_HASH, broken: false };
+        chains.set(key, state);
+      }
+
+      if (state.broken) {
+        continue;
+      }
+
+      if (entry.prevEventHash !== state.expectedPrev) {
+        brokenChains.push({
+          scope_type: entry.scopeType,
+          scope_id: entry.scopeId,
+          broken_at_seq: entry.seq,
+          event_id: entry.id,
+          reason: `prev_event_hash mismatch at seq #${entry.seq}`,
+        });
+        state.broken = true;
+        continue;
+      }
+
+      const expectedHash = await computeGovernanceEventHash(entry);
+      let hashValid = entry.eventHash === expectedHash;
+
+      // Historical fallback for pre-migration rows nullified via `ON DELETE SET NULL` on user chains.
+      if (!hashValid && entry.actorUserId === null && entry.scopeType === "user") {
+        const deletedActorHash = await computeGovernanceEventHash({
+          ...entry,
+          actorUserId: entry.scopeId,
+        });
+        hashValid = entry.eventHash === deletedActorHash;
+      }
+
+      if (!hashValid) {
+        brokenChains.push({
+          scope_type: entry.scopeType,
+          scope_id: entry.scopeId,
+          broken_at_seq: entry.seq,
+          event_id: entry.id,
+          reason: `SHA-256 event_hash mismatch at seq #${entry.seq}`,
+        });
+        state.broken = true;
+        continue;
+      }
+
+      state.expectedPrev = entry.eventHash;
+    }
+  }
+
+  function finalize(): Omit<GovernanceAuditVerifyResult, "verified_at"> {
+    return {
+      valid: brokenChains.length === 0,
+      chains_checked: chains.size,
+      events_checked: eventsChecked,
+      broken_chains: brokenChains,
+    };
+  }
+
+  return {
+    processBatch,
+    finalize,
+  };
+}
+
 /**
  * Verifies SHA-256 hash links and canonical event digests across all grouped `(scopeType, scopeId)` chains.
  */
@@ -40,111 +127,133 @@ export async function verifyGroupedGovernanceAuditRows(
     }
   }
 
-  const brokenChains: BrokenGovernanceChainEntry[] = [];
-
+  const verifier = createGovernanceChainVerifier();
   for (const chainEntries of chains.values()) {
     chainEntries.sort((a, b) => a.seq - b.seq);
-    let expectedPrev = GOVERNANCE_GENESIS_HASH;
-
-    for (const entry of chainEntries) {
-      if (entry.prevEventHash !== expectedPrev) {
-        brokenChains.push({
-          scope_type: entry.scopeType,
-          scope_id: entry.scopeId,
-          broken_at_seq: entry.seq,
-          event_id: entry.id,
-          reason: `prev_event_hash mismatch at seq #${entry.seq}`,
-        });
-        break;
-      }
-
-      const expectedHash = await computeGovernanceEventHash(entry);
-      let hashValid = entry.eventHash === expectedHash;
-
-      // Users deleted via account deletion / operator purge trigger `ON DELETE SET NULL` on
-      // `actor_user_id`; verify whether the intact digest commits `actorUserId === scopeId`.
-      if (!hashValid && entry.actorUserId === null && entry.scopeType === "user") {
-        const deletedActorHash = await computeGovernanceEventHash({
-          ...entry,
-          actorUserId: entry.scopeId,
-        });
-        hashValid = entry.eventHash === deletedActorHash;
-      }
-
-      if (!hashValid) {
-        brokenChains.push({
-          scope_type: entry.scopeType,
-          scope_id: entry.scopeId,
-          broken_at_seq: entry.seq,
-          event_id: entry.id,
-          reason: `SHA-256 event_hash mismatch at seq #${entry.seq}`,
-        });
-        break;
-      }
-
-      expectedPrev = entry.eventHash;
-    }
+    await verifier.processBatch(chainEntries);
   }
 
-  return {
-    valid: brokenChains.length === 0,
-    chains_checked: chains.size,
-    events_checked: entries.length,
-    broken_chains: brokenChains,
-  };
+  return verifier.finalize();
+}
+
+interface GovernanceVerifyDbRow {
+  id: string;
+  seq: string;
+  scope_type: string;
+  scope_id: string;
+  actor_user_id: string | null;
+  event_type: string;
+  target_id: string | null;
+  metadata_json: Record<string, unknown>;
+  ip_hash: string;
+  prev_event_hash: string;
+  event_hash: string;
+  created_at: Date;
 }
 
 export async function verifyAllGovernanceAuditChains(params: {
   operatorUserId: string;
   ipHash: string;
+  pageSize?: number;
 }): Promise<GovernanceAuditVerifyResult> {
-  const res = await query<{
-    id: string;
-    seq: string;
-    scope_type: string;
-    scope_id: string;
-    actor_user_id: string | null;
-    event_type: string;
-    target_id: string | null;
-    metadata_json: Record<string, unknown>;
-    ip_hash: string;
-    prev_event_hash: string;
-    event_hash: string;
-    created_at: Date;
-  }>(
-    `SELECT
-       id,
-       seq::text AS seq,
-       scope_type,
-       scope_id,
-       actor_user_id,
-       event_type,
-       target_id,
-       metadata_json,
-       ip_hash,
-       prev_event_hash,
-       event_hash,
-       created_at
-     FROM governance_audit_events
-     ORDER BY scope_type ASC, scope_id ASC, seq ASC`,
+  const boundedPageSize = Math.min(
+    5000,
+    Math.max(1, Math.floor(params.pageSize ?? GOVERNANCE_VERIFY_PAGE_SIZE)),
   );
+  const verifier = createGovernanceChainVerifier();
 
-  const entries: GovernanceAuditEntry[] = res.rows.map((row) => ({
-    seq: Number(row.seq),
-    id: row.id,
-    scopeType: row.scope_type === "org" ? "org" : "user",
-    scopeId: row.scope_id,
-    actorUserId: row.actor_user_id,
-    eventType: row.event_type,
-    targetId: row.target_id,
-    metadata: row.metadata_json ?? {},
-    ipHashPrefix: row.ip_hash.slice(0, 12),
-    createdAt: row.created_at.toISOString(),
-    prevEventHash: row.prev_event_hash,
-    eventHash: row.event_hash,
-  }));
+  let cursor: {
+    scopeType: string;
+    scopeId: string;
+    seq: string;
+  } | null = null;
 
-  const verification = await verifyGroupedGovernanceAuditRows(entries);
+  while (true) {
+    const activeCursor: {
+      scopeType: string;
+      scopeId: string;
+      seq: string;
+    } | null = cursor;
+    const res: { readonly rows: readonly GovernanceVerifyDbRow[] } = activeCursor
+      ? await query<GovernanceVerifyDbRow>(
+          `SELECT
+             id,
+             seq::text AS seq,
+             scope_type,
+             scope_id,
+             actor_user_id,
+             event_type,
+             target_id,
+             metadata_json,
+             ip_hash,
+             prev_event_hash,
+             event_hash,
+             created_at
+           FROM governance_audit_events
+           WHERE (scope_type, scope_id, seq) > ($1::text, $2::uuid, $3::bigint)
+           ORDER BY scope_type ASC, scope_id ASC, seq ASC
+           LIMIT $4`,
+          [
+            activeCursor.scopeType,
+            activeCursor.scopeId,
+            activeCursor.seq,
+            boundedPageSize,
+          ],
+        )
+      : await query<GovernanceVerifyDbRow>(
+          `SELECT
+             id,
+             seq::text AS seq,
+             scope_type,
+             scope_id,
+             actor_user_id,
+             event_type,
+             target_id,
+             metadata_json,
+             ip_hash,
+             prev_event_hash,
+             event_hash,
+             created_at
+           FROM governance_audit_events
+           ORDER BY scope_type ASC, scope_id ASC, seq ASC
+           LIMIT $1`,
+          [boundedPageSize],
+        );
+
+    if (res.rows.length === 0) {
+      break;
+    }
+
+    const batch: GovernanceAuditEntry[] = res.rows.map((row) => ({
+      seq: Number(row.seq),
+      id: row.id,
+      scopeType: row.scope_type === "org" ? "org" : "user",
+      scopeId: row.scope_id,
+      actorUserId: row.actor_user_id,
+      eventType: row.event_type,
+      targetId: row.target_id,
+      metadata: row.metadata_json ?? {},
+      ipHashPrefix: row.ip_hash.slice(0, 12),
+      createdAt: row.created_at.toISOString(),
+      prevEventHash: row.prev_event_hash,
+      eventHash: row.event_hash,
+    }));
+
+    await verifier.processBatch(batch);
+
+    const lastRow: GovernanceVerifyDbRow = res.rows[res.rows.length - 1]!;
+    cursor = {
+      scopeType: lastRow.scope_type,
+      scopeId: lastRow.scope_id,
+      seq: lastRow.seq,
+    };
+
+    if (res.rows.length < boundedPageSize) {
+      break;
+    }
+  }
+
+  const verification = verifier.finalize();
   const verifiedAt = new Date().toISOString();
 
   await withTransaction(async (client) => {

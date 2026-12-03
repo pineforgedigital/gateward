@@ -39,6 +39,7 @@ describe("Session Token Hashing", () => {
 describe("Auth Zod Validation Schemas", () => {
   const validSignup = {
     email: "  Alice@Example.COM ",
+    signup_verification_token: encodeBase64Url(new Uint8Array(32).fill(6)),
     auth_verifier: encodeBase64Url(new Uint8Array(32).fill(1)),
     kdf_salt: encodeBase64Url(new Uint8Array(16).fill(2)),
     public_key: encodeBase64Url(new Uint8Array(32).fill(3)),
@@ -50,6 +51,13 @@ describe("Auth Zod Validation Schemas", () => {
   it("normalizes email and enforces clickwrap ToS acceptance on signup", () => {
     const parsed = signupSchema.parse(validSignup);
     expect(parsed.email).toBe("alice@example.com");
+
+    expect(
+      signupSchema.safeParse({
+        ...validSignup,
+        signup_verification_token: undefined,
+      }).success,
+    ).toBe(false);
 
     expect(
       signupSchema.safeParse({ ...validSignup, tos_accepted: false }).success,

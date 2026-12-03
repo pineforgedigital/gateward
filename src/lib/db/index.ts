@@ -51,18 +51,100 @@ function resolveDatabaseUrl(): string {
   throw new Error("DATABASE_URL environment variable is required in production.");
 }
 
+const DEFAULT_DB_POOL_MAX = 10;
+const MIN_DB_POOL_MAX = 1;
+const MAX_DB_POOL_MAX = 100;
+const DEFAULT_DB_CONNECTION_TIMEOUT_MS = 5_000;
+const MIN_DB_CONNECTION_TIMEOUT_MS = 500;
+const MAX_DB_CONNECTION_TIMEOUT_MS = 30_000;
+const DEFAULT_DB_STATEMENT_TIMEOUT_MS = 30_000;
+const MIN_DB_STATEMENT_TIMEOUT_MS = 1_000;
+const MAX_DB_STATEMENT_TIMEOUT_MS = 120_000;
+const DEFAULT_DB_IDLE_IN_TX_TIMEOUT_MS = 15_000;
+const MIN_DB_IDLE_IN_TX_TIMEOUT_MS = 1_000;
+const MAX_DB_IDLE_IN_TX_TIMEOUT_MS = 60_000;
+
+function parseBoundedDbInt(
+  rawValue: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const raw = rawValue?.trim();
+  if (!raw || !/^\d+$/.test(raw)) {
+    return fallback;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, parsed));
+}
+
+export function resolveDatabasePoolMax(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return parseBoundedDbInt(
+    env.DATABASE_POOL_MAX,
+    DEFAULT_DB_POOL_MAX,
+    MIN_DB_POOL_MAX,
+    MAX_DB_POOL_MAX,
+  );
+}
+
+export function resolveDatabaseConnectionTimeoutMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return parseBoundedDbInt(
+    env.DATABASE_CONNECTION_TIMEOUT_MS,
+    DEFAULT_DB_CONNECTION_TIMEOUT_MS,
+    MIN_DB_CONNECTION_TIMEOUT_MS,
+    MAX_DB_CONNECTION_TIMEOUT_MS,
+  );
+}
+
+export function resolveDatabaseStatementTimeoutMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return parseBoundedDbInt(
+    env.DATABASE_STATEMENT_TIMEOUT_MS,
+    DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+    MIN_DB_STATEMENT_TIMEOUT_MS,
+    MAX_DB_STATEMENT_TIMEOUT_MS,
+  );
+}
+
+export function resolveDatabaseIdleInTxTimeoutMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return parseBoundedDbInt(
+    env.DATABASE_IDLE_IN_TX_TIMEOUT_MS,
+    DEFAULT_DB_IDLE_IN_TX_TIMEOUT_MS,
+    MIN_DB_IDLE_IN_TX_TIMEOUT_MS,
+    MAX_DB_IDLE_IN_TX_TIMEOUT_MS,
+  );
+}
+
 /**
  * Returns the shared PostgreSQL connection pool.
  */
 export function getPool(): Pool {
   if (!globalThis.__gatewardPgPool) {
     const ssl = resolveDatabaseSslConfig(process.env);
-    globalThis.__gatewardPgPool = new Pool({
+    const pool = new Pool({
       connectionString: resolveDatabaseUrl(),
       ...(ssl ? { ssl } : {}),
-      max: 10,
+      max: resolveDatabasePoolMax(process.env),
       idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: resolveDatabaseConnectionTimeoutMs(process.env),
+      statement_timeout: resolveDatabaseStatementTimeoutMs(process.env),
+      idle_in_transaction_session_timeout: resolveDatabaseIdleInTxTimeoutMs(
+        process.env,
+      ),
     });
+    // Prevent idle-client errors from emitting unhandled 'error' events that crash Node.
+    pool.on("error", () => undefined);
+    globalThis.__gatewardPgPool = pool;
   }
   return globalThis.__gatewardPgPool;
 }
@@ -84,16 +166,21 @@ export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await getPool().connect();
+  let rollbackFailed = false;
   try {
     await client.query("BEGIN");
     const result = await fn(client);
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      rollbackFailed = true;
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(rollbackFailed ? true : undefined);
   }
 }
 

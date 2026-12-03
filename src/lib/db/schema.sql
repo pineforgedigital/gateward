@@ -6,6 +6,8 @@
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL UNIQUE,
+  first_name TEXT,
+  last_name TEXT,
   password_verifier_hash TEXT,               -- Argon2id hash of client-derived auth verifier (nullable for Passkey-only)
   kdf_salt BYTEA,                            -- 16-byte random salt for client-side PBKDF2
   public_key BYTEA NOT NULL,                 -- X25519 public key (32 bytes)
@@ -39,6 +41,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_users_created_at_desc
+  ON users(created_at DESC);
 
 -- 2. WebAuthn Passkeys
 CREATE TABLE IF NOT EXISTS passkeys (
@@ -136,6 +141,12 @@ CREATE INDEX IF NOT EXISTS idx_dropboxes_reminder_due
   ON dropboxes(expires_at ASC)
   WHERE reminder_email IS NOT NULL AND reminder_sent_at IS NULL;
 
+CREATE INDEX IF NOT EXISTS idx_dropboxes_owner_created
+  ON dropboxes(owner_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_dropboxes_created_at_desc
+  ON dropboxes(created_at DESC);
+
 -- 4. Encrypted Transfers (Outbound Magic Links, Inbound Dropboxes & Verified Contact Drops)
 CREATE TABLE IF NOT EXISTS transfers (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -194,6 +205,8 @@ CREATE TABLE IF NOT EXISTS transfer_chunks (
 
 CREATE INDEX IF NOT EXISTS idx_transfers_sender ON transfers(sender_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfers_recipient ON transfers(recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_dropbox ON transfers(dropbox_id) WHERE dropbox_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_transfers_created_at_desc ON transfers(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfers_organization ON transfers(organization_id) WHERE organization_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_transfers_reaper ON transfers(status, expires_at) WHERE storage_purged_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_transfers_reminder_due ON transfers(expires_at ASC) WHERE reminder_email IS NOT NULL AND reminder_sent_at IS NULL;
@@ -227,6 +240,9 @@ CREATE TABLE IF NOT EXISTS quorum_ceremonies (
 
 CREATE INDEX IF NOT EXISTS idx_quorum_ceremonies_transfer
   ON quorum_ceremonies(transfer_id, expires_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_quorum_ceremonies_expires
+  ON quorum_ceremonies(expires_at);
 
 CREATE TABLE IF NOT EXISTS quorum_ceremony_approvals (
   ceremony_id UUID NOT NULL REFERENCES quorum_ceremonies(id) ON DELETE CASCADE,
@@ -289,8 +305,9 @@ CREATE TABLE IF NOT EXISTS audit_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   seq BIGSERIAL NOT NULL,
   chain_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
-  transfer_id UUID REFERENCES transfers(id) ON DELETE SET NULL,
-  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  -- Immutable UUID snapshots (never ON DELETE SET NULL, preserving transfer SHA-256 chain integrity)
+  transfer_id UUID,
+  actor_user_id UUID,
   event_type TEXT NOT NULL CHECK (event_type IN (
     'created', 'revealed', 'downloaded', 'failed_pin', 'burned_manual', 'burned_auto', 'expired_purged', 'attested'
   )),
@@ -317,8 +334,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   operator_unlocked_until TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_expires ON sessions(user_id, expires_at);
 
 -- 8. Single-Use WebAuthn Passkey Challenges
 CREATE TABLE IF NOT EXISTS webauthn_challenges (
@@ -436,6 +453,10 @@ CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook
   ON webhook_deliveries(webhook_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_prune
+  ON webhook_deliveries(created_at ASC)
+  WHERE status IN ('delivered', 'dead_letter');
+
 -- 15. Organization Security Policies
 CREATE TABLE IF NOT EXISTS org_policies (
   organization_id UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
@@ -457,7 +478,8 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
   seq BIGSERIAL NOT NULL,
   scope_type TEXT NOT NULL CHECK (scope_type IN ('user', 'org')),
   scope_id UUID NOT NULL,
-  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  -- Immutable UUID snapshot (never ON DELETE SET NULL, preserving org/user SHA-256 chain integrity)
+  actor_user_id UUID,
   event_type TEXT NOT NULL CHECK (
     event_type IN (
       'member.invited',
@@ -540,6 +562,9 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
 CREATE INDEX IF NOT EXISTS idx_governance_audit_scope_seq
   ON governance_audit_events(scope_type, scope_id, seq ASC);
 
+CREATE INDEX IF NOT EXISTS idx_governance_audit_event_type_seq
+  ON governance_audit_events(event_type, seq DESC);
+
 -- 17. Versioned X25519 Identity Keys
 CREATE TABLE IF NOT EXISTS user_keys (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -595,6 +620,19 @@ CREATE TABLE IF NOT EXISTS background_jobs (
 CREATE INDEX IF NOT EXISTS idx_background_jobs_due
   ON background_jobs(status, run_at ASC);
 
+CREATE INDEX IF NOT EXISTS idx_background_jobs_pending
+  ON background_jobs(run_at ASC)
+  WHERE status IN ('pending', 'failed');
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_periodic_unique
+  ON background_jobs(job_type)
+  WHERE status IN ('pending', 'running', 'failed')
+    AND job_type IN ('reaper.sweep', 'webhooks.dispatch');
+
+CREATE INDEX IF NOT EXISTS idx_background_jobs_completed_prune
+  ON background_jobs(completed_at ASC)
+  WHERE status = 'completed';
+
 CREATE INDEX IF NOT EXISTS idx_background_jobs_running_lock
   ON background_jobs(locked_at)
   WHERE status = 'running';
@@ -606,6 +644,9 @@ CREATE TABLE IF NOT EXISTS billing_webhook_events (
   event_type TEXT NOT NULL,
   processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_billing_webhook_events_processed
+  ON billing_webhook_events(processed_at ASC);
 
 CREATE INDEX IF NOT EXISTS idx_users_billing_customer
   ON users(billing_customer_id)
@@ -680,6 +721,9 @@ CREATE INDEX IF NOT EXISTS idx_exchange_rooms_storage_org
   ON exchange_rooms(storage_org_id)
   WHERE storage_org_id IS NOT NULL AND storage_purged_at IS NULL;
 
+CREATE INDEX IF NOT EXISTS idx_exchange_rooms_created_at_desc
+  ON exchange_rooms(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS room_key_envelopes (
   room_id UUID NOT NULL REFERENCES exchange_rooms(id) ON DELETE CASCADE,
   recipient_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -743,6 +787,29 @@ CREATE INDEX IF NOT EXISTS idx_email_change_tokens_user
 
 CREATE INDEX IF NOT EXISTS idx_email_change_tokens_expires
   ON email_change_tokens(expires_at);
+
+-- 24b. Single-Use Signup Email Verification OTPs (Section 1: 3-Step Email-OTP-First Signup)
+CREATE TABLE IF NOT EXISTS signup_email_otps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  code_hash TEXT NOT NULL,                   -- Argon2id hash of 6-digit numeric OTP
+  attempts INT NOT NULL DEFAULT 0 CHECK (attempts >= 0 AND attempts <= 5),
+  expires_at TIMESTAMPTZ NOT NULL,           -- 10-minute OTP TTL
+  verified_at TIMESTAMPTZ,
+  verification_token_hash TEXT UNIQUE,       -- SHA-256 hex digest of single-use signup_verification_token
+  token_expires_at TIMESTAMPTZ,              -- 15-minute TTL for Step 3 completion
+  consumed_at TIMESTAMPTZ,
+  ip_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_signup_email_otps_email_created
+  ON signup_email_otps(email, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_signup_email_otps_prune
+  ON signup_email_otps(expires_at ASC);
 
 -- 25. M14 Zero-Knowledge Client Matters & Reusable Request Templates
 CREATE TABLE IF NOT EXISTS matters (

@@ -60,8 +60,13 @@ interface UserBillingRow {
 }
 
 class LocalDevBillingProvider implements BillingProvider {
-  readonly providerName = "local_dev_simulator";
   readonly isDevSimulator = true;
+
+  get providerName(): string {
+    return isDevBillingSimulatorEnabled()
+      ? "local_dev_simulator"
+      : "unconfigured";
+  }
 
   async getSubscriptionStatus(
     userId: string,

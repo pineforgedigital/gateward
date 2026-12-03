@@ -106,7 +106,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       const hostHeader = request.headers.get("host")?.trim().toLowerCase();
       if (hostHeader) {
         allowedOrigins.add(`https://${hostHeader}`);
-        allowedOrigins.add(`http://${hostHeader}`);
+        if (isDev || allowLoopbackStorage) {
+          allowedOrigins.add(`http://${hostHeader}`);
+        }
       }
       if (!allowedOrigins.has(originHeader.toLowerCase())) {
         const res = NextResponse.json(
@@ -142,6 +144,19 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     "Content-Security-Policy",
     securityHeaders["Content-Security-Policy"] ?? "",
   );
+
+  // Health checks are always maintenance-exempt and do not need operator/settings DB work.
+  if (pathname === "/api/health") {
+    const response = NextResponse.next({
+      request: {
+        headers: requestHeaders,
+      },
+    });
+    for (const [header, value] of Object.entries(securityHeaders)) {
+      response.headers.set(header, value);
+    }
+    return response;
+  }
 
   const { live, effective, operator } =
     await getEffectiveSystemSettingsForRequest(request);

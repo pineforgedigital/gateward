@@ -104,33 +104,49 @@ export async function listOperatorResources(params: {
     const offsetIdx = values.length;
 
     const res = await query<ResourceQueryRow>(
-      `SELECT
-         t.id,
-         t.status,
-         u.email AS owner_email,
-         o.name AS organization_name,
-         t.total_size_bytes::text AS total_size_bytes,
-         t.chunk_count::int AS item_count,
-         (t.storage_org_id IS NOT NULL) AS has_byos_storage,
-         t.storage_purged_at,
+      `WITH page AS (
+         SELECT
+           t.id,
+           t.status,
+           u.email AS owner_email,
+           o.name AS organization_name,
+           t.total_size_bytes::text AS total_size_bytes,
+           t.chunk_count::int AS item_count,
+           (t.storage_org_id IS NOT NULL) AS has_byos_storage,
+           t.storage_purged_at,
+           t.expires_at,
+           t.created_at,
+           COUNT(*) OVER()::int AS total_count
+         FROM transfers t
+         LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+         LEFT JOIN users u ON u.id = COALESCE(t.sender_id, d.owner_id, t.recipient_id)
+         LEFT JOIN organizations o ON o.id = COALESCE(d.organization_id, t.storage_org_id)
+         ${whereSql}
+         ORDER BY t.created_at DESC
+         LIMIT $${limitIdx}
+         OFFSET $${offsetIdx}
+       )
+       SELECT
+         p.id,
+         p.status,
+         p.owner_email,
+         p.organization_name,
+         p.total_size_bytes,
+         p.item_count,
+         p.has_byos_storage,
+         p.storage_purged_at,
          (
            SELECT COUNT(*)::int
            FROM abuse_reports ar
            WHERE ar.target_kind = 'transfer'
-             AND ar.target_id = t.id
+             AND ar.target_id = p.id
              AND ar.status = 'open'
          ) AS open_report_count,
-         t.expires_at,
-         t.created_at,
-         COUNT(*) OVER()::int AS total_count
-       FROM transfers t
-       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
-       LEFT JOIN users u ON u.id = COALESCE(t.sender_id, d.owner_id, t.recipient_id)
-       LEFT JOIN organizations o ON o.id = COALESCE(d.organization_id, t.storage_org_id)
-       ${whereSql}
-       ORDER BY t.created_at DESC
-       LIMIT $${limitIdx}
-       OFFSET $${offsetIdx}`,
+         p.expires_at,
+         p.created_at,
+         p.total_count
+       FROM page p
+       ORDER BY p.created_at DESC`,
       values,
     );
 
@@ -185,22 +201,41 @@ export async function listOperatorResources(params: {
     const offsetIdx = values.length;
 
     const res = await query<ResourceQueryRow>(
-      `SELECT
-         d.id,
-         d.status,
-         u.email AS owner_email,
-         o.name AS organization_name,
+      `WITH page AS (
+         SELECT
+           d.id,
+           d.organization_id,
+           d.status,
+           u.email AS owner_email,
+           o.name AS organization_name,
+           d.submission_count::int AS item_count,
+           d.expires_at,
+           d.created_at,
+           COUNT(*) OVER()::int AS total_count
+         FROM dropboxes d
+         JOIN users u ON u.id = d.owner_id
+         LEFT JOIN organizations o ON o.id = d.organization_id
+         ${whereSql}
+         ORDER BY d.created_at DESC
+         LIMIT $${limitIdx}
+         OFFSET $${offsetIdx}
+       )
+       SELECT
+         p.id,
+         p.status,
+         p.owner_email,
+         p.organization_name,
          COALESCE((
            SELECT SUM(t.total_size_bytes)::bigint
            FROM transfers t
-           WHERE t.dropbox_id = d.id
+           WHERE t.dropbox_id = p.id
              AND t.storage_purged_at IS NULL
          ), 0)::text AS total_size_bytes,
-         d.submission_count::int AS item_count,
+         p.item_count,
          EXISTS (
            SELECT 1
            FROM org_storage_configs osc
-           WHERE osc.organization_id = d.organization_id
+           WHERE osc.organization_id = p.organization_id
              AND osc.enabled = TRUE
          ) AS has_byos_storage,
          NULL::timestamptz AS storage_purged_at,
@@ -208,19 +243,14 @@ export async function listOperatorResources(params: {
            SELECT COUNT(*)::int
            FROM abuse_reports ar
            WHERE ar.target_kind = 'dropbox'
-             AND ar.target_id = d.id
+             AND ar.target_id = p.id
              AND ar.status = 'open'
          ) AS open_report_count,
-         d.expires_at,
-         d.created_at,
-         COUNT(*) OVER()::int AS total_count
-       FROM dropboxes d
-       JOIN users u ON u.id = d.owner_id
-       LEFT JOIN organizations o ON o.id = d.organization_id
-       ${whereSql}
-       ORDER BY d.created_at DESC
-       LIMIT $${limitIdx}
-       OFFSET $${offsetIdx}`,
+         p.expires_at,
+         p.created_at,
+         p.total_count
+       FROM page p
+       ORDER BY p.created_at DESC`,
       values,
     );
 
@@ -270,37 +300,52 @@ export async function listOperatorResources(params: {
   const offsetIdx = values.length;
 
   const res = await query<ResourceQueryRow>(
-    `SELECT
-       er.id,
-       er.status,
-       u.email AS owner_email,
-       o.name AS organization_name,
-       er.used_bytes::text AS total_size_bytes,
+    `WITH page AS (
+       SELECT
+         er.id,
+         er.status,
+         u.email AS owner_email,
+         o.name AS organization_name,
+         er.used_bytes::text AS total_size_bytes,
+         (er.storage_org_id IS NOT NULL) AS has_byos_storage,
+         er.storage_purged_at,
+         er.expires_at,
+         er.created_at,
+         COUNT(*) OVER()::int AS total_count
+       FROM exchange_rooms er
+       JOIN users u ON u.id = er.creator_user_id
+       LEFT JOIN organizations o ON o.id = COALESCE(er.organization_id, er.storage_org_id)
+       ${whereSql}
+       ORDER BY er.created_at DESC
+       LIMIT $${limitIdx}
+       OFFSET $${offsetIdx}
+     )
+     SELECT
+       p.id,
+       p.status,
+       p.owner_email,
+       p.organization_name,
+       p.total_size_bytes,
        (
          SELECT COUNT(*)::int
          FROM room_items ri
-         WHERE ri.room_id = er.id
+         WHERE ri.room_id = p.id
            AND ri.status <> 'purged'
        ) AS item_count,
-       (er.storage_org_id IS NOT NULL) AS has_byos_storage,
-       er.storage_purged_at,
+       p.has_byos_storage,
+       p.storage_purged_at,
        (
          SELECT COUNT(*)::int
          FROM abuse_reports ar
          WHERE ar.target_kind = 'room'
-           AND ar.target_id = er.id
+           AND ar.target_id = p.id
            AND ar.status = 'open'
        ) AS open_report_count,
-       er.expires_at,
-       er.created_at,
-       COUNT(*) OVER()::int AS total_count
-     FROM exchange_rooms er
-     JOIN users u ON u.id = er.creator_user_id
-     LEFT JOIN organizations o ON o.id = COALESCE(er.organization_id, er.storage_org_id)
-     ${whereSql}
-     ORDER BY er.created_at DESC
-     LIMIT $${limitIdx}
-     OFFSET $${offsetIdx}`,
+       p.expires_at,
+       p.created_at,
+       p.total_count
+     FROM page p
+     ORDER BY p.created_at DESC`,
     values,
   );
 

@@ -135,6 +135,11 @@ export async function cleanupTestUsersByEmail(
       ]);
     }
 
+    await pool
+      .query(`DELETE FROM signup_email_otps WHERE email = ANY($1::text[])`, [
+        normalized,
+      ])
+      .catch(() => undefined);
     await pool.query(`DELETE FROM rate_limits`).catch(() => undefined);
     await pool.query(`DELETE FROM pow_consumed_nonces`).catch(() => undefined);
   } finally {

@@ -45,6 +45,7 @@ describe("Billing provider production fail-closed guard", () => {
     expect(isDevBillingSimulatorEnabled()).toBe(false);
     const provider = getBillingProvider();
     expect(provider.isDevSimulator).toBe(true);
+    expect(provider.providerName).toBe("unconfigured");
 
     await expect(
       provider.createCheckoutSession("user-1", "team", "monthly"),

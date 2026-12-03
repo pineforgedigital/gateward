@@ -47,6 +47,14 @@ export interface ReaperSweepSummary {
   failed_count: number;
   otps_purged: number;
   rate_limits_purged: number;
+  background_jobs_pruned: number;
+  sessions_pruned: number;
+  webauthn_challenges_pruned: number;
+  recovery_challenges_pruned: number;
+  sandbox_sessions_pruned: number;
+  webhook_deliveries_pruned: number;
+  billing_events_pruned: number;
+  signup_email_otps_pruned: number;
 }
 
 export interface WebhookDispatchSummary {
@@ -74,9 +82,155 @@ interface ClaimedDeliveryRow {
   secret_ciphertext: Buffer;
 }
 
-const DISPATCH_BATCH_LIMIT = 50;
+const DISPATCH_BATCH_LIMIT = 20;
+const WEBHOOK_DISPATCH_CONCURRENCY = 5;
+export const WEBHOOK_MAX_CONCURRENCY_PER_HOST = 2;
+const PRUNE_BATCH_LIMIT = 5000;
 const OUTBOUND_TIMEOUT_MS = 10_000;
 const MAX_ERROR_BODY_BYTES = 4096;
+export const REAPER_STORAGE_DELETE_TIMEOUT_MS = 15_000;
+export const REAPER_DELETE_CONCURRENCY = 5;
+
+function extractWebhookHost(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.toLowerCase() || rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
+ * Runs async work across `items` with a bounded global worker pool AND a strict
+ * per-host concurrency cap so bursts to one tenant endpoint cannot monopolize slots
+ * or overwhelm a single downstream host.
+ */
+export async function runWithHostConcurrency<T, R>(
+  items: readonly T[],
+  totalConcurrency: number,
+  maxPerHost: number,
+  getHost: (item: T) => string,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) {
+    return [];
+  }
+  const poolLimit = Math.min(items.length, Math.max(1, Math.floor(totalConcurrency)));
+  const hostLimit = Math.max(1, Math.floor(maxPerHost));
+  const results = new Array<R>(items.length);
+  const pendingIndices = items.map((_, i) => i);
+  const activePerHost = new Map<string, number>();
+  let inFlight = 0;
+  let completedCount = 0;
+  let settled = false;
+
+  return new Promise<R[]>((resolve, reject) => {
+    const pickNext = (): { idx: number; host: string } | null => {
+      for (let pos = 0; pos < pendingIndices.length; pos += 1) {
+        const idx = pendingIndices[pos]!;
+        const host = getHost(items[idx]!);
+        const current = activePerHost.get(host) ?? 0;
+        if (current < hostLimit) {
+          pendingIndices.splice(pos, 1);
+          activePerHost.set(host, current + 1);
+          return { idx, host };
+        }
+      }
+      return null;
+    };
+
+    const pump = (): void => {
+      if (settled) {
+        return;
+      }
+      while (inFlight < poolLimit && pendingIndices.length > 0) {
+        const next = pickNext();
+        if (!next) {
+          break;
+        }
+        inFlight += 1;
+        void Promise.resolve()
+          .then(() => worker(items[next.idx]!))
+          .then(
+            (res) => {
+              results[next.idx] = res;
+              inFlight -= 1;
+              const remainingHost = (activePerHost.get(next.host) ?? 1) - 1;
+              if (remainingHost <= 0) {
+                activePerHost.delete(next.host);
+              } else {
+                activePerHost.set(next.host, remainingHost);
+              }
+              completedCount += 1;
+              if (completedCount === items.length) {
+                settled = true;
+                resolve(results);
+              } else {
+                pump();
+              }
+            },
+            (err) => {
+              if (!settled) {
+                settled = true;
+                reject(err);
+              }
+            },
+          );
+      }
+    };
+
+    pump();
+  });
+}
+
+async function withWallClockTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Reaper timed out after ${timeoutMs}ms (${label})`));
+    }, timeoutMs);
+    timer.unref?.();
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Runs async work across `items` with a bounded worker pool so slow/failing
+ * targets do not block unrelated items in the batch.
+ */
+export async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) {
+    return [];
+  }
+  const poolSize = Math.min(items.length, Math.max(1, Math.floor(concurrency)));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      results[idx] = await worker(items[idx]!);
+    }
+  }
+
+  await Promise.all(Array.from({ length: poolSize }, () => runWorker()));
+  return results;
+}
 
 const emailSendPayloadSchema = z.object({
   to: z.string().email(),
@@ -88,313 +242,654 @@ const emailSendPayloadSchema = z.object({
 /**
  * Purges expired/orphaned/burned transfer objects and cleans expired tokens/locks.
  */
-export async function runReaperSweep(): Promise<ReaperSweepSummary> {
-  const candidates = await query<ReaperCandidateRow>(
-    `SELECT id, chunk_count, storage_org_id, status
-     FROM transfers
-     WHERE storage_purged_at IS NULL
-       AND (
-         (status = 'pending' AND (created_at <= NOW() - INTERVAL '4 hours' OR expires_at <= NOW()))
-         OR (status = 'active' AND expires_at <= NOW())
-         OR status = 'expired'
-         OR (status = 'burned' AND (burn_grace_until IS NULL OR burn_grace_until <= NOW()))
-       )
-     ORDER BY created_at ASC
-     LIMIT 100`,
-  );
+export async function runReaperSweep(options?: {
+  storageDeleteTimeoutMs?: number;
+}): Promise<ReaperSweepSummary> {
+  const storageDeleteTimeoutMs =
+    typeof options?.storageDeleteTimeoutMs === "number" &&
+    Number.isFinite(options.storageDeleteTimeoutMs) &&
+    options.storageDeleteTimeoutMs > 0
+      ? options.storageDeleteTimeoutMs
+      : REAPER_STORAGE_DELETE_TIMEOUT_MS;
 
   const reaperIpHash = hashIp("internal-reaper");
+  const failedByosBuckets = new Set<string>();
   let purgedCount = 0;
   let pendingOrphansPurged = 0;
   let expiredPurged = 0;
   let burnedPurged = 0;
   let failedCount = 0;
 
-  for (const row of candidates.rows) {
+  async function runIsolatedCleanup<T>(
+    fn: () => Promise<T>,
+    fallback: T,
+  ): Promise<T> {
     try {
-      await deleteTransferPrefixObjects(row.id, row.storage_org_id);
-      const nextStatus = row.status === "burned" ? "burned" : "expired";
-
-      const updated = await withTransaction(async (client) => {
-        const res = await client.query<{ id: string }>(
-          `UPDATE transfers
-           SET status = $2,
-               storage_purged_at = NOW(),
-               burn_grace_until = NULL,
-               server_key_share = NULL
-           WHERE id = $1
-             AND storage_purged_at IS NULL
-           RETURNING id`,
-          [row.id, nextStatus],
-        );
-
-        await client.query(
-          `DELETE FROM transfer_chunks WHERE transfer_id = $1`,
-          [row.id],
-        );
-        await client.query(
-          `DELETE FROM transfer_otps WHERE transfer_id = $1`,
-          [row.id],
-        );
-        await client.query(
-          `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
-          [row.id],
-        );
-        await client.query(
-          `DELETE FROM quorum_ceremonies WHERE transfer_id = $1`,
-          [row.id],
-        );
-        if (nextStatus === "expired") {
-          await client.query(
-            `DELETE FROM transfer_acknowledgements WHERE transfer_id = $1`,
-            [row.id],
-          );
-        }
-
-        if (res.rowCount === 1) {
-          await insertAuditEvent(client, {
-            transferId: row.id,
-            eventType: "expired_purged",
-            ipHash: reaperIpHash,
-          });
-        }
-
-        return res.rowCount === 1;
-      });
-
-      if (updated) {
-        purgedCount += 1;
-        if (row.status === "pending") {
-          pendingOrphansPurged += 1;
-        } else if (row.status === "burned") {
-          burnedPurged += 1;
-        } else {
-          expiredPurged += 1;
-        }
-      }
+      return await fn();
     } catch {
       failedCount += 1;
+      return fallback;
     }
   }
 
-  await query(
-    `UPDATE transfers
-     SET server_key_share = NULL
-     WHERE server_key_share IS NOT NULL
-       AND (status IN ('expired', 'burned') OR expires_at <= NOW())`,
+  const candidateRows = await runIsolatedCleanup<ReaperCandidateRow[]>(
+    async () => {
+      const res = await query<ReaperCandidateRow>(
+        `WITH ranked_candidates AS (
+           SELECT
+             id,
+             chunk_count,
+             storage_org_id,
+             status,
+             created_at,
+             ROW_NUMBER() OVER (
+               PARTITION BY COALESCE(storage_org_id::text, '__default__')
+               ORDER BY created_at ASC
+             ) AS bucket_rank
+           FROM transfers
+           WHERE storage_purged_at IS NULL
+             AND (
+               (status = 'pending' AND (created_at <= NOW() - INTERVAL '4 hours' OR expires_at <= NOW()))
+               OR (status = 'active' AND expires_at <= NOW())
+               OR status = 'expired'
+               OR (status = 'burned' AND (burn_grace_until IS NULL OR burn_grace_until <= NOW()))
+             )
+         )
+         SELECT id, chunk_count, storage_org_id, status
+         FROM ranked_candidates
+         ORDER BY bucket_rank ASC, created_at ASC
+         LIMIT 100`,
+      );
+      return res.rows;
+    },
+    [],
   );
 
-  await query(
-    `DELETE FROM transfer_key_envelopes
-     WHERE transfer_id IN (
-       SELECT id
-       FROM transfers
-       WHERE status IN ('expired', 'burned') OR expires_at <= NOW()
-     )`,
+  await runWithConcurrency(
+    candidateRows,
+    REAPER_DELETE_CONCURRENCY,
+    async (row) => {
+      if (row.storage_org_id && failedByosBuckets.has(row.storage_org_id)) {
+        failedCount += 1;
+        return;
+      }
+
+      try {
+        await withWallClockTimeout(
+          deleteTransferPrefixObjects(row.id, row.storage_org_id, {
+            timeoutMs: storageDeleteTimeoutMs,
+          }),
+          storageDeleteTimeoutMs,
+          `transfer:${row.id}`,
+        );
+        const nextStatus = row.status === "burned" ? "burned" : "expired";
+
+        const updated = await withTransaction(async (client) => {
+          const res = await client.query<{ id: string }>(
+            `UPDATE transfers
+             SET status = $2,
+                 storage_purged_at = NOW(),
+                 burn_grace_until = NULL,
+                 server_key_share = NULL
+             WHERE id = $1
+               AND storage_purged_at IS NULL
+             RETURNING id`,
+            [row.id, nextStatus],
+          );
+
+          await client.query(
+            `DELETE FROM transfer_chunks WHERE transfer_id = $1`,
+            [row.id],
+          );
+          await client.query(
+            `DELETE FROM transfer_otps WHERE transfer_id = $1`,
+            [row.id],
+          );
+          await client.query(
+            `DELETE FROM transfer_key_envelopes WHERE transfer_id = $1`,
+            [row.id],
+          );
+          await client.query(
+            `DELETE FROM quorum_ceremonies WHERE transfer_id = $1`,
+            [row.id],
+          );
+          if (nextStatus === "expired") {
+            await client.query(
+              `DELETE FROM transfer_acknowledgements WHERE transfer_id = $1`,
+              [row.id],
+            );
+          }
+
+          if (res.rowCount === 1) {
+            await insertAuditEvent(client, {
+              transferId: row.id,
+              eventType: "expired_purged",
+              ipHash: reaperIpHash,
+            });
+          }
+
+          return res.rowCount === 1;
+        });
+
+        if (updated) {
+          purgedCount += 1;
+          if (row.status === "pending") {
+            pendingOrphansPurged += 1;
+          } else if (row.status === "burned") {
+            burnedPurged += 1;
+          } else {
+            expiredPurged += 1;
+          }
+        }
+      } catch {
+        if (row.storage_org_id) {
+          failedByosBuckets.add(row.storage_org_id);
+        }
+        failedCount += 1;
+      }
+    },
   );
 
-  await query(
-    `DELETE FROM transfer_acknowledgements
-     WHERE transfer_id IN (
-       SELECT id
-       FROM transfers
-       WHERE status = 'expired' OR expires_at <= NOW()
-     )`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `UPDATE transfers
+         SET server_key_share = NULL
+         WHERE server_key_share IS NOT NULL
+           AND (status IN ('expired', 'burned') OR expires_at <= NOW())`,
+      ),
+    undefined,
   );
 
-  const expiredOtpsRes = await query(
-    `DELETE FROM transfer_otps WHERE expires_at <= NOW()`,
-  );
-  const otpsPurged = expiredOtpsRes.rowCount ?? 0;
-
-  const expiredRateLimitsRes = await query(
-    `DELETE FROM rate_limits WHERE expires_at <= NOW()`,
-  );
-  const rateLimitsPurged = expiredRateLimitsRes.rowCount ?? 0;
-
-  await query(`DELETE FROM pow_consumed_nonces WHERE expires_at <= NOW()`);
-
-  await query(
-    `DELETE FROM password_reset_tokens
-     WHERE expires_at <= NOW() OR consumed_at IS NOT NULL`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM transfer_key_envelopes tke
+         WHERE EXISTS (
+           SELECT 1
+           FROM transfers t
+           WHERE t.id = tke.transfer_id
+             AND (t.status IN ('expired', 'burned') OR t.expires_at <= NOW())
+         )`,
+      ),
+    undefined,
   );
 
-  await query(
-    `DELETE FROM email_change_tokens
-     WHERE expires_at <= NOW() OR consumed_at IS NOT NULL`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM transfer_acknowledgements ta
+         WHERE EXISTS (
+           SELECT 1
+           FROM transfers t
+           WHERE t.id = ta.transfer_id
+             AND (t.status = 'expired' OR t.expires_at <= NOW())
+         )`,
+      ),
+    undefined,
   );
 
-  await query(`DELETE FROM quorum_ceremonies WHERE expires_at <= NOW()`);
+  const otpsPurged = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM transfer_otps
+       WHERE ctid IN (
+         SELECT ctid
+         FROM transfer_otps
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const rateLimitsPurged = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM rate_limits
+       WHERE ctid IN (
+         SELECT ctid
+         FROM rate_limits
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM pow_consumed_nonces
+         WHERE ctid IN (
+           SELECT ctid
+           FROM pow_consumed_nonces
+           WHERE expires_at <= NOW()
+           LIMIT ${PRUNE_BATCH_LIMIT}
+         )`,
+      ),
+    undefined,
+  );
+
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM password_reset_tokens
+         WHERE ctid IN (
+           SELECT ctid
+           FROM password_reset_tokens
+           WHERE expires_at <= NOW() OR consumed_at IS NOT NULL
+           LIMIT ${PRUNE_BATCH_LIMIT}
+         )`,
+      ),
+    undefined,
+  );
+
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM email_change_tokens
+         WHERE ctid IN (
+           SELECT ctid
+           FROM email_change_tokens
+           WHERE expires_at <= NOW() OR consumed_at IS NOT NULL
+           LIMIT ${PRUNE_BATCH_LIMIT}
+         )`,
+      ),
+    undefined,
+  );
+
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM quorum_ceremonies
+         WHERE ctid IN (
+           SELECT ctid
+           FROM quorum_ceremonies
+           WHERE expires_at <= NOW()
+           LIMIT ${PRUNE_BATCH_LIMIT}
+         )`,
+      ),
+    undefined,
+  );
+
+  // Bounded operational pruning for all 8 utility/queue tables (H-9, M-10, C-3).
+  const sandboxSessionsPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM operator_sandbox_sessions
+       WHERE ctid IN (
+         SELECT ctid
+         FROM operator_sandbox_sessions
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const sessionsPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM sessions
+       WHERE ctid IN (
+         SELECT ctid
+         FROM sessions
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const webauthnChallengesPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM webauthn_challenges
+       WHERE ctid IN (
+         SELECT ctid
+         FROM webauthn_challenges
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const recoveryChallengesPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM recovery_challenges
+       WHERE ctid IN (
+         SELECT ctid
+         FROM recovery_challenges
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const backgroundJobsPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM background_jobs
+       WHERE ctid IN (
+         SELECT ctid
+         FROM background_jobs
+         WHERE (status = 'completed' AND COALESCE(completed_at, created_at) <= NOW() - INTERVAL '7 days')
+            OR (status = 'dead_letter' AND created_at <= NOW() - INTERVAL '30 days')
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const webhookDeliveriesPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM webhook_deliveries
+       WHERE ctid IN (
+         SELECT ctid
+         FROM webhook_deliveries
+         WHERE status IN ('delivered', 'dead_letter')
+           AND created_at <= NOW() - INTERVAL '30 days'
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const billingEventsPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM billing_webhook_events
+       WHERE ctid IN (
+         SELECT ctid
+         FROM billing_webhook_events
+         WHERE processed_at <= NOW() - INTERVAL '90 days'
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
+  const signupEmailOtpsPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM signup_email_otps
+       WHERE ctid IN (
+         SELECT ctid
+         FROM signup_email_otps
+         WHERE consumed_at IS NOT NULL
+            OR (verified_at IS NULL AND expires_at <= NOW())
+            OR (token_expires_at IS NOT NULL AND token_expires_at <= NOW())
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
 
   // Cancel any pending dropbox reminder schedules for closed/expired dropboxes & scrub PII
-  await query(
-    `WITH cancelled_boxes AS (
-       UPDATE dropbox_reminder_schedules drs
-       SET status = 'cancelled',
-           cancelled_at = COALESCE(drs.cancelled_at, NOW())
-       FROM dropboxes d
-       WHERE drs.dropbox_id = d.id
-         AND drs.status = 'pending'
-         AND (d.status <> 'active' OR d.expires_at <= NOW() OR d.chase_cancelled_at IS NOT NULL)
-       RETURNING d.id AS dropbox_id
-     )
-     UPDATE dropboxes d
-     SET reminder_email = NULL,
-         reminder_scrubbed_at = COALESCE(d.reminder_scrubbed_at, NOW())
-     WHERE d.reminder_email IS NOT NULL
-       AND (
-         d.status <> 'active'
-         OR d.expires_at <= NOW()
-         OR d.chase_cancelled_at IS NOT NULL
-         OR d.id IN (SELECT dropbox_id FROM cancelled_boxes)
-       )`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `WITH cancelled_boxes AS (
+           UPDATE dropbox_reminder_schedules drs
+           SET status = 'cancelled',
+               cancelled_at = COALESCE(drs.cancelled_at, NOW())
+           FROM dropboxes d
+           WHERE drs.dropbox_id = d.id
+             AND drs.status = 'pending'
+             AND (d.status <> 'active' OR d.expires_at <= NOW() OR d.chase_cancelled_at IS NOT NULL)
+           RETURNING d.id AS dropbox_id
+         )
+         UPDATE dropboxes d
+         SET reminder_email = NULL,
+             reminder_scrubbed_at = COALESCE(d.reminder_scrubbed_at, NOW())
+         WHERE d.reminder_email IS NOT NULL
+           AND (
+             d.status <> 'active'
+             OR d.expires_at <= NOW()
+             OR d.chase_cancelled_at IS NOT NULL
+             OR d.id IN (SELECT dropbox_id FROM cancelled_boxes)
+           )`,
+      ),
+    undefined,
   );
 
   // Purge expired/burned exchange rooms & >4h abandoned pending room file items.
-  const roomCandidates = await query<{
+  type RoomCandidateRow = {
     id: string;
     storage_org_id: string | null;
     status: "active" | "burned" | "expired";
-  }>(
-    `SELECT id, storage_org_id, status
-     FROM exchange_rooms
-     WHERE storage_purged_at IS NULL
-       AND (status = 'burned' OR expires_at <= NOW())
-     ORDER BY created_at ASC
-     LIMIT 50`,
+  };
+  const roomCandidateRows = await runIsolatedCleanup<RoomCandidateRow[]>(
+    async () => {
+      const res = await query<RoomCandidateRow>(
+        `WITH ranked_rooms AS (
+           SELECT
+             id,
+             storage_org_id,
+             status,
+             created_at,
+             ROW_NUMBER() OVER (
+               PARTITION BY COALESCE(storage_org_id::text, '__default__')
+               ORDER BY created_at ASC
+             ) AS bucket_rank
+           FROM exchange_rooms
+           WHERE storage_purged_at IS NULL
+             AND (status = 'burned' OR expires_at <= NOW())
+         )
+         SELECT id, storage_org_id, status
+         FROM ranked_rooms
+         ORDER BY bucket_rank ASC, created_at ASC
+         LIMIT 50`,
+      );
+      return res.rows;
+    },
+    [],
   );
 
-  for (const roomRow of roomCandidates.rows) {
-    try {
-      await deleteRoomPrefixObjects(roomRow.id, roomRow.storage_org_id);
-      const nextRoomStatus = roomRow.status === "burned" ? "burned" : "expired";
-      await withTransaction(async (client) => {
-        await client.query(
-          `UPDATE exchange_rooms
-           SET status = $2,
-               storage_purged_at = NOW(),
-               encrypted_room_meta = $3
-           WHERE id = $1
-             AND storage_purged_at IS NULL`,
-          [roomRow.id, nextRoomStatus, Buffer.alloc(0)],
-        );
-        await client.query(`DELETE FROM room_key_envelopes WHERE room_id = $1`, [
-          roomRow.id,
-        ]);
-        await client.query(
-          `DELETE FROM room_item_chunks
-           WHERE item_id IN (SELECT id FROM room_items WHERE room_id = $1)`,
-          [roomRow.id],
-        );
-        await client.query(
-          `UPDATE room_items
-           SET status = 'purged',
-               encrypted_metadata = $2,
-               encrypted_note = NULL
-           WHERE room_id = $1`,
-          [roomRow.id, Buffer.alloc(0)],
-        );
-      });
-    } catch {
-      failedCount += 1;
-    }
-  }
+  await runWithConcurrency(
+    roomCandidateRows,
+    REAPER_DELETE_CONCURRENCY,
+    async (roomRow) => {
+      if (
+        roomRow.storage_org_id &&
+        failedByosBuckets.has(roomRow.storage_org_id)
+      ) {
+        failedCount += 1;
+        return;
+      }
 
-  const abandonedRoomItems = await query<{
+      try {
+        await withWallClockTimeout(
+          deleteRoomPrefixObjects(roomRow.id, roomRow.storage_org_id, {
+            timeoutMs: storageDeleteTimeoutMs,
+          }),
+          storageDeleteTimeoutMs,
+          `room:${roomRow.id}`,
+        );
+        const nextRoomStatus =
+          roomRow.status === "burned" ? "burned" : "expired";
+        await withTransaction(async (client) => {
+          await client.query(
+            `UPDATE exchange_rooms
+             SET status = $2,
+                 storage_purged_at = NOW(),
+                 encrypted_room_meta = $3
+             WHERE id = $1
+               AND storage_purged_at IS NULL`,
+            [roomRow.id, nextRoomStatus, Buffer.alloc(0)],
+          );
+          await client.query(`DELETE FROM room_key_envelopes WHERE room_id = $1`, [
+            roomRow.id,
+          ]);
+          await client.query(
+            `DELETE FROM room_item_chunks
+             WHERE item_id IN (SELECT id FROM room_items WHERE room_id = $1)`,
+            [roomRow.id],
+          );
+          await client.query(
+            `UPDATE room_items
+             SET status = 'purged',
+                 encrypted_metadata = $2,
+                 encrypted_note = NULL
+             WHERE room_id = $1`,
+            [roomRow.id, Buffer.alloc(0)],
+          );
+        });
+      } catch {
+        if (roomRow.storage_org_id) {
+          failedByosBuckets.add(roomRow.storage_org_id);
+        }
+        failedCount += 1;
+      }
+    },
+  );
+
+  type AbandonedRoomItemRow = {
     id: string;
     room_id: string;
     storage_org_id: string | null;
-  }>(
-    `SELECT ri.id, ri.room_id, er.storage_org_id
-     FROM room_items ri
-     JOIN exchange_rooms er ON er.id = ri.room_id
-     WHERE ri.status = 'pending'
-       AND ri.created_at <= NOW() - INTERVAL '4 hours'
-     LIMIT 50`,
+  };
+  const abandonedRoomItemRows = await runIsolatedCleanup<AbandonedRoomItemRow[]>(
+    async () => {
+      const res = await query<AbandonedRoomItemRow>(
+        `WITH ranked_items AS (
+           SELECT
+             ri.id,
+             ri.room_id,
+             er.storage_org_id,
+             ri.created_at,
+             ROW_NUMBER() OVER (
+               PARTITION BY COALESCE(er.storage_org_id::text, '__default__')
+               ORDER BY ri.created_at ASC
+             ) AS bucket_rank
+           FROM room_items ri
+           JOIN exchange_rooms er ON er.id = ri.room_id
+           WHERE ri.status = 'pending'
+             AND ri.created_at <= NOW() - INTERVAL '4 hours'
+         )
+         SELECT id, room_id, storage_org_id
+         FROM ranked_items
+         ORDER BY bucket_rank ASC, created_at ASC
+         LIMIT 50`,
+      );
+      return res.rows;
+    },
+    [],
   );
 
-  for (const abandoned of abandonedRoomItems.rows) {
-    try {
-      await deleteRoomItemPrefixObjects(
-        abandoned.room_id,
-        abandoned.id,
-        abandoned.storage_org_id,
-      );
-      await query(
-        `DELETE FROM room_items
-         WHERE id = $1
-           AND status = 'pending'`,
-        [abandoned.id],
-      );
-    } catch {
-      failedCount += 1;
-    }
-  }
+  await runWithConcurrency(
+    abandonedRoomItemRows,
+    REAPER_DELETE_CONCURRENCY,
+    async (abandoned) => {
+      if (
+        abandoned.storage_org_id &&
+        failedByosBuckets.has(abandoned.storage_org_id)
+      ) {
+        failedCount += 1;
+        return;
+      }
+
+      try {
+        await withWallClockTimeout(
+          deleteRoomItemPrefixObjects(
+            abandoned.room_id,
+            abandoned.id,
+            abandoned.storage_org_id,
+            { timeoutMs: storageDeleteTimeoutMs },
+          ),
+          storageDeleteTimeoutMs,
+          `room-item:${abandoned.id}`,
+        );
+        await query(
+          `DELETE FROM room_items
+           WHERE id = $1
+             AND status = 'pending'`,
+          [abandoned.id],
+        );
+      } catch {
+        if (abandoned.storage_org_id) {
+          failedByosBuckets.add(abandoned.storage_org_id);
+        }
+        failedCount += 1;
+      }
+    },
+  );
 
   // Scrub reminder email PII from expired, consumed, or canceled targets.
-  await query(
-    `UPDATE transfers
-     SET reminder_email = NULL,
-         reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
-     WHERE reminder_email IS NOT NULL
-       AND (status <> 'active' OR download_count > 0 OR expires_at <= NOW())`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `UPDATE transfers
+         SET reminder_email = NULL,
+             reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+         WHERE reminder_email IS NOT NULL
+           AND (status <> 'active' OR download_count > 0 OR expires_at <= NOW())`,
+      ),
+    undefined,
   );
-  await query(
-    `UPDATE dropboxes
-     SET reminder_email = NULL,
-         reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
-     WHERE reminder_email IS NOT NULL
-       AND (status <> 'active' OR submission_count > 0 OR expires_at <= NOW())`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `UPDATE dropboxes
+         SET reminder_email = NULL,
+             reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
+         WHERE reminder_email IS NOT NULL
+           AND (status <> 'active' OR submission_count > 0 OR expires_at <= NOW())`,
+      ),
+    undefined,
   );
 
   // Safety-net enqueue for overdue active reminders missing an active queue item.
-  await query(
-    `INSERT INTO background_jobs (job_type, payload_json, run_at)
-     SELECT
-       'reminder.send',
-       jsonb_build_object('target_kind', 'transfer', 'target_id', t.id::text),
-       NOW()
-     FROM transfers t
-     WHERE t.reminder_email IS NOT NULL
-       AND t.reminder_sent_at IS NULL
-       AND t.reminder_offset_hours IS NOT NULL
-       AND t.status = 'active'
-       AND t.download_count = 0
-       AND t.expires_at > NOW()
-       AND t.expires_at - make_interval(hours => t.reminder_offset_hours) <= NOW()
-       AND NOT EXISTS (
-         SELECT 1
-         FROM background_jobs bj
-         WHERE bj.job_type = 'reminder.send'
-           AND bj.payload_json->>'target_kind' = 'transfer'
-           AND bj.payload_json->>'target_id' = t.id::text
-           AND bj.status IN ('pending', 'running', 'failed')
-       )
-     LIMIT 50`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `INSERT INTO background_jobs (job_type, payload_json, run_at)
+         SELECT
+           'reminder.send',
+           jsonb_build_object('target_kind', 'transfer', 'target_id', t.id::text),
+           NOW()
+         FROM transfers t
+         WHERE t.reminder_email IS NOT NULL
+           AND t.reminder_sent_at IS NULL
+           AND t.reminder_offset_hours IS NOT NULL
+           AND t.status = 'active'
+           AND t.download_count = 0
+           AND t.expires_at > NOW()
+           AND t.expires_at - make_interval(hours => t.reminder_offset_hours) <= NOW()
+           AND NOT EXISTS (
+             SELECT 1
+             FROM background_jobs bj
+             WHERE bj.job_type = 'reminder.send'
+               AND bj.payload_json->>'target_kind' = 'transfer'
+               AND bj.payload_json->>'target_id' = t.id::text
+               AND bj.status IN ('pending', 'running', 'failed')
+           )
+         LIMIT 50`,
+      ),
+    undefined,
   );
-  await query(
-    `INSERT INTO background_jobs (job_type, payload_json, run_at)
-     SELECT
-       'reminder.send',
-       jsonb_build_object('target_kind', 'dropbox', 'target_id', d.id::text),
-       NOW()
-     FROM dropboxes d
-     WHERE d.reminder_email IS NOT NULL
-       AND d.reminder_sent_at IS NULL
-       AND d.reminder_offset_hours IS NOT NULL
-       AND d.status = 'active'
-       AND d.submission_count = 0
-       AND d.expires_at > NOW()
-       AND d.expires_at - make_interval(hours => d.reminder_offset_hours) <= NOW()
-       AND NOT EXISTS (
-         SELECT 1
-         FROM background_jobs bj
-         WHERE bj.job_type = 'reminder.send'
-           AND bj.payload_json->>'target_kind' = 'dropbox'
-           AND bj.payload_json->>'target_id' = d.id::text
-           AND bj.status IN ('pending', 'running', 'failed')
-       )
-     LIMIT 50`,
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `INSERT INTO background_jobs (job_type, payload_json, run_at)
+         SELECT
+           'reminder.send',
+           jsonb_build_object('target_kind', 'dropbox', 'target_id', d.id::text),
+           NOW()
+         FROM dropboxes d
+         WHERE d.reminder_email IS NOT NULL
+           AND d.reminder_sent_at IS NULL
+           AND d.reminder_offset_hours IS NOT NULL
+           AND d.status = 'active'
+           AND d.submission_count = 0
+           AND d.expires_at > NOW()
+           AND d.expires_at - make_interval(hours => d.reminder_offset_hours) <= NOW()
+           AND NOT EXISTS (
+             SELECT 1
+             FROM background_jobs bj
+             WHERE bj.job_type = 'reminder.send'
+               AND bj.payload_json->>'target_kind' = 'dropbox'
+               AND bj.payload_json->>'target_id' = d.id::text
+               AND bj.status IN ('pending', 'running', 'failed')
+           )
+         LIMIT 50`,
+      ),
+    undefined,
   );
 
   return {
@@ -406,6 +901,14 @@ export async function runReaperSweep(): Promise<ReaperSweepSummary> {
     failed_count: failedCount,
     otps_purged: otpsPurged,
     rate_limits_purged: rateLimitsPurged,
+    background_jobs_pruned: backgroundJobsPruned,
+    sessions_pruned: sessionsPruned,
+    webauthn_challenges_pruned: webauthnChallengesPruned,
+    recovery_challenges_pruned: recoveryChallengesPruned,
+    sandbox_sessions_pruned: sandboxSessionsPruned,
+    webhook_deliveries_pruned: webhookDeliveriesPruned,
+    billing_events_pruned: billingEventsPruned,
+    signup_email_otps_pruned: signupEmailOtpsPruned,
   };
 }
 
@@ -439,7 +942,7 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
       const ids = dueRes.rows.map((row) => row.delivery_id);
       await client.query(
         `UPDATE webhook_deliveries
-         SET next_attempt_at = NOW() + INTERVAL '2 minutes'
+         SET next_attempt_at = NOW() + INTERVAL '3 minutes'
          WHERE id = ANY($1::uuid[])`,
         [ids],
       );
@@ -448,11 +951,15 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
     return dueRes.rows;
   });
 
-  let deliveredCount = 0;
-  let failedCount = 0;
-  let deadLetterCount = 0;
-
-  for (const job of claimed) {
+  const outcomes = await runWithHostConcurrency<
+    ClaimedDeliveryRow,
+    "delivered" | "dead_letter" | "failed"
+  >(
+    claimed,
+    WEBHOOK_DISPATCH_CONCURRENCY,
+    WEBHOOK_MAX_CONCURRENCY_PER_HOST,
+    (job) => extractWebhookHost(job.url),
+    async (job) => {
     const nextAttemptNumber = job.attempt_count + 1;
     let statusCode: number | null = null;
     let failureReason: string | null = null;
@@ -511,7 +1018,6 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
     }
 
     if (succeeded) {
-      deliveredCount += 1;
       await query(
         `UPDATE webhook_deliveries
          SET status = 'delivered',
@@ -522,8 +1028,10 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
          WHERE id = $1`,
         [job.delivery_id, nextAttemptNumber, statusCode],
       );
-    } else if (nextAttemptNumber >= MAX_WEBHOOK_ATTEMPTS) {
-      deadLetterCount += 1;
+      return "delivered";
+    }
+
+    if (nextAttemptNumber >= MAX_WEBHOOK_ATTEMPTS) {
       await query(
         `UPDATE webhook_deliveries
          SET status = 'dead_letter',
@@ -533,25 +1041,39 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
          WHERE id = $1`,
         [job.delivery_id, nextAttemptNumber, statusCode, failureReason],
       );
+      return "dead_letter";
+    }
+
+    const delaySec = computeWebhookRetryDelaySeconds(nextAttemptNumber);
+    await query(
+      `UPDATE webhook_deliveries
+       SET status = 'failed',
+           attempt_count = $2,
+           last_status_code = $3,
+           last_error = $4,
+           next_attempt_at = NOW() + make_interval(secs => $5)
+       WHERE id = $1`,
+      [
+        job.delivery_id,
+        nextAttemptNumber,
+        statusCode,
+        failureReason,
+        delaySec,
+      ],
+    );
+    return "failed";
+  });
+
+  let deliveredCount = 0;
+  let failedCount = 0;
+  let deadLetterCount = 0;
+  for (const outcome of outcomes) {
+    if (outcome === "delivered") {
+      deliveredCount += 1;
+    } else if (outcome === "dead_letter") {
+      deadLetterCount += 1;
     } else {
       failedCount += 1;
-      const delaySec = computeWebhookRetryDelaySeconds(nextAttemptNumber);
-      await query(
-        `UPDATE webhook_deliveries
-         SET status = 'failed',
-             attempt_count = $2,
-             last_status_code = $3,
-             last_error = $4,
-             next_attempt_at = NOW() + make_interval(secs => $5)
-         WHERE id = $1`,
-        [
-          job.delivery_id,
-          nextAttemptNumber,
-          statusCode,
-          failureReason,
-          delaySec,
-        ],
-      );
     }
   }
 

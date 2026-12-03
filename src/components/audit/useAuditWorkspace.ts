@@ -205,14 +205,32 @@ export function useAuditWorkspace({
     setVerificationResult(null);
 
     try {
-      const res = await fetch("/api/audit?verify=1");
-      if (!res.ok) {
-        throw new Error(
-          `Failed to fetch verification chain (HTTP ${res.status}).`,
-        );
+      const allEvents: SerializedAuditEvent[] = [];
+      let afterSeq: number | null = null;
+      const MAX_VERIFY_PAGES = 50;
+
+      for (let page = 0; page < MAX_VERIFY_PAGES; page += 1) {
+        const qs =
+          afterSeq === null ? "verify=1" : `verify=1&after_seq=${afterSeq}`;
+        const res = await fetch(`/api/audit?${qs}`, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(
+            `Failed to fetch verification chain (HTTP ${res.status}).`,
+          );
+        }
+        const payload = (await res.json()) as {
+          events: SerializedAuditEvent[];
+          has_more?: boolean;
+          next_after_seq?: number | null;
+        };
+        allEvents.push(...payload.events);
+        if (!payload.has_more || payload.next_after_seq == null) {
+          break;
+        }
+        afterSeq = payload.next_after_seq;
       }
-      const payload = (await res.json()) as { events: SerializedAuditEvent[] };
-      const entries = payload.events.map(toChainEntry);
+
+      const entries = allEvents.map(toChainEntry);
       const result = await verifyAuditChain(entries, currentUserId);
       setVerificationResult(result);
     } catch (error) {
@@ -232,28 +250,48 @@ export function useAuditWorkspace({
     setGovVerification(null);
 
     const isUserScope = govScope === "user";
-    const qs = isUserScope
+    const baseQs = isUserScope
       ? "scope=user&verify=1"
       : `scope=org&org_id=${encodeURIComponent(govScope)}&verify=1`;
 
     try {
-      const res = await fetch(`/api/audit/governance?${qs}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error(
-          `Failed to fetch governance chain (HTTP ${res.status}).`,
-        );
+      const allEvents: SerializedGovernanceEvent[] = [];
+      let resolvedScope: "user" | "org" = isUserScope ? "user" : "org";
+      let resolvedScopeId = isUserScope ? currentUserId : govScope;
+      let afterSeq: number | null = null;
+      const MAX_VERIFY_PAGES = 50;
+
+      for (let page = 0; page < MAX_VERIFY_PAGES; page += 1) {
+        const qs =
+          afterSeq === null ? baseQs : `${baseQs}&after_seq=${afterSeq}`;
+        const res = await fetch(`/api/audit/governance?${qs}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error(
+            `Failed to fetch governance chain (HTTP ${res.status}).`,
+          );
+        }
+        const payload = (await res.json()) as {
+          scope: "user" | "org";
+          scope_id: string;
+          events: SerializedGovernanceEvent[];
+          has_more?: boolean;
+          next_after_seq?: number | null;
+        };
+        resolvedScope = payload.scope;
+        resolvedScopeId = payload.scope_id;
+        allEvents.push(...payload.events);
+        if (!payload.has_more || payload.next_after_seq == null) {
+          break;
+        }
+        afterSeq = payload.next_after_seq;
       }
-      const payload = (await res.json()) as {
-        scope: "user" | "org";
-        scope_id: string;
-        events: SerializedGovernanceEvent[];
-      };
+
       const result = await verifyGovernanceAuditChain(
-        payload.events.map(toGovChainEntry),
-        payload.scope,
-        payload.scope_id,
+        allEvents.map(toGovChainEntry),
+        resolvedScope,
+        resolvedScopeId,
       );
       setGovVerification(result);
     } catch (err) {

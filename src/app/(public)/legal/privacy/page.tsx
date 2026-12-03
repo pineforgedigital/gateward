@@ -80,22 +80,30 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>
             <strong>2.1 Account &amp; Profile Records:</strong> First Name and
-            Last Name (collected during signup), email address and email
-            verification status (
+            Last Name (collected during signup and stored on your account
+            record), email address and email verification status (
             <span className="font-mono text-fg">email_verified_at</span>),
-            cryptographic password verifier (derived client-side; never your
-            plaintext password), public X25519 keys, wrapped private keys,
-            WebAuthn Passkey public credentials, TOTP MFA configuration metadata,
-            organization memberships, roles, custom domain hostnames, and BYOS
-            endpoint configuration metadata.
+            short-lived Argon2id-hashed signup verification OTPs and single-use
+            verification tokens (automatically pruned after consumption or
+            10–15 minute expiration), cryptographic password verifier (derived
+            client-side; never your plaintext password), public X25519 keys,
+            wrapped private keys, WebAuthn Passkey public credentials, TOTP MFA
+            configuration metadata, organization memberships, roles, custom
+            domain hostnames, and BYOS endpoint configuration metadata.
           </li>
           <li>
             <strong>2.2 Transfer &amp; Collaboration Metadata:</strong> Resource
-            UUIDs, creation timestamps, expiration/TTL settings (such as 24-hour
-            default on Quick Secrets or up to 30 days on paid plans),
-            burn-after-view flags, download counts, encrypted byte sizes,
-            PIN/OTP protection flags (never plaintext PINs), and recipient
-            attestation timestamps/audit hashes.
+            UUIDs, creation timestamps, expiration/TTL settings (24-hour default
+            on Quick Secrets, up to 7 days on Free, or up to 30 days on Pro and
+            Team plans), burn-after-view flags, download counts, encrypted byte
+            sizes, PIN/OTP protection flags (never plaintext PINs), File Request
+            titles, intake field prompts and checklist slot labels (while client
+            uploads and intake responses remain end-to-end encrypted), temporary
+            auto-chase reminder recipient email addresses (automatically scrubbed
+            upon fulfillment, cancellation, or expiration), optional recipient
+            signer labels and attestation timestamps/audit hashes, and
+            metadata-only operational search visibility for verified internal
+            operators responding to abuse or support requests.
           </li>
           <li>
             <strong>2.3 Security, Session &amp; Sentinel Telemetry:</strong>{" "}

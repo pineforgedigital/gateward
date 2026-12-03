@@ -357,6 +357,66 @@ export function renderRevealOtpEmail(
   };
 }
 
+export interface SignupOtpEmailParams {
+  to: string;
+  firstName: string;
+  otpCode: string;
+}
+
+/**
+ * Renders the 6-digit account signup email verification code (10-minute TTL, 5-attempt cap).
+ */
+export function renderSignupOtpEmail(
+  params: SignupOtpEmailParams,
+): EmailMessage {
+  const safeOtp = escapeHtml(params.otpCode);
+  const greeting = params.firstName.trim()
+    ? `Hi ${escapeHtml(params.firstName.trim())},`
+    : "Hi,";
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Verify your email",
+    heading: "Confirm your email to create your account",
+    bodyHtml: `
+      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        ${greeting}
+      </p>
+      <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#475569;">
+        Enter the 6-digit verification code below on Gateward to confirm your email address before setting up your encryption keys.
+      </p>
+      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #E2E8F0;background-color:#F7F9FC;border-radius:10px;text-align:center;">
+        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.28em;color:${DEFAULT_BRAND_ACCENT};">
+          ${safeOtp}
+        </span>
+      </div>
+      <p style="margin:0;font-size:13px;color:#64748B;">
+        This code expires in 10 minutes and locks after 5 incorrect attempts.
+      </p>`,
+    footerNote:
+      "If you did not start creating a Gateward account, you can safely ignore this email.",
+  });
+
+  const text = [
+    "Gateward: Verify your email",
+    "",
+    params.firstName.trim() ? `Hi ${params.firstName.trim()},` : "Hi,",
+    "",
+    `Your 6-digit Gateward signup verification code is: ${params.otpCode}`,
+    "This code expires in 10 minutes and locks after 5 incorrect attempts.",
+    "",
+    "If you did not start creating a Gateward account, you can safely ignore this email.",
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: `${params.otpCode} — Verify your Gateward email`,
+    html,
+    text,
+  };
+}
+
 export interface OrgInviteEmailParams {
   to: string;
   organizationName: string;

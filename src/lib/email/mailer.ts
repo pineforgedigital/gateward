@@ -30,6 +30,22 @@ export interface SmtpConfig {
 const DEFAULT_EMAIL_FROM = "Gateward <noreply@gateward.dev>";
 const RESEND_EMAILS_ENDPOINT = "https://api.resend.com/emails";
 const RESEND_TIMEOUT_MS = 15_000;
+export const SMTP_CONNECTION_TIMEOUT_MS = 10_000;
+export const SMTP_GREETING_TIMEOUT_MS = 10_000;
+export const SMTP_SOCKET_TIMEOUT_MS = 15_000;
+const MAX_EMAIL_SUBJECT_CHARS = 300;
+
+/**
+ * Strips CR/LF and ASCII control characters from dynamic email subjects
+ * to prevent SMTP/API header injection or malformed header folding (C1-L1).
+ */
+export function sanitizeEmailSubject(raw: string): string {
+  return raw
+    .replace(/[\r\n\u0000-\u001F\u007F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_EMAIL_SUBJECT_CHARS);
+}
 
 export function resolveResendApiConfig(
   env: Record<string, string | undefined> = process.env,
@@ -92,7 +108,7 @@ export class ResendApiEmailTransport implements EmailTransport {
       body: JSON.stringify({
         from: this.fromAddress,
         to: [message.to],
-        subject: message.subject,
+        subject: sanitizeEmailSubject(message.subject),
         text: message.text,
         html: message.html,
       }),
@@ -119,6 +135,9 @@ class SmtpEmailTransport implements EmailTransport {
       host: config.host,
       port: config.port,
       secure: config.secure,
+      connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
       ...(config.requireTLS ? { requireTLS: true } : {}),
       ...(config.user && config.pass
         ? { auth: { user: config.user, pass: config.pass } }
@@ -130,7 +149,7 @@ class SmtpEmailTransport implements EmailTransport {
     await this.transporter.sendMail({
       from: this.fromAddress,
       to: message.to,
-      subject: message.subject,
+      subject: sanitizeEmailSubject(message.subject),
       text: message.text,
       html: message.html,
     });
@@ -174,5 +193,8 @@ export function getEmailTransport(
  * without logging recipient addresses, keys, or bodies.
  */
 export async function sendEmail(message: EmailMessage): Promise<void> {
-  await getEmailTransport().send(message);
+  await getEmailTransport().send({
+    ...message,
+    subject: sanitizeEmailSubject(message.subject),
+  });
 }

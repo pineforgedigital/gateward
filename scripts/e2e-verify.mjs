@@ -12030,6 +12030,285 @@ async function main() {
       );
     }
 
+    // 35. Section 0 DB Integrity, Indexing, Full Reaper Pruning & Worker Concurrency (H-8, H-9, M-10, M-11)
+    {
+      // M-10: Confirm required indexes exist in Postgres
+      const idxRes = await pool.query(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND indexname = ANY($1::text[])`,
+        [
+          [
+            "idx_transfers_dropbox",
+            "idx_background_jobs_pending",
+            "idx_background_jobs_periodic_unique",
+            "idx_governance_audit_event_type_seq",
+            "idx_webhook_deliveries_prune",
+            "idx_billing_webhook_events_processed",
+            "idx_operator_sandbox_expires",
+          ],
+        ],
+      );
+      assert.equal(
+        idxRes.rows.length,
+        7,
+        `Missing expected Section 0 indexes: found ${idxRes.rows.map((r) => r.indexname).join(", ")}`,
+      );
+
+      // H-8: Deleting an acting org member preserves governance_audit_events.actor_user_id and org chain validity
+      const h8OwnerEmail = `h8-owner-${Date.now()}@example.com`;
+      const h8MemberEmail = `h8-member-${Date.now()}@example.com`;
+      const h8OwnerJar = new ClientJar("198.51.100.244");
+      const h8MemberJar = new ClientJar("198.51.100.245");
+      const [h8OwnerBundle, h8MemberBundle] = await Promise.all([
+        createAccountBundle(h8OwnerEmail, "H8OwnerPass!2026#"),
+        createAccountBundle(h8MemberEmail, "H8MemberPass!2026#"),
+      ]);
+
+      const h8OwnerSignup = await h8OwnerJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.244")),
+        },
+        body: JSON.stringify({
+          email: h8OwnerBundle.email,
+          kdf_salt: b64uEncode(h8OwnerBundle.kdfSalt),
+          auth_verifier: b64uEncode(h8OwnerBundle.authVerifier),
+          public_key: b64uEncode(h8OwnerBundle.publicKey),
+          encrypted_private_key: b64uEncode(h8OwnerBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            h8OwnerBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(h8OwnerSignup.status, 201);
+      const h8OwnerId = h8OwnerSignup.json.user.id;
+      createdUserIds.push(h8OwnerId);
+
+      // Confirm legal pass terms acceptance persisted on signup
+      const termsRow = await pool.query(
+        `SELECT terms_accepted_at, terms_version FROM users WHERE id = $1`,
+        [h8OwnerId],
+      );
+      assert.ok(termsRow.rows[0]?.terms_accepted_at);
+      assert.equal(termsRow.rows[0]?.terms_version, "2026-12-02");
+
+      const h8MemberSignup = await h8MemberJar.req("/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("auth_signup", "198.51.100.245")),
+        },
+        body: JSON.stringify({
+          email: h8MemberBundle.email,
+          kdf_salt: b64uEncode(h8MemberBundle.kdfSalt),
+          auth_verifier: b64uEncode(h8MemberBundle.authVerifier),
+          public_key: b64uEncode(h8MemberBundle.publicKey),
+          encrypted_private_key: b64uEncode(h8MemberBundle.encryptedPrivateKey),
+          recovery_encrypted_private_key: b64uEncode(
+            h8MemberBundle.recoveryEncryptedPrivateKey,
+          ),
+          tos_accepted: true,
+        }),
+      });
+      assert.equal(h8MemberSignup.status, 201);
+      const h8MemberId = h8MemberSignup.json.user.id;
+      createdUserIds.push(h8MemberId);
+
+      await pool.query(
+        `UPDATE users SET plan_tier = 'team', email_verified_at = NOW() WHERE id = $1`,
+        [h8OwnerId],
+      );
+      const h8OrgRes = await h8OwnerJar.req("/api/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "H8 Audit Chain Integrity Org" }),
+      });
+      assert.equal(h8OrgRes.status, 201);
+      const h8OrgId = h8OrgRes.json.organization.id;
+      createdOrgIds.push(h8OrgId);
+
+      await pool.query(
+        `INSERT INTO organization_members (organization_id, user_id, role, status)
+         VALUES ($1, $2, 'admin', 'active')`,
+        [h8OrgId, h8MemberId],
+      );
+
+      // Acting member writes an org governance audit event (room.created)
+      const h8RoomId = webcrypto.randomUUID();
+      const h8RoomRes = await h8MemberJar.req("/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_id: h8RoomId,
+          organization_id: h8OrgId,
+          encrypted_room_meta: b64uEncode(new Uint8Array(40).fill(5)),
+          access_verifier: b64uEncode(new Uint8Array(32).fill(3)),
+          ttl_seconds: 86400,
+          recipient_envelopes: [
+            {
+              user_id: h8MemberId,
+              ephemeral_public_key: b64uEncode(new Uint8Array(32).fill(1)),
+              wrapped_room_key: b64uEncode(new Uint8Array(60).fill(2)),
+              recipient_key_version: 1,
+            },
+          ],
+        }),
+      });
+      assert.equal(h8RoomRes.status, 201);
+      createdRoomIds.push(h8RoomId);
+
+      // Reassign room creator to owner (same as account delete) and delete acting user
+      await pool.query(
+        `UPDATE exchange_rooms SET creator_user_id = $2 WHERE id = $1`,
+        [h8RoomId, h8OwnerId],
+      );
+      await pool.query(`DELETE FROM users WHERE id = $1`, [h8MemberId]);
+
+      const h8AuditRes = await pool.query(
+        `SELECT actor_user_id
+         FROM governance_audit_events
+         WHERE scope_type = 'org' AND scope_id = $1 AND event_type = 'room.created'
+         LIMIT 1`,
+        [h8OrgId],
+      );
+      assert.equal(h8AuditRes.rows[0]?.actor_user_id, h8MemberId);
+
+      // Verify H8 org governance chain stays intact via owner's authenticated governance GET or operator audit verify
+      const h8GovCheck = await h8OwnerJar.req(
+        `/api/audit/governance?scope=org&org_id=${h8OrgId}`,
+      );
+      assert.equal(h8GovCheck.status, 200);
+      assert.equal(h8GovCheck.json.events.some((e) => e.actor_user_id === h8MemberId), true);
+
+      // H-9 / M-10: Reaper prunes expired rows across all 7 tables without touching active rows
+      const oldJobId = webcrypto.randomUUID();
+      const freshJobId = webcrypto.randomUUID();
+      const expiredSessionId = webcrypto.randomUUID();
+      const expiredWebauthnId = webcrypto.randomUUID();
+      const expiredRecoveryId = webcrypto.randomUUID();
+      const oldWebhookId = webcrypto.randomUUID();
+      const oldDeliveryId = webcrypto.randomUUID();
+      const activeDeliveryId = webcrypto.randomUUID();
+      const oldBillingEventId = `evt_old_${Date.now()}`;
+      const sandboxSessionId = webcrypto.randomUUID();
+
+      await pool.query(
+        `INSERT INTO background_jobs (id, job_type, payload_json, status, completed_at, created_at)
+         VALUES
+           ($1, 'email.send', '{}'::jsonb, 'completed', NOW() - INTERVAL '8 days', NOW() - INTERVAL '8 days'),
+           ($2, 'email.send', '{}'::jsonb, 'pending', NULL, NOW())`,
+        [oldJobId, freshJobId],
+      );
+      await pool.query(
+        `INSERT INTO sessions (id, user_id, token_hash, expires_at)
+         VALUES
+           ($1, $3, $4, NOW() - INTERVAL '1 hour'),
+           ($2, $3, $5, NOW() + INTERVAL '1 hour')`,
+        [
+          expiredSessionId,
+          sandboxSessionId,
+          h8OwnerId,
+          `expired-tok-${Date.now()}`,
+          `active-sandbox-tok-${Date.now()}`,
+        ],
+      );
+      await pool.query(
+        `INSERT INTO operator_sandbox_sessions (session_id, operator_user_id, expires_at)
+         VALUES ($1, $2, NOW() - INTERVAL '10 minutes')`,
+        [sandboxSessionId, h8OwnerId],
+      );
+      await pool.query(
+        `INSERT INTO webauthn_challenges (id, user_id, challenge, kind, expires_at)
+         VALUES ($1, $2, 'old-chal', 'login', NOW() - INTERVAL '1 hour')`,
+        [expiredWebauthnId, h8OwnerId],
+      );
+      await pool.query(
+        `INSERT INTO recovery_challenges (id, user_id, expected_proof_hash, expires_at)
+         VALUES ($1, $2, 'old-proof', NOW() - INTERVAL '1 hour')`,
+        [expiredRecoveryId, h8OwnerId],
+      );
+      await pool.query(
+        `INSERT INTO webhooks (id, user_id, url, events, secret_ciphertext)
+         VALUES ($1, $2, 'https://hooks.example.com/prune', ARRAY['transfer.created'], $3)`,
+        [oldWebhookId, h8OwnerId, Buffer.from("dummy")],
+      );
+      await pool.query(
+        `INSERT INTO webhook_deliveries (id, webhook_id, event_type, payload_json, status, created_at)
+         VALUES
+           ($1, $3, 'transfer.created', '{}'::jsonb, 'delivered', NOW() - INTERVAL '35 days'),
+           ($2, $3, 'transfer.created', '{}'::jsonb, 'pending', NOW() - INTERVAL '35 days')`,
+        [oldDeliveryId, activeDeliveryId, oldWebhookId],
+      );
+      await pool.query(
+        `INSERT INTO billing_webhook_events (event_id, provider, event_type, processed_at)
+         VALUES ($1, 'stripe', 'invoice.paid', NOW() - INTERVAL '95 days')`,
+        [oldBillingEventId],
+      );
+
+      const pruneReaperRes = await fetch(`${BASE_URL}/api/internal/reaper`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${CRON_SECRET}` },
+      });
+      assert.equal(pruneReaperRes.status, 200);
+      const pruneReaperJson = await pruneReaperRes.json();
+      assert.ok(pruneReaperJson.background_jobs_pruned >= 1);
+      assert.ok(pruneReaperJson.sessions_pruned >= 1);
+      assert.ok(pruneReaperJson.webauthn_challenges_pruned >= 1);
+      assert.ok(pruneReaperJson.recovery_challenges_pruned >= 1);
+      assert.ok(pruneReaperJson.sandbox_sessions_pruned >= 1);
+      assert.ok(pruneReaperJson.webhook_deliveries_pruned >= 1);
+      assert.ok(pruneReaperJson.billing_events_pruned >= 1);
+
+      // Confirm fresh/pending rows survived while expired/old rows were removed
+      assert.equal(
+        (await pool.query(`SELECT 1 FROM background_jobs WHERE id = $1`, [oldJobId])).rowCount,
+        0,
+      );
+      assert.equal(
+        (await pool.query(`SELECT 1 FROM background_jobs WHERE id = $1`, [freshJobId])).rowCount,
+        1,
+      );
+      assert.equal(
+        (await pool.query(`SELECT 1 FROM webhook_deliveries WHERE id = $1`, [activeDeliveryId])).rowCount,
+        1,
+      );
+      await pool.query(`DELETE FROM background_jobs WHERE id = $1`, [freshJobId]);
+      await pool.query(`DELETE FROM webhooks WHERE id = $1`, [oldWebhookId]);
+      await pool.query(`DELETE FROM sessions WHERE id = $1`, [sandboxSessionId]);
+
+      // M-11: Partial unique index prevents duplicate active periodic jobs cleanly
+      const periodicType = "reaper.sweep";
+      await pool.query(
+        `DELETE FROM background_jobs WHERE job_type = $1 AND status IN ('pending', 'running')`,
+        [periodicType],
+      );
+      await pool.query(
+        `INSERT INTO background_jobs (job_type, payload_json) VALUES ($1, '{}'::jsonb) ON CONFLICT DO NOTHING`,
+        [periodicType],
+      );
+      await pool.query(
+        `INSERT INTO background_jobs (job_type, payload_json) VALUES ($1, '{}'::jsonb) ON CONFLICT DO NOTHING`,
+        [periodicType],
+      );
+      const activePeriodicCount = await pool.query(
+        `SELECT COUNT(*)::int AS c FROM background_jobs WHERE job_type = $1 AND status IN ('pending', 'running')`,
+        [periodicType],
+      );
+      assert.equal(activePeriodicCount.rows[0].c, 1);
+      await pool.query(
+        `DELETE FROM background_jobs WHERE job_type = $1 AND status IN ('pending', 'running')`,
+        [periodicType],
+      );
+
+      console.log(
+        "[35/35] Section 0 DB integrity (H-8 org audit actor preservation, H-9/M-10 7-table Reaper & indexes, M-11 lease & periodic uniqueness) passed",
+      );
+    }
+
     console.log("ALL GATEWARD E2E REGRESSION TESTS PASSED!");
   } catch (err) {
     if (serverStderr.length > 0) {

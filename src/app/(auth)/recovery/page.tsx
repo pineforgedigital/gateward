@@ -6,7 +6,7 @@ export default function RecoveryPage() {
     <AuthShell
       secondaryLinkHref="/login"
       secondaryLinkLabel="Sign In"
-      maxWidth="md"
+      maxWidth="lg"
     >
       <RecoveryForm />
     </AuthShell>

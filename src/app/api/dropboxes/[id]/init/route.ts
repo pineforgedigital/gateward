@@ -262,7 +262,10 @@ export async function POST(
 
       // Anchor team dropbox audit events to org owner's chain so every active user's chain remains valid.
       const anchorRecipientId = dropbox.org_owner_id ?? dropbox.owner_id;
-      const storageOrgId = await getEnabledByosOrgId(dropbox.organization_id);
+      const storageOrgId = await getEnabledByosOrgId(
+        dropbox.organization_id,
+        client,
+      );
 
       const insertRes = await client.query<InitTransferRow>(
         `INSERT INTO transfers (

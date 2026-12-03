@@ -16,6 +16,33 @@ export const emailSchema = z
   .email("Enter a valid email address.")
   .max(254);
 
+function personNameSchema(label: string) {
+  return z
+    .string()
+    .trim()
+    .min(1, `${label} is required.`)
+    .max(80, `${label} must be 80 characters or fewer.`)
+    .refine(
+      (value) => !/[\u0000-\u001F\u007F]/.test(value),
+      `${label} contains invalid characters.`,
+    );
+}
+
+export const firstNameSchema = personNameSchema("First name");
+export const lastNameSchema = personNameSchema("Last name");
+
+export const signupOtpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Enter the 6-digit verification code.");
+
+export const signupVerificationTokenSchema = z
+  .string()
+  .trim()
+  .min(20, "Invalid email verification token.")
+  .max(256, "Invalid email verification token.")
+  .regex(/^[A-Za-z0-9_-]+$/, "Invalid email verification token.");
+
 function base64UrlByteLengthSchema(
   minBytes: number,
   maxBytes: number,
@@ -64,8 +91,20 @@ export const recoveryProofSchema = base64UrlByteLengthSchema(
   "recovery_proof",
 );
 
+export const signupOtpRequestSchema = z.object({
+  first_name: firstNameSchema,
+  last_name: lastNameSchema,
+  email: emailSchema,
+});
+
+export const signupOtpVerifySchema = z.object({
+  email: emailSchema,
+  otp_code: signupOtpCodeSchema,
+});
+
 export const signupSchema = z.object({
   email: emailSchema,
+  signup_verification_token: signupVerificationTokenSchema,
   auth_verifier: authVerifierSchema,
   kdf_salt: kdfSaltSchema,
   public_key: x25519PublicKeySchema,

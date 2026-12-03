@@ -26,5 +26,22 @@ test.describe("Flow 1: Signup & Mandatory Recovery Key", () => {
     await expect(
       page.getByRole("link", { name: /Send/i }).first(),
     ).toBeVisible();
+
+    // Verify Step 1 already-registered email prompt + one-click /login?email= prefill
+    await page.context().clearCookies();
+    await page.goto("/signup");
+    await page.locator("#signup-first-name").fill("Jordan");
+    await page.locator("#signup-last-name").fill("Taylor");
+    await page.locator("#signup-email").fill(email);
+    await page.getByRole("button", { name: /Send Verification Code/i }).click();
+
+    const signInLink = page.getByRole("link", {
+      name: /Sign in with this email/i,
+    });
+    await expect(signInLink).toBeVisible({ timeout: 20_000 });
+    await signInLink.click();
+
+    await expect(page).toHaveURL(/\/login\?email=/);
+    await expect(page.locator("#login-email")).toHaveValue(email);
   });
 });

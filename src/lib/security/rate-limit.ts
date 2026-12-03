@@ -15,6 +15,9 @@ export const RATE_LIMITS = {
   dropboxInit: { prefix: "dropbox_init", maxRequests: 10, windowSeconds: 3600 },
   auth: { prefix: "auth", maxRequests: 10, windowSeconds: 900 },
   authLoginEmail: { prefix: "auth_login_email", maxRequests: 10, windowSeconds: 900 },
+  signupOtpRequestIp: { prefix: "signup_otp_ip", maxRequests: 10, windowSeconds: 900 },
+  signupOtpRequestEmail: { prefix: "signup_otp_email", maxRequests: 5, windowSeconds: 900 },
+  signupOtpVerifyIp: { prefix: "signup_otp_verify_ip", maxRequests: 20, windowSeconds: 900 },
   sendEmail: { prefix: "send_email", maxRequests: 10, windowSeconds: 3600 },
   otpRequestIp: { prefix: "otp_req_ip", maxRequests: 5, windowSeconds: 300 },
   otpRequestTransfer: { prefix: "otp_req_tx", maxRequests: 5, windowSeconds: 900 },
@@ -49,6 +52,8 @@ export const RATE_LIMITS = {
   batchSendEmail: { prefix: "batch_send_email", maxRequests: 150, windowSeconds: 3600 },
   batchDropboxInvite: { prefix: "batch_box_invite", maxRequests: 150, windowSeconds: 3600 },
   compliancePackExport: { prefix: "compliance_pack", maxRequests: 10, windowSeconds: 300 },
+  auditRead: { prefix: "audit_read", maxRequests: 60, windowSeconds: 60 },
+  auditVerify: { prefix: "audit_verify", maxRequests: 20, windowSeconds: 60 },
   webhookTest: { prefix: "webhook_test", maxRequests: 10, windowSeconds: 300 },
   abuseReport: { prefix: "abuse_report", maxRequests: 5, windowSeconds: 3600 },
   operatorAction: { prefix: "operator_action", maxRequests: 60, windowSeconds: 300 },
@@ -120,7 +125,7 @@ export async function checkRateLimit(params: {
   const { bucketKey, maxRequests, windowSeconds } = params;
 
   return withTransaction(async (client) => {
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
       bucketKey,
     ]);
 

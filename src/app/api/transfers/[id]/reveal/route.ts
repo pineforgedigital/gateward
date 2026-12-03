@@ -1,6 +1,6 @@
 import { verifyAuthVerifier, verifyOtpCode } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -134,6 +134,49 @@ export async function POST(
   const otpCode = parsedBody.data.otp_code;
   const ipHash = hashClientIp(request);
 
+  // Pre-verify Argon2id PIN/OTP digests outside the row lock so heavy KDF bursts do not hold Postgres locks (L-8).
+  const preCheckRes = await query<{
+    status: string;
+    expires_at: Date;
+    delivery_mode: "magic_link" | "split_key_email";
+    pin_verifier_hash: string | null;
+  }>(
+    `SELECT status, expires_at, delivery_mode, pin_verifier_hash
+     FROM transfers
+     WHERE id = $1
+       AND direction = 'outbound_link'
+     LIMIT 1`,
+    [id],
+  );
+  const preRow = preCheckRes.rows[0];
+  let preOtpSnapshot: { id: string; code_hash: string } | null = null;
+  let preOtpValid: boolean | null = null;
+  let prePinValid: boolean | null = null;
+
+  if (preRow && preRow.status === "active" && preRow.expires_at.getTime() > Date.now()) {
+    if (preRow.delivery_mode === "split_key_email" && otpCode) {
+      const preOtpRes = await query<{ id: string; code_hash: string }>(
+        `SELECT id, code_hash
+         FROM transfer_otps
+         WHERE transfer_id = $1
+           AND consumed_at IS NULL
+           AND expires_at > NOW()
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [id],
+      );
+      preOtpSnapshot = preOtpRes.rows[0] ?? null;
+      if (preOtpSnapshot) {
+        preOtpValid = await verifyOtpCode(preOtpSnapshot.code_hash, otpCode);
+      }
+    }
+    if (preRow.pin_verifier_hash !== null) {
+      prePinValid =
+        typeof pinAuthVerifier === "string" &&
+        (await verifyAuthVerifier(preRow.pin_verifier_hash, pinAuthVerifier));
+    }
+  }
+
   const outcome = await withTransaction(async (client) => {
     const lockedRes = await client.query<LockedTransferRow>(
       `SELECT
@@ -256,7 +299,13 @@ export async function POST(
         };
       }
 
-      const otpValid = await verifyOtpCode(activeOtp.code_hash, otpCode);
+      const otpValid =
+        preOtpSnapshot &&
+        preOtpValid !== null &&
+        activeOtp.id === preOtpSnapshot.id &&
+        activeOtp.code_hash === preOtpSnapshot.code_hash
+          ? preOtpValid
+          : await verifyOtpCode(activeOtp.code_hash, otpCode);
       if (!otpValid) {
         const nextOtpAttempts = activeOtp.attempts + 1;
         // Invalidate this 10-minute OTP after 5 failed guesses without DoS-burning the transfer.
@@ -279,8 +328,11 @@ export async function POST(
 
     if (row.pin_verifier_hash !== null) {
       const pinValid =
-        typeof pinAuthVerifier === "string" &&
-        (await verifyAuthVerifier(row.pin_verifier_hash, pinAuthVerifier));
+        prePinValid !== null &&
+        preRow?.pin_verifier_hash === row.pin_verifier_hash
+          ? prePinValid
+          : typeof pinAuthVerifier === "string" &&
+            (await verifyAuthVerifier(row.pin_verifier_hash, pinAuthVerifier));
 
       if (!pinValid) {
         const nextAttempts = row.failed_pin_attempts + 1;

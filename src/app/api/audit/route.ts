@@ -8,9 +8,14 @@ import {
   checkAuditExportEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import { neutralizeCsvCell } from "@/lib/operator/audit-tools";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_VERIFY_PAGE_LIMIT = 1000;
+const MAX_VERIFY_PAGE_LIMIT = 2000;
 
 const auditQuerySchema = z.object({
   transfer_id: z.string().uuid().optional(),
@@ -38,6 +43,25 @@ const auditQuerySchema = z.object({
     .optional(),
   scope: z.enum(["all", "mine"]).default("all"),
   verify: z.enum(["1"]).optional(),
+  after_seq: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, "Invalid 'after_seq' cursor.")
+    .refine((val) => {
+      const n = Number(val);
+      return Number.isSafeInteger(n) && n >= 0;
+    }, "Invalid 'after_seq' cursor.")
+    .optional(),
+  limit: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, "Invalid 'limit' parameter.")
+    .transform((val) => Number.parseInt(val, 10))
+    .refine(
+      (n) => Number.isSafeInteger(n) && n >= 1 && n <= MAX_VERIFY_PAGE_LIMIT,
+      `Limit must be between 1 and ${MAX_VERIFY_PAGE_LIMIT}.`,
+    )
+    .optional(),
   export: z.enum(["json", "csv"]).optional(),
 });
 
@@ -78,6 +102,14 @@ export async function GET(request: Request): Promise<Response> {
   const session = authResult.auth;
 
   const url = new URL(request.url);
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    url.searchParams.get("verify") === "1"
+      ? RATE_LIMITS.auditVerify
+      : RATE_LIMITS.auditRead,
+  );
+  if (limited) return limited;
+
   const rawParams = {
     transfer_id: url.searchParams.get("transfer_id") || undefined,
     event_type: url.searchParams.get("event_type") || undefined,
@@ -85,6 +117,8 @@ export async function GET(request: Request): Promise<Response> {
     to: url.searchParams.get("to") || undefined,
     scope: url.searchParams.get("scope") || undefined,
     verify: url.searchParams.get("verify") || undefined,
+    after_seq: url.searchParams.get("after_seq") || undefined,
+    limit: url.searchParams.get("limit") || undefined,
     export: url.searchParams.get("export") || undefined,
   };
 
@@ -99,8 +133,17 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const { transfer_id, event_type, from, to, scope, verify, export: exportFormat } =
-    parsed.data;
+  const {
+    transfer_id,
+    event_type,
+    from,
+    to,
+    scope,
+    verify,
+    after_seq,
+    limit,
+    export: exportFormat,
+  } = parsed.data;
 
   if (exportFormat) {
     const violation = checkAuditExportEntitlement(session.user.planTier);
@@ -114,30 +157,62 @@ export async function GET(request: Request): Promise<Response> {
     if (scopeDenied) return scopeDenied;
   }
 
-  // Full un-truncated chain scan for client-side Web Crypto SHA-256 verification.
+  // Keyset-paginated chain scan for client-side Web Crypto SHA-256 verification (C1-M3).
   if (verify === "1") {
-    const fullChain = await query<AuditRow>(
-      `SELECT
-         ae.seq::text AS seq,
-         ae.id,
-         ae.chain_user_id,
-         ae.transfer_id,
-         ae.actor_user_id,
-         ae.event_type,
-         ae.ip_hash,
-         ae.prev_event_hash,
-         ae.event_hash,
-         ae.created_at
-       FROM audit_events ae
-       WHERE ae.chain_user_id = $1
-       ORDER BY ae.seq ASC`,
-      [session.user.id],
+    const pageLimit = limit ?? DEFAULT_VERIFY_PAGE_LIMIT;
+    const verifyRes = after_seq
+      ? await query<AuditRow>(
+          `SELECT
+             ae.seq::text AS seq,
+             ae.id,
+             ae.chain_user_id,
+             ae.transfer_id,
+             ae.actor_user_id,
+             ae.event_type,
+             ae.ip_hash,
+             ae.prev_event_hash,
+             ae.event_hash,
+             ae.created_at
+           FROM audit_events ae
+           WHERE ae.chain_user_id = $1
+             AND ae.seq > $2::bigint
+           ORDER BY ae.seq ASC
+           LIMIT $3`,
+          [session.user.id, after_seq, pageLimit + 1],
+        )
+      : await query<AuditRow>(
+          `SELECT
+             ae.seq::text AS seq,
+             ae.id,
+             ae.chain_user_id,
+             ae.transfer_id,
+             ae.actor_user_id,
+             ae.event_type,
+             ae.ip_hash,
+             ae.prev_event_hash,
+             ae.event_hash,
+             ae.created_at
+           FROM audit_events ae
+           WHERE ae.chain_user_id = $1
+           ORDER BY ae.seq ASC
+           LIMIT $2`,
+          [session.user.id, pageLimit + 1],
+        );
+
+    const hasMore = verifyRes.rows.length > pageLimit;
+    const pageRows = verifyRes.rows.slice(0, pageLimit);
+    const serializedPage = pageRows.map((row) =>
+      serializeAuditRow(row, session.user.id),
     );
+    const nextAfterSeq =
+      hasMore && serializedPage.length > 0
+        ? serializedPage[serializedPage.length - 1]!.seq
+        : null;
 
     return jsonNoStore({
-      events: fullChain.rows.map((row) =>
-        serializeAuditRow(row, session.user.id),
-      ),
+      events: serializedPage,
+      has_more: hasMore,
+      next_after_seq: nextAfterSeq,
     });
   }
 
@@ -145,14 +220,30 @@ export async function GET(request: Request): Promise<Response> {
     scope === "mine"
       ? ["ae.chain_user_id = $1"]
       : [
-          `(t.sender_id = $1 OR t.recipient_id = $1 OR EXISTS (
-             SELECT 1
-             FROM dropboxes d
-             JOIN organization_members om ON om.organization_id = d.organization_id
-             WHERE d.id = t.dropbox_id
-               AND om.user_id = $1
-               AND om.status = 'active'
-           ))`,
+          `(
+             t.sender_id = $1
+             OR (
+               t.recipient_id = $1
+               AND (
+                 COALESCE(t.organization_id, d_scope.organization_id) IS NULL
+                 OR EXISTS (
+                   SELECT 1
+                   FROM organization_members om_rec
+                   WHERE om_rec.organization_id = COALESCE(t.organization_id, d_scope.organization_id)
+                     AND om_rec.user_id = $1
+                     AND om_rec.status = 'active'
+                 )
+               )
+             )
+             OR EXISTS (
+               SELECT 1
+               FROM dropboxes d
+               JOIN organization_members om ON om.organization_id = d.organization_id
+               WHERE d.id = t.dropbox_id
+                 AND om.user_id = $1
+                 AND om.status = 'active'
+             )
+           )`,
         ];
   const values: unknown[] = [session.user.id];
 
@@ -222,11 +313,9 @@ export async function GET(request: Request): Promise<Response> {
       "prev_event_hash",
       "event_hash",
     ];
-    const escapeCsv = (val: string) =>
-      /[",\r\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
     const csvRows = serialized.map((ev) =>
       [
-        String(ev.seq),
+        ev.seq,
         ev.id,
         ev.chain_user_id ?? "",
         ev.transfer_id ?? "",
@@ -237,7 +326,7 @@ export async function GET(request: Request): Promise<Response> {
         ev.prev_event_hash,
         ev.event_hash,
       ]
-        .map(escapeCsv)
+        .map(neutralizeCsvCell)
         .join(","),
     );
     return new Response([headers.join(","), ...csvRows].join("\n"), {

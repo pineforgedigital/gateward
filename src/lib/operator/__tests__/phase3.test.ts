@@ -8,6 +8,7 @@ import type { AuthenticatedSession } from "@/lib/auth/session";
 import {
   formatOperatorAuditCsv,
   neutralizeCsvCell,
+  verifyAllGovernanceAuditChains,
   verifyGroupedGovernanceAuditRows,
 } from "@/lib/operator/audit-tools";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
@@ -217,6 +218,60 @@ describe("Governance SHA-256 chain verifier & CSV export sanitization", () => {
       await verifyGroupedGovernanceAuditRows(tamperedNulled);
     expect(tamperedNulledRes.valid).toBe(false);
     expect(tamperedNulledRes.broken_chains[0]?.broken_at_seq).toBe(1);
+  });
+
+  it("verifies multi-page org and user chains via keyset pagination in verifyAllGovernanceAuditChains", async () => {
+    const orgId = "11111111-1111-4111-8111-111111111111";
+    const orgChain = await buildValidChain(orgId, 3);
+    const orgRows = orgChain.map((entry, idx) => ({
+      ...entry,
+      scopeType: "org" as const,
+      actorUserId: idx === 1 ? "22222222-2222-4222-8222-222222222222" : OPERATOR_UUID,
+    }));
+    // Recompute valid hashes with org scope + distinct acting member UUIDs
+    let prev = GOVERNANCE_GENESIS_HASH;
+    for (const row of orgRows) {
+      row.prevEventHash = prev;
+      row.eventHash = await computeGovernanceEventHash(row);
+      prev = row.eventHash;
+    }
+    const userRows = await buildValidChain(OPERATOR_UUID, 2);
+
+    const allRows = [...orgRows, ...userRows].map((r) => ({
+      id: r.id,
+      seq: String(r.seq),
+      scope_type: r.scopeType,
+      scope_id: r.scopeId,
+      actor_user_id: r.actorUserId,
+      event_type: r.eventType,
+      target_id: r.targetId,
+      metadata_json: r.metadata,
+      ip_hash: `${r.ipHashPrefix}${"0".repeat(52)}`,
+      prev_event_hash: r.prevEventHash,
+      event_hash: r.eventHash,
+      created_at: new Date(r.createdAt),
+    }));
+
+    // Simulate keyset pagination with pageSize = 2 (pages of 2, 2, 1 rows)
+    mocks.queryMock
+      .mockResolvedValueOnce({ rows: allRows.slice(0, 2) })
+      .mockResolvedValueOnce({ rows: allRows.slice(2, 4) })
+      .mockResolvedValueOnce({ rows: allRows.slice(4, 5) });
+    mocks.withTransactionMock.mockImplementationOnce(
+      async (fn: (client: unknown) => Promise<void>) => fn({}),
+    );
+
+    const res = await verifyAllGovernanceAuditChains({
+      operatorUserId: OPERATOR_UUID,
+      ipHash: "a".repeat(64),
+      pageSize: 2,
+    });
+
+    expect(res.valid).toBe(true);
+    expect(res.chains_checked).toBe(2);
+    expect(res.events_checked).toBe(5);
+    expect(res.broken_chains).toEqual([]);
+    expect(mocks.queryMock).toHaveBeenCalledTimes(3);
   });
 
   it("neutralizes CSV formula injection characters and formats RFC-4180 rows", () => {

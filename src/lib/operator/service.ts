@@ -1361,35 +1361,56 @@ export async function listOperatorUsers(params: {
   const offsetIdx = values.length;
 
   const res = await query<OperatorUserQueryRow>(
-    `SELECT
-       u.id,
-       u.email,
-       u.plan_tier,
-       u.plan_override_tier,
-       u.plan_override_expires_at,
-       u.plan_override_note,
-       u.billing_customer_id,
-       u.billing_subscription_id,
-       u.email_verified_at,
-       u.suspended_at,
-       u.suspended_reason,
+    `WITH page AS (
+       SELECT
+         u.id,
+         u.email,
+         u.plan_tier,
+         u.plan_override_tier,
+         u.plan_override_expires_at,
+         u.plan_override_note,
+         u.billing_customer_id,
+         u.billing_subscription_id,
+         u.email_verified_at,
+         u.suspended_at,
+         u.suspended_reason,
+         u.created_at,
+         COUNT(*) OVER()::int AS total_count
+       FROM users u
+       ${whereClause}
+       ORDER BY u.created_at DESC
+       LIMIT $${limitIdx}
+       OFFSET $${offsetIdx}
+     )
+     SELECT
+       p.id,
+       p.email,
+       p.plan_tier,
+       p.plan_override_tier,
+       p.plan_override_expires_at,
+       p.plan_override_note,
+       p.billing_customer_id,
+       p.billing_subscription_id,
+       p.email_verified_at,
+       p.suspended_at,
+       p.suspended_reason,
        (
          SELECT COUNT(*)::int
          FROM sessions s
-         WHERE s.user_id = u.id
+         WHERE s.user_id = p.id
            AND s.expires_at > NOW()
        ) AS active_session_count,
        (
          SELECT COUNT(*)::int
          FROM transfers t
-         WHERE t.sender_id = u.id
+         WHERE t.sender_id = p.id
            AND t.status IN ('pending', 'active')
            AND t.expires_at > NOW()
        ) AS active_transfer_count,
        (
          SELECT COUNT(*)::int
          FROM exchange_rooms er
-         WHERE er.creator_user_id = u.id
+         WHERE er.creator_user_id = p.id
            AND er.status = 'active'
            AND er.expires_at > NOW()
        ) AS active_room_count,
@@ -1398,7 +1419,7 @@ export async function listOperatorUsers(params: {
            (
              SELECT SUM(t.total_size_bytes)
              FROM transfers t
-             WHERE (t.sender_id = u.id OR t.recipient_id = u.id)
+             WHERE (t.sender_id = p.id OR t.recipient_id = p.id)
                AND t.status IN ('pending', 'active')
                AND t.storage_purged_at IS NULL
                AND t.expires_at > NOW()
@@ -1409,7 +1430,7 @@ export async function listOperatorUsers(params: {
            (
              SELECT SUM(er.used_bytes)
              FROM exchange_rooms er
-             WHERE er.creator_user_id = u.id
+             WHERE er.creator_user_id = p.id
                AND er.status = 'active'
                AND er.storage_purged_at IS NULL
                AND er.expires_at > NOW()
@@ -1417,13 +1438,10 @@ export async function listOperatorUsers(params: {
            0
          )
        )::text AS active_storage_bytes,
-       u.created_at,
-       COUNT(*) OVER()::int AS total_count
-     FROM users u
-     ${whereClause}
-     ORDER BY u.created_at DESC
-     LIMIT $${limitIdx}
-     OFFSET $${offsetIdx}`,
+       p.created_at,
+       p.total_count
+     FROM page p
+     ORDER BY p.created_at DESC`,
     values,
   );
 

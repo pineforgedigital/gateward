@@ -125,6 +125,8 @@ export function useDropboxesWorkspace({
   const [origin, setOrigin] = useState("");
   const [dropboxes, setDropboxes] =
     useState<DropboxSummaryItem[]>(initialDropboxes);
+  const [lastCreatedDropbox, setLastCreatedDropbox] =
+    useState<DropboxSummaryItem | null>(null);
   const [inboundTransfers, setInboundTransfers] = useState<
     InboundTransferSummaryItem[]
   >(initialInboundTransfers);
@@ -537,6 +539,7 @@ export function useDropboxesWorkspace({
       }
 
       setDropboxes((prev) => [payload.dropbox!, ...prev]);
+      setLastCreatedDropbox(payload.dropbox!);
       setTitle("");
       setQuorumThreshold(null);
       setListedOnPortal(false);
@@ -898,6 +901,8 @@ export function useDropboxesWorkspace({
     replacementNoteInput,
     setReplacementNoteInput,
     isCreating,
+    lastCreatedDropbox,
+    setLastCreatedDropbox,
     upgradeNotice,
     unlockPassword,
     setUnlockPassword,

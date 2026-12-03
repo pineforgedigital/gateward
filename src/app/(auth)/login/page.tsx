@@ -1,14 +1,25 @@
 import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 
-export default function LoginPage() {
+interface LoginPageProps {
+  searchParams?: Promise<{ email?: string | string[] }>;
+}
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const resolved = searchParams ? await searchParams : undefined;
+  const rawEmail = Array.isArray(resolved?.email)
+    ? resolved?.email[0]
+    : resolved?.email;
+  const initialEmail =
+    typeof rawEmail === "string" ? rawEmail.trim().slice(0, 254) : "";
+
   return (
     <AuthShell
       secondaryLinkHref="/signup"
       secondaryLinkLabel="Create Account"
       maxWidth="md"
     >
-      <LoginForm />
+      <LoginForm initialEmail={initialEmail} />
     </AuthShell>
   );
 }

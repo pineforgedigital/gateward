@@ -19,7 +19,7 @@ const CRYPTO_LAYERS = [
     label: "Subkey & Room Isolation",
     value: "HKDF-SHA-256",
     detail:
-      "Master keys derive isolated 256-bit AES-GCM subkeys for encrypted metadata (filename, MIME type, intake prompts) and payload chunks. Optional 2FA PINs mix a 600k PBKDF2 secret into HKDF input key material inside the browser.",
+      "Master keys derive isolated 256-bit AES-GCM subkeys for encrypted metadata (filename, MIME type, intake responses) and payload chunks. Optional 2FA PINs mix a 600k PBKDF2 secret into HKDF input key material inside the browser.",
   },
   {
     label: "URL #fragment Key Transport",
@@ -86,7 +86,7 @@ const PROTECTED_VECTORS = [
   {
     vector: "Orphaned Storage & Unpurged Burn Ciphertext",
     defense:
-      "Immediate manual Kill Switch purging, 7-day maximum TTL ceilings, S3/BYOS prefix deletion + DB ciphertext overwrite on room/transfer burn, and SKIP LOCKED background reaper sweeps.",
+      "Immediate manual Kill Switch purging, plan-enforced TTL ceilings (up to 7 days on Free, 30 days on Pro/Team), S3/BYOS prefix deletion + DB ciphertext overwrite on room/transfer burn, and SKIP LOCKED background reaper sweeps.",
   },
 ] as const;
 

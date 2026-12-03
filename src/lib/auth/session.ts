@@ -43,6 +43,8 @@ export function parseUserAgentFamily(userAgentHeader: string | null): string {
 export interface AuthenticatedUser {
   id: string;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
   publicKeyBase64Url: string;
   planTier: PlanTier;
   emailVerifiedAt: string | null;
@@ -64,6 +66,8 @@ interface SessionLookupRow {
   sandbox_preview_plan_tier: string | null;
   user_id: string;
   email: string;
+  first_name: string | null;
+  last_name: string | null;
   public_key: Buffer;
   plan_tier: string;
   plan_override_tier: string | null;
@@ -164,6 +168,8 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
        oss.preview_plan_tier AS sandbox_preview_plan_tier,
        u.id AS user_id,
        u.email,
+       u.first_name,
+       u.last_name,
        u.public_key,
        u.plan_tier,
        u.plan_override_tier,
@@ -215,6 +221,8 @@ export async function getCurrentSession(): Promise<AuthenticatedSession | null> 
     user: {
       id: row.user_id,
       email: row.email,
+      firstName: row.first_name,
+      lastName: row.last_name,
       publicKeyBase64Url: encodeBase64Url(new Uint8Array(row.public_key)),
       planTier:
         sandboxPreviewPlanTier ??

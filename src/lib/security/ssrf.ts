@@ -587,9 +587,17 @@ export async function sendPinnedHttpRequest(params: {
 
   return new Promise<PinnedHttpResponse>((resolve, reject) => {
     let settled = false;
+    let wallClockTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearWallClockTimer = () => {
+      if (wallClockTimer !== null) {
+        clearTimeout(wallClockTimer);
+        wallClockTimer = null;
+      }
+    };
     const finishResolve = (res: PinnedHttpResponse) => {
       if (settled) return;
       settled = true;
+      clearWallClockTimer();
       httpAgent.destroy();
       httpsAgent.destroy();
       resolve(res);
@@ -597,6 +605,7 @@ export async function sendPinnedHttpRequest(params: {
     const finishReject = (err: Error) => {
       if (settled) return;
       settled = true;
+      clearWallClockTimer();
       httpAgent.destroy();
       httpsAgent.destroy();
       reject(err);
@@ -653,8 +662,19 @@ export async function sendPinnedHttpRequest(params: {
       },
     );
 
+    // Enforce a hard total wall-clock deadline so slow-drip responses cannot exceed timeoutMs (C1-M2).
+    const boundedTimeoutMs = Math.max(1, Math.floor(params.timeoutMs));
+    wallClockTimer = setTimeout(() => {
+      const timeoutErr = new Error(
+        `Outbound request exceeded wall-clock timeout (${boundedTimeoutMs}ms).`,
+      );
+      req.destroy(timeoutErr);
+      finishReject(timeoutErr);
+    }, boundedTimeoutMs);
+    wallClockTimer.unref?.();
+
     req.on("timeout", () => {
-      req.destroy(new Error(`Outbound request timed out after ${params.timeoutMs}ms.`));
+      req.destroy(new Error(`Outbound request timed out after ${boundedTimeoutMs}ms.`));
     });
 
     req.on("error", (err) => {

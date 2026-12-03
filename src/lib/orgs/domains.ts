@@ -11,6 +11,7 @@ export const CUSTOM_ORG_ID_HEADER = "x-gateward-custom-org-id";
 export const CUSTOM_HOSTNAME_HEADER = "x-gateward-custom-hostname";
 export const CUSTOM_DOMAIN_CACHE_TTL_MS = 30_000;
 export const CUSTOM_DOMAIN_CACHE_MAX_ENTRIES = 500;
+export const VERIFIED_DOMAINS_SNAPSHOT_LIMIT = 1000;
 
 export type TxtResolver = (hostname: string) => Promise<string[][]>;
 
@@ -19,8 +20,15 @@ interface DomainCacheEntry {
   readonly expiresAtMs: number;
 }
 
+interface VerifiedDomainsSnapshot {
+  readonly domains: ReadonlyMap<string, string> | null;
+  readonly overflowed: boolean;
+  readonly expiresAtMs: number;
+}
+
 declare global {
   var __gatewardCustomDomainCache: Map<string, DomainCacheEntry> | undefined;
+  var __gatewardVerifiedDomainsSnapshot: VerifiedDomainsSnapshot | undefined;
 }
 
 function getCustomDomainCacheMap(): Map<string, DomainCacheEntry> {
@@ -69,11 +77,16 @@ function writeCachedDomain(
   });
 }
 
+export function invalidateVerifiedCustomDomainsCache(): void {
+  globalThis.__gatewardVerifiedDomainsSnapshot = undefined;
+}
+
 /**
  * Evicts a normalized custom hostname (or the entire cache when omitted)
  * immediately on verify/delete mutations.
  */
 export function invalidateCustomDomainCache(hostname?: string): void {
+  invalidateVerifiedCustomDomainsCache();
   const cache = getCustomDomainCacheMap();
   if (!hostname) {
     cache.clear();
@@ -295,10 +308,33 @@ export async function verifyCustomDomainTxt(
   };
 }
 
+function isCandidateCustomDomainHost(hostname: string): boolean {
+  if (!hostname || hostname.length > 253) {
+    return false;
+  }
+  const bare =
+    hostname.startsWith("[") && hostname.endsWith("]")
+      ? hostname.slice(1, -1)
+      : hostname;
+  if (isIP(bare) !== 0) {
+    return false;
+  }
+  const labels = hostname.split(".");
+  if (labels.length < 2) {
+    return false;
+  }
+  const tld = labels[labels.length - 1] ?? "";
+  if (!TLD_REGEX.test(tld)) {
+    return false;
+  }
+  return labels.every((label) => DOMAIN_LABEL_REGEX.test(label));
+}
+
 /**
  * Resolves a verified tenant organization ID for a non-primary `Host` header.
- * Short-circuits before touching Postgres for primary app hosts, uses a bounded
- * 30s/500-entry TTL cache, and fails open (`null`) WITHOUT caching on transient DB errors.
+ * Short-circuits before touching Postgres for primary app hosts or invalid/IP hosts,
+ * uses a bounded 30s verified-domains snapshot (when <= 1,000 domains) + 500-entry LRU cache,
+ * and fails open (`null`) WITHOUT caching on transient DB errors.
  */
 export async function resolveVerifiedCustomDomainOrgId(
   rawHost: string | null | undefined,
@@ -312,11 +348,55 @@ export async function resolveVerifiedCustomDomainOrgId(
     return null;
   }
   const hostname = normalizeCustomHostname(rawHost);
-  if (!hostname) {
+  if (!isCandidateCustomDomainHost(hostname)) {
     return null;
   }
 
   const nowMs = options?.nowMs ?? Date.now();
+
+  if (!options?.queryFn) {
+    const snapshot = globalThis.__gatewardVerifiedDomainsSnapshot;
+    if (snapshot && snapshot.expiresAtMs > nowMs && !snapshot.overflowed) {
+      const orgId = snapshot.domains?.get(hostname);
+      return orgId ? { orgId, hostname } : null;
+    }
+
+    if (!snapshot || snapshot.expiresAtMs <= nowMs) {
+      try {
+        const snapRes = await query<{
+          hostname: string;
+          organization_id: string;
+        }>(
+          `SELECT hostname, organization_id
+           FROM org_custom_domains
+           WHERE status = 'verified'
+           LIMIT $1`,
+          [VERIFIED_DOMAINS_SNAPSHOT_LIMIT + 1],
+        );
+        if (snapRes.rows.length <= VERIFIED_DOMAINS_SNAPSHOT_LIMIT) {
+          const domains = new Map<string, string>();
+          for (const row of snapRes.rows) {
+            domains.set(row.hostname.toLowerCase(), row.organization_id);
+          }
+          globalThis.__gatewardVerifiedDomainsSnapshot = {
+            domains,
+            overflowed: false,
+            expiresAtMs: nowMs + CUSTOM_DOMAIN_CACHE_TTL_MS,
+          };
+          const orgId = domains.get(hostname);
+          return orgId ? { orgId, hostname } : null;
+        }
+        globalThis.__gatewardVerifiedDomainsSnapshot = {
+          domains: null,
+          overflowed: true,
+          expiresAtMs: nowMs + CUSTOM_DOMAIN_CACHE_TTL_MS,
+        };
+      } catch {
+        return null;
+      }
+    }
+  }
+
   const cached = readCachedDomain(hostname, nowMs);
   if (cached !== null) {
     return cached.value;

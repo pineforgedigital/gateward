@@ -87,6 +87,38 @@ export function isSecurityEmailAlwaysEnabled(
   return SECURITY_CRITICAL_EMAIL_KINDS.has(kind);
 }
 
+export const NOTIFICATION_FANOUT_CONCURRENCY = 5;
+
+/**
+ * Fans out notification work with bounded concurrency and per-item error isolation
+ * so one failed/slow recipient delivery never aborts or stalls remaining recipients.
+ */
+export async function fanOutNotifications<T>(
+  items: readonly T[],
+  worker: (item: T) => Promise<void>,
+  concurrency: number = NOTIFICATION_FANOUT_CONCURRENCY,
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+  const poolSize = Math.min(items.length, Math.max(1, Math.floor(concurrency)));
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      try {
+        await worker(items[idx]!);
+      } catch {
+        // Isolate per-recipient notification failures.
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: poolSize }, () => runWorker()));
+}
+
 export function resolveNotificationOrigin(request?: Request): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (configured) {
@@ -225,17 +257,15 @@ export function dispatchDropboxSubmissionNotification(params: {
         );
 
     const dropboxesUrl = `${origin}/app/dropboxes`;
-    await Promise.all(
-      recipientsRes.rows.map((recipient) =>
-        sendEmailWithRetryFallback(
-          renderDropboxSubmissionNotificationEmail({
-            to: recipient.email,
-            dropboxesUrl,
-            dropboxTitle: box.title,
-          }),
-        ),
-      ),
-    );
+    await fanOutNotifications(recipientsRes.rows, async (recipient) => {
+      await sendEmailWithRetryFallback(
+        renderDropboxSubmissionNotificationEmail({
+          to: recipient.email,
+          dropboxesUrl,
+          dropboxTitle: box.title,
+        }),
+      );
+    });
   })().catch(() => undefined);
 }
 
@@ -275,19 +305,17 @@ export function dispatchAttestationCompletedNotification(params: {
         : { rows: [] as Array<{ email: string }> };
 
     const dashboardUrl = `${origin}/app/audit`;
-    await Promise.all(
-      recipientsRes.rows.map((recipient) =>
-        sendEmailWithRetryFallback(
-          renderAttestationCompletedNotificationEmail({
-            to: recipient.email,
-            dashboardUrl,
-            transferId: params.transferId,
-            step: params.step,
-            requiredCount: params.requiredCount,
-          }),
-        ),
-      ),
-    );
+    await fanOutNotifications(recipientsRes.rows, async (recipient) => {
+      await sendEmailWithRetryFallback(
+        renderAttestationCompletedNotificationEmail({
+          to: recipient.email,
+          dashboardUrl,
+          transferId: params.transferId,
+          step: params.step,
+          requiredCount: params.requiredCount,
+        }),
+      );
+    });
   })().catch(() => undefined);
 }
 
@@ -324,18 +352,17 @@ export function dispatchRoomItemNotification(params: {
         );
 
     const roomsUrl = `${origin}/app/rooms`;
-    await Promise.all(
-      recipientsRes.rows
-        .filter((r) => r.id !== params.excludeUserId)
-        .map((recipient) =>
-          sendEmailWithRetryFallback(
-            renderRoomItemNotificationEmail({
-              to: recipient.email,
-              roomsUrl,
-              itemKind: params.itemKind,
-            }),
-          ),
-        ),
+    await fanOutNotifications(
+      recipientsRes.rows.filter((r) => r.id !== params.excludeUserId),
+      async (recipient) => {
+        await sendEmailWithRetryFallback(
+          renderRoomItemNotificationEmail({
+            to: recipient.email,
+            roomsUrl,
+            itemKind: params.itemKind,
+          }),
+        );
+      },
     );
   })().catch(() => undefined);
 }

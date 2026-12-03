@@ -1,4 +1,5 @@
 import { query } from "@/lib/db";
+import { isPeriodicJobUniqueConflict } from "@/lib/jobs/worker";
 import { verifyCronBearerToken } from "@/lib/security/cron-auth";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -18,26 +19,45 @@ export async function POST(
     return jsonNoStore({ error: "Invalid job identifier." }, 400);
   }
 
-  const res = await query<{
-    id: string;
-    job_type: string;
-    status: string;
-    attempts: number;
-    run_at: Date;
-  }>(
-    `UPDATE background_jobs
-     SET status = 'pending',
-         attempts = 0,
-         run_at = NOW(),
-         locked_at = NULL,
-         locked_by = NULL,
-         last_error = NULL,
-         completed_at = NULL
-     WHERE id = $1
-       AND status IN ('dead_letter', 'failed')
-     RETURNING id, job_type, status, attempts, run_at`,
-    [id],
-  );
+  let res: {
+    rows: {
+      id: string;
+      job_type: string;
+      status: string;
+      attempts: number;
+      run_at: Date;
+    }[];
+  };
+  try {
+    res = await query<{
+      id: string;
+      job_type: string;
+      status: string;
+      attempts: number;
+      run_at: Date;
+    }>(
+      `UPDATE background_jobs
+       SET status = 'pending',
+           attempts = 0,
+           run_at = NOW(),
+           locked_at = NULL,
+           locked_by = NULL,
+           last_error = NULL,
+           completed_at = NULL
+       WHERE id = $1
+         AND status IN ('dead_letter', 'failed')
+       RETURNING id, job_type, status, attempts, run_at`,
+      [id],
+    );
+  } catch (error) {
+    if (isPeriodicJobUniqueConflict(error)) {
+      return jsonNoStore(
+        { error: "A periodic job of this type is already queued or running." },
+        409,
+      );
+    }
+    throw error;
+  }
 
   const job = res.rows[0];
   if (!job) {

@@ -15,6 +15,7 @@ import type {
   ChecklistSlotStatus,
   DropboxSummaryItem,
 } from "@/lib/dropboxes/validation";
+import { buildFileRequestEmailReadyBlock } from "@/lib/transfers/email-ready-block";
 import { formatBytes } from "@/lib/transfers/format";
 import { formatRemainingTime } from "@/lib/transfers/status";
 
@@ -205,6 +206,23 @@ export function ActiveDropboxesTab({
                     size="sm"
                     onError={onCopyError}
                   />
+                  {isOpen && (
+                    <CopyButton
+                      value={buildFileRequestEmailReadyBlock({
+                        title: d.title,
+                        shareUrl: shareLink,
+                        expiresAt: d.expiresAt,
+                        maxSizeBytes: d.maxSizeBytes,
+                        organizationName: d.organizationName,
+                        checklistLabels: slots.map((slot) => slot.label),
+                      })}
+                      label="Copy Email-Ready Block"
+                      copiedLabel="Copied email block"
+                      variant="secondary"
+                      size="sm"
+                      onError={onCopyError}
+                    />
+                  )}
                   {d.submissionCount > 0 && (
                     <Button
                       type="button"

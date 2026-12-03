@@ -154,6 +154,30 @@ export async function POST(
 
   try {
     const completed = await withTransaction(async (client) => {
+      // Lock parent dropbox row BEFORE child checklist slot row (matching /init lock order)
+      // to prevent AB-BA deadlocks under concurrent submissions.
+      const dropboxLockRes = await client.query<{
+        id: string;
+        owner_id: string;
+        organization_id: string | null;
+        quorum_threshold: number | null;
+        submission_count: number;
+        max_submissions: number;
+      }>(
+        `SELECT id, owner_id, organization_id, quorum_threshold, submission_count, max_submissions
+         FROM dropboxes
+         WHERE id = $1
+           AND status = 'active'
+           AND expires_at > NOW()
+         FOR UPDATE`,
+        [dropboxId],
+      );
+
+      const boxRow = dropboxLockRes.rows[0];
+      if (!boxRow) {
+        throw new DropboxUnavailableError();
+      }
+
       let lockedSlotStatus: ChecklistSlotStatus | null = null;
       if (pendingTransfer.checklist_slot_id) {
         const slotLock = await client.query<{
@@ -180,32 +204,16 @@ export async function POST(
       }
 
       const isReplacementUpload = lockedSlotStatus === "replacement_requested";
-      const dropboxUpdate = await client.query<{
-        id: string;
-        owner_id: string;
-        organization_id: string | null;
-        quorum_threshold: number | null;
-      }>(
-        isReplacementUpload
-          ? `SELECT id, owner_id, organization_id, quorum_threshold
-             FROM dropboxes
-             WHERE id = $1
-               AND status = 'active'
-               AND expires_at > NOW()
-             FOR UPDATE`
-          : `UPDATE dropboxes
-             SET submission_count = submission_count + 1
-             WHERE id = $1
-               AND status = 'active'
-               AND expires_at > NOW()
-               AND submission_count < max_submissions
-             RETURNING id, owner_id, organization_id, quorum_threshold`,
-        [dropboxId],
-      );
-
-      const boxRow = dropboxUpdate.rows[0];
-      if (!boxRow) {
-        throw new DropboxUnavailableError();
+      if (!isReplacementUpload) {
+        if (boxRow.submission_count >= boxRow.max_submissions) {
+          throw new DropboxUnavailableError();
+        }
+        await client.query(
+          `UPDATE dropboxes
+           SET submission_count = submission_count + 1
+           WHERE id = $1`,
+          [dropboxId],
+        );
       }
 
       if (boxRow.organization_id) {

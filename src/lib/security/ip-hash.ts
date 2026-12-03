@@ -20,11 +20,20 @@ export function resolveIpHashPepper(overridePepper?: string): string {
 
 /**
  * Extracts the client IP from proxy headers without persisting or logging the raw value.
+ * `CF-Connecting-IP` is only trusted when `TRUST_CF_CONNECTING_IP=true` is explicitly set
+ * (deployments strictly fronted by Cloudflare with origin lock-down).
  */
-export function extractClientIp(headers: Headers): string {
-  const cfConnectingIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfConnectingIp) {
-    return cfConnectingIp;
+export function extractClientIp(
+  headers: Headers,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const trustCloudflareHeader =
+    env.TRUST_CF_CONNECTING_IP?.trim().toLowerCase() === "true";
+  if (trustCloudflareHeader) {
+    const cfConnectingIp = headers.get("cf-connecting-ip")?.trim();
+    if (cfConnectingIp) {
+      return cfConnectingIp;
+    }
   }
 
   const forwardedFor = headers.get("x-forwarded-for");
@@ -34,12 +43,12 @@ export function extractClientIp(headers: Headers): string {
       .map((part) => part.trim())
       .filter(Boolean);
     if (hops.length > 0) {
-      const rawTrustedHops = process.env.TRUSTED_PROXY_HOPS?.trim();
+      const rawTrustedHops = env.TRUSTED_PROXY_HOPS?.trim();
       if (rawTrustedHops && /^[1-9]\d*$/.test(rawTrustedHops)) {
         const trustedHops = Number.parseInt(rawTrustedHops, 10);
         return hops[Math.max(0, hops.length - trustedHops)]!;
       }
-      if (process.env.NODE_ENV === "production") {
+      if (env.NODE_ENV === "production") {
         return hops[hops.length - 1]!;
       }
       return hops[0]!;

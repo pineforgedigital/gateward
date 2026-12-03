@@ -30,10 +30,14 @@ import {
   unwrapPrivateKeyWithKek,
 } from "@/lib/crypto";
 
-export function LoginForm() {
+export interface LoginFormProps {
+  initialEmail?: string;
+}
+
+export function LoginForm({ initialEmail = "" }: LoginFormProps) {
   const router = useRouter();
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

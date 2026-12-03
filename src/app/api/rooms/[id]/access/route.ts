@@ -190,6 +190,17 @@ export async function POST(
     return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
   }
 
+  if (!parsed.data.access_verifier) {
+    return jsonNoStore({ error: "INVALID_ROOM_KEY" }, 401);
+  }
+  const keyOk = await verifyAuthVerifier(
+    room.access_verifier_hash,
+    parsed.data.access_verifier,
+  );
+  if (!keyOk) {
+    return jsonNoStore({ error: "INVALID_ROOM_KEY" }, 401);
+  }
+
   if (room.pin_required) {
     if (!parsed.data.pin_auth_verifier) {
       return jsonNoStore({ error: "PIN_REQUIRED" }, 401);
@@ -265,17 +276,6 @@ export async function POST(
         401,
       );
     }
-  }
-
-  if (!parsed.data.access_verifier) {
-    return jsonNoStore({ error: "INVALID_ROOM_KEY" }, 401);
-  }
-  const keyOk = await verifyAuthVerifier(
-    room.access_verifier_hash,
-    parsed.data.access_verifier,
-  );
-  if (!keyOk) {
-    return jsonNoStore({ error: "INVALID_ROOM_KEY" }, 401);
   }
 
   const [roomToken, items] = await Promise.all([

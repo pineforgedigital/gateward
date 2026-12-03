@@ -232,8 +232,16 @@ export async function resolveOperatorRequestContext(
   },
   env: Record<string, string | undefined> = process.env,
 ): Promise<OperatorRequestContext> {
+  if (parseOperatorEmailAllowlist(env.OPERATOR_EMAILS).size === 0) {
+    return ANONYMOUS_OPERATOR_CONTEXT;
+  }
   const token = extractSessionTokenFromRequest(request);
-  if (!token || !hasConfiguredDatabase()) {
+  if (
+    !token ||
+    token.length < 16 ||
+    token.length > 256 ||
+    !hasConfiguredDatabase()
+  ) {
     return ANONYMOUS_OPERATOR_CONTEXT;
   }
 

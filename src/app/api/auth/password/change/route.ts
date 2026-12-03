@@ -2,7 +2,7 @@ import { z } from "zod";
 import { hashAuthVerifier, verifyAuthVerifier } from "@/lib/auth/password";
 import { getCurrentSession } from "@/lib/auth/session";
 import { decodeBase64Url } from "@/lib/crypto";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -181,6 +181,35 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  const snapshotRes = await query<{ password_verifier_hash: string | null }>(
+    `SELECT password_verifier_hash
+     FROM users
+     WHERE id = $1
+     LIMIT 1`,
+    [session.user.id],
+  );
+  const snapshotHash = snapshotRes.rows[0]?.password_verifier_hash ?? null;
+  if (!snapshotHash) {
+    return jsonNoStore(
+      {
+        error:
+          "Password rotation is unavailable for accounts without a password verifier.",
+      },
+      400,
+    );
+  }
+
+  const currentValid = await verifyAuthVerifier(
+    snapshotHash,
+    current_auth_verifier,
+  );
+  if (!currentValid) {
+    return jsonNoStore(
+      { error: "Current account password verification failed." },
+      401,
+    );
+  }
+
   const newVerifierHash = await hashAuthVerifier(new_auth_verifier);
   const ipHash = hashClientIp(request);
 
@@ -205,11 +234,7 @@ export async function POST(request: Request): Promise<Response> {
         };
       }
 
-      const currentValid = await verifyAuthVerifier(
-        user.password_verifier_hash,
-        current_auth_verifier,
-      );
-      if (!currentValid) {
+      if (user.password_verifier_hash !== snapshotHash) {
         return {
           ok: false as const,
           status: 401,
@@ -315,16 +340,19 @@ export async function POST(request: Request): Promise<Response> {
       );
 
       if (rewrapped_user_keys !== undefined) {
-        for (const item of rewrapped_user_keys) {
+        if (rewrapped_user_keys.length > 0) {
           await client.query(
-            `UPDATE user_keys
-             SET encrypted_private_key = $3
-             WHERE user_id = $1
-               AND version = $2`,
+            `UPDATE user_keys uk
+             SET encrypted_private_key = v.encrypted_private_key
+             FROM unnest($2::int[], $3::bytea[]) AS v(version, encrypted_private_key)
+             WHERE uk.user_id = $1
+               AND uk.version = v.version`,
             [
               session.user.id,
-              item.version,
-              Buffer.from(decodeBase64Url(item.encrypted_private_key)),
+              rewrapped_user_keys.map((item) => item.version),
+              rewrapped_user_keys.map((item) =>
+                Buffer.from(decodeBase64Url(item.encrypted_private_key)),
+              ),
             ],
           );
         }
@@ -342,48 +370,57 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
-      for (const item of rewrapped_labels) {
+      if (rewrapped_labels.length > 0) {
         await client.query(
-          `UPDATE transfers
-           SET encrypted_sender_label = $2
-           WHERE id = $1
+          `UPDATE transfers t
+           SET encrypted_sender_label = v.encrypted_sender_label
+           FROM unnest($1::uuid[], $2::bytea[]) AS v(id, encrypted_sender_label)
+           WHERE t.id = v.id
              AND (
-               sender_id = $3
-               OR (sender_id IS NULL AND recipient_id = $3)
+               t.sender_id = $3
+               OR (t.sender_id IS NULL AND t.recipient_id = $3)
              )`,
           [
-            item.transfer_id,
-            Buffer.from(decodeBase64Url(item.encrypted_sender_label)),
+            rewrapped_labels.map((item) => item.transfer_id),
+            rewrapped_labels.map((item) =>
+              Buffer.from(decodeBase64Url(item.encrypted_sender_label)),
+            ),
             session.user.id,
           ],
         );
       }
 
-      for (const item of rewrapped_matters) {
+      if (rewrapped_matters.length > 0) {
         await client.query(
-          `UPDATE matters
-           SET encrypted_matter_meta = $2,
+          `UPDATE matters m
+           SET encrypted_matter_meta = v.encrypted_matter_meta,
                updated_at = NOW()
-           WHERE id = $1
-             AND creator_user_id = $3
-             AND organization_id IS NULL`,
+           FROM unnest($1::uuid[], $2::bytea[]) AS v(id, encrypted_matter_meta)
+           WHERE m.id = v.id
+             AND m.creator_user_id = $3
+             AND m.organization_id IS NULL`,
           [
-            item.matter_id,
-            Buffer.from(decodeBase64Url(item.encrypted_matter_meta)),
+            rewrapped_matters.map((item) => item.matter_id),
+            rewrapped_matters.map((item) =>
+              Buffer.from(decodeBase64Url(item.encrypted_matter_meta)),
+            ),
             session.user.id,
           ],
         );
       }
 
-      for (const item of rewrapped_batches) {
+      if (rewrapped_batches.length > 0) {
         await client.query(
-          `UPDATE dispatch_batches
-           SET encrypted_batch_label = $2
-           WHERE id = $1
-             AND creator_user_id = $3`,
+          `UPDATE dispatch_batches db
+           SET encrypted_batch_label = v.encrypted_batch_label
+           FROM unnest($1::uuid[], $2::bytea[]) AS v(id, encrypted_batch_label)
+           WHERE db.id = v.id
+             AND db.creator_user_id = $3`,
           [
-            item.batch_id,
-            Buffer.from(decodeBase64Url(item.encrypted_batch_label)),
+            rewrapped_batches.map((item) => item.batch_id),
+            rewrapped_batches.map((item) =>
+              Buffer.from(decodeBase64Url(item.encrypted_batch_label)),
+            ),
             session.user.id,
           ],
         );

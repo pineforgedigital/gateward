@@ -16,6 +16,7 @@ import {
   Button,
   Card,
   CardContent,
+  CopyButton,
   HelpTip,
   LockIcon,
   ProgressBar,
@@ -24,6 +25,7 @@ import {
   Tabs,
   type TabItem,
 } from "@/components/ui";
+import { buildFileRequestEmailReadyBlock } from "@/lib/transfers/email-ready-block";
 import type {
   DropboxSummaryItem,
   InboundTransferSummaryItem,
@@ -284,6 +286,52 @@ export function DropboxesConsole({
         onToggleMoreOptions={() => ws.setShowMoreOptions((prev) => !prev)}
         onSubmit={(e) => void ws.handleCreateDropbox(e)}
       />
+
+      {ws.lastCreatedDropbox && (
+        <AlertBanner
+          variant="success"
+          title={`File request ready: ${ws.lastCreatedDropbox.title}`}
+          onDismiss={() => ws.setLastCreatedDropbox(null)}
+        >
+          <p>
+            Share the upload link below or paste a pre-formatted email message
+            directly to your client.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <CopyButton
+              value={
+                ws.origin
+                  ? `${ws.origin}/u/${ws.lastCreatedDropbox.id}`
+                  : `/u/${ws.lastCreatedDropbox.id}`
+              }
+              label="Copy /u/ Link"
+              copiedLabel="Copied link"
+              variant="secondary"
+              size="sm"
+              onError={ws.setErrorMessage}
+            />
+            <CopyButton
+              value={buildFileRequestEmailReadyBlock({
+                title: ws.lastCreatedDropbox.title,
+                shareUrl: ws.origin
+                  ? `${ws.origin}/u/${ws.lastCreatedDropbox.id}`
+                  : `/u/${ws.lastCreatedDropbox.id}`,
+                expiresAt: ws.lastCreatedDropbox.expiresAt,
+                maxSizeBytes: ws.lastCreatedDropbox.maxSizeBytes,
+                organizationName: ws.lastCreatedDropbox.organizationName,
+                checklistLabels: (
+                  ws.lastCreatedDropbox.checklistSlots ?? []
+                ).map((slot) => slot.label),
+              })}
+              label="Copy Email-Ready Block"
+              copiedLabel="Copied email block"
+              variant="primary"
+              size="sm"
+              onError={ws.setErrorMessage}
+            />
+          </div>
+        </AlertBanner>
+      )}
 
       {ws.errorMessage && (
         <AlertBanner

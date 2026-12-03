@@ -80,3 +80,14 @@ export function extractResetPasswordUrl(message: MailpitMessageDetail): string {
   }
   return match[0];
 }
+
+export function extractSixDigitOtp(message: MailpitMessageDetail): string {
+  const haystack = `${message.Subject ?? ""}\n${message.Text ?? ""}\n${message.HTML ?? ""}`;
+  const match = /\b(\d{6})\b/.exec(haystack);
+  if (!match?.[1]) {
+    throw new Error(
+      "Could not find a 6-digit verification code in Mailpit email.",
+    );
+  }
+  return match[1];
+}

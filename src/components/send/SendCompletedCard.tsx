@@ -11,6 +11,7 @@ import {
   Input,
 } from "@/components/ui";
 import type { CompletedTransfer } from "@/components/send/types";
+import { buildTransferEmailReadyBlock } from "@/lib/transfers/email-ready-block";
 
 interface SendCompletedCardProps {
   completed: CompletedTransfer;
@@ -25,6 +26,15 @@ export function SendCompletedCard({
 }: SendCompletedCardProps) {
   const [copyError, setCopyError] = useState<string | null>(null);
   const displayError = copyError ?? errorMessage;
+  const emailReadyBlock =
+    completed.channel === "magic_link"
+      ? buildTransferEmailReadyBlock({
+          shareUrl: completed.shareUrl,
+          expiresAt: completed.expiresAt,
+          burnAfterView: completed.burnAfterView,
+          pinProtected: completed.pinProtected,
+        })
+      : null;
 
   return (
     <Card padding="lg" className="space-y-6">
@@ -74,16 +84,41 @@ export function SendCompletedCard({
             value={completed.shareUrl}
             onFocus={(e) => e.currentTarget.select()}
           />
-          <CopyButton
-            value={completed.shareUrl}
-            label="Copy private link"
-            copiedLabel="Copied"
-            sensitive
-            autoClearSeconds={30}
-            variant="primary"
-            size="md"
-            onError={(msg) => setCopyError(msg)}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <CopyButton
+              value={completed.shareUrl}
+              label="Copy private link"
+              copiedLabel="Copied"
+              sensitive
+              autoClearSeconds={30}
+              variant="primary"
+              size="md"
+              onError={(msg) => setCopyError(msg)}
+            />
+            {emailReadyBlock && (
+              <CopyButton
+                value={emailReadyBlock}
+                label="Copy Email-Ready Block"
+                copiedLabel="Copied email block"
+                sensitive
+                autoClearSeconds={30}
+                variant="secondary"
+                size="md"
+                onError={(msg) => setCopyError(msg)}
+              />
+            )}
+          </div>
+
+          {emailReadyBlock && (
+            <details className="rounded-lg border border-border bg-surface-subtle px-4 py-3">
+              <summary className="cursor-pointer text-xs font-medium text-fg-secondary hover:text-fg">
+                Preview email-ready message snippet
+              </summary>
+              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-md border border-border bg-surface p-3 text-xs leading-relaxed text-fg-secondary">
+                {emailReadyBlock}
+              </pre>
+            </details>
+          )}
 
           <AlertBanner variant="warning">
             Gateward does not store your unlock key. If you close this page

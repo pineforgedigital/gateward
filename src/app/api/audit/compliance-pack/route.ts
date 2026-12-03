@@ -329,7 +329,21 @@ export async function GET(request: Request): Promise<Response> {
     const attConditions =
       scopeType === "org"
         ? ["COALESCE(t.organization_id, d.organization_id, m.organization_id) = $1"]
-        : ["(t.sender_id = $1 OR t.recipient_id = $1)"];
+        : [
+            `(t.sender_id = $1 OR (
+               t.recipient_id = $1
+               AND (
+                 COALESCE(t.organization_id, d.organization_id) IS NULL
+                 OR EXISTS (
+                   SELECT 1
+                   FROM organization_members om_rec
+                   WHERE om_rec.organization_id = COALESCE(t.organization_id, d.organization_id)
+                     AND om_rec.user_id = $1
+                     AND om_rec.status = 'active'
+                 )
+               )
+             ))`,
+          ];
     const attValues: unknown[] = [scopeId];
     if (fromIso) {
       attValues.push(fromIso);

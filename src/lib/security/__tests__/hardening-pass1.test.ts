@@ -171,12 +171,21 @@ describe("Security Hardening Pass 1 regression suite", () => {
     });
   });
 
-  it("extracts trusted proxy IPs safely and salts email rate-limit hashes with HMAC (M-5)", () => {
+  it("extracts trusted proxy IPs safely and salts email rate-limit hashes with HMAC (M-5, C1-M1)", () => {
     const cfHeaders = new Headers({
       "cf-connecting-ip": "198.51.100.99",
       "x-forwarded-for": "203.0.113.1, 10.0.0.2",
     });
-    expect(extractClientIp(cfHeaders)).toBe("198.51.100.99");
+    // Without TRUST_CF_CONNECTING_IP=true, CF-Connecting-IP must be ignored (C1-M1).
+    expect(extractClientIp(cfHeaders, { NODE_ENV: "production" })).toBe(
+      "10.0.0.2",
+    );
+    expect(
+      extractClientIp(cfHeaders, {
+        NODE_ENV: "production",
+        TRUST_CF_CONNECTING_IP: "true",
+      }),
+    ).toBe("198.51.100.99");
 
     const origEnv = process.env.TRUSTED_PROXY_HOPS;
     try {

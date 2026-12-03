@@ -7,6 +7,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { PoolClient, QueryResultRow } from "pg";
 import { query } from "@/lib/db";
 import {
   createPinnedHttpAgents,
@@ -18,6 +19,7 @@ import { expectedChunkCiphertextBytes } from "@/lib/storage/verify-chunks";
 
 export const PRESIGNED_PUT_EXPIRES_SECONDS = 600; // 10 minutes
 export const PRESIGNED_GET_EXPIRES_SECONDS = 300; // 5 minutes base
+export const MAX_S3_LIST_PAGES = 100;
 
 const DELETE_BATCH_LIMIT = 1000;
 
@@ -149,11 +151,16 @@ export interface ResolvedStorageBackend {
  */
 export async function getEnabledByosOrgId(
   organizationId: string | null | undefined,
+  client?: Pick<PoolClient, "query">,
 ): Promise<string | null> {
   if (!organizationId) {
     return null;
   }
-  const res = await query<{ organization_id: string }>(
+  const runQuery = client
+    ? <T extends QueryResultRow>(text: string, params?: readonly unknown[]) =>
+        client.query<T>(text, params ? [...params] : undefined)
+    : query;
+  const res = await runQuery<{ organization_id: string }>(
     `SELECT organization_id
      FROM org_storage_configs
      WHERE organization_id = $1
@@ -243,6 +250,25 @@ export async function resolveStorageBackend(
     internalClient,
     presignClient,
   };
+}
+
+/**
+ * Resolves the storage backend and destroys ephemeral per-request BYOS `S3Client`
+ * instances in `finally` so sockets/agents never leak.
+ */
+async function withStorageBackend<T>(
+  storageOrgId: string | null | undefined,
+  fn: (backend: ResolvedStorageBackend) => Promise<T>,
+): Promise<T> {
+  const backend = await resolveStorageBackend(storageOrgId);
+  try {
+    return await fn(backend);
+  } finally {
+    if (storageOrgId) {
+      backend.internalClient.destroy();
+      backend.presignClient.destroy();
+    }
+  }
 }
 
 /**
@@ -359,33 +385,33 @@ export async function createPresignedPutUrlsForIndices(
   totalSizeBytes: number,
   storageOrgId?: string | null,
 ): Promise<Record<number, string>> {
-  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
+  return withStorageBackend(storageOrgId, async ({ config, presignClient }) => {
+    const entries = await Promise.all(
+      chunkIndices.map(async (chunkIndex) => {
+        const contentLength = expectedChunkCiphertextBytes(
+          totalSizeBytes,
+          chunkCount,
+          chunkIndex,
+        );
+        const command = new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: getChunkObjectKey(transferId, chunkIndex),
+          ContentType: "application/octet-stream",
+          ContentLength: contentLength,
+        });
+        const url = await getSignedUrl(presignClient, command, {
+          expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
+        });
+        return [chunkIndex, url] as const;
+      }),
+    );
 
-  const entries = await Promise.all(
-    chunkIndices.map(async (chunkIndex) => {
-      const contentLength = expectedChunkCiphertextBytes(
-        totalSizeBytes,
-        chunkCount,
-        chunkIndex,
-      );
-      const command = new PutObjectCommand({
-        Bucket: config.bucket,
-        Key: getChunkObjectKey(transferId, chunkIndex),
-        ContentType: "application/octet-stream",
-        ContentLength: contentLength,
-      });
-      const url = await getSignedUrl(presignClient, command, {
-        expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
-      });
-      return [chunkIndex, url] as const;
-    }),
-  );
-
-  const result: Record<number, string> = {};
-  for (const [idx, url] of entries) {
-    result[idx] = url;
-  }
-  return result;
+    const result: Record<number, string> = {};
+    for (const [idx, url] of entries) {
+      result[idx] = url;
+    }
+    return result;
+  });
 }
 
 /**
@@ -396,22 +422,23 @@ export async function createPresignedGetUrls(
   chunkCount: number,
   storageOrgId?: string | null,
 ): Promise<string[]> {
-  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
-  const expiresIn = computePresignedGetTtlSeconds(chunkCount);
+  return withStorageBackend(storageOrgId, async ({ config, presignClient }) => {
+    const expiresIn = computePresignedGetTtlSeconds(chunkCount);
 
-  const tasks: Promise<string>[] = [];
-  for (let i = 0; i < chunkCount; i++) {
-    const command = new GetObjectCommand({
-      Bucket: config.bucket,
-      Key: getChunkObjectKey(transferId, i),
-    });
-    tasks.push(
-      getSignedUrl(presignClient, command, {
-        expiresIn,
-      }),
-    );
-  }
-  return Promise.all(tasks);
+    const tasks: Promise<string>[] = [];
+    for (let i = 0; i < chunkCount; i++) {
+      const command = new GetObjectCommand({
+        Bucket: config.bucket,
+        Key: getChunkObjectKey(transferId, i),
+      });
+      tasks.push(
+        getSignedUrl(presignClient, command, {
+          expiresIn,
+        }),
+      );
+    }
+    return Promise.all(tasks);
+  });
 }
 
 /**
@@ -421,41 +448,49 @@ export async function listTransferChunks(
   transferId: string,
   storageOrgId?: string | null,
 ): Promise<StoredChunkInfo[]> {
-  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
-  const prefix = `transfers/${transferId}/chunk-`;
+  return withStorageBackend(storageOrgId, async ({ config, internalClient }) => {
+    const prefix = `transfers/${transferId}/chunk-`;
 
-  const chunks: StoredChunkInfo[] = [];
-  let continuationToken: string | undefined;
+    const chunks: StoredChunkInfo[] = [];
+    let continuationToken: string | undefined;
+    let pageCount = 0;
 
-  do {
-    const res = await internalClient.send(
-      new ListObjectsV2Command({
-        Bucket: config.bucket,
-        Prefix: prefix,
-        ContinuationToken: continuationToken,
-      }),
-    );
+    do {
+      if (pageCount >= MAX_S3_LIST_PAGES) {
+        throw new Error(
+          `S3 ListObjectsV2 exceeded ${MAX_S3_LIST_PAGES} pages for prefix ${prefix}.`,
+        );
+      }
+      pageCount += 1;
+      const res = await internalClient.send(
+        new ListObjectsV2Command({
+          Bucket: config.bucket,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
 
-    for (const item of res.Contents ?? []) {
-      const key = item.Key;
-      if (!key || !key.startsWith(prefix)) continue;
-      const suffix = key.slice(prefix.length);
-      if (!/^(0|[1-9]\d*)$/.test(suffix)) continue;
-      const chunkIndex = Number.parseInt(suffix, 10);
-      const etag = item.ETag ? item.ETag.replace(/^"+|"+$/g, "") : null;
-      chunks.push({
-        chunkIndex,
-        key,
-        sizeBytes: item.Size ?? 0,
-        etag,
-      });
-    }
+      for (const item of res.Contents ?? []) {
+        const key = item.Key;
+        if (!key || !key.startsWith(prefix)) continue;
+        const suffix = key.slice(prefix.length);
+        if (!/^(0|[1-9]\d*)$/.test(suffix)) continue;
+        const chunkIndex = Number.parseInt(suffix, 10);
+        const etag = item.ETag ? item.ETag.replace(/^"+|"+$/g, "") : null;
+        chunks.push({
+          chunkIndex,
+          key,
+          sizeBytes: item.Size ?? 0,
+          etag,
+        });
+      }
 
-    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
-  } while (continuationToken);
+      continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (continuationToken);
 
-  chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
-  return chunks;
+    chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
+    return chunks;
+  });
 }
 
 /**
@@ -470,25 +505,29 @@ export async function deleteTransferChunks(
     return;
   }
 
-  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
+  await withStorageBackend(storageOrgId, async ({ config, internalClient }) => {
+    for (let start = 0; start < chunkCount; start += DELETE_BATCH_LIMIT) {
+      const end = Math.min(start + DELETE_BATCH_LIMIT, chunkCount);
+      const objects: { Key: string }[] = [];
+      for (let i = start; i < end; i++) {
+        objects.push({ Key: getChunkObjectKey(transferId, i) });
+      }
 
-  for (let start = 0; start < chunkCount; start += DELETE_BATCH_LIMIT) {
-    const end = Math.min(start + DELETE_BATCH_LIMIT, chunkCount);
-    const objects: { Key: string }[] = [];
-    for (let i = start; i < end; i++) {
-      objects.push({ Key: getChunkObjectKey(transferId, i) });
+      await internalClient.send(
+        new DeleteObjectsCommand({
+          Bucket: config.bucket,
+          Delete: {
+            Objects: objects,
+            Quiet: true,
+          },
+        }),
+      );
     }
+  });
+}
 
-    await internalClient.send(
-      new DeleteObjectsCommand({
-        Bucket: config.bucket,
-        Delete: {
-          Objects: objects,
-          Quiet: true,
-        },
-      }),
-    );
-  }
+export interface DeletePrefixOptions {
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -497,58 +536,94 @@ export async function deleteTransferChunks(
 export async function deleteTransferPrefixObjects(
   transferId: string,
   storageOrgId?: string | null,
+  options?: DeletePrefixOptions,
 ): Promise<number> {
-  return deletePrefixObjects(`transfers/${transferId}/`, storageOrgId);
+  return deletePrefixObjects(`transfers/${transferId}/`, storageOrgId, options);
 }
 
 async function deletePrefixObjects(
   prefix: string,
   storageOrgId?: string | null,
+  options?: DeletePrefixOptions,
 ): Promise<number> {
-  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
+  return withStorageBackend(storageOrgId, async ({ config, internalClient }) => {
+    const timeoutMs =
+      typeof options?.timeoutMs === "number" &&
+      Number.isFinite(options.timeoutMs) &&
+      options.timeoutMs > 0
+        ? options.timeoutMs
+        : null;
+    const controller = timeoutMs !== null ? new AbortController() : null;
+    const timer =
+      controller && timeoutMs !== null
+        ? setTimeout(() => {
+            controller.abort(
+              new Error(
+                `Storage delete timed out after ${timeoutMs}ms for prefix ${prefix}`,
+              ),
+            );
+          }, timeoutMs)
+        : null;
+    timer?.unref?.();
 
-  let deletedCount = 0;
-  let continuationToken: string | undefined;
+    let deletedCount = 0;
+    let continuationToken: string | undefined;
+    let pageCount = 0;
 
-  do {
-    const res = await internalClient.send(
-      new ListObjectsV2Command({
-        Bucket: config.bucket,
-        Prefix: prefix,
-        ContinuationToken: continuationToken,
-      }),
-    );
-
-    const keys = (res.Contents ?? [])
-      .map((obj) => obj.Key)
-      .filter((key): key is string => Boolean(key));
-
-    for (let i = 0; i < keys.length; i += DELETE_BATCH_LIMIT) {
-      const batch = keys.slice(i, i + DELETE_BATCH_LIMIT);
-      const delRes = await internalClient.send(
-        new DeleteObjectsCommand({
-          Bucket: config.bucket,
-          Delete: {
-            Objects: batch.map((Key) => ({ Key })),
-            Quiet: true,
-          },
-        }),
-      );
-      if (delRes.Errors && delRes.Errors.length > 0) {
-        const codes = delRes.Errors.slice(0, 5)
-          .map((e) => `${e.Key ?? "unknown"}:${e.Code ?? "Error"}`)
-          .join(", ");
-        throw new Error(
-          `S3 DeleteObjects reported ${delRes.Errors.length} error(s) for prefix ${prefix}: ${codes}`,
+    try {
+      do {
+        if (pageCount >= MAX_S3_LIST_PAGES) {
+          throw new Error(
+            `S3 ListObjectsV2 exceeded ${MAX_S3_LIST_PAGES} pages for prefix ${prefix}.`,
+          );
+        }
+        pageCount += 1;
+        const res = await internalClient.send(
+          new ListObjectsV2Command({
+            Bucket: config.bucket,
+            Prefix: prefix,
+            ContinuationToken: continuationToken,
+          }),
+          controller ? { abortSignal: controller.signal } : undefined,
         );
+
+        const keys = (res.Contents ?? [])
+          .map((obj) => obj.Key)
+          .filter((key): key is string => Boolean(key));
+
+        for (let i = 0; i < keys.length; i += DELETE_BATCH_LIMIT) {
+          const batch = keys.slice(i, i + DELETE_BATCH_LIMIT);
+          const delRes = await internalClient.send(
+            new DeleteObjectsCommand({
+              Bucket: config.bucket,
+              Delete: {
+                Objects: batch.map((Key) => ({ Key })),
+                Quiet: true,
+              },
+            }),
+            controller ? { abortSignal: controller.signal } : undefined,
+          );
+          if (delRes.Errors && delRes.Errors.length > 0) {
+            const codes = delRes.Errors.slice(0, 5)
+              .map((e) => `${e.Key ?? "unknown"}:${e.Code ?? "Error"}`)
+              .join(", ");
+            throw new Error(
+              `S3 DeleteObjects reported ${delRes.Errors.length} error(s) for prefix ${prefix}: ${codes}`,
+            );
+          }
+          deletedCount += batch.length;
+        }
+
+        continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+      } while (continuationToken);
+
+      return deletedCount;
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
       }
-      deletedCount += batch.length;
     }
-
-    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
-  } while (continuationToken);
-
-  return deletedCount;
+  });
 }
 
 export async function createRoomItemPresignedPutUrls(
@@ -558,27 +633,28 @@ export async function createRoomItemPresignedPutUrls(
   totalSizeBytes: number,
   storageOrgId?: string | null,
 ): Promise<string[]> {
-  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
-  const tasks: Promise<string>[] = [];
-  for (let i = 0; i < chunkCount; i++) {
-    const contentLength = expectedChunkCiphertextBytes(
-      totalSizeBytes,
-      chunkCount,
-      i,
-    );
-    const command = new PutObjectCommand({
-      Bucket: config.bucket,
-      Key: getRoomItemChunkKey(roomId, itemId, i),
-      ContentType: "application/octet-stream",
-      ContentLength: contentLength,
-    });
-    tasks.push(
-      getSignedUrl(presignClient, command, {
-        expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
-      }),
-    );
-  }
-  return Promise.all(tasks);
+  return withStorageBackend(storageOrgId, async ({ config, presignClient }) => {
+    const tasks: Promise<string>[] = [];
+    for (let i = 0; i < chunkCount; i++) {
+      const contentLength = expectedChunkCiphertextBytes(
+        totalSizeBytes,
+        chunkCount,
+        i,
+      );
+      const command = new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: getRoomItemChunkKey(roomId, itemId, i),
+        ContentType: "application/octet-stream",
+        ContentLength: contentLength,
+      });
+      tasks.push(
+        getSignedUrl(presignClient, command, {
+          expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
+        }),
+      );
+    }
+    return Promise.all(tasks);
+  });
 }
 
 export async function createRoomItemPresignedGetUrls(
@@ -587,21 +663,22 @@ export async function createRoomItemPresignedGetUrls(
   chunkCount: number,
   storageOrgId?: string | null,
 ): Promise<string[]> {
-  const { config, presignClient } = await resolveStorageBackend(storageOrgId);
-  const expiresIn = computePresignedGetTtlSeconds(chunkCount);
-  const tasks: Promise<string>[] = [];
-  for (let i = 0; i < chunkCount; i++) {
-    const command = new GetObjectCommand({
-      Bucket: config.bucket,
-      Key: getRoomItemChunkKey(roomId, itemId, i),
-    });
-    tasks.push(
-      getSignedUrl(presignClient, command, {
-        expiresIn,
-      }),
-    );
-  }
-  return Promise.all(tasks);
+  return withStorageBackend(storageOrgId, async ({ config, presignClient }) => {
+    const expiresIn = computePresignedGetTtlSeconds(chunkCount);
+    const tasks: Promise<string>[] = [];
+    for (let i = 0; i < chunkCount; i++) {
+      const command = new GetObjectCommand({
+        Bucket: config.bucket,
+        Key: getRoomItemChunkKey(roomId, itemId, i),
+      });
+      tasks.push(
+        getSignedUrl(presignClient, command, {
+          expiresIn,
+        }),
+      );
+    }
+    return Promise.all(tasks);
+  });
 }
 
 export async function listRoomItemChunks(
@@ -609,59 +686,70 @@ export async function listRoomItemChunks(
   itemId: string,
   storageOrgId?: string | null,
 ): Promise<StoredChunkInfo[]> {
-  const { config, internalClient } = await resolveStorageBackend(storageOrgId);
-  const prefix = `rooms/${roomId}/items/${itemId}/chunk-`;
+  return withStorageBackend(storageOrgId, async ({ config, internalClient }) => {
+    const prefix = `rooms/${roomId}/items/${itemId}/chunk-`;
 
-  const chunks: StoredChunkInfo[] = [];
-  let continuationToken: string | undefined;
+    const chunks: StoredChunkInfo[] = [];
+    let continuationToken: string | undefined;
+    let pageCount = 0;
 
-  do {
-    const res = await internalClient.send(
-      new ListObjectsV2Command({
-        Bucket: config.bucket,
-        Prefix: prefix,
-        ContinuationToken: continuationToken,
-      }),
-    );
+    do {
+      if (pageCount >= MAX_S3_LIST_PAGES) {
+        throw new Error(
+          `S3 ListObjectsV2 exceeded ${MAX_S3_LIST_PAGES} pages for prefix ${prefix}.`,
+        );
+      }
+      pageCount += 1;
+      const res = await internalClient.send(
+        new ListObjectsV2Command({
+          Bucket: config.bucket,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
 
-    for (const item of res.Contents ?? []) {
-      const key = item.Key;
-      if (!key || !key.startsWith(prefix)) continue;
-      const suffix = key.slice(prefix.length);
-      if (!/^(0|[1-9]\d*)$/.test(suffix)) continue;
-      const chunkIndex = Number.parseInt(suffix, 10);
-      const etag = item.ETag ? item.ETag.replace(/^"+|"+$/g, "") : null;
-      chunks.push({
-        chunkIndex,
-        key,
-        sizeBytes: item.Size ?? 0,
-        etag,
-      });
-    }
+      for (const item of res.Contents ?? []) {
+        const key = item.Key;
+        if (!key || !key.startsWith(prefix)) continue;
+        const suffix = key.slice(prefix.length);
+        if (!/^(0|[1-9]\d*)$/.test(suffix)) continue;
+        const chunkIndex = Number.parseInt(suffix, 10);
+        const etag = item.ETag ? item.ETag.replace(/^"+|"+$/g, "") : null;
+        chunks.push({
+          chunkIndex,
+          key,
+          sizeBytes: item.Size ?? 0,
+          etag,
+        });
+      }
 
-    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
-  } while (continuationToken);
+      continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (continuationToken);
 
-  chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
-  return chunks;
+    chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
+    return chunks;
+  });
 }
 
 export async function deleteRoomItemPrefixObjects(
   roomId: string,
   itemId: string,
   storageOrgId?: string | null,
+  options?: DeletePrefixOptions,
 ): Promise<number> {
   return deletePrefixObjects(
     `rooms/${roomId}/items/${itemId}/`,
     storageOrgId,
+    options,
   );
 }
 
 export async function deleteRoomPrefixObjects(
   roomId: string,
   storageOrgId?: string | null,
+  options?: DeletePrefixOptions,
 ): Promise<number> {
-  return deletePrefixObjects(`rooms/${roomId}/`, storageOrgId);
+  return deletePrefixObjects(`rooms/${roomId}/`, storageOrgId, options);
 }
 
 /**
