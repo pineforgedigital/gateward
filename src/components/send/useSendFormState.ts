@@ -29,6 +29,10 @@ import {
   scanTextForPii,
 } from "@/lib/privacy/pii-scanner";
 import {
+  clampQuickSecretPresetId,
+  resolveQuickSecretDefaults,
+} from "@/lib/transfers/quick-secret";
+import {
   clampTemplateDefaultsWithPolicy,
   type RequestTemplateItem,
 } from "@/lib/templates/validation";
@@ -115,6 +119,9 @@ export function useSendFormState({
   >({});
 
   const [mode, setMode] = useState<PayloadMode>("secret");
+  const [quickSecretMode, setQuickSecretMode] = useState<boolean>(false);
+  const [showQuickSecretInput, setShowQuickSecretInput] =
+    useState<boolean>(false);
   const [deliveryChannel, setDeliveryChannel] = useState<DeliveryChannel>(
     initPolicy?.requireSplitKeyEmail ? "email" : "magic_link",
   );
@@ -489,9 +496,22 @@ export function useSendFormState({
     setSecretText("");
     setSelectedFiles([]);
     setRecipientEmail("");
-    setPinEnabled(Boolean(policyEnforcesPin));
+    setShowQuickSecretInput(false);
+    if (quickSecretMode) {
+      const defaults = resolveQuickSecretDefaults({
+        planTier,
+        policy: activeSendPolicy,
+      });
+      setPresetId(defaults.presetId);
+      setMaxDownloads(defaults.maxDownloads);
+      setPinEnabled(defaults.pinEnabled);
+      setWatermarkPreview(defaults.watermarkPreview);
+      setDeliveryChannel(defaults.deliveryChannel);
+    } else {
+      setPinEnabled(Boolean(policyEnforcesPin));
+      setWatermarkPreview(Boolean(policyEnforcesWatermark));
+    }
     setPinInput("");
-    setWatermarkPreview(Boolean(policyEnforcesWatermark));
     setRequireFenceView(false);
     setShowLabelSection(false);
     setPrivateLabel("");
@@ -552,9 +572,47 @@ export function useSendFormState({
     setDismissedPiiSig(null);
   }
 
+  function enterQuickSecretMode() {
+    const defaults = resolveQuickSecretDefaults({
+      planTier,
+      policy: activeSendPolicy,
+      currentDeliveryChannel: deliveryChannel,
+    });
+    setMode("secret");
+    setQuickSecretMode(true);
+    setShowQuickSecretInput(false);
+    setPresetId(defaults.presetId);
+    setMaxDownloads(defaults.maxDownloads);
+    setPinEnabled(defaults.pinEnabled);
+    if (!defaults.pinEnabled) {
+      setPinInput("");
+    }
+    setRequireAttestation(false);
+    setRequiredAttestationCount(1);
+    setWatermarkPreview(defaults.watermarkPreview);
+    setRequireFenceView(false);
+    setAvailableAtLocal("");
+    setReminderOffsetHours("");
+    setReminderEmail("");
+    setDeliveryChannel(defaults.deliveryChannel);
+    setShowMoreOptions(false);
+    submission.setErrorMessage(null);
+    submission.setUpgradeNotice(null);
+  }
+
+  function exitQuickSecretMode(nextMode: PayloadMode) {
+    setQuickSecretMode(false);
+    setShowQuickSecretInput(false);
+    setMode(nextMode);
+    submission.setErrorMessage(null);
+  }
+
   function handleSelectExpirationPreset(id: ExpirationPresetId) {
-    setPresetId(id);
-    const chosen = EXPIRATION_PRESETS.find((p) => p.id === id);
+    const nextId = quickSecretMode
+      ? clampQuickSecretPresetId(id, { planTier, policy: activeSendPolicy })
+      : id;
+    setPresetId(nextId);
+    const chosen = EXPIRATION_PRESETS.find((p) => p.id === nextId);
     if (chosen?.burnAfterView) {
       setMaxDownloads(1);
     } else if (maxDownloads === 1) {
@@ -629,6 +687,11 @@ export function useSendFormState({
     policyClampedNotice,
     mode,
     setMode,
+    quickSecretMode,
+    showQuickSecretInput,
+    setShowQuickSecretInput,
+    enterQuickSecretMode,
+    exitQuickSecretMode,
     deliveryChannel,
     setDeliveryChannel,
     recipientEmail,

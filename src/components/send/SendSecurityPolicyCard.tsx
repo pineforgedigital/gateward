@@ -26,8 +26,10 @@ import {
   TRANSFER_NOTE_MAX_CHARS,
 } from "@/lib/crypto";
 import type { PlanTier } from "@/lib/entitlements/plans";
+import { getQuickSecretExpirationPresets } from "@/lib/transfers/quick-secret";
 
 interface SendSecurityPolicyCardProps {
+  quickSecretMode?: boolean;
   deliveryChannel: DeliveryChannel;
   recipientEmail: string;
   normalizedEmail: string;
@@ -81,9 +83,11 @@ interface SendSecurityPolicyCardProps {
   onPrivateTagsChange: (value: string) => void;
   onPrivateNoteChange: (value: string) => void;
   onOpenUnlockModal: () => void;
+  onSwitchToFullOptions?: () => void;
 }
 
 export function SendSecurityPolicyCard({
+  quickSecretMode = false,
   deliveryChannel,
   recipientEmail,
   normalizedEmail,
@@ -137,7 +141,11 @@ export function SendSecurityPolicyCard({
   onPrivateTagsChange,
   onPrivateNoteChange,
   onOpenUnlockModal,
+  onSwitchToFullOptions,
 }: SendSecurityPolicyCardProps) {
+  const visiblePresets = quickSecretMode
+    ? getQuickSecretExpirationPresets(EXPIRATION_PRESETS)
+    : EXPIRATION_PRESETS;
   const effectiveBurnSelected =
     EXPIRATION_PRESETS.find((p) => p.id === presetId)?.burnAfterView ?? false;
   const effectivePinRequired = policyEnforcesPin || pinEnabled;
@@ -197,8 +205,12 @@ export function SendSecurityPolicyCard({
           />
         </div>
 
-        <div className="mt-2 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          {EXPIRATION_PRESETS.map((preset) => {
+        <div
+          className={`mt-2 grid gap-2.5 sm:grid-cols-3 ${
+            quickSecretMode ? "lg:grid-cols-5" : "lg:grid-cols-6"
+          }`}
+        >
+          {visiblePresets.map((preset) => {
             const active = preset.id === presetId;
             const multiSignerBlocksBurn =
               preset.burnAfterView &&
@@ -255,7 +267,9 @@ export function SendSecurityPolicyCard({
           })}
         </div>
 
-        {planTier === "free" && effectiveMaxAllowedTtl <= 604_800 && (
+        {!quickSecretMode &&
+          planTier === "free" &&
+          effectiveMaxAllowedTtl <= 604_800 && (
           <p className="mt-2 text-xs text-muted">
             Free plan allows up to 7 days.{" "}
             <Link
@@ -269,6 +283,70 @@ export function SendSecurityPolicyCard({
         )}
       </fieldset>
 
+      {quickSecretMode ? (
+        <div className="space-y-4 rounded-md border border-border bg-surface-subtle p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-fg-secondary">
+              Streamlined secret options (24h default, burn-after-view to 7d)
+            </span>
+            {onSwitchToFullOptions && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={onSwitchToFullOptions}
+                className="cursor-pointer text-xs font-medium text-accent underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                All security options
+              </button>
+            )}
+          </div>
+
+          {policyRequireSplitKeyEmail && (
+            <Input
+              id="quick-secret-recipient-email"
+              type="email"
+              label="Recipient email address (required by organization policy)"
+              required
+              disabled={isSubmitting}
+              value={recipientEmail}
+              onChange={(e) => onRecipientEmailChange(e.target.value)}
+              placeholder="client@company.com"
+            />
+          )}
+
+          {matchedContact === null && (
+            <div className="space-y-3">
+              <Switch
+                id="quick-secret-pin-switch"
+                checked={effectivePinRequired}
+                disabled={isSubmitting || policyEnforcesPin}
+                onCheckedChange={onPinEnabledChange}
+                label="Require a passcode"
+                description={
+                  policyEnforcesPin
+                    ? "Required by your organization security policy."
+                    : "Optional extra passcode shared over a separate channel."
+                }
+              />
+
+              {effectivePinRequired && (
+                <Input
+                  id="quick-secret-pin-input"
+                  type="password"
+                  label="Passcode (minimum 6 characters)"
+                  autoComplete="off"
+                  minLength={6}
+                  monospace
+                  disabled={isSubmitting}
+                  value={pinInput}
+                  onChange={(e) => onPinInputChange(e.target.value)}
+                  placeholder="Enter 6+ character passcode"
+                />
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="rounded-md border border-border bg-surface-subtle">
         <button
           type="button"
@@ -769,6 +847,7 @@ export function SendSecurityPolicyCard({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

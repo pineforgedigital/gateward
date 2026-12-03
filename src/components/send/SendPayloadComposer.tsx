@@ -1,12 +1,13 @@
 "use client";
 
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
-import { Textarea } from "@/components/ui";
+import { Input, Textarea } from "@/components/ui";
 import type { PayloadMode } from "@/components/send/types";
 import { formatBytes } from "@/lib/transfers/format";
 
 interface SendPayloadComposerProps {
   mode: PayloadMode;
+  quickSecretMode?: boolean;
   secretText: string;
   secretBytesLength: number;
   selectedFiles: File[];
@@ -20,6 +21,7 @@ interface SendPayloadComposerProps {
 
 export function SendPayloadComposer({
   mode,
+  quickSecretMode = false,
   secretText,
   secretBytesLength,
   selectedFiles,
@@ -32,7 +34,26 @@ export function SendPayloadComposer({
 }: SendPayloadComposerProps) {
   return (
     <div className="space-y-4">
-      {mode === "secret" ? (
+      {mode === "secret" && quickSecretMode ? (
+        <Input
+          id="quick-secret-input"
+          type="password"
+          showPasswordToggle
+          monospace
+          autoComplete="new-password"
+          label="Password or secret"
+          labelAction={
+            <span className="font-mono text-xs text-muted">
+              {formatBytes(secretBytesLength)}
+            </span>
+          }
+          hint="Masked while typing. Locked in your browser before leaving your device."
+          disabled={isSubmitting}
+          value={secretText}
+          onChange={(e) => onSecretChange(e.target.value)}
+          placeholder="Paste password, API key, or one-time secret..."
+        />
+      ) : mode === "secret" ? (
         <Textarea
           id="secret-textarea"
           label="Content"

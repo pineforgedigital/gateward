@@ -170,7 +170,11 @@ export function RevealSecretView({
           />
         ) : (
           <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
-            <pre className="relative z-0 max-h-96 overflow-auto p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg">
+            <pre
+              className={`relative z-0 max-h-96 overflow-auto p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg ${
+                showSecret ? "" : "select-none"
+              }`}
+            >
               {showSecret
                 ? secretText
                 : "•".repeat(Math.min(Math.max(secretText.length, 16), 48))}

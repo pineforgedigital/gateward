@@ -48,6 +48,7 @@ const PUBLIC_SITEMAP_ROUTES: readonly {
   { path: "/pricing", changeFrequency: "weekly", priority: 0.8 },
   { path: "/security", changeFrequency: "monthly", priority: 0.8 },
   { path: "/verify", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/status", changeFrequency: "weekly", priority: 0.7 },
   { path: "/legal/terms", changeFrequency: "monthly", priority: 0.3 },
   { path: "/legal/privacy", changeFrequency: "monthly", priority: 0.3 },
   { path: "/legal/acceptable-use", changeFrequency: "monthly", priority: 0.3 },

@@ -97,14 +97,25 @@ export function SendTransferForm({
             <button
               type="button"
               role="tab"
-              aria-selected={form.mode === "secret"}
+              aria-selected={form.quickSecretMode}
               disabled={submission.isSubmitting}
-              onClick={() => {
-                form.setMode("secret");
-                submission.setErrorMessage(null);
-              }}
+              onClick={form.enterQuickSecretMode}
               className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                form.mode === "secret"
+                form.quickSecretMode
+                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                  : "text-muted hover:text-fg"
+              }`}
+            >
+              Quick secret
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!form.quickSecretMode && form.mode === "secret"}
+              disabled={submission.isSubmitting}
+              onClick={() => form.exitQuickSecretMode("secret")}
+              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                !form.quickSecretMode && form.mode === "secret"
                   ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
                   : "text-muted hover:text-fg"
               }`}
@@ -114,14 +125,11 @@ export function SendTransferForm({
             <button
               type="button"
               role="tab"
-              aria-selected={form.mode === "file"}
+              aria-selected={!form.quickSecretMode && form.mode === "file"}
               disabled={submission.isSubmitting}
-              onClick={() => {
-                form.setMode("file");
-                submission.setErrorMessage(null);
-              }}
+              onClick={() => form.exitQuickSecretMode("file")}
               className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                form.mode === "file"
+                !form.quickSecretMode && form.mode === "file"
                   ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
                   : "text-muted hover:text-fg"
               }`}
@@ -136,6 +144,7 @@ export function SendTransferForm({
         <form onSubmit={(e) => void form.handleSubmit(e)} className="space-y-6">
           <SendPayloadComposer
             mode={form.mode}
+            quickSecretMode={form.quickSecretMode}
             secretText={form.secretText}
             secretBytesLength={form.secretBytesLength}
             selectedFiles={form.selectedFiles}
@@ -180,6 +189,7 @@ export function SendTransferForm({
 
           <div className="space-y-5 border-t border-border pt-6">
             <SendSecurityPolicyCard
+              quickSecretMode={form.quickSecretMode}
               deliveryChannel={form.deliveryChannel}
               recipientEmail={form.recipientEmail}
               normalizedEmail={form.normalizedEmail}
@@ -257,6 +267,7 @@ export function SendTransferForm({
               onPrivateTagsChange={form.setPrivateTagsInput}
               onPrivateNoteChange={form.setPrivateNote}
               onOpenUnlockModal={form.openUnlockModal}
+              onSwitchToFullOptions={() => form.exitQuickSecretMode("secret")}
             />
           </div>
 
@@ -334,7 +345,9 @@ export function SendTransferForm({
                 ? form.matchedContact
                   ? "Deliver to contact"
                   : "Send via email"
-                : "Create private link"}
+                : form.quickSecretMode
+                  ? "Create secret link"
+                  : "Create private link"}
             </Button>
           </div>
         </form>

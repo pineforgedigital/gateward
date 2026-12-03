@@ -121,6 +121,11 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/status" className="hover:text-fg">
+                  System status
+                </Link>
+              </li>
+              <li>
                 <a href={LEGAL_REPORT_ABUSE_MAILTO} className="hover:text-fg">
                   Report abuse
                 </a>

@@ -286,6 +286,7 @@ export async function revokeNonOperatorSessionsForMaintenance(): Promise<number>
  */
 export function isMaintenanceExemptPath(pathname: string): boolean {
   if (
+    pathname === "/status" ||
     pathname === "/api/health" ||
     pathname === "/api/system/status" ||
     pathname.startsWith("/api/billing/webhook") ||
