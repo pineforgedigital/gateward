@@ -5,7 +5,12 @@ import {
   verifyDummyAuthVerifier,
 } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
-import { hashEmailForRateLimit } from "@/lib/auth/tokens";
+import {
+  generateOpaqueToken,
+  hashEmailForRateLimit,
+  hashOpaqueToken,
+} from "@/lib/auth/tokens";
+import { MFA_CHALLENGE_TTL_MINUTES } from "@/lib/auth/totp";
 import { loginSchema } from "@/lib/auth/validation";
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -104,6 +109,36 @@ export async function POST(request: Request): Promise<Response> {
 
   if (Boolean(user.suspended_at)) {
     return jsonNoStore({ error: "This account has been suspended." }, 403);
+  }
+
+  const totpRes = await query<{ enabled_at: Date | null }>(
+    `SELECT enabled_at
+     FROM user_totp_mfa
+     WHERE user_id = $1
+       AND enabled_at IS NOT NULL
+     LIMIT 1`,
+    [user.id],
+  );
+
+  if (totpRes.rows[0]?.enabled_at) {
+    const challengeToken = generateOpaqueToken();
+    const challengeTokenHash = hashOpaqueToken(challengeToken);
+    const expiresAt = new Date(
+      Date.now() + MFA_CHALLENGE_TTL_MINUTES * 60 * 1000,
+    );
+
+    await query(
+      `INSERT INTO mfa_login_challenges (user_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [user.id, challengeTokenHash, expiresAt],
+    );
+
+    return jsonNoStore({
+      mfa_required: true,
+      mfa_challenge_token: challengeToken,
+      methods: ["totp", "backup_code"],
+      expires_at: expiresAt.toISOString(),
+    });
   }
 
   const session = await createSession(user.id, request);

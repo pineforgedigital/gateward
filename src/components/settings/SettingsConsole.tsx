@@ -11,6 +11,10 @@ import {
   PasskeyManager,
   type PasskeySummary,
 } from "@/components/settings/PasskeyManager";
+import {
+  TotpMfaCard,
+  type TotpMfaInitialState,
+} from "@/components/settings/TotpMfaCard";
 import { Badge, Tabs, type TabItem } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
 import type { BrandingConfig } from "@/lib/settings/branding";
@@ -26,6 +30,7 @@ interface SettingsConsoleProps {
   userEmail: string;
   keyFingerprint: string;
   initialPasskeys: PasskeySummary[];
+  initialTotpMfa: TotpMfaInitialState;
   initialBranding: BrandingConfig;
   initialPreferences: AccountPreferencesState;
   soleOwnedOrgs: readonly SoleOwnedOrgSummary[];
@@ -39,6 +44,7 @@ export function SettingsConsole({
   userEmail,
   keyFingerprint,
   initialPasskeys,
+  initialTotpMfa,
   initialBranding,
   initialPreferences,
   soleOwnedOrgs,
@@ -63,13 +69,18 @@ export function SettingsConsole({
     },
     {
       id: "passkeys",
-      label: "Passkeys & PRF",
+      label: "Passkeys & MFA",
       badge: (
         <Badge variant="neutral" size="sm">
-          {initialPasskeys.length}
+          {initialPasskeys.length + (initialTotpMfa.enabled ? 1 : 0)}
         </Badge>
       ),
-      content: <PasskeyManager initialPasskeys={initialPasskeys} />,
+      content: (
+        <div className="space-y-6">
+          <PasskeyManager initialPasskeys={initialPasskeys} />
+          <TotpMfaCard initialState={initialTotpMfa} />
+        </div>
+      ),
     },
     {
       id: "security",

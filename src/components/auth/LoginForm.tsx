@@ -6,7 +6,7 @@ import {
 } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertBanner,
   Badge,
@@ -39,8 +39,19 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
 
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(
+    null,
+  );
+  const [mfaCode, setMfaCode] = useState("");
+  const pendingMfaKekRef = useRef<CryptoKey | null>(null);
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      pendingMfaKekRef.current = null;
+    };
+  }, []);
 
   const isWorking = statusLabel !== null;
 
@@ -145,8 +156,22 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       }
 
       const loginData = (await loginRes.json()) as {
-        encrypted_private_key: string;
+        mfa_required?: boolean;
+        mfa_challenge_token?: string;
+        encrypted_private_key?: string;
       };
+
+      if (loginData.mfa_required && loginData.mfa_challenge_token) {
+        pendingMfaKekRef.current = kek;
+        setMfaChallengeToken(loginData.mfa_challenge_token);
+        setMfaCode("");
+        setPassword("");
+        return;
+      }
+
+      if (!loginData.encrypted_private_key) {
+        throw new Error("Incomplete sign-in response.");
+      }
 
       setStatusLabel("Verifying local identity key unwrap...");
       // Verify local key unwrap succeeds with KEK, then immediately wipe PKCS#8 bytes from RAM.
@@ -162,6 +187,59 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Sign-in failed.",
+      );
+    } finally {
+      setStatusLabel(null);
+    }
+  }
+
+  async function handleMfaVerify(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!mfaChallengeToken) return;
+
+    setErrorMessage(null);
+    setStatusLabel("Verifying two-factor code...");
+
+    try {
+      const verifyRes = await fetch("/api/auth/login/mfa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mfa_challenge_token: mfaChallengeToken,
+          code: mfaCode.trim(),
+        }),
+      });
+
+      const verifyData = (await verifyRes.json().catch(() => null)) as {
+        encrypted_private_key?: string;
+        error?: string;
+      } | null;
+
+      if (!verifyRes.ok) {
+        throw new Error(
+          verifyData?.error ?? "Invalid authenticator or backup code.",
+        );
+      }
+
+      if (verifyData?.encrypted_private_key && pendingMfaKekRef.current) {
+        setStatusLabel("Verifying local identity key unwrap...");
+        const unwrapped = await unwrapPrivateKeyWithKek(
+          decodeBase64Url(verifyData.encrypted_private_key),
+          pendingMfaKekRef.current,
+        );
+        unwrapped.fill(0);
+      }
+
+      pendingMfaKekRef.current = null;
+      setMfaChallengeToken(null);
+      setMfaCode("");
+      router.push("/app");
+      router.refresh();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Two-factor verification failed.",
       );
     } finally {
       setStatusLabel(null);
@@ -187,6 +265,74 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       </CardHeader>
 
       <CardContent className="mt-6 space-y-6">
+        {mfaChallengeToken ? (
+          <form onSubmit={handleMfaVerify} className="space-y-4">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-fg">
+                Two-factor verification
+              </p>
+              <p className="text-xs leading-relaxed text-fg-secondary">
+                Enter the 6-digit code from your authenticator app, or one of
+                your single-use backup codes.
+              </p>
+            </div>
+
+            <Input
+              id="login-mfa-code"
+              type="text"
+              autoComplete="one-time-code"
+              label="Authenticator or backup code"
+              placeholder="123456 or XXXXX-XXXXX"
+              required
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+            />
+
+            {statusLabel && (
+              <div className="rounded-md border border-border bg-surface-subtle p-3">
+                <ProgressBar
+                  label={statusLabel}
+                  detail="Two-factor check"
+                  indeterminate
+                />
+              </div>
+            )}
+
+            {errorMessage && (
+              <AlertBanner variant="danger">{errorMessage}</AlertBanner>
+            )}
+
+            <div className="space-y-2">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={isWorking}
+                loadingLabel="Verifying..."
+                leftIcon={<ShieldIcon className="h-4 w-4" />}
+              >
+                Verify &amp; Sign In
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                fullWidth
+                disabled={isWorking}
+                onClick={() => {
+                  pendingMfaKekRef.current = null;
+                  setMfaChallengeToken(null);
+                  setMfaCode("");
+                  setErrorMessage(null);
+                }}
+              >
+                Back to sign in
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <>
         <div className="space-y-2">
           <Button
             type="button"
@@ -268,6 +414,8 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             Sign In with Password
           </Button>
         </form>
+          </>
+        )}
       </CardContent>
 
       <CardFooter className="mt-6">

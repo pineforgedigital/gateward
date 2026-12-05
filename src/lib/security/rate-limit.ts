@@ -15,6 +15,8 @@ export const RATE_LIMITS = {
   dropboxInit: { prefix: "dropbox_init", maxRequests: 10, windowSeconds: 3600 },
   auth: { prefix: "auth", maxRequests: 10, windowSeconds: 900 },
   authLoginEmail: { prefix: "auth_login_email", maxRequests: 10, windowSeconds: 900 },
+  mfaChallengeVerifyIp: { prefix: "mfa_verify_ip", maxRequests: 15, windowSeconds: 900 },
+  mfaManage: { prefix: "mfa_manage", maxRequests: 15, windowSeconds: 900 },
   signupOtpRequestIp: { prefix: "signup_otp_ip", maxRequests: 10, windowSeconds: 900 },
   signupOtpRequestEmail: { prefix: "signup_otp_email", maxRequests: 5, windowSeconds: 900 },
   signupOtpVerifyIp: { prefix: "signup_otp_verify_ip", maxRequests: 20, windowSeconds: 900 },

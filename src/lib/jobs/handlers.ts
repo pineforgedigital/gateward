@@ -55,6 +55,7 @@ export interface ReaperSweepSummary {
   webhook_deliveries_pruned: number;
   billing_events_pruned: number;
   signup_email_otps_pruned: number;
+  mfa_login_challenges_pruned: number;
 }
 
 export interface WebhookDispatchSummary {
@@ -620,6 +621,20 @@ export async function runReaperSweep(options?: {
     return res.rowCount ?? 0;
   }, 0);
 
+  const mfaLoginChallengesPruned = await runIsolatedCleanup(async () => {
+    const res = await query(
+      `DELETE FROM mfa_login_challenges
+       WHERE ctid IN (
+         SELECT ctid
+         FROM mfa_login_challenges
+         WHERE consumed_at IS NOT NULL
+            OR expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return res.rowCount ?? 0;
+  }, 0);
+
   // Cancel any pending dropbox reminder schedules for closed/expired dropboxes & scrub PII
   await runIsolatedCleanup(
     () =>
@@ -909,6 +924,7 @@ export async function runReaperSweep(options?: {
     webhook_deliveries_pruned: webhookDeliveriesPruned,
     billing_events_pruned: billingEventsPruned,
     signup_email_otps_pruned: signupEmailOtpsPruned,
+    mfa_login_challenges_pruned: mfaLoginChallengesPruned,
   };
 }
 

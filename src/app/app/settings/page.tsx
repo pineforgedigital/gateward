@@ -9,6 +9,7 @@ import {
   SettingsConsole,
   type SettingsTabId,
 } from "@/components/settings/SettingsConsole";
+import { type TotpMfaInitialState } from "@/components/settings/TotpMfaCard";
 import {
   Card,
   CardContent,
@@ -87,7 +88,13 @@ export default async function SettingsPage({
     decodeBase64Url(session.user.publicKeyBase64Url),
   );
 
-  const [passkeysResult, accountResult, soleOwnerResult] = await Promise.all([
+  const [
+    passkeysResult,
+    accountResult,
+    soleOwnerResult,
+    totpResult,
+    backupCountResult,
+  ] = await Promise.all([
     query<PasskeyRow>(
       `SELECT id, label, prf_supported, prf_enrolled_at, created_at, last_used_at
        FROM passkeys
@@ -132,7 +139,29 @@ export default async function SettingsPage({
        ORDER BY o.name ASC`,
       [session.user.id],
     ),
+    query<{ enabled_at: Date | null }>(
+      `SELECT enabled_at
+       FROM user_totp_mfa
+       WHERE user_id = $1
+       LIMIT 1`,
+      [session.user.id],
+    ),
+    query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count
+       FROM user_totp_backup_codes
+       WHERE user_id = $1 AND used_at IS NULL`,
+      [session.user.id],
+    ),
   ]);
+
+  const totpEnabledAt = totpResult.rows[0]?.enabled_at ?? null;
+  const initialTotpMfa: TotpMfaInitialState = {
+    enabled: Boolean(totpEnabledAt),
+    enabledAt: totpEnabledAt ? totpEnabledAt.toISOString() : null,
+    remainingBackupCodes: totpEnabledAt
+      ? Number(backupCountResult.rows[0]?.count ?? 0)
+      : 0,
+  };
 
   const initialPasskeys: PasskeySummary[] = passkeysResult.rows.map((row) => ({
     id: row.id,
@@ -232,6 +261,7 @@ export default async function SettingsPage({
         userEmail={session.user.email}
         keyFingerprint={fingerprint}
         initialPasskeys={initialPasskeys}
+        initialTotpMfa={initialTotpMfa}
         initialBranding={initialBranding}
         initialPreferences={initialPreferences}
         soleOwnedOrgs={soleOwnedOrgs}
