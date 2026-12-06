@@ -1,0 +1,825 @@
+import type { PoolClient } from "pg";
+import { query, withTransaction } from "@/lib/db";
+import type { PlanTier } from "@/lib/entitlements/plans";
+import {
+  isSentinelExcludedActor,
+  isSentinelExcludedUserId,
+  type SentinelActorContext,
+} from "@/lib/sentinel/operator-blindness";
+import {
+  computeBucketStart,
+  createContainmentInputSchema,
+  DEFAULT_SENTINEL_BUCKET_WINDOWS,
+  maskSentinelAlertPayload,
+  sanitizeSentinelMetadata,
+  sentinelBaselineInputSchema,
+  sentinelRuleUpdateSchema,
+  type SentinelAlertChannel,
+  type SentinelAlertMaskInput,
+  type SentinelAlertOutboxRecord,
+  type SentinelAlertStatus,
+  type SentinelBaseline,
+  type SentinelBaselineScopeType,
+  type SentinelBucketScopeType,
+  type SentinelContainment,
+  type SentinelContainmentAction,
+  type SentinelContainmentState,
+  type SentinelContainmentTargetType,
+  type SentinelMaturityBand,
+  type SentinelMetadataMap,
+  type SentinelRuleConfig,
+  type SentinelRuleDomain,
+  type SentinelRuleMode,
+  type SentinelSeverity,
+  type SentinelSignalType,
+  type SentinelWindowMinutes,
+} from "@/lib/sentinel/types";
+
+interface RuleRow {
+  rule_key: string;
+  display_name: string;
+  description: string;
+  domain: SentinelRuleDomain;
+  mode: SentinelRuleMode;
+  weight: number;
+  window_minutes: number;
+  threshold_count: number;
+  containment_action: SentinelContainmentAction;
+  containment_ttl_minutes: number;
+  cooldown_minutes: number;
+  updated_by_user_id: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface BaselineRow {
+  id: string;
+  scope_type: SentinelBaselineScopeType;
+  scope_key: string;
+  metric_key: string;
+  window_minutes: number;
+  plan_tier: PlanTier | null;
+  maturity_band: SentinelMaturityBand | null;
+  sample_count: number;
+  mean_value: number;
+  stddev_value: number;
+  p95_value: number;
+  p99_value: number;
+  last_computed_at: Date | string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface ContainmentRow {
+  id: string;
+  target_type: SentinelContainmentTargetType;
+  target_id: string;
+  action_type: SentinelContainmentAction;
+  rule_key: string;
+  state: SentinelContainmentState;
+  risk_score: number;
+  reason_code: string;
+  metadata_json: SentinelMetadataMap | null;
+  starts_at: Date | string;
+  expires_at: Date | string;
+  lifted_at: Date | string | null;
+  lifted_by_user_id: string | null;
+  lift_reason: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface AlertOutboxRow {
+  id: string;
+  dedupe_key: string;
+  channel: SentinelAlertChannel;
+  severity: SentinelSeverity;
+  rule_key: string | null;
+  containment_id: string | null;
+  status: SentinelAlertStatus;
+  cooldown_until: Date | string;
+  attempts: number;
+  max_attempts: number;
+  next_attempt_at: Date | string;
+  sent_at: Date | string | null;
+  last_error: string | null;
+  payload_json: SentinelMetadataMap | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function mapRuleRow(row: RuleRow): SentinelRuleConfig {
+  return {
+    ruleKey: row.rule_key,
+    displayName: row.display_name,
+    description: row.description,
+    domain: row.domain,
+    mode: row.mode,
+    weight: row.weight,
+    windowMinutes: row.window_minutes as SentinelWindowMinutes,
+    thresholdCount: row.threshold_count,
+    containmentAction: row.containment_action,
+    containmentTtlMinutes: row.containment_ttl_minutes,
+    cooldownMinutes: row.cooldown_minutes,
+    updatedByUserId: row.updated_by_user_id,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function mapBaselineRow(row: BaselineRow): SentinelBaseline {
+  return {
+    id: row.id,
+    scopeType: row.scope_type,
+    scopeKey: row.scope_key,
+    metricKey: row.metric_key,
+    windowMinutes: row.window_minutes as SentinelWindowMinutes,
+    planTier: row.plan_tier,
+    maturityBand: row.maturity_band,
+    sampleCount: row.sample_count,
+    meanValue: Number(row.mean_value),
+    stddevValue: Number(row.stddev_value),
+    p95Value: Number(row.p95_value),
+    p99Value: Number(row.p99_value),
+    lastComputedAt: toIso(row.last_computed_at),
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function mapContainmentRow(row: ContainmentRow): SentinelContainment {
+  return {
+    id: row.id,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    actionType: row.action_type,
+    ruleKey: row.rule_key,
+    state: row.state,
+    riskScore: row.risk_score,
+    reasonCode: row.reason_code,
+    metadata: sanitizeSentinelMetadata(row.metadata_json),
+    startsAt: toIso(row.starts_at),
+    expiresAt: toIso(row.expires_at),
+    liftedAt: row.lifted_at ? toIso(row.lifted_at) : null,
+    liftedByUserId: row.lifted_by_user_id,
+    liftReason: row.lift_reason,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function mapAlertRow(row: AlertOutboxRow): SentinelAlertOutboxRecord {
+  return {
+    id: row.id,
+    dedupeKey: row.dedupe_key,
+    channel: row.channel,
+    severity: row.severity,
+    ruleKey: row.rule_key,
+    containmentId: row.containment_id,
+    status: row.status,
+    cooldownUntil: toIso(row.cooldown_until),
+    attempts: row.attempts,
+    maxAttempts: row.max_attempts,
+    nextAttemptAt: toIso(row.next_attempt_at),
+    sentAt: row.sent_at ? toIso(row.sent_at) : null,
+    lastError: row.last_error,
+    payload: sanitizeSentinelMetadata(row.payload_json),
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+export interface RecordSentinelTelemetryInput {
+  readonly signalType: SentinelSignalType | string;
+  readonly severity?: SentinelSeverity;
+  readonly actor?: SentinelActorContext;
+  readonly orgId?: string | null;
+  readonly ipHash?: string | null;
+  readonly routeKey: string;
+  readonly statusCode?: number | null;
+  readonly weightPoints?: number;
+  readonly byteCount?: number;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+  readonly bucketWindows?: readonly SentinelWindowMinutes[];
+  readonly occurredAt?: Date;
+}
+
+export type RecordSentinelTelemetryResult =
+  | { readonly recorded: true; readonly eventId: string }
+  | { readonly recorded: false; readonly reason: "operator_excluded" };
+
+async function upsertBucket(
+  client: PoolClient,
+  params: {
+    bucketStart: Date;
+    windowMinutes: SentinelWindowMinutes;
+    scopeType: SentinelBucketScopeType;
+    scopeKey: string;
+    signalType: string;
+    byteCount: number;
+    riskPoints: number;
+  },
+): Promise<void> {
+  await client.query(
+    `INSERT INTO sentinel_telemetry_buckets (
+       bucket_start,
+       window_minutes,
+       scope_type,
+       scope_key,
+       signal_type,
+       event_count,
+       total_bytes,
+       risk_points
+     )
+     VALUES ($1, $2, $3, $4, $5, 1, $6, $7)
+     ON CONFLICT (bucket_start, window_minutes, scope_type, scope_key, signal_type)
+     DO UPDATE SET
+       event_count = sentinel_telemetry_buckets.event_count + 1,
+       total_bytes = sentinel_telemetry_buckets.total_bytes + EXCLUDED.total_bytes,
+       risk_points = sentinel_telemetry_buckets.risk_points + EXCLUDED.risk_points,
+       updated_at = NOW()`,
+    [
+      params.bucketStart.toISOString(),
+      params.windowMinutes,
+      params.scopeType,
+      params.scopeKey,
+      params.signalType,
+      params.byteCount,
+      params.riskPoints,
+    ],
+  );
+}
+
+/**
+ * Records a metadata-only Sentinel telemetry event and updates aligned rollup buckets.
+ * Verified operator accounts (`OPERATOR_EMAILS`) are completely excluded.
+ */
+export async function recordSentinelTelemetry(
+  input: RecordSentinelTelemetryInput,
+  env: Record<string, string | undefined> = process.env,
+): Promise<RecordSentinelTelemetryResult> {
+  if (input.actor && (await isSentinelExcludedActor(input.actor, env))) {
+    return { recorded: false, reason: "operator_excluded" };
+  }
+
+  const occurredAt = input.occurredAt ?? new Date();
+  const severity = input.severity ?? "info";
+  const weightPoints = Math.max(0, Math.round(input.weightPoints ?? 0));
+  const byteCount = Math.max(0, Math.round(input.byteCount ?? 0));
+  const sanitizedMetadata = sanitizeSentinelMetadata(input.metadata);
+  const windows =
+    input.bucketWindows && input.bucketWindows.length > 0
+      ? input.bucketWindows
+      : DEFAULT_SENTINEL_BUCKET_WINDOWS;
+  const actorUserId = input.actor?.userId?.trim() || null;
+  const orgId = input.orgId?.trim() || null;
+  const ipHash = input.ipHash?.trim() || null;
+
+  const eventId = await withTransaction(async (client) => {
+    const insertRes = await client.query<{ id: string }>(
+      `INSERT INTO sentinel_telemetry_events (
+         signal_type,
+         severity,
+         actor_user_id,
+         org_id,
+         ip_hash,
+         route_key,
+         status_code,
+         weight_points,
+         metadata_json,
+         created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+       RETURNING id`,
+      [
+        input.signalType,
+        severity,
+        actorUserId,
+        orgId,
+        ipHash,
+        input.routeKey.slice(0, 120),
+        input.statusCode ?? null,
+        weightPoints,
+        JSON.stringify(sanitizedMetadata),
+        occurredAt.toISOString(),
+      ],
+    );
+
+    const scopes: Array<{ scopeType: SentinelBucketScopeType; scopeKey: string }> =
+      [{ scopeType: "global", scopeKey: "platform" }];
+    if (actorUserId) scopes.push({ scopeType: "user", scopeKey: actorUserId });
+    if (orgId) scopes.push({ scopeType: "org", scopeKey: orgId });
+    if (ipHash) scopes.push({ scopeType: "ip_hash", scopeKey: ipHash });
+
+    for (const windowMinutes of windows) {
+      const bucketStart = computeBucketStart(occurredAt, windowMinutes);
+      for (const scope of scopes) {
+        await upsertBucket(client, {
+          bucketStart,
+          windowMinutes,
+          scopeType: scope.scopeType,
+          scopeKey: scope.scopeKey,
+          signalType: input.signalType,
+          byteCount,
+          riskPoints: weightPoints,
+        });
+      }
+    }
+
+    return insertRes.rows[0]?.id ?? "";
+  });
+
+  return { recorded: true, eventId };
+}
+
+export type UpsertSentinelBaselineResult =
+  | { readonly updated: true; readonly baseline: SentinelBaseline }
+  | { readonly updated: false; readonly reason: "operator_excluded" };
+
+/**
+ * Upserts a cohort, user, or org behavioral baseline. Verified operator user
+ * baselines are skipped to enforce Complete Operator Blindness.
+ */
+export async function upsertSentinelBaseline(
+  rawInput: {
+    readonly scopeType: SentinelBaselineScopeType;
+    readonly scopeKey: string;
+    readonly metricKey: string;
+    readonly windowMinutes: SentinelWindowMinutes;
+    readonly planTier?: PlanTier | null;
+    readonly maturityBand?: SentinelMaturityBand | null;
+    readonly sampleCount: number;
+    readonly meanValue: number;
+    readonly stddevValue: number;
+    readonly p95Value: number;
+    readonly p99Value: number;
+  },
+  env: Record<string, string | undefined> = process.env,
+): Promise<UpsertSentinelBaselineResult> {
+  const input = sentinelBaselineInputSchema.parse(rawInput);
+
+  if (
+    input.scopeType === "user" &&
+    (await isSentinelExcludedUserId(input.scopeKey, env))
+  ) {
+    return { updated: false, reason: "operator_excluded" };
+  }
+
+  const res = await query<BaselineRow>(
+    `INSERT INTO sentinel_baselines (
+       scope_type,
+       scope_key,
+       metric_key,
+       window_minutes,
+       plan_tier,
+       maturity_band,
+       sample_count,
+       mean_value,
+       stddev_value,
+       p95_value,
+       p99_value,
+       last_computed_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+     ON CONFLICT (scope_type, scope_key, metric_key, window_minutes)
+     DO UPDATE SET
+       plan_tier = EXCLUDED.plan_tier,
+       maturity_band = EXCLUDED.maturity_band,
+       sample_count = EXCLUDED.sample_count,
+       mean_value = EXCLUDED.mean_value,
+       stddev_value = EXCLUDED.stddev_value,
+       p95_value = EXCLUDED.p95_value,
+       p99_value = EXCLUDED.p99_value,
+       last_computed_at = NOW(),
+       updated_at = NOW()
+     RETURNING *`,
+    [
+      input.scopeType,
+      input.scopeKey,
+      input.metricKey,
+      input.windowMinutes,
+      input.planTier ?? null,
+      input.maturityBand ?? null,
+      input.sampleCount,
+      input.meanValue,
+      input.stddevValue,
+      input.p95Value,
+      input.p99Value,
+    ],
+  );
+
+  return { updated: true, baseline: mapBaselineRow(res.rows[0]!) };
+}
+
+export async function getSentinelBaseline(params: {
+  readonly scopeType: SentinelBaselineScopeType;
+  readonly scopeKey: string;
+  readonly metricKey: string;
+  readonly windowMinutes: SentinelWindowMinutes;
+}): Promise<SentinelBaseline | null> {
+  const res = await query<BaselineRow>(
+    `SELECT *
+     FROM sentinel_baselines
+     WHERE scope_type = $1
+       AND scope_key = $2
+       AND metric_key = $3
+       AND window_minutes = $4
+     LIMIT 1`,
+    [
+      params.scopeType,
+      params.scopeKey,
+      params.metricKey,
+      params.windowMinutes,
+    ],
+  );
+  const row = res.rows[0];
+  return row ? mapBaselineRow(row) : null;
+}
+
+export type CreateContainmentResult =
+  | { readonly created: true; readonly containment: SentinelContainment }
+  | { readonly created: false; readonly reason: "operator_excluded" };
+
+/**
+ * Creates a strictly time-boxed, reversible Sentinel containment (`5m`–`24h`).
+ * Never suspends users permanently or deletes resources, and never targets verified operators.
+ */
+export async function createTimeBoxedContainment(
+  rawInput: {
+    readonly targetType: SentinelContainmentTargetType;
+    readonly targetId: string;
+    readonly actionType: SentinelContainmentAction;
+    readonly ruleKey: string;
+    readonly ttlMinutes: number;
+    readonly riskScore: number;
+    readonly reasonCode: string;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    readonly actor?: SentinelActorContext;
+  },
+  env: Record<string, string | undefined> = process.env,
+): Promise<CreateContainmentResult> {
+  const parsed = createContainmentInputSchema.parse(rawInput);
+
+  if (rawInput.actor && (await isSentinelExcludedActor(rawInput.actor, env))) {
+    return { created: false, reason: "operator_excluded" };
+  }
+  if (
+    parsed.targetType === "user" &&
+    (await isSentinelExcludedUserId(parsed.targetId, env))
+  ) {
+    return { created: false, reason: "operator_excluded" };
+  }
+
+  const sanitizedMeta = sanitizeSentinelMetadata(parsed.metadata);
+  const res = await query<ContainmentRow>(
+    `INSERT INTO sentinel_containments (
+       target_type,
+       target_id,
+       action_type,
+       rule_key,
+       state,
+       risk_score,
+       reason_code,
+       metadata_json,
+       starts_at,
+       expires_at
+     )
+     VALUES (
+       $1,
+       $2,
+       $3,
+       $4,
+       'active',
+       $5,
+       $6,
+       $7::jsonb,
+       NOW(),
+       NOW() + make_interval(mins => $8)
+     )
+     RETURNING *`,
+    [
+      parsed.targetType,
+      parsed.targetId,
+      parsed.actionType,
+      parsed.ruleKey,
+      parsed.riskScore,
+      parsed.reasonCode,
+      JSON.stringify(sanitizedMeta),
+      parsed.ttlMinutes,
+    ],
+  );
+
+  return { created: true, containment: mapContainmentRow(res.rows[0]!) };
+}
+
+/**
+ * Lists currently active, unexpired containments for a target. Always returns
+ * `[]` for verified operator accounts.
+ */
+export async function getActiveContainmentsForTarget(
+  params: {
+    readonly targetType: SentinelContainmentTargetType;
+    readonly targetId: string;
+    readonly actor?: SentinelActorContext;
+  },
+  env: Record<string, string | undefined> = process.env,
+): Promise<readonly SentinelContainment[]> {
+  if (params.actor && (await isSentinelExcludedActor(params.actor, env))) {
+    return [];
+  }
+  if (
+    params.targetType === "user" &&
+    (await isSentinelExcludedUserId(params.targetId, env))
+  ) {
+    return [];
+  }
+
+  const res = await query<ContainmentRow>(
+    `SELECT *
+     FROM sentinel_containments
+     WHERE target_type = $1
+       AND target_id = $2
+       AND state = 'active'
+       AND expires_at > NOW()
+     ORDER BY created_at DESC`,
+    [params.targetType, params.targetId],
+  );
+
+  return res.rows.map(mapContainmentRow);
+}
+
+/**
+ * Transitions elapsed active containments to `expired`.
+ */
+export async function expireElapsedContainments(): Promise<number> {
+  const res = await query<{ id: string }>(
+    `UPDATE sentinel_containments
+     SET state = 'expired',
+         updated_at = NOW()
+     WHERE state = 'active'
+       AND expires_at <= NOW()
+     RETURNING id`,
+  );
+  return res.rowCount ?? res.rows.length;
+}
+
+/**
+ * Manually lifts an active containment early (reversibility guarantee).
+ */
+export async function liftSentinelContainment(params: {
+  readonly containmentId: string;
+  readonly liftedByUserId: string;
+  readonly liftReason?: string | null;
+}): Promise<SentinelContainment | null> {
+  const cleanReason =
+    params.liftReason?.trim().slice(0, 200) || "Lifted by operator";
+  const res = await query<ContainmentRow>(
+    `UPDATE sentinel_containments
+     SET state = 'lifted',
+         lifted_at = NOW(),
+         lifted_by_user_id = $2,
+         lift_reason = $3,
+         updated_at = NOW()
+     WHERE id = $1
+       AND state = 'active'
+     RETURNING *`,
+    [params.containmentId, params.liftedByUserId, cleanReason],
+  );
+  const row = res.rows[0];
+  return row ? mapContainmentRow(row) : null;
+}
+
+export async function listSentinelRuleConfigs(): Promise<
+  readonly SentinelRuleConfig[]
+> {
+  const res = await query<RuleRow>(
+    `SELECT *
+     FROM sentinel_rule_configs
+     ORDER BY domain ASC, rule_key ASC`,
+  );
+  return res.rows.map(mapRuleRow);
+}
+
+export async function getSentinelRuleConfig(
+  ruleKey: string,
+): Promise<SentinelRuleConfig | null> {
+  const res = await query<RuleRow>(
+    `SELECT *
+     FROM sentinel_rule_configs
+     WHERE rule_key = $1
+     LIMIT 1`,
+    [ruleKey],
+  );
+  const row = res.rows[0];
+  return row ? mapRuleRow(row) : null;
+}
+
+export async function updateSentinelRuleConfig(rawInput: {
+  readonly ruleKey: string;
+  readonly mode?: SentinelRuleMode;
+  readonly weight?: number;
+  readonly windowMinutes?: SentinelWindowMinutes;
+  readonly thresholdCount?: number;
+  readonly containmentAction?: SentinelContainmentAction;
+  readonly containmentTtlMinutes?: number;
+  readonly cooldownMinutes?: number;
+  readonly updatedByUserId?: string | null;
+}): Promise<SentinelRuleConfig | null> {
+  const input = sentinelRuleUpdateSchema.parse(rawInput);
+
+  const res = await query<RuleRow>(
+    `UPDATE sentinel_rule_configs
+     SET mode = COALESCE($2, mode),
+         weight = COALESCE($3, weight),
+         window_minutes = COALESCE($4, window_minutes),
+         threshold_count = COALESCE($5, threshold_count),
+         containment_action = COALESCE($6, containment_action),
+         containment_ttl_minutes = COALESCE($7, containment_ttl_minutes),
+         cooldown_minutes = COALESCE($8, cooldown_minutes),
+         updated_by_user_id = COALESCE($9, updated_by_user_id),
+         updated_at = NOW()
+     WHERE rule_key = $1
+     RETURNING *`,
+    [
+      input.ruleKey,
+      input.mode ?? null,
+      input.weight ?? null,
+      input.windowMinutes ?? null,
+      input.thresholdCount ?? null,
+      input.containmentAction ?? null,
+      input.containmentTtlMinutes ?? null,
+      input.cooldownMinutes ?? null,
+      input.updatedByUserId ?? null,
+    ],
+  );
+
+  const row = res.rows[0];
+  return row ? mapRuleRow(row) : null;
+}
+
+export type EnqueueSentinelAlertResult =
+  | { readonly enqueued: true; readonly alert: SentinelAlertOutboxRecord }
+  | { readonly enqueued: false; readonly reason: "cooldown_active" };
+
+/**
+ * Enqueues a masked metadata-only Sentinel alert into `sentinel_alert_outbox`,
+ * suppressing duplicates while an earlier alert with the same `dedupeKey` has
+ * an active `cooldown_until > NOW()`.
+ */
+export async function enqueueSentinelAlert(params: {
+  readonly dedupeKey: string;
+  readonly channel: SentinelAlertChannel;
+  readonly severity: SentinelSeverity;
+  readonly ruleKey?: string | null;
+  readonly containmentId?: string | null;
+  readonly cooldownMinutes: number;
+  readonly payload: SentinelAlertMaskInput;
+}): Promise<EnqueueSentinelAlertResult> {
+  const cooldownMinutes = Math.min(1440, Math.max(1, Math.round(params.cooldownMinutes)));
+  const maskedPayload = maskSentinelAlertPayload(params.payload);
+
+  return withTransaction(async (client) => {
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+      [`sentinel_alert:${params.dedupeKey}`],
+    );
+
+    const activeCooldown = await client.query<{ id: string }>(
+      `SELECT id
+       FROM sentinel_alert_outbox
+       WHERE dedupe_key = $1
+         AND status IN ('pending', 'sent')
+         AND cooldown_until > NOW()
+       LIMIT 1`,
+      [params.dedupeKey],
+    );
+
+    if (activeCooldown.rows.length > 0) {
+      return { enqueued: false, reason: "cooldown_active" };
+    }
+
+    const inserted = await client.query<AlertOutboxRow>(
+      `INSERT INTO sentinel_alert_outbox (
+         dedupe_key,
+         channel,
+         severity,
+         rule_key,
+         containment_id,
+         status,
+         cooldown_until,
+         payload_json
+       )
+       VALUES (
+         $1,
+         $2,
+         $3,
+         $4,
+         $5,
+         'pending',
+         NOW() + make_interval(mins => $6),
+         $7::jsonb
+       )
+       RETURNING *`,
+      [
+        params.dedupeKey,
+        params.channel,
+        params.severity,
+        params.ruleKey ?? null,
+        params.containmentId ?? null,
+        cooldownMinutes,
+        JSON.stringify(maskedPayload),
+      ],
+    );
+
+    return {
+      enqueued: true,
+      alert: mapAlertRow(inserted.rows[0]!),
+    };
+  });
+}
+
+export async function claimPendingSentinelAlerts(
+  limit: number = 25,
+): Promise<readonly SentinelAlertOutboxRecord[]> {
+  const safeLimit = Math.min(100, Math.max(1, Math.round(limit)));
+  const res = await query<AlertOutboxRow>(
+    `SELECT *
+     FROM sentinel_alert_outbox
+     WHERE status = 'pending'
+       AND next_attempt_at <= NOW()
+       AND attempts < max_attempts
+     ORDER BY next_attempt_at ASC
+     LIMIT $1`,
+    [safeLimit],
+  );
+  return res.rows.map(mapAlertRow);
+}
+
+export async function markSentinelAlertResult(params: {
+  readonly alertId: string;
+  readonly outcome: "sent" | "suppressed" | "retry" | "failed";
+  readonly errorMessage?: string | null;
+  readonly retryDelaySeconds?: number;
+}): Promise<SentinelAlertOutboxRecord | null> {
+  const cleanError = params.errorMessage?.trim().slice(0, 300) ?? null;
+
+  if (params.outcome === "sent") {
+    const res = await query<AlertOutboxRow>(
+      `UPDATE sentinel_alert_outbox
+       SET status = 'sent',
+           attempts = attempts + 1,
+           sent_at = NOW(),
+           last_error = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [params.alertId],
+    );
+    return res.rows[0] ? mapAlertRow(res.rows[0]) : null;
+  }
+
+  if (params.outcome === "suppressed") {
+    const res = await query<AlertOutboxRow>(
+      `UPDATE sentinel_alert_outbox
+       SET status = 'suppressed',
+           last_error = $2,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [params.alertId, cleanError],
+    );
+    return res.rows[0] ? mapAlertRow(res.rows[0]) : null;
+  }
+
+  if (params.outcome === "failed") {
+    const res = await query<AlertOutboxRow>(
+      `UPDATE sentinel_alert_outbox
+       SET status = 'failed',
+           attempts = attempts + 1,
+           last_error = $2,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [params.alertId, cleanError],
+    );
+    return res.rows[0] ? mapAlertRow(res.rows[0]) : null;
+  }
+
+  const delaySeconds = Math.min(3600, Math.max(15, Math.round(params.retryDelaySeconds ?? 60)));
+  const res = await query<AlertOutboxRow>(
+    `UPDATE sentinel_alert_outbox
+     SET attempts = attempts + 1,
+         status = CASE WHEN attempts + 1 >= max_attempts THEN 'failed' ELSE 'pending' END,
+         next_attempt_at = NOW() + make_interval(secs => $3),
+         last_error = $2,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [params.alertId, cleanError, delaySeconds],
+  );
+  return res.rows[0] ? mapAlertRow(res.rows[0]) : null;
+}
