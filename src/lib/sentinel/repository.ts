@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { query, withTransaction } from "@/lib/db";
+import { getPool, query, withTransaction } from "@/lib/db";
 import type { PlanTier } from "@/lib/entitlements/plans";
 import {
   isSentinelExcludedActor,
@@ -593,6 +593,100 @@ export async function liftSentinelContainment(params: {
   return row ? mapContainmentRow(row) : null;
 }
 
+export async function countActiveGlobalContainments(): Promise<number> {
+  const res = await query<{ count: number }>(
+    `SELECT COUNT(*)::int AS count
+     FROM sentinel_containments
+     WHERE state = 'active'
+       AND expires_at > NOW()`,
+  );
+  return res.rows[0]?.count ?? 0;
+}
+
+export async function listRecentContainments(
+  limit: number = 50,
+): Promise<readonly SentinelContainment[]> {
+  const safeLimit = Math.min(200, Math.max(1, Math.round(limit)));
+  const res = await query<ContainmentRow>(
+    `SELECT *
+     FROM sentinel_containments
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [safeLimit],
+  );
+  return res.rows.map(mapContainmentRow);
+}
+
+export async function getSentinelContainmentById(
+  id: string,
+): Promise<SentinelContainment | null> {
+  const res = await query<ContainmentRow>(
+    `SELECT *
+     FROM sentinel_containments
+     WHERE id = $1
+     LIMIT 1`,
+    [id],
+  );
+  const row = res.rows[0];
+  return row ? mapContainmentRow(row) : null;
+}
+
+export async function listRecentSentinelAlerts(
+  limit: number = 50,
+): Promise<readonly SentinelAlertOutboxRecord[]> {
+  const safeLimit = Math.min(200, Math.max(1, Math.round(limit)));
+  const res = await query<AlertOutboxRow>(
+    `SELECT *
+     FROM sentinel_alert_outbox
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [safeLimit],
+  );
+  return res.rows.map(mapAlertRow);
+}
+
+export async function readBucketSummary(params: {
+  readonly scopeType: SentinelBucketScopeType;
+  readonly scopeKey: string;
+  readonly signalType: string;
+  readonly windowMinutes: SentinelWindowMinutes;
+  readonly sinceIso: string;
+}): Promise<{
+  readonly eventCount: number;
+  readonly totalBytes: number;
+  readonly riskPoints: number;
+}> {
+  const res = await query<{
+    event_count: number;
+    total_bytes: string | number;
+    risk_points: number;
+  }>(
+    `SELECT
+       COALESCE(SUM(event_count), 0)::int AS event_count,
+       COALESCE(SUM(total_bytes), 0)::bigint AS total_bytes,
+       COALESCE(SUM(risk_points), 0)::int AS risk_points
+     FROM sentinel_telemetry_buckets
+     WHERE scope_type = $1
+       AND scope_key = $2
+       AND signal_type = $3
+       AND window_minutes = $4
+       AND bucket_start >= $5::timestamptz`,
+    [
+      params.scopeType,
+      params.scopeKey,
+      params.signalType,
+      params.windowMinutes,
+      params.sinceIso,
+    ],
+  );
+  const row = res.rows[0];
+  return {
+    eventCount: row?.event_count ?? 0,
+    totalBytes: Number(row?.total_bytes ?? 0),
+    riskPoints: row?.risk_points ?? 0,
+  };
+}
+
 export async function listSentinelRuleConfigs(): Promise<
   readonly SentinelRuleConfig[]
 > {
@@ -742,21 +836,77 @@ export async function enqueueSentinelAlert(params: {
   });
 }
 
+/**
+ * Atomically claims due outbox alerts using `FOR UPDATE SKIP LOCKED` and bumps
+ * `next_attempt_at` as a 5-minute lease so concurrent sweeps/workers never
+ * double-send the same alert.
+ */
 export async function claimPendingSentinelAlerts(
   limit: number = 25,
 ): Promise<readonly SentinelAlertOutboxRecord[]> {
   const safeLimit = Math.min(100, Math.max(1, Math.round(limit)));
-  const res = await query<AlertOutboxRow>(
-    `SELECT *
-     FROM sentinel_alert_outbox
-     WHERE status = 'pending'
-       AND next_attempt_at <= NOW()
-       AND attempts < max_attempts
-     ORDER BY next_attempt_at ASC
-     LIMIT $1`,
-    [safeLimit],
-  );
-  return res.rows.map(mapAlertRow);
+  return withTransaction(async (client) => {
+    const res = await client.query<AlertOutboxRow>(
+      `WITH claimed AS (
+         SELECT id
+         FROM sentinel_alert_outbox
+         WHERE status = 'pending'
+           AND next_attempt_at <= NOW()
+           AND attempts < max_attempts
+         ORDER BY next_attempt_at ASC
+         LIMIT $1
+         FOR UPDATE SKIP LOCKED
+       )
+       UPDATE sentinel_alert_outbox AS outbox
+       SET next_attempt_at = NOW() + INTERVAL '5 minutes',
+           updated_at = NOW()
+       FROM claimed
+       WHERE outbox.id = claimed.id
+       RETURNING outbox.*`,
+      [safeLimit],
+    );
+    return res.rows.map(mapAlertRow);
+  });
+}
+
+export type SentinelSweepLockResult<T> =
+  | { readonly acquired: true; readonly result: T }
+  | { readonly acquired: false };
+
+const SENTINEL_SWEEP_LOCK_KEY = "gateward:sentinel:sweep";
+
+/**
+ * Serializes Sentinel watchdog + alert sweeps with a non-blocking PostgreSQL
+ * session advisory lock so rapid concurrent sweep clicks skip safely instead
+ * of racing on expired containments or duplicate alert dispatches.
+ */
+export async function withSentinelSweepLock<T>(
+  fn: () => Promise<T>,
+): Promise<SentinelSweepLockResult<T>> {
+  const client = await getPool().connect();
+  let lockAcquired = false;
+  try {
+    const lockRes = await client.query<{ acquired: boolean }>(
+      `SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired`,
+      [SENTINEL_SWEEP_LOCK_KEY],
+    );
+    lockAcquired = Boolean(lockRes.rows[0]?.acquired);
+    if (!lockAcquired) {
+      return { acquired: false };
+    }
+    const result = await fn();
+    return { acquired: true, result };
+  } finally {
+    if (lockAcquired) {
+      await client
+        .query(
+          `SELECT pg_advisory_unlock(hashtextextended($1, 0))`,
+          [SENTINEL_SWEEP_LOCK_KEY],
+        )
+        .catch(() => undefined);
+    }
+    client.release();
+  }
 }
 
 export async function markSentinelAlertResult(params: {

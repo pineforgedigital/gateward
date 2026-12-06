@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
+  SentinelCommandPanels,
+  type SentinelOverviewTab,
+} from "@/components/operator/SentinelCommandPanels";
+import { SentinelSubNav } from "@/components/operator/SentinelSubNav";
+import {
   AlertBanner,
   Badge,
   Button,
@@ -71,6 +76,9 @@ export function OperatorOverviewConsole({
   const [controlError, setControlError] = useState<string | null>(null);
   const [confirmMaintenanceOpen, setConfirmMaintenanceOpen] = useState(false);
   const [stepUpOpen, setStepUpOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"overview" | SentinelOverviewTab>(
+    "overview",
+  );
 
   const maintenanceState = getMaintenanceState(settings, nowMs);
   const remainingCountdownSeconds =
@@ -288,7 +296,26 @@ export function OperatorOverviewConsole({
         description="Monitor platform capacity, enforce emergency kill-switches, and review operator governance activity without exposing plaintext files or keys."
       />
 
-      {settings.maintenanceMode && (
+      <SentinelSubNav
+        mode="tabs"
+        ariaLabel="Gateward Sentinel sections"
+        activeId={activeTab}
+        onSelect={(id) =>
+          setActiveTab(id as "overview" | SentinelOverviewTab)
+        }
+        items={[
+          { id: "overview", label: "Overview & Controls" },
+          { id: "health", label: "Health & Quotas" },
+          { id: "threats", label: "Threats & Containments" },
+          { id: "rules", label: "Weights & Rules" },
+        ]}
+      />
+
+      {activeTab !== "overview" ? (
+        <SentinelCommandPanels activeTab={activeTab} />
+      ) : (
+        <>
+          {settings.maintenanceMode && (
         <AlertBanner
           variant="warning"
           title="Maintenance mode is currently active"
@@ -738,6 +765,8 @@ export function OperatorOverviewConsole({
           await handleConfirmEnableMaintenance({ skipStepUpCheck: true });
         }}
       />
+        </>
+      )}
     </div>
   );
 }

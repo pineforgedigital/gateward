@@ -2,7 +2,7 @@ import {
   DEFAULT_BRAND_ACCENT_HEX,
   sanitizeBrandAccentHex,
 } from "@/lib/settings/branding";
-import type { EmailMessage } from "./mailer";
+import { sanitizeEmailSubject, type EmailMessage } from "./mailer";
 
 const DEFAULT_BRAND_ACCENT = DEFAULT_BRAND_ACCENT_HEX;
 
@@ -1062,6 +1062,108 @@ export function renderExpirySummaryNotificationEmail(
   return {
     to: params.to,
     subject: `Gateward — Reminder summary for ${params.targetKind} #${params.targetId.slice(0, 8)}`,
+    html,
+    text,
+  };
+}
+
+export interface SentinelAlertEmailParams {
+  readonly to: string;
+  readonly severity: string;
+  readonly ruleKey: string | null;
+  readonly summary: string;
+  readonly targetPrefix?: string | null;
+  readonly ipHashPrefix?: string | null;
+  readonly riskScore?: number | null;
+  readonly containmentAction?: string | null;
+  readonly expiresAt?: string | null;
+  readonly consoleUrl: string;
+}
+
+/**
+ * Renders a metadata-only Gateward Sentinel operator alert email (Crisp Light)
+ * with strictly masked prefixes and zero filenames, raw IPs, or `#fragment` keys.
+ */
+export function renderSentinelAlertEmail(
+  params: SentinelAlertEmailParams,
+): EmailMessage {
+  const safeUrl = assertSafeHttpUrl(params.consoleUrl);
+  const safeSeverity = escapeHtml(params.severity.toUpperCase());
+  const safeSummary = escapeHtml(params.summary);
+  const safeRule = params.ruleKey ? escapeHtml(params.ruleKey) : "system.watchdog";
+
+  const detailRows: string[] = [
+    `<li><strong>Severity:</strong> ${safeSeverity}</li>`,
+    `<li><strong>Rule / Watchdog:</strong> <code style="font-family:monospace;">${safeRule}</code></li>`,
+  ];
+  const textDetails: string[] = [
+    `Severity: ${params.severity.toUpperCase()}`,
+    `Rule / Watchdog: ${params.ruleKey ?? "system.watchdog"}`,
+  ];
+
+  if (typeof params.riskScore === "number") {
+    detailRows.push(`<li><strong>Risk score:</strong> ${params.riskScore}/100</li>`);
+    textDetails.push(`Risk score: ${params.riskScore}/100`);
+  }
+  if (params.targetPrefix) {
+    const safePrefix = escapeHtml(params.targetPrefix);
+    detailRows.push(
+      `<li><strong>Target prefix:</strong> <code style="font-family:monospace;">${safePrefix}</code></li>`,
+    );
+    textDetails.push(`Target prefix: ${params.targetPrefix}`);
+  }
+  if (params.ipHashPrefix) {
+    const safeIp = escapeHtml(params.ipHashPrefix);
+    detailRows.push(
+      `<li><strong>IP hash prefix:</strong> <code style="font-family:monospace;">${safeIp}</code></li>`,
+    );
+    textDetails.push(`IP hash prefix: ${params.ipHashPrefix}`);
+  }
+  if (params.containmentAction) {
+    const safeAction = escapeHtml(params.containmentAction);
+    detailRows.push(`<li><strong>Containment:</strong> ${safeAction}</li>`);
+    textDetails.push(`Containment: ${params.containmentAction}`);
+  }
+  if (params.expiresAt) {
+    const formattedExp = escapeHtml(formatExpiryUtc(params.expiresAt));
+    detailRows.push(`<li><strong>Expires:</strong> ${formattedExp}</li>`);
+    textDetails.push(`Expires: ${formatExpiryUtc(params.expiresAt)}`);
+  }
+
+  const html = wrapLightEmailLayout({
+    orgName: "Gateward Sentinel",
+    brandAccentHex: null,
+    eyebrow: `Sentinel alert · ${safeSeverity}`,
+    heading: "Platform security & health notice",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        ${safeSummary}
+      </p>
+      <ul style="margin:0 0 20px 0;padding-left:18px;font-size:13px;line-height:1.7;color:#475569;">
+        ${detailRows.join("\n")}
+      </ul>
+      ${renderPrimaryCtaButton({
+        href: safeUrl,
+        label: "Open Gateward Sentinel",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Metadata-only Sentinel alert. Plaintext user payloads, filenames, and #fragment keys are never inspected or included.",
+  });
+
+  const text = [
+    `Gateward Sentinel [${params.severity.toUpperCase()}]: ${params.summary}`,
+    "",
+    ...textDetails,
+    "",
+    `Open Gateward Sentinel: ${safeUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject(
+      `Gateward Sentinel [${params.severity.toUpperCase()}] — ${params.ruleKey ?? "Platform notice"}`,
+    ),
     html,
     text,
   };
