@@ -43,7 +43,9 @@ test.describe("Flow 6: Smart Client Intake Hints & Browser Auto-Rename (/app/dro
       .getByRole("button", { name: /Create file request link/i })
       .click();
 
-    await expect(page.getByText(dropboxTitle)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(dropboxTitle, { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
     const idLabel = page.getByText(/^ID: [0-9a-f-]{36}$/i).first();
     await expect(idLabel).toBeVisible();
     const dropboxId = (await idLabel.innerText()).replace(/^ID:\s*/i, "").trim();
