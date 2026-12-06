@@ -14,6 +14,7 @@ import {
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -55,8 +56,8 @@ type VerifyOutcome =
     }
   | { kind: "expired" }
   | { kind: "suspended" }
-  | { kind: "replayed"; attemptsRemaining: number }
-  | { kind: "invalid"; attemptsRemaining: number };
+  | { kind: "replayed"; userId: string; attemptsRemaining: number }
+  | { kind: "invalid"; userId: string; attemptsRemaining: number };
 
 export async function POST(request: Request): Promise<Response> {
   const clientIpHash = hashClientIp(request);
@@ -192,6 +193,7 @@ export async function POST(request: Request): Promise<Response> {
       );
       return {
         kind: "replayed",
+        userId: user.id,
         attemptsRemaining: Math.max(0, MFA_CHALLENGE_MAX_ATTEMPTS - nextAttempts),
       };
     }
@@ -244,6 +246,7 @@ export async function POST(request: Request): Promise<Response> {
     );
     return {
       kind: "invalid",
+      userId: user.id,
       attemptsRemaining: Math.max(0, MFA_CHALLENGE_MAX_ATTEMPTS - nextAttempts),
     };
   });
@@ -261,6 +264,18 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore({ error: "This account has been suspended." }, 403);
   }
   if (outcome.kind === "replayed") {
+    void emitSentinelSignal({
+      signalType: "auth.mfa_failed",
+      severity: "medium",
+      routeKey: "POST /api/auth/login/mfa",
+      statusCode: 401,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash: clientIpHash,
+      actor: { userId: outcome.userId },
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { outcome: "replayed" },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error:
@@ -271,6 +286,18 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
   if (outcome.kind === "invalid") {
+    void emitSentinelSignal({
+      signalType: "auth.mfa_failed",
+      severity: "medium",
+      routeKey: "POST /api/auth/login/mfa",
+      statusCode: 401,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash: clientIpHash,
+      actor: { userId: outcome.userId },
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { outcome: "invalid" },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error:

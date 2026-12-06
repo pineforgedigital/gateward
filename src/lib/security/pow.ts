@@ -7,6 +7,12 @@ import {
   type PowChallengeResponse,
   type PowPurpose,
 } from "@/lib/security/pow-shared";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  resolveSteppedUpPowDifficulty,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export {
@@ -344,17 +350,39 @@ export async function enforcePow(
     secret?: string;
   },
 ): Promise<Response | null> {
-  const minDifficulty =
+  const baseDifficulty =
     options?.difficultyBits !== undefined
       ? Math.max(0, Math.floor(options.difficultyBits))
       : resolvePowDifficultyBits();
-  if (minDifficulty === 0) {
+  if (baseDifficulty === 0) {
     return null;
   }
+
+  const ipHash = hashClientIp(request);
+  const stepUpHit =
+    options?.difficultyBits === undefined
+      ? await checkActiveSentinelContainment({
+          targetType: "ip_hash",
+          targetId: ipHash,
+          actions: ["pow_step_up"],
+        })
+      : null;
+  const minDifficulty = resolveSteppedUpPowDifficulty(baseDifficulty, stepUpHit);
 
   const challenge = request.headers.get(POW_CHALLENGE_HEADER);
   const nonce = request.headers.get(POW_NONCE_HEADER);
   if (!challenge || !nonce) {
+    void emitSentinelSignal({
+      signalType: "pow.failed",
+      severity: "low",
+      routeKey: `POW:${purpose}`,
+      statusCode: 403,
+      ruleKey: "network.pow_bypass_burst",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { purpose, code: "POW_REQUIRED" },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error: "Proof-of-Work verification is required.",
@@ -372,6 +400,17 @@ export async function enforcePow(
     secret: options?.secret,
   });
   if (!verified.ok) {
+    void emitSentinelSignal({
+      signalType: "pow.failed",
+      severity: "low",
+      routeKey: `POW:${purpose}`,
+      statusCode: 403,
+      ruleKey: "network.pow_bypass_burst",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { purpose, code: verified.code },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error: verified.error,
@@ -384,6 +423,17 @@ export async function enforcePow(
   const consumeFn = options?.consumeNonceFn ?? consumePowNonce;
   const fresh = await consumeFn(verified.challengeNonce, verified.expiresAt);
   if (!fresh) {
+    void emitSentinelSignal({
+      signalType: "pow.failed",
+      severity: "medium",
+      routeKey: `POW:${purpose}`,
+      statusCode: 403,
+      ruleKey: "network.pow_bypass_burst",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { purpose, code: "POW_REPLAYED" },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error: "Proof-of-Work challenge has already been redeemed.",

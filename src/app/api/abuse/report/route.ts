@@ -5,6 +5,7 @@ import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -68,6 +69,21 @@ export async function POST(request: Request): Promise<Response> {
       ipHash,
     ],
   );
+
+  void emitSentinelSignal({
+    signalType: "abuse.report_submitted",
+    severity: "medium",
+    routeKey: "POST /api/abuse/report",
+    statusCode: 202,
+    ruleKey: "abuse.report_cluster",
+    ipHash,
+    targetType: "resource",
+    targetId: parsed.data.target_id,
+    metadata: {
+      target_kind: parsed.data.target_kind,
+      category: parsed.data.category,
+    },
+  }).catch(() => undefined);
 
   return jsonNoStore(
     {

@@ -627,7 +627,7 @@ CREATE INDEX IF NOT EXISTS idx_background_jobs_pending
 CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_periodic_unique
   ON background_jobs(job_type)
   WHERE status IN ('pending', 'running', 'failed')
-    AND job_type IN ('reaper.sweep', 'webhooks.dispatch');
+    AND job_type IN ('reaper.sweep', 'webhooks.dispatch', 'sentinel.sweep');
 
 CREATE INDEX IF NOT EXISTS idx_background_jobs_completed_prune
   ON background_jobs(completed_at ASC)

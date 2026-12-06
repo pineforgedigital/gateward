@@ -9,6 +9,7 @@ export const JOB_LEASE_HEARTBEAT_MS = 90_000;
 export const PERIODIC_JOB_TYPES = [
   "reaper.sweep",
   "webhooks.dispatch",
+  "sentinel.sweep",
 ] as const;
 
 export type PeriodicJobType = (typeof PERIODIC_JOB_TYPES)[number];

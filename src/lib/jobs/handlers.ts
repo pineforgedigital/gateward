@@ -16,6 +16,7 @@ import {
   assertSafeWebhookTarget,
   sendPinnedHttpRequest,
 } from "@/lib/security/ssrf";
+import { runSentinelSweep } from "@/lib/sentinel/watchdogs";
 import {
   deleteRoomItemPrefixObjects,
   deleteRoomPrefixObjects,
@@ -32,6 +33,7 @@ import {
 export const SUPPORTED_JOB_TYPES = [
   "reaper.sweep",
   "webhooks.dispatch",
+  "sentinel.sweep",
   "email.send",
   "reminder.send",
 ] as const;
@@ -1642,6 +1644,9 @@ export async function dispatchBackgroundJobHandler(
       return;
     case "webhooks.dispatch":
       await runWebhookDispatchBatch();
+      return;
+    case "sentinel.sweep":
+      await runSentinelSweep();
       return;
     case "email.send":
       await runEmailSendJob(payload);

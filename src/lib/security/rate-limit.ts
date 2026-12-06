@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { withTransaction } from "@/lib/db";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  resolveTightenedRateLimit,
+} from "@/lib/sentinel/runtime";
 
 export interface RateLimitPolicy {
   readonly prefix: string;
@@ -197,14 +202,32 @@ export async function enforceIpRateLimit(
   policy: RateLimitPolicy,
 ): Promise<Response | null> {
   const ipHash = hashClientIp(request);
-  const decision = await checkRateLimit({
-    bucketKey: `${policy.prefix}:${ipHash}`,
-    maxRequests: policy.maxRequests,
-    windowSeconds: policy.windowSeconds,
+  const tightenHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: ipHash,
+    actions: ["rate_limit_tighten"],
   });
-  return decision.allowed
-    ? null
-    : rateLimitExceededResponse(decision.retryAfterSeconds);
+  const effectivePolicy = resolveTightenedRateLimit(policy, tightenHit);
+
+  const decision = await checkRateLimit({
+    bucketKey: `${effectivePolicy.prefix}:${ipHash}`,
+    maxRequests: effectivePolicy.maxRequests,
+    windowSeconds: effectivePolicy.windowSeconds,
+  });
+  if (!decision.allowed) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: `RL:${effectivePolicy.prefix}`,
+      statusCode: 429,
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { policy_prefix: effectivePolicy.prefix },
+    }).catch(() => undefined);
+    return rateLimitExceededResponse(decision.retryAfterSeconds);
+  }
+  return null;
 }
 
 /**
@@ -214,14 +237,33 @@ export async function enforceUserRateLimit(
   userId: string,
   policy: RateLimitPolicy,
 ): Promise<Response | null> {
-  const decision = await checkRateLimit({
-    bucketKey: `${policy.prefix}:${userId}`,
-    maxRequests: policy.maxRequests,
-    windowSeconds: policy.windowSeconds,
+  const tightenHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: userId,
+    actions: ["rate_limit_tighten"],
+    actor: { userId },
   });
-  return decision.allowed
-    ? null
-    : rateLimitExceededResponse(decision.retryAfterSeconds);
+  const effectivePolicy = resolveTightenedRateLimit(policy, tightenHit);
+
+  const decision = await checkRateLimit({
+    bucketKey: `${effectivePolicy.prefix}:${userId}`,
+    maxRequests: effectivePolicy.maxRequests,
+    windowSeconds: effectivePolicy.windowSeconds,
+  });
+  if (!decision.allowed) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: `RL:${effectivePolicy.prefix}`,
+      statusCode: 429,
+      actor: { userId },
+      targetType: "user",
+      targetId: userId,
+      metadata: { policy_prefix: effectivePolicy.prefix },
+    }).catch(() => undefined);
+    return rateLimitExceededResponse(decision.retryAfterSeconds);
+  }
+  return null;
 }
 
 /**

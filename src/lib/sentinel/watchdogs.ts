@@ -9,6 +9,10 @@ import {
   type SentinelAlertDispatchSummary,
 } from "@/lib/sentinel/alerts";
 import {
+  pruneOldSentinelTelemetry,
+  rollupSentinelBaselines,
+} from "@/lib/sentinel/baselines";
+import {
   enqueueSentinelAlert,
   expireElapsedContainments,
   withSentinelSweepLock,
@@ -508,6 +512,8 @@ export type SentinelSweepResult =
       readonly skippedDueToLock: true;
       readonly expiredContainments: 0;
       readonly alertsEnqueued: 0;
+      readonly baselines: null;
+      readonly pruned: null;
       readonly dispatch: null;
       readonly snapshot: null;
     }
@@ -515,25 +521,32 @@ export type SentinelSweepResult =
       readonly skippedDueToLock: false;
       readonly expiredContainments: number;
       readonly alertsEnqueued: number;
+      readonly baselines: { readonly cohortsUpdated: number; readonly usersUpdated: number };
+      readonly pruned: { readonly eventsPruned: number; readonly bucketsPruned: number };
       readonly dispatch: SentinelAlertDispatchSummary;
       readonly snapshot: SentinelHealthSnapshot;
     };
 
 /**
  * Concurrency-safe Sentinel sweep guarded by a PostgreSQL advisory lock:
- * expires elapsed containments, runs health/quota watchdogs, and dispatches
- * pending outbox alerts without racing on simultaneous invocations.
+ * expires elapsed containments, rolls up cohort/account baselines, prunes old
+ * telemetry, runs health/quota watchdogs, and dispatches pending outbox alerts
+ * without racing on simultaneous invocations.
  */
 export async function runSentinelSweep(
   env: Record<string, string | undefined> = process.env,
 ): Promise<SentinelSweepResult> {
   const locked = await withSentinelSweepLock(async () => {
     const expiredContainments = await expireElapsedContainments();
+    const baselines = await rollupSentinelBaselines(env);
+    const pruned = await pruneOldSentinelTelemetry();
     const { snapshot, alertsEnqueued } = await runSentinelWatchdogs(env);
     const dispatch = await dispatchPendingSentinelAlerts({ env });
     return {
       expiredContainments,
       alertsEnqueued,
+      baselines,
+      pruned,
       dispatch,
       snapshot,
     };
@@ -544,6 +557,8 @@ export async function runSentinelSweep(
       skippedDueToLock: true,
       expiredContainments: 0,
       alertsEnqueued: 0,
+      baselines: null,
+      pruned: null,
       dispatch: null,
       snapshot: null,
     };

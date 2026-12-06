@@ -19,6 +19,7 @@ import {
   enforceIpRateLimit,
   RATE_LIMITS,
 } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export const dynamic = "force-dynamic";
 interface LoginUserRow {
   id: string;
   email: string;
+  email_verified_at: Date | null;
   password_verifier_hash: string | null;
   public_key: Buffer;
   encrypted_private_key: Buffer;
@@ -82,6 +84,7 @@ export async function POST(request: Request): Promise<Response> {
     `SELECT
        id,
        email,
+       email_verified_at,
        password_verifier_hash,
        public_key,
        encrypted_private_key,
@@ -96,6 +99,24 @@ export async function POST(request: Request): Promise<Response> {
   const user = result.rows[0];
   if (!user || !user.password_verifier_hash) {
     await verifyDummyAuthVerifier(auth_verifier);
+    void emitSentinelSignal({
+      signalType: "auth.login_failed",
+      severity: "low",
+      routeKey: "POST /api/auth/login",
+      statusCode: 401,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      actor: user
+        ? {
+            userId: user.id,
+            email: user.email,
+            emailVerifiedAt: user.email_verified_at,
+          }
+        : undefined,
+      metadata: { status_code: 401 },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "Invalid email or password." }, 401);
   }
 
@@ -104,6 +125,22 @@ export async function POST(request: Request): Promise<Response> {
     auth_verifier,
   );
   if (!isValid) {
+    void emitSentinelSignal({
+      signalType: "auth.login_failed",
+      severity: "low",
+      routeKey: "POST /api/auth/login",
+      statusCode: 401,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      actor: {
+        userId: user.id,
+        email: user.email,
+        emailVerifiedAt: user.email_verified_at,
+      },
+      metadata: { status_code: 401 },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "Invalid email or password." }, 401);
   }
 

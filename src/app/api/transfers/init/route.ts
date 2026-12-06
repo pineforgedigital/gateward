@@ -18,8 +18,14 @@ import {
 } from "@/lib/orgs/policies";
 import { validateMatterAttachment } from "@/lib/matters/server";
 import { validateReminderConfig } from "@/lib/reminders";
-import { hashRecipientEmail } from "@/lib/security/ip-hash";
+import { hashClientIp, hashRecipientEmail } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { classifyAccountMaturityBand } from "@/lib/sentinel/baselines";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import {
   createPresignedPutUrls,
   getEnabledByosOrgId,
@@ -79,6 +85,22 @@ export async function POST(request: Request): Promise<Response> {
       : RATE_LIMITS.transferInit,
   );
   if (limited) return limited;
+
+  const clientIpHash = hashClientIp(request);
+  const actorCtx = {
+    userId: session.user.id,
+    email: session.user.email,
+    emailVerifiedAt: session.user.emailVerifiedAt,
+  };
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: session.user.id,
+    actions: ["link_creation_pause", "upload_cooldown"],
+    actor: actorCtx,
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   const parsed = initTransferSchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -214,6 +236,23 @@ export async function POST(request: Request): Promise<Response> {
     currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
   });
   if (violation) {
+    void emitSentinelSignal({
+      signalType: "quota.exceeded",
+      severity: "low",
+      routeKey: "POST /api/transfers/init",
+      statusCode: 403,
+      ruleKey: "quota.storage_burst",
+      actor: actorCtx,
+      orgId: targetOrgId,
+      ipHash: clientIpHash,
+      targetType: "user",
+      targetId: session.user.id,
+      planTier: session.user.planTier,
+      maturityBand: classifyAccountMaturityBand(
+        new Date(session.user.createdAt),
+      ),
+      metadata: { quota_code: violation.code },
+    }).catch(() => undefined);
     return planUpgradeRequiredResponse(violation);
   }
 
@@ -418,6 +457,29 @@ export async function POST(request: Request): Promise<Response> {
     total_size_bytes,
     storageOrgId,
   );
+
+  void emitSentinelSignal({
+    signalType: "transfer.created",
+    severity: "info",
+    routeKey: "POST /api/transfers/init",
+    statusCode: 201,
+    ruleKey: "transfer.velocity_spike",
+    actor: actorCtx,
+    orgId: targetOrgId,
+    ipHash: clientIpHash,
+    targetType: "user",
+    targetId: session.user.id,
+    byteCount: total_size_bytes,
+    planTier: session.user.planTier,
+    maturityBand: classifyAccountMaturityBand(
+      new Date(session.user.createdAt),
+    ),
+    metadata: {
+      chunk_count,
+      delivery_mode,
+      plan_tier: session.user.planTier,
+    },
+  }).catch(() => undefined);
 
   return jsonNoStore(
     {

@@ -5,6 +5,11 @@ import { insertAuditEvent } from "@/lib/db/audit";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
+import {
   createPresignedGetUrls,
   deleteTransferPrefixObjects,
 } from "@/lib/storage/s3";
@@ -110,6 +115,16 @@ export async function POST(
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.reveal);
   if (limited) return limited;
 
+  const ipHash = hashClientIp(request);
+  const guestThrottleHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: ipHash,
+    actions: ["guest_access_throttle"],
+  });
+  if (guestThrottleHit) {
+    return sentinelContainmentResponse(guestThrottleHit);
+  }
+
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return unavailableResponse();
@@ -132,7 +147,6 @@ export async function POST(
 
   const pinAuthVerifier = parsedBody.data.pin_auth_verifier;
   const otpCode = parsedBody.data.otp_code;
-  const ipHash = hashClientIp(request);
 
   // Pre-verify Argon2id PIN/OTP digests outside the row lock so heavy KDF bursts do not hold Postgres locks (L-8).
   const preCheckRes = await query<{
@@ -515,6 +529,17 @@ export async function POST(
   }
 
   if (outcome.kind === "invalid_otp") {
+    void emitSentinelSignal({
+      signalType: "transfer.otp_failed",
+      severity: "low",
+      routeKey: "POST /api/transfers/[id]/reveal",
+      statusCode: 401,
+      ruleKey: "transfer.pin_otp_probe",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { attempt_kind: "otp", error_code: outcome.errorCode },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error: outcome.errorCode,
@@ -525,6 +550,17 @@ export async function POST(
   }
 
   if (outcome.kind === "invalid_pin") {
+    void emitSentinelSignal({
+      signalType: "transfer.pin_failed",
+      severity: "low",
+      routeKey: "POST /api/transfers/[id]/reveal",
+      statusCode: 401,
+      ruleKey: "transfer.pin_otp_probe",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { attempt_kind: "pin" },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error: "INVALID_PIN",
@@ -535,6 +571,17 @@ export async function POST(
   }
 
   if (outcome.kind === "auto_burned") {
+    void emitSentinelSignal({
+      signalType: "transfer.pin_failed",
+      severity: "medium",
+      routeKey: "POST /api/transfers/[id]/reveal",
+      statusCode: 410,
+      ruleKey: "transfer.pin_otp_probe",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { attempt_kind: "pin_lockout" },
+    }).catch(() => undefined);
     try {
       await deleteTransferPrefixObjects(id, outcome.storageOrgId);
       await withTransaction(async (client) => {

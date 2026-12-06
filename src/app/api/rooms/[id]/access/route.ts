@@ -24,6 +24,11 @@ import {
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -156,6 +161,16 @@ export async function POST(
   }
 
   // Unauthenticated Guest Access Path: rate-limited + Web Crypto PoW + Knowledge-of-Key (+ optional PIN)
+  const guestIpHash = hashClientIp(request);
+  const guestThrottleHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: guestIpHash,
+    actions: ["guest_access_throttle"],
+  });
+  if (guestThrottleHit) {
+    return sentinelContainmentResponse(guestThrottleHit);
+  }
+
   const ipLimited = await enforceIpRateLimit(request, RATE_LIMITS.roomAccess);
   if (ipLimited) return ipLimited;
 
@@ -191,6 +206,17 @@ export async function POST(
   }
 
   if (!parsed.data.access_verifier) {
+    void emitSentinelSignal({
+      signalType: "transfer.pin_failed",
+      severity: "low",
+      routeKey: "POST /api/rooms/[id]/access",
+      statusCode: 401,
+      ruleKey: "transfer.pin_otp_probe",
+      ipHash: guestIpHash,
+      targetType: "ip_hash",
+      targetId: guestIpHash,
+      metadata: { attempt_kind: "room_verifier" },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "INVALID_ROOM_KEY" }, 401);
   }
   const keyOk = await verifyAuthVerifier(
@@ -198,6 +224,17 @@ export async function POST(
     parsed.data.access_verifier,
   );
   if (!keyOk) {
+    void emitSentinelSignal({
+      signalType: "transfer.pin_failed",
+      severity: "low",
+      routeKey: "POST /api/rooms/[id]/access",
+      statusCode: 401,
+      ruleKey: "transfer.pin_otp_probe",
+      ipHash: guestIpHash,
+      targetType: "ip_hash",
+      targetId: guestIpHash,
+      metadata: { attempt_kind: "room_verifier" },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "INVALID_ROOM_KEY" }, 401);
   }
 
@@ -253,11 +290,22 @@ export async function POST(
         return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
       }
       if (outcome.kind === "lockout") {
+        void emitSentinelSignal({
+          signalType: "transfer.pin_failed",
+          severity: "medium",
+          routeKey: "POST /api/rooms/[id]/access",
+          statusCode: 410,
+          ruleKey: "transfer.pin_otp_probe",
+          ipHash: guestIpHash,
+          targetType: "ip_hash",
+          targetId: guestIpHash,
+          metadata: { attempt_kind: "room_pin_lockout" },
+        }).catch(() => undefined);
         await burnAndPurgeRoom({
           roomId: room.id,
           actorUserId: null,
           reason: "pin_lockout",
-          ipHash: hashClientIp(request),
+          ipHash: guestIpHash,
         });
         return jsonNoStore(
           {
@@ -268,6 +316,17 @@ export async function POST(
         );
       }
 
+      void emitSentinelSignal({
+        signalType: "transfer.pin_failed",
+        severity: "low",
+        routeKey: "POST /api/rooms/[id]/access",
+        statusCode: 401,
+        ruleKey: "transfer.pin_otp_probe",
+        ipHash: guestIpHash,
+        targetType: "ip_hash",
+        targetId: guestIpHash,
+        metadata: { attempt_kind: "room_pin" },
+      }).catch(() => undefined);
       return jsonNoStore(
         {
           error: "INVALID_PIN",

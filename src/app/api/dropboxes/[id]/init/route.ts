@@ -11,6 +11,11 @@ import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -59,7 +64,8 @@ export async function POST(
   const { effective: settings, operator } =
     await getEffectiveSystemSettingsForRequest(request);
 
-  if (!operator.isVerifiedOperator && (await isIpHashBlocked(hashClientIp(request)))) {
+  const clientIpHash = hashClientIp(request);
+  if (!operator.isVerifiedOperator && (await isIpHashBlocked(clientIpHash))) {
     return jsonNoStore(
       {
         error: "Access from this network has been restricted.",
@@ -67,6 +73,17 @@ export async function POST(
       },
       403,
     );
+  }
+
+  if (!operator.isVerifiedOperator) {
+    const containmentHit = await checkActiveSentinelContainment({
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      actions: ["upload_cooldown", "guest_access_throttle"],
+    });
+    if (containmentHit) {
+      return sentinelContainmentResponse(containmentHit);
+    }
   }
 
   if (settings.guestUploadsPaused) {
@@ -325,6 +342,19 @@ export async function POST(
     });
   } catch (err) {
     if (err instanceof DropboxInitRejectionError) {
+      if (err.status === 413) {
+        void emitSentinelSignal({
+          signalType: "quota.exceeded",
+          severity: "low",
+          routeKey: "POST /api/dropboxes/[id]/init",
+          statusCode: 413,
+          ruleKey: "quota.storage_burst",
+          ipHash: clientIpHash,
+          targetType: "ip_hash",
+          targetId: clientIpHash,
+          metadata: { quota_code: "dropbox_size_limit" },
+        }).catch(() => undefined);
+      }
       return jsonNoStore(err.body, err.status);
     }
     throw err;

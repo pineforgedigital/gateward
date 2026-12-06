@@ -101,6 +101,12 @@ const WEBHOOKS_INTERVAL_MS = parseBoundedInt(
   2000,
   3_600_000,
 );
+const SENTINEL_INTERVAL_MS = parseBoundedInt(
+  process.env.WORKER_SENTINEL_INTERVAL_MS,
+  300_000,
+  30_000,
+  3_600_000,
+);
 const BATCH_LIMIT = parseBoundedInt(process.env.WORKER_BATCH_LIMIT, 20, 1, 100);
 
 async function runSingleTick(state) {
@@ -112,6 +118,10 @@ async function runSingleTick(state) {
   if (nowMs - state.lastWebhooksEnqueueMs >= WEBHOOKS_INTERVAL_MS) {
     await enqueuePeriodicJobIfAbsent("webhooks.dispatch");
     state.lastWebhooksEnqueueMs = nowMs;
+  }
+  if (nowMs - state.lastSentinelEnqueueMs >= SENTINEL_INTERVAL_MS) {
+    await enqueuePeriodicJobIfAbsent("sentinel.sweep");
+    state.lastSentinelEnqueueMs = nowMs;
   }
   return await processJobBatch({
     limit: BATCH_LIMIT,
@@ -126,6 +136,7 @@ async function main() {
     workerId,
     lastReaperEnqueueMs: 0,
     lastWebhooksEnqueueMs: 0,
+    lastSentinelEnqueueMs: 0,
   };
 
   if (onceMode) {
@@ -170,7 +181,7 @@ async function main() {
   process.on("SIGINT", () => requestShutdown("SIGINT"));
 
   process.stdout.write(
-    `[gateward-worker] started id=${workerId} poll=${POLL_INTERVAL_MS}ms reaper=${REAPER_INTERVAL_MS}ms webhooks=${WEBHOOKS_INTERVAL_MS}ms\n`,
+    `[gateward-worker] started id=${workerId} poll=${POLL_INTERVAL_MS}ms reaper=${REAPER_INTERVAL_MS}ms webhooks=${WEBHOOKS_INTERVAL_MS}ms sentinel=${SENTINEL_INTERVAL_MS}ms\n`,
   );
 
   while (!shuttingDown) {

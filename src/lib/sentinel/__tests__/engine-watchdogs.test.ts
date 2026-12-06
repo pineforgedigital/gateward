@@ -489,6 +489,8 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
       skippedDueToLock: true,
       expiredContainments: 0,
       alertsEnqueued: 0,
+      baselines: null,
+      pruned: null,
       dispatch: null,
       snapshot: null,
     });
