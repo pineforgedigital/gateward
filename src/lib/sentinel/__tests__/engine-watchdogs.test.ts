@@ -59,6 +59,10 @@ import { PATCH as sentinelRulesPatch } from "@/app/api/operator/sentinel/rules/r
 import { POST as sentinelSweepPost } from "@/app/api/operator/sentinel/sweep/route";
 import { POST as sentinelTriagePost } from "@/app/api/operator/sentinel/containments/[id]/triage/route";
 import { dispatchPendingSentinelAlerts } from "@/lib/sentinel/alerts";
+import {
+  getCachedSentinelRuleConfig,
+  invalidateSentinelRuleCache,
+} from "@/lib/sentinel/runtime";
 import { invalidateSentinelOperatorCache } from "@/lib/sentinel/operator-blindness";
 import {
   computeSentinelScore,
@@ -281,7 +285,9 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
     expect(mocks.queryMock).not.toHaveBeenCalled(); // no containment INSERT
 
     // Enforce mode halts new containment when circuit breaker cap is reached
-    mocks.queryMock.mockResolvedValueOnce({ rows: [{ count: 5 }] });
+    mocks.queryMock
+      .mockResolvedValueOnce({ rows: [] }) // no existing active containment
+      .mockResolvedValueOnce({ rows: [{ count: 5 }] });
     mocks.withTransactionMock.mockImplementation(
       async (fn: (c: { query: typeof shadowTxQuery }) => Promise<unknown>) => {
         const q = vi
@@ -325,6 +331,47 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
       env,
     );
     expect(cbRes.decision).toBe("circuit_breaker_open");
+
+    // Existing active containment for the same target & rule is reused idempotently without tripping circuit breaker
+    mocks.queryMock.mockReset();
+    mocks.queryMock.mockResolvedValueOnce({
+      rows: [
+        {
+          id: CONT_ID,
+          target_type: "ip_hash",
+          target_id: "h2",
+          action_type: "pow_step_up",
+          rule_key: "auth.credential_stuffing",
+          state: "active",
+          risk_score: 80,
+          reason_code: "THRESHOLD_BREACHED",
+          metadata_json: {},
+          starts_at: new Date(),
+          expires_at: new Date(Date.now() + 1_800_000),
+          lifted_at: null,
+          lifted_by_user_id: null,
+          lift_reason: null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ],
+    });
+    const reusedRes = await evaluateAndApplySentinelRule(
+      {
+        rule: makeRule({ mode: "enforce" }),
+        observedCount: 30,
+        correlatedSignalsCount: 2,
+        targetType: "ip_hash",
+        targetId: "h2",
+      },
+      env,
+    );
+    expect(reusedRes.decision).toBe("contained");
+    if (reusedRes.decision === "contained") {
+      expect(reusedRes.containment.id).toBe(CONT_ID);
+      expect(reusedRes.alertEnqueued).toBe(false);
+    }
+    expect(mocks.queryMock).toHaveBeenCalledTimes(1);
   });
 
   it("derives all 5 watchdog statuses accurately and suppresses email alerts when email is impaired", async () => {
@@ -581,6 +628,101 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
     );
     expect(elevatedRes.status).toBe(200);
     expect(mocks.insertGovernanceAuditEventMock).toHaveBeenCalledTimes(1);
+
+    // PATCH /api/operator/sentinel/rules invalidates the 15s runtime rule cache immediately
+    const dbEnv = {
+      DATABASE_URL: "postgres://test:test@localhost:5432/gateward",
+      OPERATOR_EMAILS: "ops@gateward.dev",
+    };
+    invalidateSentinelRuleCache();
+    mocks.queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            rule_key: "auth.credential_stuffing",
+            display_name: "Credential stuffing burst",
+            description: "Elevated failed logins.",
+            domain: "auth",
+            mode: "shadow",
+            weight: 35,
+            window_minutes: 15,
+            threshold_count: 12,
+            containment_action: "pow_step_up",
+            containment_ttl_minutes: 30,
+            cooldown_minutes: 60,
+            updated_by_user_id: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            rule_key: "auth.credential_stuffing",
+            display_name: "Credential stuffing burst",
+            description: "Elevated failed logins.",
+            domain: "auth",
+            mode: "off",
+            weight: 35,
+            window_minutes: 15,
+            threshold_count: 12,
+            containment_action: "pow_step_up",
+            containment_ttl_minutes: 30,
+            cooldown_minutes: 60,
+            updated_by_user_id: OP_ID,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            rule_key: "auth.credential_stuffing",
+            display_name: "Credential stuffing burst",
+            description: "Elevated failed logins.",
+            domain: "auth",
+            mode: "off",
+            weight: 35,
+            window_minutes: 15,
+            threshold_count: 12,
+            containment_action: "pow_step_up",
+            containment_ttl_minutes: 30,
+            cooldown_minutes: 60,
+            updated_by_user_id: OP_ID,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      });
+    mocks.withTransactionMock.mockImplementationOnce(
+      async (fn: (c: unknown) => Promise<unknown>) => fn({}),
+    );
+
+    const primed = await getCachedSentinelRuleConfig(
+      "auth.credential_stuffing",
+      dbEnv,
+    );
+    expect(primed?.mode).toBe("shadow");
+
+    const disableRes = await sentinelRulesPatch(
+      new Request("https://gateward.dev/api/operator/sentinel/rules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ruleKey: "auth.credential_stuffing",
+          mode: "off",
+        }),
+      }),
+    );
+    expect(disableRes.status).toBe(200);
+
+    const refreshed = await getCachedSentinelRuleConfig(
+      "auth.credential_stuffing",
+      dbEnv,
+    );
+    expect(refreshed?.mode).toBe("off");
 
     // Triage containment lifts active containment and writes governance audit event
     mocks.queryMock

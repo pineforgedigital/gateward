@@ -12,15 +12,16 @@ import {
   recordSentinelTelemetry,
 } from "@/lib/sentinel/repository";
 import { evaluateAndApplySentinelRule } from "@/lib/sentinel/scoring";
-import type {
-  SentinelBucketScopeType,
-  SentinelContainment,
-  SentinelContainmentAction,
-  SentinelContainmentTargetType,
-  SentinelMaturityBand,
-  SentinelRuleConfig,
-  SentinelSeverity,
-  SentinelSignalType,
+import {
+  computeBucketStart,
+  type SentinelBucketScopeType,
+  type SentinelContainment,
+  type SentinelContainmentAction,
+  type SentinelContainmentTargetType,
+  type SentinelMaturityBand,
+  type SentinelRuleConfig,
+  type SentinelSeverity,
+  type SentinelSignalType,
 } from "@/lib/sentinel/types";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -129,6 +130,7 @@ export async function emitSentinelSignal(
         ? ([5, 15, 60, rule.windowMinutes] as const)
         : ([5, 15, 60] as const);
 
+    const occurredAt = new Date();
     const rec = await recordSentinelTelemetry(
       {
         signalType: params.signalType,
@@ -142,6 +144,7 @@ export async function emitSentinelSignal(
         byteCount: params.byteCount ?? 0,
         metadata: params.metadata,
         bucketWindows,
+        occurredAt,
       },
       env,
     );
@@ -172,8 +175,9 @@ export async function emitSentinelSignal(
     const bucketScopeKey =
       effectiveTargetType === "resource" ? "platform" : effectiveTargetId;
 
-    const sinceIso = new Date(
-      Date.now() - rule.windowMinutes * 60_000,
+    const sinceIso = computeBucketStart(
+      occurredAt,
+      rule.windowMinutes,
     ).toISOString();
 
     const summary = await readBucketSummary({

@@ -7,6 +7,7 @@ import {
   countActiveGlobalContainments,
   createTimeBoxedContainment,
   enqueueSentinelAlert,
+  getActiveContainmentsForTarget,
 } from "@/lib/sentinel/repository";
 import type {
   SentinelBaseline,
@@ -230,6 +231,28 @@ export async function evaluateAndApplySentinelRule(
       decision: "shadow_alert",
       breakdown,
       alertEnqueued: alertRes.enqueued,
+    };
+  }
+
+  const existingActive = await getActiveContainmentsForTarget(
+    {
+      targetType: params.targetType,
+      targetId: params.targetId,
+      actor: params.actor,
+    },
+    env,
+  );
+  const existingMatch = existingActive.find(
+    (item) =>
+      item.actionType === params.rule.containmentAction &&
+      item.ruleKey === params.rule.ruleKey,
+  );
+  if (existingMatch) {
+    return {
+      decision: "contained",
+      breakdown,
+      containment: existingMatch,
+      alertEnqueued: false,
     };
   }
 

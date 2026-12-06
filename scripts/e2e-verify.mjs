@@ -658,6 +658,79 @@ async function waitForMailpitMessage(toEmail, subjectSubstring) {
   );
 }
 
+function extractSixDigitOtp(message) {
+  const haystack = `${message.Subject ?? ""}\n${message.Text ?? ""}\n${message.HTML ?? ""}`;
+  const match = /\b(\d{6})\b/.exec(haystack);
+  if (!match?.[1]) {
+    throw new Error("Could not find a 6-digit verification code in Mailpit email.");
+  }
+  return match[1];
+}
+
+async function signUpWithOtp(jar, bundle, options = {}) {
+  const firstName = options.firstName ?? "Jordan";
+  const lastName = options.lastName ?? "Taylor";
+  const ip = options.ip ?? jar.forwardedIp;
+
+  const otpReqRes = await jar.req("/api/auth/signup/otp/request", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(await solvePowHeaders("auth_signup", ip)),
+    },
+    body: JSON.stringify({
+      first_name: firstName,
+      last_name: lastName,
+      email: bundle.email,
+    }),
+  });
+  assert.equal(
+    otpReqRes.status,
+    200,
+    `OTP request failed for ${bundle.email}: ${otpReqRes.text}`,
+  );
+
+  const otpMail = await waitForMailpitMessage(
+    bundle.email,
+    "Verify your Gateward email",
+  );
+  const otpCode = extractSixDigitOtp(otpMail);
+
+  const otpVerifyRes = await jar.req("/api/auth/signup/otp/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: bundle.email,
+      otp_code: otpCode,
+    }),
+  });
+  assert.equal(
+    otpVerifyRes.status,
+    200,
+    `OTP verify failed for ${bundle.email}: ${otpVerifyRes.text}`,
+  );
+
+  return jar.req("/api/auth/signup", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(await solvePowHeaders("auth_signup", ip)),
+    },
+    body: JSON.stringify({
+      email: bundle.email,
+      signup_verification_token: otpVerifyRes.json.signup_verification_token,
+      auth_verifier: b64uEncode(bundle.authVerifier),
+      kdf_salt: b64uEncode(bundle.kdfSalt),
+      public_key: b64uEncode(bundle.publicKey),
+      encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
+      recovery_encrypted_private_key: b64uEncode(
+        bundle.recoveryEncryptedPrivateKey,
+      ),
+      tos_accepted: true,
+    }),
+  });
+}
+
 async function main() {
   const serverStderr = [];
   const server = spawn(
@@ -756,24 +829,7 @@ async function main() {
       [alice, aliceBundle],
       [bob, bobBundle],
     ]) {
-      const sRes = await jar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: bundle.email,
-          auth_verifier: b64uEncode(bundle.authVerifier),
-          kdf_salt: b64uEncode(bundle.kdfSalt),
-          public_key: b64uEncode(bundle.publicKey),
-          encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            bundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const sRes = await signUpWithOtp(jar, bundle);
       assert.equal(sRes.status, 201, `Signup failed: ${sRes.text}`);
       bundle.id = sRes.json.user.id;
       createdUserIds.push(bundle.id);
@@ -4184,24 +4240,7 @@ async function main() {
     const m9Password = "M9Workflow$ecret2026!";
     const m9SenderBundle = await createAccountBundle(m9SenderEmail, m9Password);
     const m9SenderJar = new ClientJar("198.51.100.181");
-    const m9SignupRes = await m9SenderJar.req("/api/auth/signup", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(await solvePowHeaders("auth_signup", m9SenderJar.forwardedIp)),
-      },
-      body: JSON.stringify({
-        email: m9SenderBundle.email,
-        kdf_salt: b64uEncode(m9SenderBundle.kdfSalt),
-        auth_verifier: b64uEncode(m9SenderBundle.authVerifier),
-        public_key: b64uEncode(m9SenderBundle.publicKey),
-        encrypted_private_key: b64uEncode(m9SenderBundle.encryptedPrivateKey),
-        recovery_encrypted_private_key: b64uEncode(
-          m9SenderBundle.recoveryEncryptedPrivateKey,
-        ),
-        tos_accepted: true,
-      }),
-    });
+    const m9SignupRes = await signUpWithOtp(m9SenderJar, m9SenderBundle);
     assert.equal(m9SignupRes.status, 201);
     m9SenderBundle.id = m9SignupRes.json.user.id;
     createdUserIds.push(m9SenderBundle.id);
@@ -4875,24 +4914,7 @@ async function main() {
         const password = `M10Capstone$${label}2026!`;
         const bundle = await createAccountBundle(email, password);
         const jar = new ClientJar(ip);
-        const res = await jar.req("/api/auth/signup", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
-          },
-          body: JSON.stringify({
-            email: bundle.email,
-            kdf_salt: b64uEncode(bundle.kdfSalt),
-            auth_verifier: b64uEncode(bundle.authVerifier),
-            public_key: b64uEncode(bundle.publicKey),
-            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
-            recovery_encrypted_private_key: b64uEncode(
-              bundle.recoveryEncryptedPrivateKey,
-            ),
-            tos_accepted: true,
-          }),
-        });
+        const res = await signUpWithOtp(jar, bundle);
         assert.equal(res.status, 201, `M10 signup failed: ${res.text}`);
         bundle.id = res.json.user.id;
         createdUserIds.push(bundle.id);
@@ -5704,24 +5726,7 @@ async function main() {
       const m11Pass = "M11Infra$ecret2026!";
       const m11Bundle = await createAccountBundle(m11Email, m11Pass);
       const m11Jar = new ClientJar("198.51.100.220");
-      const m11SignupRes = await m11Jar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", m11Jar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: m11Bundle.email,
-          kdf_salt: b64uEncode(m11Bundle.kdfSalt),
-          auth_verifier: b64uEncode(m11Bundle.authVerifier),
-          public_key: b64uEncode(m11Bundle.publicKey),
-          encrypted_private_key: b64uEncode(m11Bundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m11Bundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const m11SignupRes = await signUpWithOtp(m11Jar, m11Bundle);
       assert.equal(m11SignupRes.status, 201);
       m11Bundle.id = m11SignupRes.json.user.id;
       createdUserIds.push(m11Bundle.id);
@@ -6338,24 +6343,7 @@ async function main() {
       const cacheUserEmail = `m115-cache-${Date.now()}@example.com`;
       const cacheUserBundle = await createAccountBundle(cacheUserEmail, "Cache$ecret2026!");
       const cacheJar = new ClientJar("198.51.100.234");
-      const cacheSignup = await cacheJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", cacheJar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: cacheUserBundle.email,
-          kdf_salt: b64uEncode(cacheUserBundle.kdfSalt),
-          auth_verifier: b64uEncode(cacheUserBundle.authVerifier),
-          public_key: b64uEncode(cacheUserBundle.publicKey),
-          encrypted_private_key: b64uEncode(cacheUserBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            cacheUserBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const cacheSignup = await signUpWithOtp(cacheJar, cacheUserBundle);
       assert.equal(cacheSignup.status, 201);
       cacheUserBundle.id = cacheSignup.json.user.id;
       createdUserIds.push(cacheUserBundle.id);
@@ -6511,24 +6499,7 @@ async function main() {
         const password = `M118Room$${tag}2026!`;
         const bundle = await createAccountBundle(email, password);
         const jar = new ClientJar(ip);
-        const sRes = await jar.req("/api/auth/signup", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
-          },
-          body: JSON.stringify({
-            email: bundle.email,
-            kdf_salt: b64uEncode(bundle.kdfSalt),
-            auth_verifier: b64uEncode(bundle.authVerifier),
-            public_key: b64uEncode(bundle.publicKey),
-            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
-            recovery_encrypted_private_key: b64uEncode(
-              bundle.recoveryEncryptedPrivateKey,
-            ),
-            tos_accepted: true,
-          }),
-        });
+        const sRes = await signUpWithOtp(jar, bundle);
         assert.equal(sRes.status, 201);
         bundle.id = sRes.json.user.id;
         createdUserIds.push(bundle.id);
@@ -7275,24 +7246,7 @@ async function main() {
         const password = `M135Init$${tag}2026!`;
         const bundle = await createAccountBundle(email, password);
         const jar = new ClientJar(ip);
-        const sRes = await jar.req("/api/auth/signup", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(await solvePowHeaders("auth_signup", jar.forwardedIp)),
-          },
-          body: JSON.stringify({
-            email: bundle.email,
-            kdf_salt: b64uEncode(bundle.kdfSalt),
-            auth_verifier: b64uEncode(bundle.authVerifier),
-            public_key: b64uEncode(bundle.publicKey),
-            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
-            recovery_encrypted_private_key: b64uEncode(
-              bundle.recoveryEncryptedPrivateKey,
-            ),
-            tos_accepted: true,
-          }),
-        });
+        const sRes = await signUpWithOtp(jar, bundle);
         assert.equal(sRes.status, 201);
         bundle.id = sRes.json.user.id;
         createdUserIds.push(bundle.id);
@@ -7814,24 +7768,7 @@ async function main() {
         const password = `M14Pass!2026#${roleLabel}`;
         const email = `e2e-m14-${roleLabel}-${m14Suffix}@example.com`;
         const bundle = await createAccountBundle(email, password);
-        const sRes = await jar.req("/api/auth/signup", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(await solvePowHeaders("auth_signup", ip)),
-          },
-          body: JSON.stringify({
-            email: bundle.email,
-            kdf_salt: b64uEncode(bundle.kdfSalt),
-            auth_verifier: b64uEncode(bundle.authVerifier),
-            public_key: b64uEncode(bundle.publicKey),
-            encrypted_private_key: b64uEncode(bundle.encryptedPrivateKey),
-            recovery_encrypted_private_key: b64uEncode(
-              bundle.recoveryEncryptedPrivateKey,
-            ),
-            tos_accepted: true,
-          }),
-        });
+        const sRes = await signUpWithOtp(jar, bundle, { ip });
         assert.equal(sRes.status, 201);
         bundle.id = sRes.json.user.id;
         createdUserIds.push(bundle.id);
@@ -8297,23 +8234,8 @@ async function main() {
       const m15Pass = "M15Pass!2026#Firm";
       const m15Email = `e2e-m15-owner-${m15Suffix}@example.com`;
       const m15Bundle = await createAccountBundle(m15Email, m15Pass);
-      const m15SignupRes = await m15Jar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.250")),
-        },
-        body: JSON.stringify({
-          email: m15Bundle.email,
-          kdf_salt: b64uEncode(m15Bundle.kdfSalt),
-          auth_verifier: b64uEncode(m15Bundle.authVerifier),
-          public_key: b64uEncode(m15Bundle.publicKey),
-          encrypted_private_key: b64uEncode(m15Bundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m15Bundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m15SignupRes = await signUpWithOtp(m15Jar, m15Bundle, {
+        ip: "198.51.100.250",
       });
       assert.equal(m15SignupRes.status, 201);
       m15Bundle.id = m15SignupRes.json.user.id;
@@ -8822,23 +8744,8 @@ async function main() {
         `e2e-m16-free-${m16Suffix}@example.com`,
         "M16FreePass!2026#",
       );
-      const m16FreeSignup = await m16FreeJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.251")),
-        },
-        body: JSON.stringify({
-          email: m16FreeBundle.email,
-          kdf_salt: b64uEncode(m16FreeBundle.kdfSalt),
-          auth_verifier: b64uEncode(m16FreeBundle.authVerifier),
-          public_key: b64uEncode(m16FreeBundle.publicKey),
-          encrypted_private_key: b64uEncode(m16FreeBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m16FreeBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m16FreeSignup = await signUpWithOtp(m16FreeJar, m16FreeBundle, {
+        ip: "198.51.100.251",
       });
       assert.equal(m16FreeSignup.status, 201);
       m16FreeBundle.id = m16FreeSignup.json.user.id;
@@ -8864,23 +8771,8 @@ async function main() {
         `e2e-m16-team-${m16Suffix}@example.com`,
         m16TeamPass,
       );
-      const m16TeamSignup = await m16TeamJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.252")),
-        },
-        body: JSON.stringify({
-          email: m16TeamBundle.email,
-          kdf_salt: b64uEncode(m16TeamBundle.kdfSalt),
-          auth_verifier: b64uEncode(m16TeamBundle.authVerifier),
-          public_key: b64uEncode(m16TeamBundle.publicKey),
-          encrypted_private_key: b64uEncode(m16TeamBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m16TeamBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m16TeamSignup = await signUpWithOtp(m16TeamJar, m16TeamBundle, {
+        ip: "198.51.100.252",
       });
       assert.equal(m16TeamSignup.status, 201);
       m16TeamBundle.id = m16TeamSignup.json.user.id;
@@ -9258,23 +9150,8 @@ async function main() {
         `e2e-m17-owner-${m17Suffix}@example.com`,
         "M17OwnerPass!2026#",
       );
-      const m17SignupRes = await m17OwnerJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.254")),
-        },
-        body: JSON.stringify({
-          email: m17OwnerBundle.email,
-          kdf_salt: b64uEncode(m17OwnerBundle.kdfSalt),
-          auth_verifier: b64uEncode(m17OwnerBundle.authVerifier),
-          public_key: b64uEncode(m17OwnerBundle.publicKey),
-          encrypted_private_key: b64uEncode(m17OwnerBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m17OwnerBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m17SignupRes = await signUpWithOtp(m17OwnerJar, m17OwnerBundle, {
+        ip: "198.51.100.254",
       });
       assert.equal(m17SignupRes.status, 201);
       m17OwnerBundle.id = m17SignupRes.json.user.id;
@@ -9577,23 +9454,8 @@ async function main() {
         `e2e-m18-owner-${m18Suffix}@example.com`,
         "M18OwnerPass!2026#",
       );
-      const m18SignupRes = await m18OwnerJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.252")),
-        },
-        body: JSON.stringify({
-          email: m18OwnerBundle.email,
-          kdf_salt: b64uEncode(m18OwnerBundle.kdfSalt),
-          auth_verifier: b64uEncode(m18OwnerBundle.authVerifier),
-          public_key: b64uEncode(m18OwnerBundle.publicKey),
-          encrypted_private_key: b64uEncode(m18OwnerBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m18OwnerBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m18SignupRes = await signUpWithOtp(m18OwnerJar, m18OwnerBundle, {
+        ip: "198.51.100.252",
       });
       assert.equal(m18SignupRes.status, 201);
       m18OwnerBundle.id = m18SignupRes.json.user.id;
@@ -9871,23 +9733,8 @@ async function main() {
         `e2e-m19-owner-${m19Suffix}@example.com`,
         "M19OwnerPass!2026#",
       );
-      const m19SignupRes = await m19OwnerJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.251")),
-        },
-        body: JSON.stringify({
-          email: m19OwnerBundle.email,
-          kdf_salt: b64uEncode(m19OwnerBundle.kdfSalt),
-          auth_verifier: b64uEncode(m19OwnerBundle.authVerifier),
-          public_key: b64uEncode(m19OwnerBundle.publicKey),
-          encrypted_private_key: b64uEncode(m19OwnerBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m19OwnerBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m19SignupRes = await signUpWithOtp(m19OwnerJar, m19OwnerBundle, {
+        ip: "198.51.100.251",
       });
       assert.equal(m19SignupRes.status, 201);
       m19OwnerBundle.id = m19SignupRes.json.user.id;
@@ -10248,23 +10095,8 @@ async function main() {
         `e2e-m22-owner-${m22Suffix}@example.com`,
         "M22OwnerPass!2026#",
       );
-      const m22SignupRes = await m22OwnerJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.249")),
-        },
-        body: JSON.stringify({
-          email: m22OwnerBundle.email,
-          kdf_salt: b64uEncode(m22OwnerBundle.kdfSalt),
-          auth_verifier: b64uEncode(m22OwnerBundle.authVerifier),
-          public_key: b64uEncode(m22OwnerBundle.publicKey),
-          encrypted_private_key: b64uEncode(m22OwnerBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m22OwnerBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const m22SignupRes = await signUpWithOtp(m22OwnerJar, m22OwnerBundle, {
+        ip: "198.51.100.249",
       });
       assert.equal(m22SignupRes.status, 201);
       m22OwnerBundle.id = m22SignupRes.json.user.id;
@@ -10692,24 +10524,7 @@ async function main() {
       const m23Password = "M23Hardened!2026#";
       const m23Bundle = await createAccountBundle(m23Email, m23Password);
       const m23Jar = new ClientJar("198.51.100.231");
-      const m23Signup = await m23Jar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", m23Jar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: m23Bundle.email,
-          kdf_salt: b64uEncode(m23Bundle.kdfSalt),
-          auth_verifier: b64uEncode(m23Bundle.authVerifier),
-          public_key: b64uEncode(m23Bundle.publicKey),
-          encrypted_private_key: b64uEncode(m23Bundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m23Bundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const m23Signup = await signUpWithOtp(m23Jar, m23Bundle);
       assert.equal(m23Signup.status, 201);
       m23Bundle.id = m23Signup.json.user.id;
       createdUserIds.push(m23Bundle.id);
@@ -11033,24 +10848,7 @@ async function main() {
       const m25Email = `m25a-dev-${Date.now()}@example.com`;
       const m25Bundle = await createAccountBundle(m25Email, "M25aDevPass!2026#");
       const m25Jar = new ClientJar("198.51.100.251");
-      const m25Signup = await m25Jar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", m25Jar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: m25Bundle.email,
-          kdf_salt: b64uEncode(m25Bundle.kdfSalt),
-          auth_verifier: b64uEncode(m25Bundle.authVerifier),
-          public_key: b64uEncode(m25Bundle.publicKey),
-          encrypted_private_key: b64uEncode(m25Bundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m25Bundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const m25Signup = await signUpWithOtp(m25Jar, m25Bundle);
       assert.equal(m25Signup.status, 201);
       m25Bundle.id = m25Signup.json.user.id;
       createdUserIds.push(m25Bundle.id);
@@ -11204,24 +11002,7 @@ async function main() {
       const m26UserBundle = await createAccountBundle(m26UserEmail, "M26User!2026#");
       const m26UserJar = new ClientJar("198.51.100.252");
 
-      const uSignup = await m26UserJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", m26UserJar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: m26UserBundle.email,
-          kdf_salt: b64uEncode(m26UserBundle.kdfSalt),
-          auth_verifier: b64uEncode(m26UserBundle.authVerifier),
-          public_key: b64uEncode(m26UserBundle.publicKey),
-          encrypted_private_key: b64uEncode(m26UserBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            m26UserBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const uSignup = await signUpWithOtp(m26UserJar, m26UserBundle);
       assert.equal(uSignup.status, 201);
       createdUserIds.push(uSignup.json.user.id);
 
@@ -11446,29 +11227,16 @@ async function main() {
         "M26Operator!2026#",
       );
       const opJar = new ClientJar("198.51.100.255");
-      const opSignup = await opJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", opJar.forwardedIp)),
-        },
-        body: JSON.stringify({
-          email: opBundle.email,
-          kdf_salt: b64uEncode(opBundle.kdfSalt),
-          auth_verifier: b64uEncode(opBundle.authVerifier),
-          public_key: b64uEncode(opBundle.publicKey),
-          encrypted_private_key: b64uEncode(opBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            opBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
-      });
+      const opSignup = await signUpWithOtp(opJar, opBundle);
       assert.equal(opSignup.status, 201);
       const opUserId = opSignup.json.user.id;
       createdUserIds.push(opUserId);
 
       // Unverified operator (email_verified_at IS NULL) must still get 404
+      await pool.query(
+        `UPDATE users SET email_verified_at = NULL WHERE id = $1`,
+        [opUserId],
+      );
       assert.equal((await opJar.req("/api/operator/overview")).status, 404);
       assert.equal((await opJar.req("/app/operator")).status, 404);
 
@@ -11517,6 +11285,34 @@ async function main() {
       assert.equal(opOv.status, 200);
       assert.ok(opOv.json.overview.counts.open_reports >= 2);
       assert.equal((await opJar.req("/app/operator")).status, 200);
+
+      // Sentinel API stealth, live telemetry overview, sweep & rule step-up checks
+      assert.equal(
+        (await m26UserJar.req("/api/operator/sentinel/overview")).status,
+        404,
+      );
+      const sentinelOv = await opJar.req("/api/operator/sentinel/overview");
+      assert.equal(sentinelOv.status, 200);
+      assert.equal(sentinelOv.json.ok, true);
+      assert.equal(sentinelOv.json.health.checks.length, 5);
+      assert.ok(sentinelOv.json.rules.length >= 7);
+
+      const sentinelSweep = await opJar.req("/api/operator/sentinel/sweep", {
+        method: "POST",
+      });
+      assert.equal(sentinelSweep.status, 200);
+      assert.equal(sentinelSweep.json.ok, true);
+
+      const sentinelStepUpRule = await opJar.req("/api/operator/sentinel/rules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ruleKey: "auth.credential_stuffing",
+          mode: "enforce",
+        }),
+      });
+      assert.equal(sentinelStepUpRule.status, 403);
+      assert.equal(sentinelStepUpRule.json.code, "STEP_UP_REQUIRED");
 
       // Confirm #fragment secret was stripped from stored report
       const opReports = await opJar.req("/api/operator/reports?status=open");
@@ -11715,45 +11511,15 @@ async function main() {
         createAccountBundle(secMemberEmail, "SecMemberPass!2026#"),
       ]);
 
-      const secOwnerSignup = await secOwnerJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", secIpA)),
-        },
-        body: JSON.stringify({
-          email: secOwnerBundle.email,
-          kdf_salt: b64uEncode(secOwnerBundle.kdfSalt),
-          auth_verifier: b64uEncode(secOwnerBundle.authVerifier),
-          public_key: b64uEncode(secOwnerBundle.publicKey),
-          encrypted_private_key: b64uEncode(secOwnerBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            secOwnerBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const secOwnerSignup = await signUpWithOtp(secOwnerJar, secOwnerBundle, {
+        ip: secIpA,
       });
       assert.equal(secOwnerSignup.status, 201);
       const secOwnerId = secOwnerSignup.json.user.id;
       createdUserIds.push(secOwnerId);
 
-      const secMemberSignup = await secMemberJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", secIpB)),
-        },
-        body: JSON.stringify({
-          email: secMemberBundle.email,
-          kdf_salt: b64uEncode(secMemberBundle.kdfSalt),
-          auth_verifier: b64uEncode(secMemberBundle.authVerifier),
-          public_key: b64uEncode(secMemberBundle.publicKey),
-          encrypted_private_key: b64uEncode(secMemberBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            secMemberBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const secMemberSignup = await signUpWithOtp(secMemberJar, secMemberBundle, {
+        ip: secIpB,
       });
       assert.equal(secMemberSignup.status, 201);
       const secMemberId = secMemberSignup.json.user.id;
@@ -12046,7 +11812,7 @@ async function main() {
             "idx_governance_audit_event_type_seq",
             "idx_webhook_deliveries_prune",
             "idx_billing_webhook_events_processed",
-            "idx_operator_sandbox_expires",
+            "idx_operator_sandbox_sessions_expires",
           ],
         ],
       );
@@ -12066,23 +11832,8 @@ async function main() {
         createAccountBundle(h8MemberEmail, "H8MemberPass!2026#"),
       ]);
 
-      const h8OwnerSignup = await h8OwnerJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.244")),
-        },
-        body: JSON.stringify({
-          email: h8OwnerBundle.email,
-          kdf_salt: b64uEncode(h8OwnerBundle.kdfSalt),
-          auth_verifier: b64uEncode(h8OwnerBundle.authVerifier),
-          public_key: b64uEncode(h8OwnerBundle.publicKey),
-          encrypted_private_key: b64uEncode(h8OwnerBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            h8OwnerBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const h8OwnerSignup = await signUpWithOtp(h8OwnerJar, h8OwnerBundle, {
+        ip: "198.51.100.244",
       });
       assert.equal(h8OwnerSignup.status, 201);
       const h8OwnerId = h8OwnerSignup.json.user.id;
@@ -12096,23 +11847,8 @@ async function main() {
       assert.ok(termsRow.rows[0]?.terms_accepted_at);
       assert.equal(termsRow.rows[0]?.terms_version, "2026-12-02");
 
-      const h8MemberSignup = await h8MemberJar.req("/api/auth/signup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(await solvePowHeaders("auth_signup", "198.51.100.245")),
-        },
-        body: JSON.stringify({
-          email: h8MemberBundle.email,
-          kdf_salt: b64uEncode(h8MemberBundle.kdfSalt),
-          auth_verifier: b64uEncode(h8MemberBundle.authVerifier),
-          public_key: b64uEncode(h8MemberBundle.publicKey),
-          encrypted_private_key: b64uEncode(h8MemberBundle.encryptedPrivateKey),
-          recovery_encrypted_private_key: b64uEncode(
-            h8MemberBundle.recoveryEncryptedPrivateKey,
-          ),
-          tos_accepted: true,
-        }),
+      const h8MemberSignup = await signUpWithOtp(h8MemberJar, h8MemberBundle, {
+        ip: "198.51.100.245",
       });
       assert.equal(h8MemberSignup.status, 201);
       const h8MemberId = h8MemberSignup.json.user.id;

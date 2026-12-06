@@ -1,5 +1,15 @@
-import { isValidPowPurpose, issuePowChallenge } from "@/lib/security/pow";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import {
+  isValidPowPurpose,
+  issuePowChallenge,
+  resolvePowDifficultyBits,
+} from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  resolveSteppedUpPowDifficulty,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +27,22 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const issued = await issuePowChallenge(purpose);
+  const baseDifficulty = resolvePowDifficultyBits();
+  let effectiveDifficulty = baseDifficulty;
+  if (baseDifficulty > 0 && !(await isRequestFromVerifiedOperator(request))) {
+    const stepUpHit = await checkActiveSentinelContainment({
+      targetType: "ip_hash",
+      targetId: hashClientIp(request),
+      actions: ["pow_step_up"],
+    });
+    effectiveDifficulty = resolveSteppedUpPowDifficulty(
+      baseDifficulty,
+      stepUpHit,
+    );
+  }
+
+  const issued = await issuePowChallenge(purpose, {
+    difficultyBits: effectiveDifficulty,
+  });
   return jsonNoStore(issued);
 }

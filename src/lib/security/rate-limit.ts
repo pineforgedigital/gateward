@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withTransaction } from "@/lib/db";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   checkActiveSentinelContainment,
@@ -202,10 +203,13 @@ export async function enforceIpRateLimit(
   policy: RateLimitPolicy,
 ): Promise<Response | null> {
   const ipHash = hashClientIp(request);
+  const isVerifiedOp = await isRequestFromVerifiedOperator(request);
+  const opActor = isVerifiedOp ? { isVerifiedOperator: true } : undefined;
   const tightenHit = await checkActiveSentinelContainment({
     targetType: "ip_hash",
     targetId: ipHash,
     actions: ["rate_limit_tighten"],
+    actor: opActor,
   });
   const effectivePolicy = resolveTightenedRateLimit(policy, tightenHit);
 
@@ -220,6 +224,7 @@ export async function enforceIpRateLimit(
       severity: "low",
       routeKey: `RL:${effectivePolicy.prefix}`,
       statusCode: 429,
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,

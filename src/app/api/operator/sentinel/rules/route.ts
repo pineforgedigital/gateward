@@ -5,6 +5,7 @@ import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { updateSentinelRuleConfig } from "@/lib/sentinel/repository";
+import { invalidateSentinelRuleCache } from "@/lib/sentinel/runtime";
 import { sentinelRuleUpdateSchema } from "@/lib/sentinel/types";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -51,6 +52,8 @@ export async function PATCH(request: Request): Promise<Response> {
   if (!updated) {
     return jsonNoStore({ error: "Sentinel rule not found." }, 404);
   }
+
+  invalidateSentinelRuleCache();
 
   const ipHash = hashClientIp(request);
   await withTransaction(async (client) => {

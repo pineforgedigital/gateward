@@ -17,6 +17,11 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
          WHERE id = 1`,
       );
       await pool.query(`DELETE FROM operator_sandbox_sessions`);
+      await pool.query(
+        `DELETE FROM abuse_reports
+         WHERE target_id = '550e8400-e29b-41d4-a716-446655440999'
+            OR reason LIKE 'Phishing attempt via http://localhost:3000/d/00000000-0000-0000-0000-000000000000%'`,
+      );
     } catch {
       // Ignore if test ended before schema initialization
     } finally {
@@ -152,11 +157,17 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     const { page: opPage } = await createGuardedContext();
     await signUpViaUi(opPage, operatorEmail, "M26Operator!2026#");
 
-    const unverifiedOpApi = await opPage.request.get("/api/operator/overview");
-    expect(unverifiedOpApi.status()).toBe(404);
-
     const pool = createTestPool();
     try {
+      // signUpViaUi verifies email via OTP; explicitly clear verification to test unverified 404 stealth.
+      await pool.query(
+        `UPDATE users SET email_verified_at = NULL WHERE email = $1`,
+        [operatorEmail],
+      );
+
+      const unverifiedOpApi = await opPage.request.get("/api/operator/overview");
+      expect(unverifiedOpApi.status()).toBe(404);
+
       await pool.query(
         `UPDATE users SET email_verified_at = NOW() WHERE email = $1`,
         [operatorEmail],
@@ -225,10 +236,11 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       opPage.getByRole("heading", { name: /Sentinel Weights & Rule Modes/i }),
     ).toBeVisible({ timeout: 15_000 });
     await opPage
-      .locator("details summary", {
-        hasText: "Scoring thresholds & technical details",
+      .locator("details")
+      .filter({
+        has: opPage.locator('[id="rule-weight-auth.credential_stuffing"]'),
       })
-      .first()
+      .locator("summary")
       .click();
     await expect(
       opPage.locator('[id="rule-weight-auth.credential_stuffing"]'),
@@ -260,7 +272,9 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     ).toBeVisible({ timeout: 15_000 });
 
     // Verify pasted #fragment secret was scrubbed before storage/display
-    await expect(opPage.getByText("#[fragment-redacted]")).toBeVisible();
+    await expect(
+      opPage.getByText("#[fragment-redacted]").first(),
+    ).toBeVisible();
     await expect(
       opPage.getByText(/secretFragKey1234567890abcdef/),
     ).toHaveCount(0);

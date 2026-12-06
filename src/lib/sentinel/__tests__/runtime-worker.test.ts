@@ -26,6 +26,7 @@ vi.mock("@/lib/storage/s3", () => ({
   deleteRoomItemPrefixObjects: vi.fn(),
 }));
 
+import { GET as powChallengeGet } from "@/app/api/security/pow-challenge/route";
 import { dispatchBackgroundJobHandler, SUPPORTED_JOB_TYPES } from "@/lib/jobs/handlers";
 import { isPeriodicJobType, PERIODIC_JOB_TYPES } from "@/lib/jobs/worker";
 import {
@@ -42,7 +43,10 @@ import {
   resolveTightenedRateLimit,
   sentinelContainmentResponse,
 } from "@/lib/sentinel/runtime";
-import type { SentinelContainment } from "@/lib/sentinel/types";
+import {
+  computeBucketStart,
+  type SentinelContainment,
+} from "@/lib/sentinel/types";
 
 const OP_USER_ID = "11111111-1111-4111-8111-111111111111";
 const NORMAL_USER_ID = "22222222-2222-4222-8222-222222222222";
@@ -216,6 +220,17 @@ describe("Gateward Sentinel Live Runtime, Containments & Worker Sweep (Batch E)"
       process.env,
     );
     expect(insertedAlertChannels).toEqual(["console"]);
+
+    const bucketReadCall = mocks.queryMock.mock.calls.find(
+      (call) =>
+        typeof call[0] === "string" &&
+        call[0].includes("FROM sentinel_telemetry_buckets"),
+    );
+    const sinceParam = bucketReadCall?.[1]?.[4] as string | undefined;
+    expect(sinceParam).toBeDefined();
+    expect(sinceParam).toBe(
+      computeBucketStart(new Date(sinceParam!), 15).toISOString(),
+    );
   });
 
   it("enforces all 5 reversible containment actions with operator immunity and fail-open behavior", async () => {
@@ -388,5 +403,94 @@ describe("Gateward Sentinel Live Runtime, Containments & Worker Sweep (Batch E)"
       dispatchBackgroundJobHandler("sentinel.sweep", {}),
     ).resolves.toBeUndefined();
     expect(mockClient.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("elevates GET /api/security/pow-challenge difficulty during pow_step_up containment and exempts verified operators", async () => {
+    const prevBits = process.env.POW_DIFFICULTY_BITS;
+    const prevSecret = process.env.POW_HMAC_SECRET;
+    process.env.POW_DIFFICULTY_BITS = "12";
+    process.env.POW_HMAC_SECRET = "test-pow-secret-0123456789abcdef";
+
+    try {
+      // 1. Anonymous caller with active pow_step_up containment gets 12 + 4 = 16 bits
+      mocks.withTransactionMock.mockImplementationOnce(
+        async (fn: (c: { query: ReturnType<typeof vi.fn> }) => Promise<unknown>) =>
+          fn({ query: vi.fn().mockResolvedValue({ rows: [{ count: 1 }] }) }),
+      );
+      mocks.queryMock
+        .mockResolvedValueOnce({ rows: [] }) // rate_limit_tighten check
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: "cont-pow-1",
+              target_type: "ip_hash",
+              target_id: "hash_guest",
+              action_type: "pow_step_up",
+              rule_key: "auth.credential_stuffing",
+              state: "active",
+              risk_score: 84,
+              reason_code: "THRESHOLD_BREACHED",
+              metadata_json: {},
+              starts_at: new Date(),
+              expires_at: new Date(Date.now() + 1_800_000),
+              lifted_at: null,
+              lifted_by_user_id: null,
+              lift_reason: null,
+              created_at: new Date(),
+              updated_at: new Date(),
+            },
+          ],
+        }); // pow_step_up check
+
+      const steppedRes = await powChallengeGet(
+        new Request(
+          "https://gateward.dev/api/security/pow-challenge?purpose=abuse_report",
+          { headers: { "x-forwarded-for": "198.51.100.77" } },
+        ),
+      );
+      expect(steppedRes.status).toBe(200);
+      const steppedJson = (await steppedRes.json()) as {
+        difficulty_bits: number;
+      };
+      expect(steppedJson.difficulty_bits).toBe(16);
+
+      // 2. Verified operator stays at base difficulty (12 bits)
+      mocks.queryMock.mockReset();
+      mocks.withTransactionMock.mockImplementationOnce(
+        async (fn: (c: { query: ReturnType<typeof vi.fn> }) => Promise<unknown>) =>
+          fn({ query: vi.fn().mockResolvedValue({ rows: [{ count: 1 }] }) }),
+      );
+      const opRow = {
+        session_id: "sess-op-1",
+        user_id: OP_USER_ID,
+        email: "ops@gateward.dev",
+        email_verified_at: new Date("2026-12-01T00:00:00.000Z"),
+        suspended_at: null,
+        draft_settings_json: null,
+        preview_plan_tier: null,
+        sandbox_expires_at: null,
+      };
+      mocks.queryMock
+        .mockResolvedValueOnce({ rows: [opRow] }) // enforceIpRateLimit operator check
+        .mockResolvedValueOnce({ rows: [opRow] }); // pow-challenge route operator check
+
+      const opRes = await powChallengeGet(
+        new Request(
+          "https://gateward.dev/api/security/pow-challenge?purpose=abuse_report",
+          {
+            headers: {
+              "x-forwarded-for": "198.51.100.77",
+              cookie: "gw_session=operator_session_token_value_12345",
+            },
+          },
+        ),
+      );
+      expect(opRes.status).toBe(200);
+      const opJson = (await opRes.json()) as { difficulty_bits: number };
+      expect(opJson.difficulty_bits).toBe(12);
+    } finally {
+      process.env.POW_DIFFICULTY_BITS = prevBits;
+      process.env.POW_HMAC_SECRET = prevSecret;
+    }
   });
 });

@@ -7,6 +7,7 @@ import {
   type PowChallengeResponse,
   type PowPurpose,
 } from "@/lib/security/pow-shared";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   checkActiveSentinelContainment,
@@ -359,12 +360,15 @@ export async function enforcePow(
   }
 
   const ipHash = hashClientIp(request);
+  const isVerifiedOp = await isRequestFromVerifiedOperator(request);
+  const opActor = isVerifiedOp ? { isVerifiedOperator: true } : undefined;
   const stepUpHit =
     options?.difficultyBits === undefined
       ? await checkActiveSentinelContainment({
           targetType: "ip_hash",
           targetId: ipHash,
           actions: ["pow_step_up"],
+          actor: opActor,
         })
       : null;
   const minDifficulty = resolveSteppedUpPowDifficulty(baseDifficulty, stepUpHit);
@@ -378,6 +382,7 @@ export async function enforcePow(
       routeKey: `POW:${purpose}`,
       statusCode: 403,
       ruleKey: "network.pow_bypass_burst",
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,
@@ -406,6 +411,7 @@ export async function enforcePow(
       routeKey: `POW:${purpose}`,
       statusCode: 403,
       ruleKey: "network.pow_bypass_burst",
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,
@@ -429,6 +435,7 @@ export async function enforcePow(
       routeKey: `POW:${purpose}`,
       statusCode: 403,
       ruleKey: "network.pow_bypass_burst",
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,
