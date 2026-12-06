@@ -191,6 +191,52 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       opPage.getByRole("link", { name: /Back to Workspace/i }),
     ).toBeVisible();
 
+    // Verify Batch F Sentinel Posture Strip & progressive disclosure across command tabs
+    const postureStrip = opPage.getByRole("region", {
+      name: /Gateward Sentinel posture summary/i,
+    });
+    await expect(postureStrip).toBeVisible();
+    await expect(postureStrip.getByText(/Sentinel posture/i)).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await opPage.getByRole("tab", { name: /^Health & Quotas/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /System Health & Quota Watchdogs/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await opPage
+      .locator("details summary", { hasText: "Technical details" })
+      .first()
+      .click();
+    await expect(opPage.getByText(/\(watchdog_id\)/i).first()).toBeVisible();
+
+    await opPage.getByRole("tab", { name: /^Threats & Containments/i }).click();
+    await expect(
+      opPage.getByRole("heading", {
+        name: /Reversible Containments & Circuit Breaker/i,
+      }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      opPage.getByRole("heading", { name: /Sentinel Alert Outbox/i }),
+    ).toBeVisible();
+
+    await opPage.getByRole("tab", { name: /^Weights & Rules/i }).click();
+    await expect(
+      opPage.getByRole("heading", { name: /Sentinel Weights & Rule Modes/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await opPage
+      .locator("details summary", {
+        hasText: "Scoring thresholds & technical details",
+      })
+      .first()
+      .click();
+    await expect(
+      opPage.locator('[id="rule-weight-auth.credential_stuffing"]'),
+    ).toBeVisible();
+
+    await opPage.getByRole("tab", { name: /^Overview & Controls/i }).click();
+    await expect(opPage.getByText(/Registered users/i)).toBeVisible();
+
     // Navigate through Phase 2 Admin Console pages
     await opPage.getByRole("link", { name: /^Organizations$/i }).click();
     await expect(
