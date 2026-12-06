@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FRAGMENT_REDACTION_MARKER,
+  parseAbuseTargetInput,
   stripFragmentKeysFromText,
   submitAbuseReportSchema,
   triageAbuseReportSchema,
@@ -85,5 +86,52 @@ describe("Zero-knowledge abuse report validation & fragment stripping (P2-9)", (
       expect(parsed.data.resolution_note).not.toContain("secretKey1234567890");
       expect(parsed.data.resolution_note).toContain(`#${FRAGMENT_REDACTION_MARKER}`);
     }
+  });
+
+  it("parses Gateward URLs and UUIDs while immediately stripping #fragment keys", () => {
+    const transferUrl = `https://gateward.dev/d/${validUuid}#secretMtkKey1234567890abcdef`;
+    const parsedTransfer = parseAbuseTargetInput(transferUrl);
+    expect(parsedTransfer).toEqual({
+      displayValue: `https://gateward.dev/d/${validUuid}`,
+      targetKind: "transfer",
+      targetId: validUuid,
+      fragmentStripped: true,
+    });
+    expect(parsedTransfer.displayValue).not.toContain("secretMtkKey");
+
+    const dropboxUrl = `https://portal.example.com/u/${validUuid}/?ref=1#secretFrag`;
+    const parsedDropbox = parseAbuseTargetInput(dropboxUrl);
+    expect(parsedDropbox).toEqual({
+      displayValue: `https://portal.example.com/u/${validUuid}/?ref=1`,
+      targetKind: "dropbox",
+      targetId: validUuid,
+      fragmentStripped: true,
+    });
+
+    const roomPath = `/r/${validUuid.toUpperCase()}#roomSecretKey987654`;
+    const parsedRoom = parseAbuseTargetInput(roomPath);
+    expect(parsedRoom).toEqual({
+      displayValue: `/r/${validUuid.toUpperCase()}`,
+      targetKind: "room",
+      targetId: validUuid,
+      fragmentStripped: true,
+    });
+
+    const bareUuid = parseAbuseTargetInput(`  ${validUuid}  `);
+    expect(bareUuid).toEqual({
+      displayValue: `  ${validUuid}  `,
+      targetKind: null,
+      targetId: validUuid,
+      fragmentStripped: false,
+    });
+
+    const invalid = parseAbuseTargetInput("not-a-valid-link#secret123");
+    expect(invalid).toEqual({
+      displayValue: "not-a-valid-link",
+      targetKind: null,
+      targetId: null,
+      fragmentStripped: true,
+    });
+    expect(invalid.displayValue).not.toContain("secret123");
   });
 });

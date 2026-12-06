@@ -3,7 +3,6 @@ import { ShieldIcon } from "@/components/ui";
 import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_DOCUMENTS,
-  LEGAL_REPORT_ABUSE_MAILTO,
 } from "@/lib/legal/config";
 
 export function PublicFooter() {
@@ -126,9 +125,9 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <a href={LEGAL_REPORT_ABUSE_MAILTO} className="hover:text-fg">
+                <Link href="/report" className="hover:text-fg">
                   Report abuse
-                </a>
+                </Link>
               </li>
             </ul>
           </div>

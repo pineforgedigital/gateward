@@ -367,6 +367,31 @@ export interface RecipientMessages {
     readonly closeButton: string;
     readonly validationTooShort: string;
     readonly genericError: string;
+    readonly hub: {
+      readonly eyebrow: string;
+      readonly title: string;
+      readonly description: string;
+      readonly targetInputLabel: string;
+      readonly targetInputPlaceholder: string;
+      readonly targetInputHint: string;
+      readonly fragmentStrippedNotice: string;
+      readonly detectedTypeLabel: string;
+      readonly targetKindLabel: string;
+      readonly targetKinds: {
+        readonly transfer: string;
+        readonly dropbox: string;
+        readonly room: string;
+      };
+      readonly invalidTargetError: string;
+      readonly submitAnotherButton: string;
+      readonly zeroKnowledgeTitle: string;
+      readonly zeroKnowledgeBody: string;
+      readonly legalFallbackPrefix: string;
+      readonly acceptableUseLinkLabel: string;
+      readonly legalFallbackMiddle: string;
+      readonly legalEmailLinkLabel: string;
+      readonly charCount: string;
+    };
   };
 }
 
@@ -740,6 +765,37 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       validationTooShort:
         "Please enter at least 10 characters explaining the safety concern.",
       genericError: "Unable to submit safety report right now.",
+      hub: {
+        eyebrow: "Trust & Safety",
+        title: "Report an abusive Gateward link",
+        description:
+          "Submit a safety concern about a transfer, File Request, or Client Room. Reports are processed without inspecting encrypted payloads or revealing whether a link exists.",
+        targetInputLabel: "Gateward link or resource ID",
+        targetInputPlaceholder:
+          "https://gateward.dev/d/550e8400-e29b-41d4-a716-446655440000 or UUID",
+        targetInputHint:
+          "Paste the full link or UUID. Any secret key after \"#\" is stripped locally in your browser before it is stored in the form.",
+        fragmentStrippedNotice:
+          "The \"#fragment\" decryption key was removed locally in your browser and will never be transmitted.",
+        detectedTypeLabel: "Detected link type: {type}",
+        targetKindLabel: "Link type",
+        targetKinds: {
+          transfer: "Encrypted transfer (/d/)",
+          dropbox: "File Request (/u/)",
+          room: "Client Room (/r/)",
+        },
+        invalidTargetError:
+          "Please paste a valid Gateward link (/d/, /u/, or /r/) or resource UUID.",
+        submitAnotherButton: "Submit another report",
+        zeroKnowledgeTitle: "Zero-knowledge reporting boundary",
+        zeroKnowledgeBody:
+          "Gateward cannot open encrypted files, filenames, or secret messages. Our safety operators review only the resource ID, link type, your category, and the plain-text summary you provide, and take action without confirming link status.",
+        legalFallbackPrefix: "Review our ",
+        acceptableUseLinkLabel: "Acceptable Use Policy",
+        legalFallbackMiddle: " or contact ",
+        legalEmailLinkLabel: "our trust & safety team",
+        charCount: "{count} / {max}",
+      },
     },
   },
   es: {
@@ -1121,6 +1177,37 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       validationTooShort:
         "Escribe al menos 10 caracteres para explicar el problema.",
       genericError: "No se pudo enviar el reporte en este momento.",
+      hub: {
+        eyebrow: "Confianza y seguridad",
+        title: "Reportar un enlace abusivo de Gateward",
+        description:
+          "Envía un reporte de seguridad sobre una transferencia, Solicitud de Archivos o Sala de Cliente. Los reportes se procesan sin inspeccionar contenido cifrado ni revelar si un enlace existe.",
+        targetInputLabel: "Enlace de Gateward o ID de recurso",
+        targetInputPlaceholder:
+          "https://gateward.dev/d/550e8400-e29b-41d4-a716-446655440000 o UUID",
+        targetInputHint:
+          "Pega el enlace completo o el UUID. Cualquier clave secreta después de \"#\" se elimina localmente en tu navegador antes de guardarse en el formulario.",
+        fragmentStrippedNotice:
+          "La clave de descifrado \"#fragment\" se eliminó localmente en tu navegador y nunca se transmitirá.",
+        detectedTypeLabel: "Tipo de enlace detectado: {type}",
+        targetKindLabel: "Tipo de enlace",
+        targetKinds: {
+          transfer: "Transferencia cifrada (/d/)",
+          dropbox: "Solicitud de Archivos (/u/)",
+          room: "Sala de Cliente (/r/)",
+        },
+        invalidTargetError:
+          "Pega un enlace válido de Gateward (/d/, /u/ o /r/) o un UUID de recurso válido.",
+        submitAnotherButton: "Enviar otro reporte",
+        zeroKnowledgeTitle: "Límite de reporte de conocimiento cero",
+        zeroKnowledgeBody:
+          "Gateward no puede abrir archivos cifrados, nombres de archivo ni mensajes secretos. Nuestros operadores revisan únicamente el ID del recurso, el tipo de enlace, la categoría y el resumen en texto plano que escribas, sin confirmar el estado del enlace.",
+        legalFallbackPrefix: "Consulta nuestra ",
+        acceptableUseLinkLabel: "Política de Uso Aceptable",
+        legalFallbackMiddle: " o escribe a ",
+        legalEmailLinkLabel: "nuestro equipo de seguridad",
+        charCount: "{count} / {max}",
+      },
     },
   },
   fr: {
@@ -1503,6 +1590,37 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       validationTooShort:
         "Veuillez saisir au moins 10 caractères expliquant le problème.",
       genericError: "Impossible d'envoyer le signalement pour le moment.",
+      hub: {
+        eyebrow: "Confiance et sécurité",
+        title: "Signaler un lien Gateward abusif",
+        description:
+          "Signalez un problème de sécurité concernant un transfert, une Demande de Fichiers ou un Espace Client. Les signalements sont traités sans inspecter le contenu chiffré ni révéler l'existence d'un lien.",
+        targetInputLabel: "Lien Gateward ou identifiant de ressource",
+        targetInputPlaceholder:
+          "https://gateward.dev/d/550e8400-e29b-41d4-a716-446655440000 ou UUID",
+        targetInputHint:
+          "Collez le lien complet ou l'UUID. Toute clé secrète après \"#\" est supprimée localement dans votre navigateur avant d'être enregistrée dans le formulaire.",
+        fragmentStrippedNotice:
+          "La clé de déchiffrement \"#fragment\" a été supprimée localement dans votre navigateur et ne sera jamais transmise.",
+        detectedTypeLabel: "Type de lien détecté : {type}",
+        targetKindLabel: "Type de lien",
+        targetKinds: {
+          transfer: "Transfert chiffré (/d/)",
+          dropbox: "Demande de Fichiers (/u/)",
+          room: "Espace Client (/r/)",
+        },
+        invalidTargetError:
+          "Veuillez coller un lien Gateward valide (/d/, /u/ ou /r/) ou un UUID de ressource valide.",
+        submitAnotherButton: "Envoyer un autre signalement",
+        zeroKnowledgeTitle: "Limite de signalement à divulgation nulle",
+        zeroKnowledgeBody:
+          "Gateward ne peut ouvrir ni les fichiers chiffrés, ni les noms de fichiers, ni les messages secrets. Nos opérateurs examinent uniquement l'identifiant de la ressource, le type de lien, la catégorie et le résumé en texte brut fourni, sans confirmer l'état du lien.",
+        legalFallbackPrefix: "Consultez notre ",
+        acceptableUseLinkLabel: "Politique d'utilisation acceptable",
+        legalFallbackMiddle: " ou contactez ",
+        legalEmailLinkLabel: "notre équipe sécurité",
+        charCount: "{count} / {max}",
+      },
     },
   },
 };

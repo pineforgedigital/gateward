@@ -69,6 +69,85 @@ export const abuseReportStatusSchema = z.enum(ABUSE_REPORT_STATUSES);
 
 export const abuseUuidSchema = z.string().uuid("Identifier must be a valid UUID.");
 
+export interface ParsedAbuseTargetInput {
+  readonly displayValue: string;
+  readonly targetKind: AbuseTargetKind | null;
+  readonly targetId: string | null;
+  readonly fragmentStripped: boolean;
+}
+
+const GATEWARD_RESOURCE_PATH_RE =
+  /\/(d|u|r)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?]|$)/i;
+
+/**
+ * Strips any `#fragment` decryption key from a pasted Gateward link or resource ID
+ * before it enters component state, and extracts the target kind and UUID if valid.
+ */
+export function parseAbuseTargetInput(raw: string): ParsedAbuseTargetInput {
+  const cleaned = raw.replace(DISALLOWED_CONTROL_CHARS_RE, "");
+  const hashIdx = cleaned.indexOf("#");
+  const fragmentStripped = hashIdx >= 0;
+  const withoutHash = fragmentStripped ? cleaned.slice(0, hashIdx) : cleaned;
+  const trimmed = withoutHash.trim();
+
+  if (trimmed.length === 0) {
+    return {
+      displayValue: withoutHash,
+      targetKind: null,
+      targetId: null,
+      fragmentStripped,
+    };
+  }
+
+  let candidatePath = trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsedUrl = new URL(trimmed);
+      candidatePath = `${parsedUrl.pathname}${parsedUrl.search}`;
+    } catch {
+      candidatePath = trimmed;
+    }
+  }
+
+  const pathMatch = candidatePath.match(GATEWARD_RESOURCE_PATH_RE);
+  if (pathMatch) {
+    const seg = pathMatch[1]?.toLowerCase();
+    const uuid = pathMatch[2]?.toLowerCase() ?? "";
+    const targetKind: AbuseTargetKind | null =
+      seg === "d"
+        ? "transfer"
+        : seg === "u"
+          ? "dropbox"
+          : seg === "r"
+            ? "room"
+            : null;
+    if (targetKind && abuseUuidSchema.safeParse(uuid).success) {
+      return {
+        displayValue: withoutHash,
+        targetKind,
+        targetId: uuid,
+        fragmentStripped,
+      };
+    }
+  }
+
+  if (abuseUuidSchema.safeParse(trimmed).success) {
+    return {
+      displayValue: withoutHash,
+      targetKind: null,
+      targetId: trimmed.toLowerCase(),
+      fragmentStripped,
+    };
+  }
+
+  return {
+    displayValue: withoutHash,
+    targetKind: null,
+    targetId: null,
+    fragmentStripped,
+  };
+}
+
 export const submitAbuseReportSchema = z.object({
   target_kind: abuseTargetKindSchema,
   target_id: abuseUuidSchema,

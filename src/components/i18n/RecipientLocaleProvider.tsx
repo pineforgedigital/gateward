@@ -48,15 +48,26 @@ function writeStoredLocaleSafe(locale: RecipientLocale): void {
 }
 
 export function RecipientLocaleProvider({
+  initialLocale,
   children,
 }: {
+  readonly initialLocale?: RecipientLocale;
   readonly children: ReactNode;
 }) {
-  // Always start on "en" during SSR and initial hydration to avoid mismatch.
-  const [locale, setLocaleState] = useState<RecipientLocale>("en");
+  // Always start on initialLocale (or "en") during SSR and initial hydration to avoid mismatch.
+  const [locale, setLocaleState] = useState<RecipientLocale>(
+    initialLocale ?? "en",
+  );
 
   useEffect(() => {
     let cancelled = false;
+    if (initialLocale) {
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = initialLocale;
+      }
+      return;
+    }
+
     const stored = readStoredLocaleSafe();
     const browserLanguages =
       typeof navigator !== "undefined"
@@ -79,7 +90,7 @@ export function RecipientLocaleProvider({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialLocale]);
 
   const setLocale = useCallback((next: RecipientLocale) => {
     setLocaleState(next);

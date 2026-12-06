@@ -351,4 +351,78 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       guestPage.getByRole("heading", { name: /No longer available/i }),
     ).toBeVisible({ timeout: 15_000 });
   });
+
+  test("standalone /report Abuse Hub localizes en/es/fr, strips #fragment keys, and returns uniform 202 zero-oracle confirmation", async ({
+    createGuardedContext,
+  }) => {
+    const { page } = await createGuardedContext();
+    await page.goto("/report");
+
+    await expect(
+      page.getByRole("heading", { name: /Report an abusive Gateward link/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    const langSelect = page.locator("#gw-recipient-locale");
+    await expect(langSelect).toHaveValue("en");
+
+    await langSelect.selectOption("es");
+    await expect(
+      page.getByRole("heading", {
+        name: /Reportar un enlace abusivo de Gateward/i,
+      }),
+    ).toBeVisible();
+
+    await langSelect.selectOption("fr");
+    await expect(
+      page.getByRole("heading", {
+        name: /Signaler un lien Gateward abusif/i,
+      }),
+    ).toBeVisible();
+
+    await langSelect.selectOption("en");
+    await expect(
+      page.getByRole("heading", { name: /Report an abusive Gateward link/i }),
+    ).toBeVisible();
+
+    // Non-existent random UUID with a secret #fragment must strip the fragment client-side
+    // and succeed uniformly (zero-oracle 202) without revealing whether the link exists.
+    const randomUuid = "550e8400-e29b-41d4-a716-446655440999";
+    const targetInput = page.locator("#report-target-input");
+    await targetInput.fill(
+      `https://gateward.dev/r/${randomUuid}#secretStandaloneKey1234567890`,
+    );
+    await expect(targetInput).toHaveValue(`https://gateward.dev/r/${randomUuid}`);
+    await expect(page.locator("#report-target-kind")).toHaveValue("room");
+    await expect(
+      page.getByText(/decryption key was removed locally/i),
+    ).toBeVisible();
+
+    await page.locator("#report-category").selectOption("phishing");
+    await page
+      .locator("#report-reason")
+      .fill(
+        "Standalone report test for https://gateward.dev/r/550e8400-e29b-41d4-a716-446655440999#anotherSecretKey9999999",
+      );
+    await expect(page.locator("#report-reason")).not.toHaveValue(
+      /anotherSecretKey9999999/,
+    );
+
+    const [reportResponse] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes("/api/abuse/report") &&
+          res.request().method() === "POST",
+      ),
+      page.getByRole("button", { name: /Submit safety report/i }).click(),
+    ]);
+
+    expect(reportResponse.status()).toBe(202);
+    const postedBody = reportResponse.request().postData() ?? "";
+    expect(postedBody).not.toContain("secretStandaloneKey1234567890");
+    expect(postedBody).not.toContain("anotherSecretKey9999999");
+
+    await expect(page.getByText(/Safety report received/i)).toBeVisible({
+      timeout: 15_000,
+    });
+  });
 });
