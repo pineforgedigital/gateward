@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { OperatorUnlockForm } from "@/components/operator/OperatorUnlockForm";
 import { getCurrentSession } from "@/lib/auth/session";
@@ -8,6 +9,10 @@ import {
 } from "@/lib/operator/auth";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Unlock",
+};
 
 export default async function OperatorUnlockPage(props: {
   searchParams: Promise<{ next?: string | string[] }>;

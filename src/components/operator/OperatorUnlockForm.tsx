@@ -199,7 +199,7 @@ export function OperatorUnlockForm({
             <ChevronLeftIcon className="h-3.5 w-3.5" />
             <span>Back to Workspace</span>
           </Link>
-          <Badge variant="accent">Operator Gate</Badge>
+          <Badge variant="accent">Sentinel Gate</Badge>
         </div>
 
         <Card>
@@ -207,10 +207,10 @@ export function OperatorUnlockForm({
             <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
               <ShieldIcon className="h-5 w-5" />
             </div>
-            <CardTitle>Unlock Gateward Admin Console</CardTitle>
+            <CardTitle>Unlock Gateward Sentinel</CardTitle>
             <CardDescription>
               Re-authenticate as <span className="font-medium text-fg">{userEmail}</span>{" "}
-              to enter metadata-only platform controls for 30 minutes.
+              to enter Gateward Sentinel&apos;s metadata-only platform controls for 30 minutes.
             </CardDescription>
           </CardHeader>
 
@@ -251,7 +251,7 @@ export function OperatorUnlockForm({
                         ) : undefined
                       }
                     >
-                      Unlock Admin Console
+                      Unlock Sentinel
                     </Button>
                   </form>
                 )}

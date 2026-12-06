@@ -345,7 +345,7 @@ export function OperatorResourcesConsole({
     <div className="space-y-6">
       <SectionHeader
         as="h1"
-        eyebrow="Gateward Admin"
+        eyebrow="Gateward Sentinel"
         title="Resources Explorer & Bulk Burn"
         description="Browse transfers, File Requests, and Client Rooms by lifecycle state, adjust expiration windows, or execute bulk burn and storage purges without accessing encrypted payloads."
       />

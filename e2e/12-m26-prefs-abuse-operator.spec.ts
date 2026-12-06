@@ -62,9 +62,9 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       "false",
     );
 
-    // Non-operator must never see Admin Console nav link and must get 404 via API/page requests
+    // Non-operator must never see Sentinel nav link and must get 404 via API/page requests
     await expect(
-      page.getByRole("link", { name: /^Admin Console$/i }),
+      page.getByRole("link", { name: /^Sentinel$/i }),
     ).toHaveCount(0);
     const nonOpApi = await page.request.get("/api/operator/overview");
     expect(nonOpApi.status()).toBe(404);
@@ -167,7 +167,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
 
     await opPage.goto("/app");
     await expect(
-      opPage.getByRole("link", { name: /^Admin Console$/i }),
+      opPage.getByRole("link", { name: /^Sentinel$/i }),
     ).toBeVisible({ timeout: 15_000 });
 
     // Locked operator gets 403 OPERATOR_UNLOCK_REQUIRED on API & redirects to /operator/unlock
@@ -179,10 +179,10 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     // Legacy /app/operator redirects verified operators to /operator -> /operator/unlock
     await opPage.goto("/app/operator");
     await expect(
-      opPage.getByRole("heading", { name: /Unlock Gateward Admin Console/i }),
+      opPage.getByRole("heading", { name: /Unlock Gateward Sentinel/i }),
     ).toBeVisible({ timeout: 15_000 });
     await opPage.locator("#operator-unlock-password").fill("M26Operator!2026#");
-    await opPage.getByRole("button", { name: /^Unlock Admin Console$/i }).click();
+    await opPage.getByRole("button", { name: /^Unlock Sentinel$/i }).click();
 
     await expect(
       opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
@@ -336,12 +336,12 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       opPage.getByText(/Maintenance lockout active \(503\)/i),
     ).toHaveCount(0, { timeout: 15_000 });
 
-    // Lock Admin Console and verify /operator redirects back to /operator/unlock
-    await opPage.getByRole("button", { name: /^Lock Admin Console$/i }).click();
+    // Lock Sentinel and verify /operator redirects back to /operator/unlock
+    await opPage.getByRole("button", { name: /^Lock Sentinel$/i }).click();
     await expect(opPage).toHaveURL(/\/app$/, { timeout: 15_000 });
     await opPage.goto("/operator");
     await expect(
-      opPage.getByRole("heading", { name: /Unlock Gateward Admin Console/i }),
+      opPage.getByRole("heading", { name: /Unlock Gateward Sentinel/i }),
     ).toBeVisible({ timeout: 15_000 });
 
     // 5. Guest re-opens the transfer link via full document load (not a same-document hash change) and confirms it is now unavailable

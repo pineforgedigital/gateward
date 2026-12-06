@@ -167,7 +167,7 @@ export function OperatorAuditConsole({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeader
           as="h1"
-          eyebrow="Gateward Admin"
+          eyebrow="Gateward Sentinel"
           title="Operator Audit Log"
           description="Immutable SHA-256 chained governance records for every operator action, site settings update, takedown, and account intervention."
         />

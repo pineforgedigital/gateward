@@ -331,7 +331,7 @@ export function OperatorConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="Internal Safety & Operations"
+        eyebrow="Gateward Sentinel"
         title="Metadata-Only Operator Console"
         description="Triage public safety reports, inspect non-sensitive resource status by ID, and execute emergency burns without ever accessing plaintext payloads, filenames, or decryption keys."
       />

@@ -220,7 +220,7 @@ export function OperatorSandboxConsole({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeader
           as="h1"
-          eyebrow="Gateward Admin"
+          eyebrow="Gateward Sentinel"
           title="Private Sandbox Preview Mode"
           description="Safely test banners, signup/guest-upload pauses, plan tier UI, and the 30s Maintenance Mode countdown/503 screen strictly inside your own operator browser session before publishing live."
         />

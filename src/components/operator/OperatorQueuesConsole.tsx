@@ -277,7 +277,7 @@ export function OperatorQueuesConsole({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <SectionHeader
           as="h1"
-          eyebrow="Gateward Admin"
+          eyebrow="Gateward Sentinel"
           title="Worker & Queue Controls"
           description="Inspect background job queues, monitor worker completion heartbeat, trigger manual reaper or webhook sweeps, and retry or dismiss failed jobs."
         />

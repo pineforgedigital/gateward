@@ -131,7 +131,7 @@ const ALL_NAV_ITEMS: readonly NavItem[] = [
 const OPERATOR_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/operator",
-    label: "Admin Console",
+    label: "Sentinel",
     exact: false,
     icon: (cls) => <ShieldIcon className={cls} />,
   },

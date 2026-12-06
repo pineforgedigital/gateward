@@ -136,7 +136,7 @@ export function OperatorOrgsConsole({ initialData }: OperatorOrgsConsoleProps) {
     <div className="space-y-6">
       <SectionHeader
         as="h1"
-        eyebrow="Gateward Admin"
+        eyebrow="Gateward Sentinel"
         title="Organizations Overview"
         description="Inspect multi-seat workspaces, verified custom domains, Custom Storage status, and toggle public Firm Portals immediately when needed."
       />

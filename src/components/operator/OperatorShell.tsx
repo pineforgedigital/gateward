@@ -21,63 +21,35 @@ import {
   UsersIcon,
 } from "@/components/ui";
 
-interface OperatorNavItem {
-  href: string;
-  label: string;
-  exact: boolean;
-  icon: (className: string) => ReactNode;
-}
+import {
+  isSentinelRouteActive,
+  SENTINEL_NAV_GROUPS,
+  type SentinelNavIconKey,
+} from "@/lib/operator/navigation";
 
-const OPERATOR_NAV_ITEMS: readonly OperatorNavItem[] = [
-  {
-    href: "/operator",
-    label: "Overview & Controls",
-    exact: true,
-    icon: (cls) => <LayoutDashboardIcon className={cls} />,
-  },
-  {
-    href: "/operator/users",
-    label: "Users & Billing",
-    exact: false,
-    icon: (cls) => <UsersIcon className={cls} />,
-  },
-  {
-    href: "/operator/orgs",
-    label: "Organizations",
-    exact: false,
-    icon: (cls) => <BuildingIcon className={cls} />,
-  },
-  {
-    href: "/operator/resources",
-    label: "Resources",
-    exact: false,
-    icon: (cls) => <FolderLockIcon className={cls} />,
-  },
-  {
-    href: "/operator/queues",
-    label: "Worker & Queues",
-    exact: false,
-    icon: (cls) => <CodeIcon className={cls} />,
-  },
-  {
-    href: "/operator/safety",
-    label: "Safety & Takedowns",
-    exact: false,
-    icon: (cls) => <ShieldIcon className={cls} />,
-  },
-  {
-    href: "/operator/audit",
-    label: "Audit Log",
-    exact: false,
-    icon: (cls) => <FileCheckIcon className={cls} />,
-  },
-  {
-    href: "/operator/sandbox",
-    label: "Sandbox Preview",
-    exact: false,
-    icon: (cls) => <EyeIcon className={cls} />,
-  },
-];
+function renderSentinelNavIcon(
+  icon: SentinelNavIconKey,
+  className: string,
+): ReactNode {
+  switch (icon) {
+    case "dashboard":
+      return <LayoutDashboardIcon className={className} />;
+    case "eye":
+      return <EyeIcon className={className} />;
+    case "shield":
+      return <ShieldIcon className={className} />;
+    case "users":
+      return <UsersIcon className={className} />;
+    case "building":
+      return <BuildingIcon className={className} />;
+    case "folder-lock":
+      return <FolderLockIcon className={className} />;
+    case "code":
+      return <CodeIcon className={className} />;
+    case "file-check":
+      return <FileCheckIcon className={className} />;
+  }
+}
 
 interface OperatorShellProps {
   userEmail: string;
@@ -176,17 +148,10 @@ export function OperatorShell({
     }
   }
 
-  function isActive(item: OperatorNavItem): boolean {
-    if (item.exact) {
-      return pathname === item.href;
-    }
-    return pathname === item.href || pathname.startsWith(`${item.href}/`);
-  }
-
   function renderNavLinks(onNavigate?: () => void) {
     return (
       <div className="flex flex-1 flex-col justify-between gap-6">
-        <div className="space-y-4">
+        <div className="space-y-5">
           <Link
             href="/app"
             onClick={onNavigate}
@@ -196,33 +161,45 @@ export function OperatorShell({
             <span>Back to Workspace</span>
           </Link>
 
-          <nav aria-label="Admin Console navigation" className="space-y-1">
-            {OPERATOR_NAV_ITEMS.map((item) => {
-              const active = isActive(item);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onNavigate}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                    active
-                      ? "bg-accent/10 text-accent"
-                      : "text-fg-secondary hover:bg-elevated hover:text-fg"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    {item.icon(
-                      `h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`,
-                    )}
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.href === "/operator/sandbox" && hasActiveSandbox && (
-                    <Badge variant="warning">Active</Badge>
-                  )}
-                </Link>
-              );
-            })}
+          <nav aria-label="Gateward Sentinel navigation" className="space-y-5">
+            {SENTINEL_NAV_GROUPS.map((group) => (
+              <div key={group.id} className="space-y-1">
+                <p className="px-3 pb-1 text-[11px] font-semibold text-muted">
+                  {group.heading}
+                </p>
+                {group.items.map((item) => {
+                  const active = isSentinelRouteActive(
+                    pathname,
+                    item.href,
+                    item.exact,
+                  );
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                        active
+                          ? "bg-accent/10 text-accent"
+                          : "text-fg-secondary hover:bg-elevated hover:text-fg"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        {renderSentinelNavIcon(
+                          item.icon,
+                          `h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`,
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.href === "/operator/sandbox" && hasActiveSandbox && (
+                        <Badge variant="warning">Active</Badge>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 
@@ -272,7 +249,7 @@ export function OperatorShell({
               }
               className="w-full justify-center"
             >
-              Lock Admin Console
+              Lock Sentinel
             </Button>
             <Button
               type="button"
@@ -306,7 +283,7 @@ export function OperatorShell({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Open admin navigation"
+            aria-label="Open Sentinel navigation"
             onClick={() => setMobileOpen(true)}
           >
             <MenuIcon className="h-5 w-5" />
@@ -314,7 +291,7 @@ export function OperatorShell({
           <div className="flex items-center gap-2">
             <ShieldIcon className="h-5 w-5 text-accent" />
             <span className="text-sm font-semibold text-fg">
-              Gateward Admin
+              Gateward Sentinel
             </span>
           </div>
           <Badge variant="accent">Operator</Badge>
@@ -332,7 +309,7 @@ export function OperatorShell({
         onClose={() => setMobileOpen(false)}
         side="left"
         size="sm"
-        title="Gateward Admin"
+        title="Gateward Sentinel"
         description="Metadata-only platform controls"
       >
         <div className="flex h-full flex-col">
@@ -349,7 +326,7 @@ export function OperatorShell({
                 <ShieldIcon className="h-4 w-4" />
               </div>
               <span className="text-sm font-semibold tracking-tight text-fg">
-                Gateward Admin
+                Gateward Sentinel
               </span>
             </Link>
             <Badge variant="accent">Operator</Badge>

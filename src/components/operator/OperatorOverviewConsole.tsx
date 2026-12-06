@@ -283,7 +283,7 @@ export function OperatorOverviewConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="Gateward Admin"
+        eyebrow="Gateward Sentinel"
         title="Overview & Site Controls"
         description="Monitor platform capacity, enforce emergency kill-switches, and review operator governance activity without exposing plaintext files or keys."
       />

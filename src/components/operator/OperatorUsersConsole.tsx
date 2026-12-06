@@ -435,7 +435,7 @@ export function OperatorUsersConsole({
     <div className="space-y-6">
       <SectionHeader
         as="h1"
-        eyebrow="Gateward Admin"
+        eyebrow="Gateward Sentinel"
         title="Users & Billing Controls"
         description="Search accounts by email or UUID, resolve verification or session lockouts, apply non-destructive plan overrides, or suspend abusive accounts without accessing encrypted user data."
       />
