@@ -19,6 +19,15 @@ function formatMmSs(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function isMaintenanceExemptBrowserPath(pathname: string): boolean {
+  return (
+    pathname === "/status" ||
+    pathname.startsWith("/status/") ||
+    pathname === "/operator" ||
+    pathname.startsWith("/operator/")
+  );
+}
+
 export function MaintenanceWatcher() {
   const [status, setStatus] = useState<SystemStatusPayload | null>(null);
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
@@ -62,7 +71,10 @@ export function MaintenanceWatcher() {
           clockOffsetRef.current = serverMs - Date.now();
         }
 
-        const shouldEnforce = !data.is_operator || data.is_sandbox;
+        const isExemptPage =
+          typeof window !== "undefined" &&
+          isMaintenanceExemptBrowserPath(window.location.pathname);
+        const shouldEnforce = (!data.is_operator || data.is_sandbox) && !isExemptPage;
         if (shouldEnforce && data.maintenance_state === "active") {
           triggerHardReloadOnce();
           return;
@@ -116,8 +128,13 @@ export function MaintenanceWatcher() {
       );
       setRemainingSec(nextRemaining);
       if (nextRemaining <= 0 && !reloadedRef.current) {
-        reloadedRef.current = true;
-        window.location.reload();
+        const isExemptPage =
+          typeof window !== "undefined" &&
+          isMaintenanceExemptBrowserPath(window.location.pathname);
+        if (!isExemptPage) {
+          reloadedRef.current = true;
+          window.location.reload();
+        }
       }
     }, 1_000);
 

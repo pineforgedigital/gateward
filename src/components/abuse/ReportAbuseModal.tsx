@@ -155,7 +155,12 @@ export function ReportAbuseModal({ target }: ReportAbuseModalProps) {
               id="abuse-report-reason"
               label={t.abuse.reasonLabel}
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                const { sanitized, redactedCount } = stripFragmentKeysFromText(
+                  e.target.value,
+                );
+                setReason(redactedCount > 0 ? sanitized : e.target.value);
+              }}
               placeholder={t.abuse.reasonPlaceholder}
               hint={t.abuse.reasonHint}
               maxLength={MAX_ABUSE_REASON_LENGTH}

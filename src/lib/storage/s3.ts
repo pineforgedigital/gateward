@@ -104,7 +104,11 @@ function createS3Client(
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
     },
-    ...(pinnedHosts ? { requestHandler: createPinnedHttpAgents(pinnedHosts) } : {}),
+    requestHandler: {
+      ...(pinnedHosts ? createPinnedHttpAgents(pinnedHosts) : {}),
+      connectionTimeout: 5_000,
+      requestTimeout: 15_000,
+    },
     // Avoid injecting SDK CRC32 checksum headers into browser presigned PUT URLs.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",

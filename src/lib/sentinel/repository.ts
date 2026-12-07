@@ -199,6 +199,7 @@ export interface RecordSentinelTelemetryInput {
   readonly actor?: SentinelActorContext;
   readonly orgId?: string | null;
   readonly ipHash?: string | null;
+  readonly resourceId?: string | null;
   readonly routeKey: string;
   readonly statusCode?: number | null;
   readonly weightPoints?: number;
@@ -212,18 +213,41 @@ export type RecordSentinelTelemetryResult =
   | { readonly recorded: true; readonly eventId: string }
   | { readonly recorded: false; readonly reason: "operator_excluded" };
 
-async function upsertBucket(
+interface BucketUpsertEntry {
+  bucketStartIso: string;
+  windowMinutes: SentinelWindowMinutes;
+  scopeType: SentinelBucketScopeType;
+  scopeKey: string;
+  signalType: string;
+  byteCount: number;
+  riskPoints: number;
+}
+
+async function upsertBucketsBatch(
   client: PoolClient,
-  params: {
-    bucketStart: Date;
-    windowMinutes: SentinelWindowMinutes;
-    scopeType: SentinelBucketScopeType;
-    scopeKey: string;
-    signalType: string;
-    byteCount: number;
-    riskPoints: number;
-  },
+  entries: readonly BucketUpsertEntry[],
 ): Promise<void> {
+  if (entries.length === 0) return;
+
+  // Deterministic ordering prevents cross-transaction row-lock deadlocks;
+  // place user/org/ip_hash/resource before singleton global rows.
+  const ordered = [...entries].sort((a, b) => {
+    const scopeRank = (s: SentinelBucketScopeType) =>
+      s === "global" ? 1 : 0;
+    const rankDiff = scopeRank(a.scopeType) - scopeRank(b.scopeType);
+    if (rankDiff !== 0) return rankDiff;
+    if (a.windowMinutes !== b.windowMinutes) {
+      return a.windowMinutes - b.windowMinutes;
+    }
+    if (a.scopeType !== b.scopeType) {
+      return a.scopeType.localeCompare(b.scopeType);
+    }
+    if (a.scopeKey !== b.scopeKey) {
+      return a.scopeKey.localeCompare(b.scopeKey);
+    }
+    return a.bucketStartIso.localeCompare(b.bucketStartIso);
+  });
+
   await client.query(
     `INSERT INTO sentinel_telemetry_buckets (
        bucket_start,
@@ -235,7 +259,32 @@ async function upsertBucket(
        total_bytes,
        risk_points
      )
-     VALUES ($1, $2, $3, $4, $5, 1, $6, $7)
+     SELECT
+       u.bucket_start,
+       u.window_minutes,
+       u.scope_type,
+       u.scope_key,
+       u.signal_type,
+       1,
+       u.total_bytes,
+       u.risk_points
+     FROM UNNEST(
+       $1::timestamptz[],
+       $2::smallint[],
+       $3::text[],
+       $4::text[],
+       $5::text[],
+       $6::bigint[],
+       $7::integer[]
+     ) AS u(
+       bucket_start,
+       window_minutes,
+       scope_type,
+       scope_key,
+       signal_type,
+       total_bytes,
+       risk_points
+     )
      ON CONFLICT (bucket_start, window_minutes, scope_type, scope_key, signal_type)
      DO UPDATE SET
        event_count = sentinel_telemetry_buckets.event_count + 1,
@@ -243,13 +292,13 @@ async function upsertBucket(
        risk_points = sentinel_telemetry_buckets.risk_points + EXCLUDED.risk_points,
        updated_at = NOW()`,
     [
-      params.bucketStart.toISOString(),
-      params.windowMinutes,
-      params.scopeType,
-      params.scopeKey,
-      params.signalType,
-      params.byteCount,
-      params.riskPoints,
+      ordered.map((e) => e.bucketStartIso),
+      ordered.map((e) => e.windowMinutes),
+      ordered.map((e) => e.scopeType),
+      ordered.map((e) => e.scopeKey),
+      ordered.map((e) => e.signalType),
+      ordered.map((e) => e.byteCount),
+      ordered.map((e) => e.riskPoints),
     ],
   );
 }
@@ -278,6 +327,7 @@ export async function recordSentinelTelemetry(
   const actorUserId = input.actor?.userId?.trim() || null;
   const orgId = input.orgId?.trim() || null;
   const ipHash = input.ipHash?.trim() || null;
+  const resourceId = input.resourceId?.trim() || null;
 
   const eventId = await withTransaction(async (client) => {
     const insertRes = await client.query<{ id: string }>(
@@ -314,12 +364,14 @@ export async function recordSentinelTelemetry(
     if (actorUserId) scopes.push({ scopeType: "user", scopeKey: actorUserId });
     if (orgId) scopes.push({ scopeType: "org", scopeKey: orgId });
     if (ipHash) scopes.push({ scopeType: "ip_hash", scopeKey: ipHash });
+    if (resourceId) scopes.push({ scopeType: "resource", scopeKey: resourceId });
 
+    const bucketEntries: BucketUpsertEntry[] = [];
     for (const windowMinutes of windows) {
-      const bucketStart = computeBucketStart(occurredAt, windowMinutes);
+      const bucketStartIso = computeBucketStart(occurredAt, windowMinutes).toISOString();
       for (const scope of scopes) {
-        await upsertBucket(client, {
-          bucketStart,
+        bucketEntries.push({
+          bucketStartIso,
           windowMinutes,
           scopeType: scope.scopeType,
           scopeKey: scope.scopeKey,
@@ -329,6 +381,7 @@ export async function recordSentinelTelemetry(
         });
       }
     }
+    await upsertBucketsBatch(client, bucketEntries);
 
     return insertRes.rows[0]?.id ?? "";
   });
@@ -413,6 +466,118 @@ export async function upsertSentinelBaseline(
   );
 
   return { updated: true, baseline: mapBaselineRow(res.rows[0]!) };
+}
+
+export interface BatchSentinelBaselineInput {
+  readonly scopeType: SentinelBaselineScopeType;
+  readonly scopeKey: string;
+  readonly metricKey: string;
+  readonly windowMinutes: SentinelWindowMinutes;
+  readonly planTier?: PlanTier | null;
+  readonly maturityBand?: SentinelMaturityBand | null;
+  readonly sampleCount: number;
+  readonly meanValue: number;
+  readonly stddevValue: number;
+  readonly p95Value: number;
+  readonly p99Value: number;
+}
+
+/**
+ * Batch-upserts pre-validated behavioral baselines using `UNNEST` (chunks of 200)
+ * to eliminate sequential sweep N+1 round-trips. Caller must pre-exclude operators.
+ */
+export async function upsertSentinelBaselinesBatch(
+  items: readonly BatchSentinelBaselineInput[],
+): Promise<number> {
+  if (items.length === 0) return 0;
+
+  let updated = 0;
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+    const chunk = items.slice(i, i + CHUNK_SIZE).map((raw) => sentinelBaselineInputSchema.parse(raw));
+    const res = await query<{ id: string }>(
+      `INSERT INTO sentinel_baselines (
+         scope_type,
+         scope_key,
+         metric_key,
+         window_minutes,
+         plan_tier,
+         maturity_band,
+         sample_count,
+         mean_value,
+         stddev_value,
+         p95_value,
+         p99_value,
+         last_computed_at
+       )
+       SELECT
+         u.scope_type,
+         u.scope_key,
+         u.metric_key,
+         u.window_minutes,
+         u.plan_tier,
+         u.maturity_band,
+         u.sample_count,
+         u.mean_value,
+         u.stddev_value,
+         u.p95_value,
+         u.p99_value,
+         NOW()
+       FROM UNNEST(
+         $1::text[],
+         $2::text[],
+         $3::text[],
+         $4::smallint[],
+         $5::text[],
+         $6::text[],
+         $7::integer[],
+         $8::double precision[],
+         $9::double precision[],
+         $10::double precision[],
+         $11::double precision[]
+       ) AS u(
+         scope_type,
+         scope_key,
+         metric_key,
+         window_minutes,
+         plan_tier,
+         maturity_band,
+         sample_count,
+         mean_value,
+         stddev_value,
+         p95_value,
+         p99_value
+       )
+       ON CONFLICT (scope_type, scope_key, metric_key, window_minutes)
+       DO UPDATE SET
+         plan_tier = EXCLUDED.plan_tier,
+         maturity_band = EXCLUDED.maturity_band,
+         sample_count = EXCLUDED.sample_count,
+         mean_value = EXCLUDED.mean_value,
+         stddev_value = EXCLUDED.stddev_value,
+         p95_value = EXCLUDED.p95_value,
+         p99_value = EXCLUDED.p99_value,
+         last_computed_at = NOW(),
+         updated_at = NOW()
+       RETURNING id`,
+      [
+        chunk.map((item) => item.scopeType),
+        chunk.map((item) => item.scopeKey),
+        chunk.map((item) => item.metricKey),
+        chunk.map((item) => item.windowMinutes),
+        chunk.map((item) => item.planTier ?? null),
+        chunk.map((item) => item.maturityBand ?? null),
+        chunk.map((item) => item.sampleCount),
+        chunk.map((item) => item.meanValue),
+        chunk.map((item) => item.stddevValue),
+        chunk.map((item) => item.p95Value),
+        chunk.map((item) => item.p99Value),
+      ],
+    );
+    updated += res.rowCount ?? res.rows.length;
+  }
+
+  return updated;
 }
 
 export async function getSentinelBaseline(params: {
@@ -514,6 +679,160 @@ export async function createTimeBoxedContainment(
   );
 
   return { created: true, containment: mapContainmentRow(res.rows[0]!) };
+}
+
+export type ApplyContainmentAtomicResult =
+  | { readonly outcome: "operator_excluded" }
+  | { readonly outcome: "reused"; readonly containment: SentinelContainment }
+  | { readonly outcome: "circuit_breaker_open"; readonly activeContainments: number }
+  | { readonly outcome: "created"; readonly containment: SentinelContainment };
+
+/**
+ * Atomically deduplicates, checks the global active circuit-breaker cap, and
+ * creates a reversible time-boxed containment inside a single advisory-locked transaction.
+ */
+export async function applyTimeBoxedContainmentAtomic(
+  rawInput: {
+    readonly targetType: SentinelContainmentTargetType;
+    readonly targetId: string;
+    readonly actionType: SentinelContainmentAction;
+    readonly ruleKey: string;
+    readonly ttlMinutes: number;
+    readonly riskScore: number;
+    readonly reasonCode: string;
+    readonly maxActiveGlobal: number;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    readonly actor?: SentinelActorContext;
+  },
+  env: Record<string, string | undefined> = process.env,
+): Promise<ApplyContainmentAtomicResult> {
+  const parsed = createContainmentInputSchema.parse(rawInput);
+
+  if (rawInput.actor && (await isSentinelExcludedActor(rawInput.actor, env))) {
+    return { outcome: "operator_excluded" };
+  }
+  if (
+    parsed.targetType === "user" &&
+    (await isSentinelExcludedUserId(parsed.targetId, env))
+  ) {
+    return { outcome: "operator_excluded" };
+  }
+
+  const sanitizedMeta = sanitizeSentinelMetadata(parsed.metadata);
+
+  return withTransaction(async (client) => {
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+      ["sentinel:containment:global"],
+    );
+
+    const existingRes = await client.query<ContainmentRow>(
+      `SELECT *
+       FROM sentinel_containments
+       WHERE target_type = $1
+         AND target_id = $2
+         AND action_type = $3
+         AND rule_key = $4
+         AND state = 'active'
+         AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [parsed.targetType, parsed.targetId, parsed.actionType, parsed.ruleKey],
+    );
+    if (existingRes.rows[0]) {
+      return {
+        outcome: "reused",
+        containment: mapContainmentRow(existingRes.rows[0]),
+      };
+    }
+
+    const activeCountRes = await client.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM sentinel_containments
+       WHERE state = 'active'
+         AND expires_at > NOW()`,
+    );
+    const activeCount = activeCountRes.rows[0]?.count ?? 0;
+    if (activeCount >= rawInput.maxActiveGlobal) {
+      return {
+        outcome: "circuit_breaker_open",
+        activeContainments: activeCount,
+      };
+    }
+
+    const insertRes = await client.query<ContainmentRow>(
+      `INSERT INTO sentinel_containments (
+         target_type,
+         target_id,
+         action_type,
+         rule_key,
+         state,
+         risk_score,
+         reason_code,
+         metadata_json,
+         starts_at,
+         expires_at
+       )
+       VALUES (
+         $1,
+         $2,
+         $3,
+         $4,
+         'active',
+         $5,
+         $6,
+         $7::jsonb,
+         NOW(),
+         NOW() + make_interval(mins => $8)
+       )
+       ON CONFLICT (target_type, target_id, action_type, rule_key)
+       WHERE state = 'active'
+       DO NOTHING
+       RETURNING *`,
+      [
+        parsed.targetType,
+        parsed.targetId,
+        parsed.actionType,
+        parsed.ruleKey,
+        parsed.riskScore,
+        parsed.reasonCode,
+        JSON.stringify(sanitizedMeta),
+        parsed.ttlMinutes,
+      ],
+    );
+
+    if (insertRes.rows[0]) {
+      return {
+        outcome: "created",
+        containment: mapContainmentRow(insertRes.rows[0]),
+      };
+    }
+
+    // Fallback in case an expired row with state = 'active' blocked partial unique insert
+    const fallbackRes = await client.query<ContainmentRow>(
+      `SELECT *
+       FROM sentinel_containments
+       WHERE target_type = $1
+         AND target_id = $2
+         AND action_type = $3
+         AND rule_key = $4
+         AND state = 'active'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [parsed.targetType, parsed.targetId, parsed.actionType, parsed.ruleKey],
+    );
+    if (fallbackRes.rows[0]) {
+      return {
+        outcome: "reused",
+        containment: mapContainmentRow(fallbackRes.rows[0]),
+      };
+    }
+
+    return {
+      outcome: "circuit_breaker_open",
+      activeContainments: activeCount,
+    };
+  });
 }
 
 /**
@@ -786,7 +1105,7 @@ export async function enqueueSentinelAlert(params: {
       `SELECT id
        FROM sentinel_alert_outbox
        WHERE dedupe_key = $1
-         AND status IN ('pending', 'sent')
+         AND status IN ('pending', 'sent', 'failed')
          AND cooldown_until > NOW()
        LIMIT 1`,
       [params.dedupeKey],
@@ -885,6 +1204,13 @@ export async function withSentinelSweepLock<T>(
 ): Promise<SentinelSweepLockResult<T>> {
   const client = await getPool().connect();
   let lockAcquired = false;
+  let unlockFailed = false;
+  let clientBroken = false;
+  const onClientError = () => {
+    clientBroken = true;
+  };
+  client.on?.("error", onClientError);
+
   try {
     const lockRes = await client.query<{ acquired: boolean }>(
       `SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired`,
@@ -903,9 +1229,12 @@ export async function withSentinelSweepLock<T>(
           `SELECT pg_advisory_unlock(hashtextextended($1, 0))`,
           [SENTINEL_SWEEP_LOCK_KEY],
         )
-        .catch(() => undefined);
+        .catch(() => {
+          unlockFailed = true;
+        });
     }
-    client.release();
+    client.off?.("error", onClientError);
+    client.release(unlockFailed || clientBroken ? true : undefined);
   }
 }
 
@@ -915,7 +1244,11 @@ export async function markSentinelAlertResult(params: {
   readonly errorMessage?: string | null;
   readonly retryDelaySeconds?: number;
 }): Promise<SentinelAlertOutboxRecord | null> {
-  const cleanError = params.errorMessage?.trim().slice(0, 300) ?? null;
+  const cleanError =
+    params.errorMessage
+      ?.replace(/\S+@\S+/g, "[redacted-email]")
+      .trim()
+      .slice(0, 300) ?? null;
 
   if (params.outcome === "sent") {
     const res = await query<AlertOutboxRow>(

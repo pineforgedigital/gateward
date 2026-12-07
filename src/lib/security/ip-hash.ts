@@ -55,9 +55,14 @@ export function extractClientIp(
     }
   }
 
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) {
-    return realIp;
+  const trustRealIp =
+    env.NODE_ENV !== "production" ||
+    env.TRUST_X_REAL_IP?.trim().toLowerCase() === "true";
+  if (trustRealIp) {
+    const realIp = headers.get("x-real-ip")?.trim();
+    if (realIp) {
+      return realIp;
+    }
   }
 
   return "unknown";

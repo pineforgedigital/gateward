@@ -199,7 +199,7 @@ export async function POST(
          sender_u.public_key AS sender_public_key,
          t.recipient_id,
          t.direction,
-         d.organization_id,
+         COALESCE(t.organization_id, d.organization_id) AS organization_id,
          t.storage_org_id,
          t.encrypted_metadata,
          t.chunk_count,

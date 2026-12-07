@@ -169,6 +169,7 @@ export async function POST(
     });
     await enqueueWebhookEvent(client, {
       userId: session.user.id,
+      organizationId: pending.resolved_org_id,
       eventType: "transfer.created",
       data: {
         transfer_id: row.id,

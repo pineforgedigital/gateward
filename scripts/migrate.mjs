@@ -78,17 +78,32 @@ async function runMigrations() {
   const pool = new Pool({
     connectionString: databaseUrl,
     ...(ssl ? { ssl } : {}),
+    max: 2,
+    connectionTimeoutMillis: 10_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  });
+  pool.on("error", () => undefined);
+
+  const lockClient = await pool.connect();
+  let lockErrored = false;
+  lockClient.on("error", () => {
+    lockErrored = true;
   });
 
   try {
-    await pool.query(`
+    await lockClient.query(
+      "SELECT pg_advisory_lock(hashtextextended('gateward:migrations', 0))",
+    );
+
+    await lockClient.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version TEXT PRIMARY KEY,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
 
-    const appliedResult = await pool.query(
+    const appliedResult = await lockClient.query(
       "SELECT version FROM schema_migrations ORDER BY version ASC"
     );
     const appliedVersions = new Set(appliedResult.rows.map((row) => row.version));
@@ -102,6 +117,11 @@ async function runMigrations() {
 
       const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
       const client = await pool.connect();
+      let rollbackFailed = false;
+      let clientErrored = false;
+      client.on("error", () => {
+        clientErrored = true;
+      });
 
       try {
         console.log(`Applying migration ${file}...`);
@@ -115,10 +135,14 @@ async function runMigrations() {
         appliedCount += 1;
         console.log(`Applied migration ${file}.`);
       } catch (err) {
-        await client.query("ROLLBACK");
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          rollbackFailed = true;
+        }
         throw err;
       } finally {
-        client.release();
+        client.release(rollbackFailed || clientErrored ? true : undefined);
       }
     }
 
@@ -128,6 +152,14 @@ async function runMigrations() {
       console.log(`Applied ${appliedCount} migration(s) successfully.`);
     }
   } finally {
+    await lockClient
+      .query(
+        "SELECT pg_advisory_unlock(hashtextextended('gateward:migrations', 0))",
+      )
+      .catch(() => {
+        lockErrored = true;
+      });
+    lockClient.release(lockErrored ? true : undefined);
     await pool.end();
   }
 }

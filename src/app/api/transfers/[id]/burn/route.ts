@@ -117,6 +117,17 @@ export async function POST(
                OR (d.organization_id IS NOT NULL AND om.role IN ('owner', 'admin'))
              )
          )
+         OR (
+           t.organization_id IS NOT NULL
+           AND EXISTS (
+             SELECT 1
+             FROM organization_members om
+             WHERE om.organization_id = t.organization_id
+               AND om.user_id = $2
+               AND om.status = 'active'
+               AND om.role IN ('owner', 'admin')
+           )
+         )
          OR (t.dropbox_id IS NULL AND t.organization_id IS NULL AND t.recipient_id = $2)
        )
      RETURNING t.status`,
@@ -130,20 +141,26 @@ export async function POST(
     );
   }
 
-  await deleteTransferPrefixObjects(row.id, row.storage_org_id);
+  let storageDeleted = false;
+  try {
+    await deleteTransferPrefixObjects(row.id, row.storage_org_id);
+    storageDeleted = true;
+  } catch {
+    // Access is already burned in DB and server_key_share is shredded; 60s reaper handles storage cleanup if R2/BYOS is degraded.
+  }
 
   const ipHash = hashClientIp(request);
   const purgedAt = await withTransaction(async (client) => {
-    const updated = await client.query<{ storage_purged_at: Date }>(
+    const updated = await client.query<{ storage_purged_at: Date | null }>(
       `UPDATE transfers
-       SET storage_purged_at = COALESCE(storage_purged_at, NOW()),
+       SET storage_purged_at = CASE WHEN $2::boolean THEN COALESCE(storage_purged_at, NOW()) ELSE storage_purged_at END,
            burn_grace_until = NULL,
            server_key_share = NULL,
            reminder_email = NULL,
            reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
        WHERE id = $1
        RETURNING storage_purged_at`,
-      [row.id],
+      [row.id, storageDeleted],
     );
 
     await client.query(`DELETE FROM transfer_chunks WHERE transfer_id = $1`, [
@@ -175,7 +192,7 @@ export async function POST(
 
       await enqueueWebhookEvent(client, {
         userId: row.sender_id ?? row.recipient_id,
-        organizationId: row.organization_id,
+        organizationId: row.resolved_org_id,
         eventType: "transfer.burned",
         data: {
           transfer_id: row.id,
@@ -185,13 +202,13 @@ export async function POST(
       });
     }
 
-    return updated.rows[0]?.storage_purged_at ?? new Date();
+    return updated.rows[0]?.storage_purged_at ?? null;
   });
 
   return jsonNoStore({
     transfer_uuid: row.id,
     status: "burned",
-    purged: true,
-    storage_purged_at: purgedAt.toISOString(),
+    purged: storageDeleted || purgedAt !== null,
+    storage_purged_at: purgedAt ? purgedAt.toISOString() : null,
   });
 }

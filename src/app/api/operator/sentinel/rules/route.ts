@@ -4,7 +4,10 @@ import { requireOperatorApiSession } from "@/lib/operator/auth";
 import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { updateSentinelRuleConfig } from "@/lib/sentinel/repository";
+import {
+  getSentinelRuleConfig,
+  updateSentinelRuleConfig,
+} from "@/lib/sentinel/repository";
 import { invalidateSentinelRuleCache } from "@/lib/sentinel/runtime";
 import { sentinelRuleUpdateSchema } from "@/lib/sentinel/types";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -40,6 +43,16 @@ export async function PATCH(request: Request): Promise<Response> {
   }
 
   if (parsed.data.mode === "enforce") {
+    const stepUp = requireOperatorStepUp(auth.session);
+    if (!stepUp.ok) return stepUp.response;
+  }
+
+  const existing = await getSentinelRuleConfig(parsed.data.ruleKey);
+  if (!existing) {
+    return jsonNoStore({ error: "Sentinel rule not found." }, 404);
+  }
+
+  if (existing.mode === "enforce" || parsed.data.mode === "enforce") {
     const stepUp = requireOperatorStepUp(auth.session);
     if (!stepUp.ok) return stepUp.response;
   }

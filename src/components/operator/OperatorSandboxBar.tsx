@@ -39,9 +39,10 @@ export function OperatorSandboxBar({
   }, []);
 
   const expiresMs = Date.parse(expiresAt);
-  const minutesLeft = Number.isFinite(expiresMs)
-    ? Math.max(1, Math.ceil((expiresMs - referenceMs) / 60_000))
-    : 0;
+  const minutesLeft =
+    Number.isFinite(expiresMs) && expiresMs > referenceMs
+      ? Math.ceil((expiresMs - referenceMs) / 60_000)
+      : 0;
 
   const activeChips: string[] = [];
   if (previewPlanTier) activeChips.push(`Plan: ${previewPlanTier}`);
@@ -55,9 +56,20 @@ export function OperatorSandboxBar({
   async function handleExitSandbox() {
     setExiting(true);
     try {
-      await fetch("/api/operator/sandbox", { method: "DELETE" });
+      const res = await fetch("/api/operator/sandbox", { method: "DELETE" });
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(payload?.error ?? "Unable to exit sandbox preview.");
+      }
       toast.success("Exited Sandbox Preview", "Live site settings restored.");
       router.refresh();
+    } catch (err) {
+      toast.error(
+        "Unable to exit sandbox",
+        err instanceof Error ? err.message : "Failed to restore live settings.",
+      );
     } finally {
       setExiting(false);
     }

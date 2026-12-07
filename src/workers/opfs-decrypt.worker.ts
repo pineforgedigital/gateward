@@ -5,6 +5,7 @@ import {
   DEFAULT_RESILIENT_MAX_DELAY_MS,
   DEFAULT_RESILIENT_MAX_RETRIES,
   isRetryableHttpStatus,
+  NonRetryableHttpError,
 } from "@/lib/transfers/resilient-transfer";
 
 export interface OpfsDecryptRequest {
@@ -149,17 +150,23 @@ async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
         if (res.ok) {
           return new Uint8Array(await res.arrayBuffer());
         }
+        if (!isRetryableHttpStatus(res.status)) {
+          throw new NonRetryableHttpError(
+            `Failed to download chunk ${chunkIndex + 1} (HTTP ${res.status}).`,
+            res.status,
+          );
+        }
         const err = new Error(
           `Failed to download chunk ${chunkIndex + 1} (HTTP ${res.status}).`,
         );
-        if (
-          !isRetryableHttpStatus(res.status) ||
-          attempt >= DEFAULT_RESILIENT_MAX_RETRIES
-        ) {
+        if (attempt >= DEFAULT_RESILIENT_MAX_RETRIES) {
           throw err;
         }
         lastError = err;
       } catch (err) {
+        if (err instanceof NonRetryableHttpError) {
+          throw err;
+        }
         lastError = err;
         if (attempt >= DEFAULT_RESILIENT_MAX_RETRIES) {
           throw err;

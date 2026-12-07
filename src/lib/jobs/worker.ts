@@ -223,16 +223,25 @@ export async function claimNextJobs(
         job_type: string;
         payload_json: unknown;
       }>(
-        `UPDATE background_jobs
-         SET status = CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'failed' END,
-             run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE NOW() END,
+        `WITH stale AS (
+           SELECT id
+           FROM background_jobs
+           WHERE status = 'running'
+             AND locked_at <= NOW() - INTERVAL '5 minutes'
+           ORDER BY locked_at ASC
+           LIMIT 100
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE background_jobs bj
+         SET status = CASE WHEN bj.attempts >= bj.max_attempts THEN 'dead_letter' ELSE 'failed' END,
+             run_at = CASE WHEN bj.attempts >= bj.max_attempts THEN bj.run_at ELSE NOW() END,
              locked_at = NULL,
              locked_by = NULL,
-             payload_json = CASE WHEN attempts >= max_attempts AND job_type = 'email.send' THEN '{}'::jsonb ELSE payload_json END,
-             last_error = COALESCE(last_error, 'Worker lock expired after 5 minutes.')
-         WHERE status = 'running'
-           AND locked_at <= NOW() - INTERVAL '5 minutes'
-         RETURNING status, job_type, payload_json`,
+             payload_json = CASE WHEN bj.attempts >= bj.max_attempts AND bj.job_type = 'email.send' THEN '{}'::jsonb ELSE bj.payload_json END,
+             last_error = 'Worker lock expired after 5 minutes.'
+         FROM stale s
+         WHERE bj.id = s.id
+         RETURNING bj.status, bj.job_type, bj.payload_json`,
       );
 
       const expiredReminderPayloads = expiredLocksRes.rows
@@ -425,6 +434,7 @@ export async function processJobBatch(options?: {
   workerId?: string;
   jobTypes?: readonly string[];
   heartbeatIntervalMs?: number;
+  shouldStop?: () => boolean;
 }): Promise<ProcessJobBatchResult> {
   const resolvedWorkerId = options?.workerId ?? generateWorkerId("worker");
   const claimed = await claimNextJobs(
@@ -454,19 +464,48 @@ export async function processJobBatch(options?: {
       ? options.heartbeatIntervalMs
       : JOB_LEASE_HEARTBEAT_MS;
 
+  let leaseLost = false;
+  let activeHeartbeat: Promise<void> | null = null;
   const heartbeatTimer = setInterval(() => {
-    if (remainingJobIds.size === 0) {
+    if (remainingJobIds.size === 0 || activeHeartbeat) {
       return;
     }
-    void heartbeatBatchJobLeases(
-      Array.from(remainingJobIds),
-      resolvedWorkerId,
-    ).catch(() => undefined);
+    const snapshotIds = Array.from(remainingJobIds);
+    activeHeartbeat = heartbeatBatchJobLeases(snapshotIds, resolvedWorkerId)
+      .then((renewed) => {
+        if (snapshotIds.length > 0 && renewed === 0) {
+          leaseLost = true;
+        }
+      })
+      .catch(() => {
+        leaseLost = true;
+      })
+      .finally(() => {
+        activeHeartbeat = null;
+      });
   }, heartbeatIntervalMs);
   heartbeatTimer.unref?.();
 
   try {
     for (const job of claimed) {
+      if (leaseLost || options?.shouldStop?.()) {
+        const unstartedIds = Array.from(remainingJobIds);
+        if (unstartedIds.length > 0) {
+          await query(
+            `UPDATE background_jobs
+             SET status = 'pending',
+                 attempts = GREATEST(0, attempts - 1),
+                 locked_at = NULL,
+                 locked_by = NULL
+             WHERE id = ANY($1::uuid[])
+               AND status = 'running'
+               AND locked_by = $2`,
+            [unstartedIds, resolvedWorkerId],
+          ).catch(() => undefined);
+          remainingJobIds.clear();
+        }
+        break;
+      }
       try {
         await dispatchBackgroundJobHandler(job.job_type, job.payload_json);
         const finished = await completeClaimedJob(job.id, resolvedWorkerId);
@@ -491,6 +530,9 @@ export async function processJobBatch(options?: {
     }
   } finally {
     clearInterval(heartbeatTimer);
+    if (activeHeartbeat) {
+      await activeHeartbeat;
+    }
   }
 
   return {

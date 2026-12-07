@@ -188,6 +188,46 @@ export function getEmailTransport(
   return cachedTransport;
 }
 
+const DIRECT_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_TRACKED_DIRECT_EMAIL_TIMESTAMPS = 5_000;
+
+declare global {
+  var __gatewardDirectEmailTimestamps: number[] | undefined;
+}
+
+function getDirectEmailTimestamps(): number[] {
+  if (!globalThis.__gatewardDirectEmailTimestamps) {
+    globalThis.__gatewardDirectEmailTimestamps = [];
+  }
+  return globalThis.__gatewardDirectEmailTimestamps;
+}
+
+function pruneDirectEmailTimestamps(list: number[], nowMs: number): void {
+  const cutoff = nowMs - DIRECT_EMAIL_WINDOW_MS;
+  while (list.length > 0 && list[0]! < cutoff) {
+    list.shift();
+  }
+  while (list.length > MAX_TRACKED_DIRECT_EMAIL_TIMESTAMPS) {
+    list.shift();
+  }
+}
+
+export function recordDirectEmailSent(nowMs: number = Date.now()): void {
+  const list = getDirectEmailTimestamps();
+  pruneDirectEmailTimestamps(list, nowMs);
+  list.push(nowMs);
+}
+
+export function getDirectEmailSent24hCount(nowMs: number = Date.now()): number {
+  const list = getDirectEmailTimestamps();
+  pruneDirectEmailTimestamps(list, nowMs);
+  return list.length;
+}
+
+export function resetDirectEmailSentTrackerForTests(): void {
+  globalThis.__gatewardDirectEmailTimestamps = [];
+}
+
 /**
  * Sends a zero-knowledge Gateward email through the configured transport
  * without logging recipient addresses, keys, or bodies.
@@ -197,4 +237,5 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
     ...message,
     subject: sanitizeEmailSubject(message.subject),
   });
+  recordDirectEmailSent();
 }

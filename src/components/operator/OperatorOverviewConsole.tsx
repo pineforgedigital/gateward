@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   SentinelCommandPanels,
@@ -88,8 +88,11 @@ export function OperatorOverviewConsole({
   const [sentinelLoading, setSentinelLoading] = useState(true);
   const [sentinelError, setSentinelError] = useState<string | null>(null);
   const [sentinelSweeping, setSentinelSweeping] = useState(false);
+  const sentinelSeqRef = useRef(0);
+  const overviewSeqRef = useRef(0);
 
   const loadSentinelOverview = useCallback(async () => {
+    const seq = ++sentinelSeqRef.current;
     setSentinelLoading(true);
     setSentinelError(null);
     try {
@@ -99,6 +102,7 @@ export function OperatorOverviewConsole({
       const payload = (await res
         .json()
         .catch(() => null)) as SentinelOverviewResponse | null;
+      if (seq !== sentinelSeqRef.current) return;
 
       if (res.status === 403 && payload?.code === "OPERATOR_UNLOCK_REQUIRED") {
         router.push("/operator/unlock?next=%2Foperator");
@@ -109,22 +113,26 @@ export function OperatorOverviewConsole({
       }
       setSentinelData(payload);
     } catch (err) {
+      if (seq !== sentinelSeqRef.current) return;
       setSentinelError(
         err instanceof Error ? err.message : "Failed to load Sentinel data.",
       );
     } finally {
-      setSentinelLoading(false);
+      if (seq === sentinelSeqRef.current) {
+        setSentinelLoading(false);
+      }
     }
   }, [router]);
 
   useEffect(() => {
+    const seq = ++sentinelSeqRef.current;
     let cancelled = false;
     void fetch("/api/operator/sentinel/overview", { cache: "no-store" })
       .then(async (res) => {
         const payload = (await res
           .json()
           .catch(() => null)) as SentinelOverviewResponse | null;
-        if (cancelled) return;
+        if (cancelled || seq !== sentinelSeqRef.current) return;
         if (res.status === 403 && payload?.code === "OPERATOR_UNLOCK_REQUIRED") {
           router.push("/operator/unlock?next=%2Foperator");
           return;
@@ -137,14 +145,16 @@ export function OperatorOverviewConsole({
         setSentinelData(payload);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!cancelled && seq === sentinelSeqRef.current) {
           setSentinelError(
             err instanceof Error ? err.message : "Failed to load Sentinel data.",
           );
         }
       })
       .finally(() => {
-        if (!cancelled) setSentinelLoading(false);
+        if (!cancelled && seq === sentinelSeqRef.current) {
+          setSentinelLoading(false);
+        }
       });
 
     return () => {
@@ -211,7 +221,7 @@ export function OperatorOverviewConsole({
       return;
     }
     const targetMs = new Date(settings.maintenanceStartsAt).getTime();
-    if (!Number.isFinite(targetMs)) {
+    if (!Number.isFinite(targetMs) || Date.now() >= targetMs) {
       return;
     }
     const interval = window.setInterval(() => {
@@ -225,20 +235,26 @@ export function OperatorOverviewConsole({
   }, [settings.maintenanceMode, settings.maintenanceStartsAt]);
 
   async function refreshOverview() {
-    const res = await fetch("/api/operator/overview", { cache: "no-store" });
-    const data = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      code?: string;
-      overview?: OperatorOverviewData;
-    } | null;
-    if (res.status === 403 && data?.code === "OPERATOR_UNLOCK_REQUIRED") {
-      router.push("/operator/unlock?next=%2Foperator");
-      return;
-    }
-    if (res.ok && data?.ok && data.overview) {
-      setOverview(data.overview);
-      setSettings(data.overview.settings);
-      setNowMs(Date.now());
+    const seq = ++overviewSeqRef.current;
+    try {
+      const res = await fetch("/api/operator/overview", { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+        overview?: OperatorOverviewData;
+      } | null;
+      if (seq !== overviewSeqRef.current) return;
+      if (res.status === 403 && data?.code === "OPERATOR_UNLOCK_REQUIRED") {
+        router.push("/operator/unlock?next=%2Foperator");
+        return;
+      }
+      if (res.ok && data?.ok && data.overview) {
+        setOverview(data.overview);
+        setSettings(data.overview.settings);
+        setNowMs(Date.now());
+      }
+    } catch {
+      // Non-fatal follow-up refresh error must not overwrite settings update confirmation
     }
   }
 
@@ -337,10 +353,20 @@ export function OperatorOverviewConsole({
           router.push("/operator/unlock?next=%2Foperator");
           return;
         }
-        if (statusRes.ok && statusData?.ok && !statusData.verified) {
+        if (!statusRes.ok || !statusData?.ok) {
+          throw new Error("Unable to verify operator step-up status.");
+        }
+        if (!statusData.verified) {
           setStepUpOpen(true);
           return;
         }
+      } catch (err) {
+        setControlError(
+          err instanceof Error
+            ? err.message
+            : "Unable to verify operator step-up status.",
+        );
+        return;
       } finally {
         setSavingControl(null);
       }
@@ -428,16 +454,18 @@ export function OperatorOverviewConsole({
 
       <SentinelSubNav
         mode="tabs"
+        tabIdPrefix="sentinel-tab"
         ariaLabel="Gateward Sentinel sections"
         activeId={activeTab}
         onSelect={(id) =>
           setActiveTab(id as "overview" | SentinelOverviewTab)
         }
         items={[
-          { id: "overview", label: "Overview & Controls" },
+          { id: "overview", label: "Overview & Controls", panelId: "sentinel-panel-overview" },
           {
             id: "health",
             label: "Health & Quotas",
+            panelId: "sentinel-panel-command",
             badge:
               sentinelPosture &&
               (sentinelPosture.unhealthyChecks > 0 ||
@@ -457,6 +485,7 @@ export function OperatorOverviewConsole({
           {
             id: "threats",
             label: "Threats & Containments",
+            panelId: "sentinel-panel-command",
             badge:
               sentinelPosture &&
               (sentinelPosture.activeContainments > 0 ||
@@ -480,6 +509,7 @@ export function OperatorOverviewConsole({
           {
             id: "rules",
             label: "Weights & Rules",
+            panelId: "sentinel-panel-command",
             badge:
               sentinelPosture && sentinelPosture.enforcingRules > 0 ? (
                 <Badge size="sm" variant="accent">
@@ -490,9 +520,16 @@ export function OperatorOverviewConsole({
         ]}
       />
 
-      {activeTab !== "overview" ? (
+      <div
+        id="sentinel-panel-command"
+        role="tabpanel"
+        aria-labelledby={
+          activeTab !== "overview" ? `sentinel-tab-${activeTab}` : undefined
+        }
+        className={activeTab === "overview" ? "hidden" : undefined}
+      >
         <SentinelCommandPanels
-          activeTab={activeTab}
+          activeTab={activeTab === "overview" ? "rules" : activeTab}
           overview={sentinelData}
           loading={sentinelLoading}
           loadError={sentinelError}
@@ -500,8 +537,15 @@ export function OperatorOverviewConsole({
           onRefresh={loadSentinelOverview}
           onRunSweep={handleRunSentinelSweep}
         />
-      ) : (
-        <>
+      </div>
+
+      {activeTab === "overview" && (
+        <div
+          id="sentinel-panel-overview"
+          role="tabpanel"
+          aria-labelledby="sentinel-tab-overview"
+          className="space-y-8"
+        >
           {settings.maintenanceMode && (
         <AlertBanner
           variant="warning"
@@ -952,7 +996,7 @@ export function OperatorOverviewConsole({
           await handleConfirmEnableMaintenance({ skipStepUpCheck: true });
         }}
       />
-        </>
+        </div>
       )}
     </div>
   );

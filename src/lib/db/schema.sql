@@ -188,7 +188,7 @@ CREATE TABLE IF NOT EXISTS transfers (
   reminder_sent_at TIMESTAMPTZ,
   reminder_scrubbed_at TIMESTAMPTZ,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'burned')),
-  expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 7 days
+  expires_at TIMESTAMPTZ NOT NULL,           -- Default: NOW() + 24h; Hard cap: NOW() + 30 days (Pro/Team)
   burn_grace_until TIMESTAMPTZ,              -- Grace window protecting active multi-GiB Burn-After-View streams
   storage_purged_at TIMESTAMPTZ,             -- Set once MinIO/R2 chunks are confirmed deleted
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -1226,7 +1226,7 @@ VALUES
     'Elevated failed sign-in attempts across accounts or IP hashes within a short window.',
     'auth',
     'shadow',
-    35,
+    40,
     15,
     12,
     'pow_step_up',
@@ -1252,7 +1252,7 @@ VALUES
     'Unusually rapid link creation volume relative to the account or cohort baseline.',
     'transfer',
     'shadow',
-    30,
+    40,
     60,
     40,
     'link_creation_pause',
@@ -1291,7 +1291,7 @@ VALUES
     'Repeated missing, expired, or invalid Proof-of-Work headers on public endpoints.',
     'network',
     'shadow',
-    35,
+    40,
     15,
     10,
     'rate_limit_tighten',
@@ -1304,7 +1304,7 @@ VALUES
     'Repeated quota boundary hits or oversized multipart upload reservation spikes.',
     'quota',
     'shadow',
-    25,
+    40,
     60,
     20,
     'upload_cooldown',
@@ -1347,7 +1347,7 @@ CREATE TABLE IF NOT EXISTS sentinel_telemetry_buckets (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   bucket_start TIMESTAMPTZ NOT NULL,
   window_minutes SMALLINT NOT NULL CHECK (window_minutes IN (5, 15, 30, 60, 1440)),
-  scope_type TEXT NOT NULL CHECK (scope_type IN ('user', 'org', 'ip_hash', 'global')),
+  scope_type TEXT NOT NULL CHECK (scope_type IN ('user', 'org', 'ip_hash', 'resource', 'global')),
   scope_key TEXT NOT NULL,
   signal_type TEXT NOT NULL,
   event_count INTEGER NOT NULL DEFAULT 0 CHECK (event_count >= 0),
@@ -1462,3 +1462,67 @@ CREATE INDEX IF NOT EXISTS idx_sentinel_alert_outbox_dedupe_cooldown
 
 CREATE INDEX IF NOT EXISTS idx_sentinel_alert_outbox_created
   ON sentinel_alert_outbox(created_at DESC);
+
+-- Hardening Indexes (0039_sentinel_hardening_indexes.sql)
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sentinel_containments_active_unique
+  ON sentinel_containments(target_type, target_id, action_type, rule_key)
+  WHERE state = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_sentinel_containments_created
+  ON sentinel_containments(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sentinel_telemetry_buckets_window_lookup
+  ON sentinel_telemetry_buckets(scope_type, scope_key, signal_type, window_minutes, bucket_start DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sentinel_telemetry_buckets_user_60m
+  ON sentinel_telemetry_buckets(bucket_start DESC)
+  WHERE scope_type = 'user' AND window_minutes = 60;
+
+CREATE INDEX IF NOT EXISTS idx_background_jobs_dead_letter_created
+  ON background_jobs(created_at ASC)
+  WHERE status = 'dead_letter';
+
+CREATE INDEX IF NOT EXISTS idx_background_jobs_email_24h
+  ON background_jobs(job_type, status, created_at DESC)
+  WHERE job_type = 'email.send';
+
+CREATE INDEX IF NOT EXISTS idx_webhooks_active_org
+  ON webhooks(organization_id)
+  WHERE active = TRUE AND organization_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_status_created
+  ON webhook_deliveries(status, created_at DESC)
+  WHERE status IN ('pending', 'failed', 'dead_letter');
+
+CREATE INDEX IF NOT EXISTS idx_transfers_active_size
+  ON transfers(status) INCLUDE (total_size_bytes)
+  WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_transfers_server_key_share_present
+  ON transfers(status, expires_at)
+  WHERE server_key_share IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_transfers_reminder_email_present
+  ON transfers(status, expires_at)
+  WHERE reminder_email IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_dropboxes_reminder_email_present
+  ON dropboxes(status, expires_at)
+  WHERE reminder_email IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_consumed
+  ON password_reset_tokens(consumed_at)
+  WHERE consumed_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_email_change_tokens_consumed
+  ON email_change_tokens(consumed_at)
+  WHERE consumed_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_signup_email_otps_consumed
+  ON signup_email_otps(consumed_at)
+  WHERE consumed_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_mfa_login_challenges_consumed
+  ON mfa_login_challenges(consumed_at)
+  WHERE consumed_at IS NOT NULL;

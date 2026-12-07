@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import {
   AlertBanner,
   Badge,
@@ -29,6 +31,7 @@ interface OperatorBlocklistPanelProps {
 export function OperatorBlocklistPanel({
   initialData,
 }: OperatorBlocklistPanelProps) {
+  const router = useRouter();
   const toast = useToast();
   const [entries, setEntries] = useState<readonly OperatorBlocklistEntry[]>(
     initialData.entries,
@@ -50,37 +53,51 @@ export function OperatorBlocklistPanel({
   const [expiresHours, setExpiresHours] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const fetchSeqRef = useRef(0);
 
-  async function fetchBlocklist(nextIncludeRevoked: boolean, nextKind: string) {
-    setLoading(true);
-    setErrorBanner(null);
-    try {
-      const qs = new URLSearchParams({
-        include_revoked: nextIncludeRevoked ? "true" : "false",
-        kind: nextKind,
-        limit: "50",
-        offset: "0",
-      });
-      const res = await fetch(`/api/operator/blocklist?${qs.toString()}`, {
-        cache: "no-store",
-      });
-      const payload = (await res.json().catch(() => null)) as
-        | (OperatorBlocklistListResult & { ok?: boolean; error?: string })
-        | null;
-      if (!res.ok || !payload?.ok) {
-        throw new Error(payload?.error ?? "Unable to load blocklist.");
+  const fetchBlocklist = useCallback(
+    async (nextIncludeRevoked: boolean, nextKind: string) => {
+      const seq = ++fetchSeqRef.current;
+      setLoading(true);
+      setErrorBanner(null);
+      try {
+        const qs = new URLSearchParams({
+          include_revoked: nextIncludeRevoked ? "true" : "false",
+          kind: nextKind,
+          limit: "50",
+          offset: "0",
+        });
+        const res = await fetch(`/api/operator/blocklist?${qs.toString()}`, {
+          cache: "no-store",
+        });
+        const payload = (await res.json().catch(() => null)) as
+          | (OperatorBlocklistListResult & { ok?: boolean; code?: string; error?: string })
+          | null;
+        if (seq !== fetchSeqRef.current) return;
+        if (
+          redirectIfOperatorUnlockRequired(res, payload, router, "/operator/safety")
+        ) {
+          return;
+        }
+        if (!res.ok || !payload?.ok) {
+          throw new Error(payload?.error ?? "Unable to load blocklist.");
+        }
+
+        setEntries(payload.entries);
+        setTotal(payload.total);
+      } catch (err) {
+        if (seq !== fetchSeqRef.current) return;
+        setErrorBanner(
+          err instanceof Error ? err.message : "Failed to load blocklist.",
+        );
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setLoading(false);
+        }
       }
-
-      setEntries(payload.entries);
-      setTotal(payload.total);
-    } catch (err) {
-      setErrorBanner(
-        err instanceof Error ? err.message : "Failed to load blocklist.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+    },
+    [router],
+  );
 
   useEffect(() => {
     function handleRefreshEvent() {
@@ -96,7 +113,7 @@ export function OperatorBlocklistPanel({
         handleRefreshEvent,
       );
     };
-  }, [includeRevoked, kindFilter]);
+  }, [fetchBlocklist, includeRevoked, kindFilter]);
 
   async function handleAddSubmit(e: React.FormEvent) {
     e.preventDefault();

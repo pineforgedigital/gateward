@@ -12,6 +12,16 @@ export class TransferCancelledError extends Error {
   }
 }
 
+export class NonRetryableHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "NonRetryableHttpError";
+    this.status = status;
+  }
+}
+
 export function isRetryableHttpStatus(status: number): boolean {
   return status === 408 || status === 429 || (status >= 500 && status <= 599);
 }
@@ -386,7 +396,14 @@ export async function fetchChunkWithRetry(params: {
         return new Uint8Array(await res.arrayBuffer());
       }
 
-      if (!isRetryableHttpStatus(res.status) || attempt >= maxRetries) {
+      if (!isRetryableHttpStatus(res.status)) {
+        throw new NonRetryableHttpError(
+          `Failed to download encrypted part ${params.chunkIndex + 1} (HTTP ${res.status}).`,
+          res.status,
+        );
+      }
+
+      if (attempt >= maxRetries) {
         throw new Error(
           `Failed to download encrypted part ${params.chunkIndex + 1} (HTTP ${res.status}).`,
         );
@@ -394,6 +411,9 @@ export async function fetchChunkWithRetry(params: {
     } catch (err) {
       if (err instanceof TransferCancelledError || params.controller?.isCancelled()) {
         throw new TransferCancelledError();
+      }
+      if (err instanceof NonRetryableHttpError) {
+        throw err;
       }
       if (attempt >= maxRetries) {
         throw err instanceof Error

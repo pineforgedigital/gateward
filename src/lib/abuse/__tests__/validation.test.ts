@@ -31,6 +31,29 @@ describe("Zero-knowledge abuse report validation & fragment stripping (P2-9)", (
     expect(result.sanitized).toContain(`#${FRAGMENT_REDACTION_MARKER}`);
   });
 
+  it("strips #fragment decryption keys from scheme-less domain URLs, relative paths, and bare UUID#key strings", () => {
+    const fakeKey = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE";
+    const schemeLess = stripFragmentKeysFromText(
+      `Look at gateward.dev/d/${validUuid}#${fakeKey} in chat`,
+    );
+    expect(schemeLess.redactedCount).toBe(1);
+    expect(schemeLess.sanitized).toBe(
+      `Look at gateward.dev/d/${validUuid}#${FRAGMENT_REDACTION_MARKER} in chat`,
+    );
+
+    const relTransfer = stripFragmentKeysFromText(`/d/${validUuid}#${fakeKey}`);
+    expect(relTransfer.redactedCount).toBe(1);
+    expect(relTransfer.sanitized).toBe(`/d/${validUuid}#${FRAGMENT_REDACTION_MARKER}`);
+
+    const relRoom = stripFragmentKeysFromText(`Open /r/${validUuid}#${fakeKey}`);
+    expect(relRoom.redactedCount).toBe(1);
+    expect(relRoom.sanitized).toBe(`Open /r/${validUuid}#${FRAGMENT_REDACTION_MARKER}`);
+
+    const bareUuidFrag = stripFragmentKeysFromText(`Target ${validUuid}#${fakeKey}`);
+    expect(bareUuidFrag.redactedCount).toBe(1);
+    expect(bareUuidFrag.sanitized).toBe(`Target ${validUuid}#${FRAGMENT_REDACTION_MARKER}`);
+  });
+
   it("preserves benign issue numbers like #42 while validating submission bounds", () => {
     const parsed = submitAbuseReportSchema.safeParse({
       target_kind: "transfer",

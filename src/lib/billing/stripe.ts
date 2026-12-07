@@ -61,12 +61,17 @@ export function isStripeConfigured(
 export function getStripePriceIdForTier(
   tier: PlanTier,
   env: Record<string, string | undefined> = process.env,
+  interval: "monthly" | "annual" = "monthly",
 ): string | null {
   if (tier === "pro") {
-    return env.STRIPE_PRICE_PRO?.trim() || null;
+    return interval === "annual"
+      ? env.STRIPE_PRICE_PRO_ANNUAL?.trim() || null
+      : env.STRIPE_PRICE_PRO?.trim() || null;
   }
   if (tier === "team") {
-    return env.STRIPE_PRICE_TEAM?.trim() || null;
+    return interval === "annual"
+      ? env.STRIPE_PRICE_TEAM_ANNUAL?.trim() || null
+      : env.STRIPE_PRICE_TEAM?.trim() || null;
   }
   return null;
 }
@@ -77,10 +82,18 @@ export function mapStripePriceIdToPlanTier(
 ): PlanTier | null {
   if (!priceId) return null;
   const trimmed = priceId.trim();
-  if (trimmed && trimmed === env.STRIPE_PRICE_PRO?.trim()) {
+  if (
+    trimmed &&
+    (trimmed === env.STRIPE_PRICE_PRO?.trim() ||
+      trimmed === env.STRIPE_PRICE_PRO_ANNUAL?.trim())
+  ) {
     return "pro";
   }
-  if (trimmed && trimmed === env.STRIPE_PRICE_TEAM?.trim()) {
+  if (
+    trimmed &&
+    (trimmed === env.STRIPE_PRICE_TEAM?.trim() ||
+      trimmed === env.STRIPE_PRICE_TEAM_ANNUAL?.trim())
+  ) {
     return "team";
   }
   return null;
@@ -187,10 +200,13 @@ export class StripeBillingProvider implements BillingProvider {
   async createCheckoutSession(
     userId: string,
     targetTier: PlanTier,
+    interval: "monthly" | "annual" = "monthly",
   ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }> {
-    const priceId = getStripePriceIdForTier(targetTier);
+    const priceId = getStripePriceIdForTier(targetTier, process.env, interval);
     if (!priceId) {
-      throw new Error(`Stripe price ID is not configured for tier '${targetTier}'.`);
+      throw new Error(
+        `Stripe price ID is not configured for tier '${targetTier}' (${interval}).`,
+      );
     }
 
     const userRes = await query<{

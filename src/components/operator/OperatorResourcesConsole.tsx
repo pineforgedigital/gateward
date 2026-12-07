@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
@@ -62,6 +64,7 @@ function formatItemLabel(kind: OperatorResourceKind, count: number): string {
 export function OperatorResourcesConsole({
   initialData,
 }: OperatorResourcesConsoleProps) {
+  const router = useRouter();
   const toast = useToast();
   const [data, setData] = useState<OperatorResourcesListResult>(initialData);
   const [kind, setKind] = useState<OperatorResourceKind>(initialData.kind);
@@ -72,6 +75,8 @@ export function OperatorResourcesConsole({
   const [unpurgedOnly, setUnpurgedOnly] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const fetchSeqRef = useRef(0);
+  const kindTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -108,6 +113,7 @@ export function OperatorResourcesConsole({
     unpurgedOnly: boolean;
     offset: number;
   }) {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setErrorBanner(null);
     try {
@@ -126,8 +132,14 @@ export function OperatorResourcesConsole({
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => null)) as
-        | (OperatorResourcesListResult & { ok?: boolean; error?: string })
+        | (OperatorResourcesListResult & { ok?: boolean; code?: string; error?: string })
         | null;
+      if (seq !== fetchSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/resources")
+      ) {
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to load resources.");
       }
@@ -141,11 +153,14 @@ export function OperatorResourcesConsole({
       });
       setSelectedIds([]);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setErrorBanner(
         err instanceof Error ? err.message : "Failed to fetch resources.",
       );
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -365,16 +380,38 @@ export function OperatorResourcesConsole({
               aria-label="Resource kind"
               className="inline-flex rounded-xl border border-border bg-elevated/60 p-1"
             >
-              {KIND_TABS.map((tab) => {
+              {KIND_TABS.map((tab, idx) => {
                 const active = kind === tab.id;
                 return (
                   <button
                     key={tab.id}
+                    ref={(el) => {
+                      kindTabRefs.current[idx] = el;
+                    }}
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     disabled={loading}
                     onClick={() => void handleKindChange(tab.id)}
+                    onKeyDown={(e) => {
+                      let targetIdx = -1;
+                      if (e.key === "ArrowRight") {
+                        targetIdx = (idx + 1) % KIND_TABS.length;
+                      } else if (e.key === "ArrowLeft") {
+                        targetIdx =
+                          (idx - 1 + KIND_TABS.length) % KIND_TABS.length;
+                      } else if (e.key === "Home") {
+                        targetIdx = 0;
+                      } else if (e.key === "End") {
+                        targetIdx = KIND_TABS.length - 1;
+                      }
+                      if (targetIdx < 0) return;
+                      e.preventDefault();
+                      const nextTab = KIND_TABS[targetIdx]!;
+                      void handleKindChange(nextTab.id);
+                      kindTabRefs.current[targetIdx]?.focus();
+                    }}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                       active
                         ? "bg-surface text-fg shadow-xs"

@@ -27,6 +27,7 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const SENTINEL_RULE_CACHE_TTL_MS = 15_000;
 export const SENTINEL_POW_STEP_UP_BITS = 4;
+export const MAX_CONCURRENT_TELEMETRY_WRITES = 8;
 
 interface CachedRuleEntry {
   readonly rule: SentinelRuleConfig | null;
@@ -37,6 +38,9 @@ declare global {
   var __gatewardSentinelRuleCache: Map<string, CachedRuleEntry> | undefined;
 }
 
+const inFlightRuleLoads = new Map<string, Promise<SentinelRuleConfig | null>>();
+let activeTelemetryWrites = 0;
+
 function getRuleCache(): Map<string, CachedRuleEntry> {
   if (!globalThis.__gatewardSentinelRuleCache) {
     globalThis.__gatewardSentinelRuleCache = new Map();
@@ -46,6 +50,7 @@ function getRuleCache(): Map<string, CachedRuleEntry> {
 
 export function invalidateSentinelRuleCache(): void {
   globalThis.__gatewardSentinelRuleCache?.clear();
+  inFlightRuleLoads.clear();
 }
 
 function isDatabaseConfigured(
@@ -73,16 +78,28 @@ export async function getCachedSentinelRuleConfig(
     return cached.rule;
   }
 
-  try {
-    const rule = await getSentinelRuleConfig(ruleKey);
-    cache.set(ruleKey, {
-      rule,
-      expiresAtMs: nowMs + SENTINEL_RULE_CACHE_TTL_MS,
-    });
-    return rule;
-  } catch {
-    return null;
+  const inFlight = inFlightRuleLoads.get(ruleKey);
+  if (inFlight) {
+    return inFlight;
   }
+
+  const loadPromise = (async () => {
+    try {
+      const rule = await getSentinelRuleConfig(ruleKey);
+      cache.set(ruleKey, {
+        rule,
+        expiresAtMs: Date.now() + SENTINEL_RULE_CACHE_TTL_MS,
+      });
+      return rule;
+    } catch {
+      return null;
+    } finally {
+      inFlightRuleLoads.delete(ruleKey);
+    }
+  })();
+
+  inFlightRuleLoads.set(ruleKey, loadPromise);
+  return loadPromise;
 }
 
 export interface EmitSentinelSignalParams {
@@ -116,6 +133,11 @@ export async function emitSentinelSignal(
     return;
   }
 
+  if (activeTelemetryWrites >= MAX_CONCURRENT_TELEMETRY_WRITES) {
+    return;
+  }
+
+  activeTelemetryWrites += 1;
   try {
     if (params.actor && (await isSentinelExcludedActor(params.actor, env))) {
       return;
@@ -125,31 +147,7 @@ export async function emitSentinelSignal(
       ? await getCachedSentinelRuleConfig(params.ruleKey, env)
       : null;
 
-    const bucketWindows =
-      rule && !([5, 15, 60] as readonly number[]).includes(rule.windowMinutes)
-        ? ([5, 15, 60, rule.windowMinutes] as const)
-        : ([5, 15, 60] as const);
-
-    const occurredAt = new Date();
-    const rec = await recordSentinelTelemetry(
-      {
-        signalType: params.signalType,
-        severity: params.severity ?? "info",
-        actor: params.actor,
-        orgId: params.orgId,
-        ipHash: params.ipHash,
-        routeKey: params.routeKey,
-        statusCode: params.statusCode,
-        weightPoints: params.weightPoints ?? 1,
-        byteCount: params.byteCount ?? 0,
-        metadata: params.metadata,
-        bucketWindows,
-        occurredAt,
-      },
-      env,
-    );
-
-    if (!rec.recorded || !rule || rule.mode === "off") {
+    if (rule && rule.mode === "off") {
       return;
     }
 
@@ -166,14 +164,42 @@ export async function emitSentinelSignal(
       params.ipHash ??
       null;
 
+    const bucketWindows =
+      rule && !([5, 15, 60] as readonly number[]).includes(rule.windowMinutes)
+        ? ([5, 15, 60, rule.windowMinutes] as const)
+        : ([5, 15, 60] as const);
+
+    const occurredAt = new Date();
+    const rec = await recordSentinelTelemetry(
+      {
+        signalType: params.signalType,
+        severity: params.severity ?? "info",
+        actor: params.actor,
+        orgId: params.orgId,
+        ipHash: params.ipHash,
+        resourceId:
+          effectiveTargetType === "resource" ? effectiveTargetId : null,
+        routeKey: params.routeKey,
+        statusCode: params.statusCode,
+        weightPoints: params.weightPoints ?? 1,
+        byteCount: params.byteCount ?? 0,
+        metadata: params.metadata,
+        bucketWindows,
+        occurredAt,
+      },
+      env,
+    );
+
+    if (!rec.recorded || !rule || rule.mode === "off") {
+      return;
+    }
+
     if (!effectiveTargetType || !effectiveTargetId) {
       return;
     }
 
-    const bucketScopeType: SentinelBucketScopeType =
-      effectiveTargetType === "resource" ? "global" : effectiveTargetType;
-    const bucketScopeKey =
-      effectiveTargetType === "resource" ? "platform" : effectiveTargetId;
+    const bucketScopeType: SentinelBucketScopeType = effectiveTargetType;
+    const bucketScopeKey = effectiveTargetId;
 
     const sinceIso = computeBucketStart(
       occurredAt,
@@ -188,7 +214,7 @@ export async function emitSentinelSignal(
       sinceIso,
     });
 
-    const baseline =
+    let baseline =
       bucketScopeType === "user"
         ? await getSentinelBaseline({
             scopeType: "user",
@@ -197,6 +223,15 @@ export async function emitSentinelSignal(
             windowMinutes: 60,
           }).catch(() => null)
         : null;
+
+    if (!baseline && bucketScopeType === "user" && params.planTier && params.maturityBand) {
+      baseline = await getSentinelBaseline({
+        scopeType: "cohort",
+        scopeKey: `cohort:${params.planTier}:${params.maturityBand}`,
+        metricKey: params.signalType,
+        windowMinutes: 60,
+      }).catch(() => null);
+    }
 
     await evaluateAndApplySentinelRule(
       {
@@ -216,6 +251,8 @@ export async function emitSentinelSignal(
     );
   } catch {
     // Telemetry and live scoring must never disrupt primary user traffic.
+  } finally {
+    activeTelemetryWrites = Math.max(0, activeTelemetryWrites - 1);
   }
 }
 

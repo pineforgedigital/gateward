@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import {
   AlertBanner,
   AlertTriangleIcon,
@@ -116,8 +118,12 @@ export function OperatorConsole({
   const [banExpiresHours, setBanExpiresHours] = useState("");
   const [banBusy, setBanBusy] = useState(false);
   const [banError, setBanError] = useState<string | null>(null);
+  const router = useRouter();
+  const reportsSeqRef = useRef(0);
+  const lookupSeqRef = useRef(0);
 
   async function refreshOverviewAndReports(nextFilter: ReportFilterValue) {
+    const seq = ++reportsSeqRef.current;
     setLoadingReports(true);
     setActionError(null);
     try {
@@ -130,14 +136,23 @@ export function OperatorConsole({
       ]);
       const ovData = (await ovRes.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         overview?: OperatorOverviewData;
         error?: string;
       } | null;
       const repData = (await repRes.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         reports?: AbuseReportSummary[];
         error?: string;
       } | null;
+      if (seq !== reportsSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(ovRes, ovData, router, "/operator/safety") ||
+        redirectIfOperatorUnlockRequired(repRes, repData, router, "/operator/safety")
+      ) {
+        return;
+      }
 
       if (!ovRes.ok || !ovData?.ok || !ovData.overview) {
         throw new Error(ovData?.error ?? "Unable to refresh operator overview.");
@@ -148,11 +163,14 @@ export function OperatorConsole({
       setOverview(ovData.overview);
       setReports(repData.reports);
     } catch (err) {
+      if (seq !== reportsSeqRef.current) return;
       setActionError(
         err instanceof Error ? err.message : "Failed to refresh operator data.",
       );
     } finally {
-      setLoadingReports(false);
+      if (seq === reportsSeqRef.current) {
+        setLoadingReports(false);
+      }
     }
   }
 
@@ -202,6 +220,7 @@ export function OperatorConsole({
     kind: AbuseTargetKind,
     id: string,
   ): Promise<void> {
+    const seq = ++lookupSeqRef.current;
     setLookupKind(kind);
     setLookupId(id);
     setLookupError(null);
@@ -213,20 +232,30 @@ export function OperatorConsole({
       );
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         metadata?: ResourceMetadataLookup;
         error?: string;
       } | null;
+      if (seq !== lookupSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(res, data, router, "/operator/safety")
+      ) {
+        return;
+      }
       if (!res.ok || !data?.ok || !data.metadata) {
         throw new Error(data?.error ?? "Unable to look up resource metadata.");
       }
       setLookupResult(data.metadata);
     } catch (err) {
+      if (seq !== lookupSeqRef.current) return;
       setLookupResult(null);
       setLookupError(
         err instanceof Error ? err.message : "Metadata lookup failed.",
       );
     } finally {
-      setLookupBusy(false);
+      if (seq === lookupSeqRef.current) {
+        setLookupBusy(false);
+      }
     }
   }
 
@@ -526,6 +555,7 @@ export function OperatorConsole({
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={triagingReportId !== null}
                             loading={triagingReportId === report.id}
                             onClick={() =>
                               void handleTriageReport(
@@ -541,6 +571,7 @@ export function OperatorConsole({
                             type="button"
                             variant="danger"
                             size="sm"
+                            disabled={triagingReportId !== null}
                             onClick={() => {
                               setTakedownError(null);
                               setTakedownReason(

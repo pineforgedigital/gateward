@@ -1,7 +1,10 @@
 import { query } from "@/lib/db";
 import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 import { isOperatorEmail } from "@/lib/operator/allowlist";
-import { upsertSentinelBaseline } from "@/lib/sentinel/repository";
+import {
+  upsertSentinelBaselinesBatch,
+  type BatchSentinelBaselineInput,
+} from "@/lib/sentinel/repository";
 import type { SentinelMaturityBand } from "@/lib/sentinel/types";
 
 export const SENTINEL_EVENTS_RETENTION_DAYS = 14;
@@ -87,14 +90,15 @@ export async function rollupSentinelBaselines(
        PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY b.event_count)::double precision AS p95_val,
        PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY b.event_count)::double precision AS p99_val
      FROM sentinel_telemetry_buckets b
-     JOIN users u ON u.id::text = b.scope_key
+     JOIN users u
+       ON b.scope_key ~* '^[0-9a-f-]{36}$'
+      AND u.id = b.scope_key::uuid
      WHERE b.scope_type = 'user'
        AND b.window_minutes = 60
        AND b.bucket_start >= NOW() - INTERVAL '7 days'
      GROUP BY u.id, u.email, u.email_verified_at, u.plan_tier, u.created_at, b.signal_type`,
   );
 
-  let usersUpdated = 0;
   const cohortAccumulator = new Map<
     string,
     {
@@ -105,6 +109,7 @@ export async function rollupSentinelBaselines(
     }
   >();
 
+  const userBaselines: BatchSentinelBaselineInput[] = [];
   const nowMs = Date.now();
   for (const row of res.rows) {
     if (row.email_verified_at && isOperatorEmail(row.email, env)) {
@@ -119,25 +124,19 @@ export async function rollupSentinelBaselines(
       nowMs,
     );
 
-    const userRes = await upsertSentinelBaseline(
-      {
-        scopeType: "user",
-        scopeKey: row.user_id,
-        metricKey: row.signal_type,
-        windowMinutes: 60,
-        planTier,
-        maturityBand,
-        sampleCount: row.sample_count,
-        meanValue: Math.max(0, Number(row.mean_val)),
-        stddevValue: Math.max(0, Number(row.stddev_val)),
-        p95Value: Math.max(0, Number(row.p95_val)),
-        p99Value: Math.max(0, Number(row.p99_val)),
-      },
-      env,
-    );
-    if (userRes.updated) {
-      usersUpdated += 1;
-    }
+    userBaselines.push({
+      scopeType: "user",
+      scopeKey: row.user_id,
+      metricKey: row.signal_type,
+      windowMinutes: 60,
+      planTier,
+      maturityBand,
+      sampleCount: row.sample_count,
+      meanValue: Math.max(0, Number(row.mean_val)),
+      stddevValue: Math.max(0, Number(row.stddev_val)),
+      p95Value: Math.max(0, Number(row.p95_val)),
+      p99Value: Math.max(0, Number(row.p99_val)),
+    });
 
     const cohortKey = `cohort:${planTier}:${maturityBand}:${row.signal_type}`;
     const existing = cohortAccumulator.get(cohortKey) ?? {
@@ -150,30 +149,27 @@ export async function rollupSentinelBaselines(
     cohortAccumulator.set(cohortKey, existing);
   }
 
-  let cohortsUpdated = 0;
+  const cohortBaselines: BatchSentinelBaselineInput[] = [];
   for (const bucket of cohortAccumulator.values()) {
     const stats = computeStats(bucket.values);
     const scopeKey = `cohort:${bucket.planTier}:${bucket.maturityBand}`;
-    const resCohort = await upsertSentinelBaseline(
-      {
-        scopeType: "cohort",
-        scopeKey,
-        metricKey: bucket.signalType,
-        windowMinutes: 60,
-        planTier: bucket.planTier,
-        maturityBand: bucket.maturityBand,
-        sampleCount: bucket.values.length,
-        meanValue: stats.mean,
-        stddevValue: stats.stddev,
-        p95Value: stats.p95,
-        p99Value: stats.p99,
-      },
-      env,
-    );
-    if (resCohort.updated) {
-      cohortsUpdated += 1;
-    }
+    cohortBaselines.push({
+      scopeType: "cohort",
+      scopeKey,
+      metricKey: bucket.signalType,
+      windowMinutes: 60,
+      planTier: bucket.planTier,
+      maturityBand: bucket.maturityBand,
+      sampleCount: bucket.values.length,
+      meanValue: stats.mean,
+      stddevValue: stats.stddev,
+      p95Value: stats.p95,
+      p99Value: stats.p99,
+    });
   }
+
+  const usersUpdated = await upsertSentinelBaselinesBatch(userBaselines);
+  const cohortsUpdated = await upsertSentinelBaselinesBatch(cohortBaselines);
 
   return { cohortsUpdated, usersUpdated };
 }
@@ -219,5 +215,52 @@ export async function pruneOldSentinelTelemetry(): Promise<{
   return {
     eventsPruned: eventsRes.rowCount ?? eventsRes.rows.length,
     bucketsPruned: bucketsRes.rowCount ?? bucketsRes.rows.length,
+  };
+}
+
+/**
+ * Prunes settled Sentinel alert outbox entries and historical expired/lifted
+ * containments older than 30 days in bounded batches.
+ */
+export async function pruneOldSentinelHistory(): Promise<{
+  readonly alertsPruned: number;
+  readonly containmentsPruned: number;
+}> {
+  const alertsRes = await query<{ id: string }>(
+    `WITH expired AS (
+       SELECT id
+       FROM sentinel_alert_outbox
+       WHERE status IN ('sent', 'suppressed', 'failed')
+         AND created_at < NOW() - make_interval(days => $1)
+       ORDER BY created_at ASC
+       LIMIT $2
+     )
+     DELETE FROM sentinel_alert_outbox a
+     USING expired ex
+     WHERE a.id = ex.id
+     RETURNING a.id`,
+    [SENTINEL_BUCKETS_RETENTION_DAYS, SENTINEL_PRUNE_BATCH_LIMIT],
+  );
+
+  const containmentsRes = await query<{ id: string }>(
+    `WITH expired AS (
+       SELECT id
+       FROM sentinel_containments
+       WHERE state IN ('expired', 'lifted')
+         AND updated_at < NOW() - make_interval(days => $1)
+       ORDER BY updated_at ASC
+       LIMIT $2
+     )
+     DELETE FROM sentinel_containments c
+     USING expired ex
+     WHERE c.id = ex.id
+     RETURNING c.id`,
+    [SENTINEL_BUCKETS_RETENTION_DAYS, SENTINEL_PRUNE_BATCH_LIMIT],
+  );
+
+  return {
+    alertsPruned: alertsRes.rowCount ?? alertsRes.rows.length,
+    containmentsPruned:
+      containmentsRes.rowCount ?? containmentsRes.rows.length,
   };
 }

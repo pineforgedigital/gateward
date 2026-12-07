@@ -239,6 +239,7 @@ export async function POST(request: Request): Promise<Response> {
     if (eventType === "checkout.session.completed") {
       const clientRefUserId = asNonEmptyString(obj.client_reference_id);
       const subscriptionId = asNonEmptyString(obj.subscription);
+      const paymentStatus = asNonEmptyString(obj.payment_status);
       const targetUser = await findAndLockTargetUser(client, {
         userId: metaUserId ?? clientRefUserId,
         subscriptionId,
@@ -247,6 +248,14 @@ export async function POST(request: Request): Promise<Response> {
 
       if (!targetUser) {
         return { duplicate: false, handled: false, userId: null };
+      }
+
+      if (
+        paymentStatus &&
+        paymentStatus !== "paid" &&
+        paymentStatus !== "no_payment_required"
+      ) {
+        return { duplicate: false, handled: false, userId: targetUser.id };
       }
 
       const nextTier: PlanTier =
@@ -297,16 +306,29 @@ export async function POST(request: Request): Promise<Response> {
       const priceTier = mapStripePriceIdToPlanTier(
         extractStripeSubscriptionPriceId(obj),
       );
+      const isStaleSubscriptionEvent =
+        Boolean(targetUser.billing_subscription_id) &&
+        Boolean(subscriptionId) &&
+        targetUser.billing_subscription_id !== subscriptionId;
+
+      if (isStaleSubscriptionEvent) {
+        return { duplicate: false, handled: false, userId: targetUser.id };
+      }
+
       const isInactive =
         subscriptionStatus === "canceled" ||
         subscriptionStatus === "unpaid" ||
         subscriptionStatus === "incomplete_expired";
+      const isPendingActivation =
+        subscriptionStatus === "incomplete" ||
+        subscriptionStatus === "paused";
 
+      const currentTier = asPlanTier(targetUser.plan_tier) ?? "free";
       const nextTier: PlanTier = isInactive
         ? "free"
-        : (priceTier ??
-          metaTier ??
-          (asPlanTier(targetUser.plan_tier) ?? "free"));
+        : isPendingActivation
+          ? currentTier
+          : (priceTier ?? metaTier ?? currentTier);
 
       await client.query(
         `UPDATE users
@@ -352,6 +374,14 @@ export async function POST(request: Request): Promise<Response> {
 
       if (!targetUser) {
         return { duplicate: false, handled: false, userId: null };
+      }
+
+      if (
+        targetUser.billing_subscription_id &&
+        subscriptionId &&
+        targetUser.billing_subscription_id !== subscriptionId
+      ) {
+        return { duplicate: false, handled: false, userId: targetUser.id };
       }
 
       await client.query(

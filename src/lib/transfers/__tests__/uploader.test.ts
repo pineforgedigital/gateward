@@ -291,4 +291,30 @@ describe("Bounded Parallel Chunk Uploader & Retry/Resume", () => {
     );
     expect(dropboxHook).toContain('addEventListener("pagehide"');
   });
+
+  it("fails immediately on non-retryable HTTP 403 PUT responses without retrying", async () => {
+    const mtk = generateMasterTransferKey();
+    const { payloadKey } = await deriveTransferKeys(mtk, TRANSFER_UUID);
+    const payload = new Uint8Array(1024);
+    payload.fill(0x22);
+
+    let attempts = 0;
+    await expect(
+      uploadEncryptedChunksParallel({
+        source: fromBytes(payload),
+        payloadKey,
+        transferUuid: TRANSFER_UUID,
+        chunkCount: 1,
+        chunkSizeBytes: 1024,
+        uploadUrls: ["https://storage.local/forbidden-put"],
+        maxRetries: 4,
+        baseRetryDelayMs: 500,
+        fetchImpl: async () => {
+          attempts += 1;
+          return new Response(null, { status: 403 });
+        },
+      }),
+    ).rejects.toThrow("HTTP 403");
+    expect(attempts).toBe(1);
+  });
 });

@@ -91,9 +91,36 @@ describe("Gateward static security & threat-model audit", () => {
       expect(content, `${file} must not use dangerouslySetInnerHTML`).not.toMatch(
         /dangerouslySetInnerHTML\s*=/,
       );
-      expect(content, `${file} must not use inline JSX style={{`).not.toMatch(
-        /\bstyle=\{\{/,
+      expect(content, `${file} must not use inline JSX style attributes`).not.toMatch(
+        /\sstyle\s*=\s*\{/,
       );
+      expect(content, `${file} must not render external http(s) <img> tags`).not.toMatch(
+        /<img\b[^>]*\bsrc\s*=\s*["'{`]\s*https?:\/\//i,
+      );
+    }
+  });
+
+  it("confines font-mono uppercase micro-labels strictly to /security and /verify views", () => {
+    const tsxFiles = collectFiles(
+      srcDir,
+      (file) =>
+        file.endsWith(".tsx") &&
+        !file.includes(`${path.sep}__tests__${path.sep}`),
+    );
+    for (const file of tsxFiles) {
+      const normalized = file.replace(/\\/g, "/");
+      if (
+        normalized.includes("/(public)/security/") ||
+        normalized.includes("/components/verify/") ||
+        normalized.includes("/(public)/verify/")
+      ) {
+        continue;
+      }
+      const content = fs.readFileSync(file, "utf8");
+      expect(
+        content,
+        `${file} must keep font-mono uppercase strictly inside /security and /verify`,
+      ).not.toMatch(/\bfont-mono[^"\n`]*\buppercase\b|\buppercase[^"\n`]*\bfont-mono\b/);
     }
   });
 

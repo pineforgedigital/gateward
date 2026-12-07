@@ -754,5 +754,5 @@ export function requiresEnforceStepUp(
   savedMode: SentinelRuleMode,
   draftMode: SentinelRuleMode,
 ): boolean {
-  return draftMode === "enforce" && savedMode !== "enforce";
+  return savedMode === "enforce" || draftMode === "enforce";
 }

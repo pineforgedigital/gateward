@@ -936,6 +936,48 @@ export async function retryOperatorJob(params: {
   readonly run_at: string;
 }> {
   return withTransaction(async (client) => {
+    const existingRes = await client.query<{
+      id: string;
+      job_type: string;
+      status: string;
+    }>(
+      `SELECT id, job_type, status
+       FROM background_jobs
+       WHERE id = $1
+         AND status IN ('dead_letter', 'failed')
+       FOR UPDATE`,
+      [params.jobId],
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      throw new OperatorActionError(
+        404,
+        "Retryable failed or dead-letter job not found.",
+      );
+    }
+
+    if (
+      existing.job_type === "reaper.sweep" ||
+      existing.job_type === "webhooks.dispatch" ||
+      existing.job_type === "sentinel.sweep"
+    ) {
+      const dupRes = await client.query<{ id: string }>(
+        `SELECT id
+         FROM background_jobs
+         WHERE job_type = $1
+           AND status IN ('pending', 'running', 'failed')
+           AND id <> $2
+         LIMIT 1`,
+        [existing.job_type, existing.id],
+      );
+      if (dupRes.rowCount && dupRes.rowCount > 0) {
+        throw new OperatorActionError(
+          409,
+          `An active ${existing.job_type} job is already queued or running.`,
+        );
+      }
+    }
+
     const res = await client.query<{
       id: string;
       job_type: string;
@@ -995,13 +1037,24 @@ export async function retryOperatorDeadLetterJobs(params: {
     const res = filterType
       ? await client.query<{ id: string }>(
           `WITH candidates AS (
-             SELECT id
-             FROM background_jobs
-             WHERE status = 'dead_letter'
-               AND job_type = $1
-             ORDER BY created_at ASC
+             SELECT id,
+                    job_type,
+                    ROW_NUMBER() OVER (PARTITION BY job_type ORDER BY created_at ASC) AS periodic_rn
+             FROM background_jobs bj
+             WHERE bj.status = 'dead_letter'
+               AND bj.job_type = $1
+               AND (
+                 bj.job_type NOT IN ('reaper.sweep', 'webhooks.dispatch', 'sentinel.sweep')
+                 OR NOT EXISTS (
+                   SELECT 1
+                   FROM background_jobs active
+                   WHERE active.job_type = bj.job_type
+                     AND active.status IN ('pending', 'running', 'failed')
+                 )
+               )
+             ORDER BY bj.created_at ASC
              LIMIT 100
-             FOR UPDATE SKIP LOCKED
+             FOR UPDATE OF bj SKIP LOCKED
            )
            UPDATE background_jobs bj
            SET status = 'pending',
@@ -1013,17 +1066,32 @@ export async function retryOperatorDeadLetterJobs(params: {
                completed_at = NULL
            FROM candidates c
            WHERE bj.id = c.id
+             AND (
+               c.job_type NOT IN ('reaper.sweep', 'webhooks.dispatch', 'sentinel.sweep')
+               OR c.periodic_rn = 1
+             )
            RETURNING bj.id`,
           [filterType],
         )
       : await client.query<{ id: string }>(
           `WITH candidates AS (
-             SELECT id
-             FROM background_jobs
-             WHERE status = 'dead_letter'
-             ORDER BY created_at ASC
+             SELECT id,
+                    job_type,
+                    ROW_NUMBER() OVER (PARTITION BY job_type ORDER BY created_at ASC) AS periodic_rn
+             FROM background_jobs bj
+             WHERE bj.status = 'dead_letter'
+               AND (
+                 bj.job_type NOT IN ('reaper.sweep', 'webhooks.dispatch', 'sentinel.sweep')
+                 OR NOT EXISTS (
+                   SELECT 1
+                   FROM background_jobs active
+                   WHERE active.job_type = bj.job_type
+                     AND active.status IN ('pending', 'running', 'failed')
+                 )
+               )
+             ORDER BY bj.created_at ASC
              LIMIT 100
-             FOR UPDATE SKIP LOCKED
+             FOR UPDATE OF bj SKIP LOCKED
            )
            UPDATE background_jobs bj
            SET status = 'pending',
@@ -1035,6 +1103,10 @@ export async function retryOperatorDeadLetterJobs(params: {
                completed_at = NULL
            FROM candidates c
            WHERE bj.id = c.id
+             AND (
+               c.job_type NOT IN ('reaper.sweep', 'webhooks.dispatch', 'sentinel.sweep')
+               OR c.periodic_rn = 1
+             )
            RETURNING bj.id`,
         );
 

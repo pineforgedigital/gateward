@@ -14,7 +14,7 @@ This runbook documents Gateward's locked-in production topology, provisioning st
 | **Web Runtime** | **Railway** (Docker standalone from `Dockerfile`) | Next.js 16 `server.js` listening on `$PORT` / `0.0.0.0`, `preDeployCommand: npm run db:migrate`, healthcheck `/api/health` |
 | **Background Worker** | **Railway** (same `Dockerfile`, separate service) | Custom start command `node scripts/worker.mjs` (zero public domain/port; runs `SKIP LOCKED` reaper, webhooks, emails, reminders) |
 | **PostgreSQL** | **Supabase PostgreSQL** (Shared Pooler **Session Mode**, port `5432`) | IPv4-compatible session pooler (`*.pooler.supabase.com:5432/postgres?...`) supporting `pg_advisory_xact_lock` & `db:migrate`; 7-day rolling metadata-only backups |
-| **Object Storage** | **Cloudflare R2** | Private non-public bucket, **versioning disabled**, zero backups, strict CORS for `https://gateward.dev`, 8-day incomplete-multipart/orphan fail-safe lifecycle rule |
+| **Object Storage** | **Cloudflare R2** | Private non-public bucket, **versioning disabled**, zero backups, strict CORS for `https://gateward.dev`, 32-day incomplete-multipart/orphan fail-safe lifecycle rule |
 | **Transactional Email** | **Resend SMTP** (`smtp.resend.com`) | Port `465` (`SMTP_SECURE=true`) or `587` (`SMTP_SECURE=false`), user `resend`, domain-scoped `re_*` API key, sending as `Gateward <noreply@gateward.dev>` |
 | **Human Inboxes** | 3 monitored mailboxes | `support@gateward.dev` (support/billing/extension store), `security@gateward.dev` (disclosures/DMARC/abuse), `contact@gateward.dev` (founder & initial `OPERATOR_EMAILS`) |
 | **Billing** | **Stripe Live Mode** | Webhook endpoint `https://gateward.dev/api/billing/webhooks/stripe` |
@@ -70,7 +70,7 @@ This runbook documents Gateward's locked-in production topology, provisioning st
 
 5. **Configure Fail-Safe Lifecycle Rule** (defense-in-depth behind Gateward's 60-second reaper):
    - Abort incomplete multipart uploads after **1 day**.
-   - Expire objects globally after **8 days** (1 day beyond Gateward's hard 7-day maximum TTL) so even a catastrophic worker outage can never leave ciphertext stranded indefinitely.
+   - Expire objects globally after **32 days** (2 days beyond Gateward's 30-day Pro/Team maximum TTL) so even a catastrophic worker outage can never leave ciphertext stranded indefinitely.
 6. Create a scoped R2 API Token with **Object Read & Write** restricted solely to `gateward-prod-transfers` and record:
    - `S3_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com`
    - `S3_PUBLIC_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com`
@@ -245,7 +245,7 @@ Both `webhooks.secret_ciphertext` (`WEBHOOK_SECRET_ENCRYPTION_KEY`) and `org_sto
 | **Reaper lag / pending backlog** | `gateward_background_jobs_total{status="pending"}` or SQL `COUNT(*) FROM transfers WHERE status IN ('expired','burned') AND storage_purged_at IS NULL AND updated_at < NOW() - INTERVAL '15 minutes'` | `> 0` for 15 minutes | Verify `gateward-worker` is running and R2 credentials are valid |
 | **HTTP 5xx spike** | Railway HTTP edge logs | `> 1%` of requests over 5 minutes | Inspect Railway `gateward-web` logs (no plaintext/keys logged) |
 | **Rate-limit spike** | HTTP `429` count in edge logs | Sudden `> 10x` baseline on `/reveal`, `/api/security/pow-challenge`, `/u/*`, `/r/*` | Check for scraping/DoS; raise `POW_DIFFICULTY_BITS` (`16` → `18`) if needed |
-| **Storage growth** | Cloudflare R2 bucket metrics | Unexpected rapid growth relative to active transfer count | Check reaper health + confirm 8-day R2 lifecycle rule is active |
+| **Storage growth** | Cloudflare R2 bucket metrics | Unexpected rapid growth relative to active transfer count | Check reaper health + confirm 32-day R2 lifecycle rule is active |
 
 ### 4.3 Rate-Limit Reaping & Hot-Path Load Testing (`P1-18`)
 
@@ -312,7 +312,7 @@ Complete and check off every item before opening public traffic on `gateward.dev
 - [ ] All 4 dev-only flags (`ENABLE_DEV_BILLING_SIMULATOR`, `ALLOW_DEV_LOOPBACK_WEBHOOKS`, `ALLOW_DEV_LOOPBACK_STORAGE`, `ALLOW_DEV_DOMAIN_VERIFY_OVERRIDE`) are `false` in Railway.
 - [ ] `POW_DIFFICULTY_BITS=16` and `POW_HMAC_SECRET` is a unique 64-hex-char secret.
 - [ ] `DATABASE_URL` uses Supabase Shared Pooler **Session Mode (port `5432`)** with TLS (`?sslmode=verify-full` + `DATABASE_SSL_CA` or `?sslmode=require&uselibpqcompat=true`).
-- [ ] Cloudflare R2 bucket has **public access OFF**, **versioning DISABLED**, strict CORS (`https://gateward.dev` only), and 8-day fail-safe expiration lifecycle rule active.
+- [ ] Cloudflare R2 bucket has **public access OFF**, **versioning DISABLED**, strict CORS (`https://gateward.dev` only), and 32-day fail-safe expiration lifecycle rule active.
 - [ ] Resend SMTP verified (`mail.gateward.dev` or `gateward.dev`), SPF/DKIM/DMARC `p=quarantine` live, and test password-reset/verification email delivered cleanly.
 - [ ] `support@gateward.dev`, `security@gateward.dev`, and `contact@gateward.dev` inboxes live and tested; `contact@gateward.dev` verified in DB and listed in `OPERATOR_EMAILS`.
 - [ ] Stripe live prices + webhook `https://gateward.dev/api/billing/webhooks/stripe` tested end-to-end with a real `$1` / live checkout test or Stripe webhook ping.

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import {
   AlertBanner,
   Badge,
@@ -75,9 +77,12 @@ export function OperatorAuditConsole({
   const [verifyingChain, setVerifyingChain] = useState(false);
   const [verifyResult, setVerifyResult] =
     useState<GovernanceAuditVerifyResult | null>(null);
+  const router = useRouter();
   const toast = useToast();
+  const fetchSeqRef = useRef(0);
 
   async function fetchAudit(nextEventType: string, nextOffset: number) {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setErrorBanner(null);
     try {
@@ -91,12 +96,19 @@ export function OperatorAuditConsole({
       });
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         events?: OperatorAuditLogEntry[];
         total?: number;
         limit?: number;
         offset?: number;
         error?: string;
       } | null;
+      if (seq !== fetchSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/audit")
+      ) {
+        return;
+      }
       if (!res.ok || !payload?.ok || !payload.events) {
         throw new Error(payload?.error ?? "Unable to load audit log.");
       }
@@ -106,11 +118,14 @@ export function OperatorAuditConsole({
       setLimit(payload.limit ?? limit);
       setOffset(payload.offset ?? nextOffset);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setErrorBanner(
         err instanceof Error ? err.message : "Failed to load audit events.",
       );
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 

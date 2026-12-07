@@ -12,10 +12,8 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
   const ipHash = hashClientIp(request);
-  if (
-    (await isIpHashBlocked(ipHash)) &&
-    !(await isRequestFromVerifiedOperator(request))
-  ) {
+  const isVerifiedOperator = await isRequestFromVerifiedOperator(request);
+  if ((await isIpHashBlocked(ipHash)) && !isVerifiedOperator) {
     return jsonNoStore(
       {
         error: "Access from this network has been restricted.",
@@ -70,20 +68,22 @@ export async function POST(request: Request): Promise<Response> {
     ],
   );
 
-  void emitSentinelSignal({
-    signalType: "abuse.report_submitted",
-    severity: "medium",
-    routeKey: "POST /api/abuse/report",
-    statusCode: 202,
-    ruleKey: "abuse.report_cluster",
-    ipHash,
-    targetType: "resource",
-    targetId: parsed.data.target_id,
-    metadata: {
-      target_kind: parsed.data.target_kind,
-      category: parsed.data.category,
-    },
-  }).catch(() => undefined);
+  if (!isVerifiedOperator) {
+    void emitSentinelSignal({
+      signalType: "abuse.report_submitted",
+      severity: "medium",
+      routeKey: "POST /api/abuse/report",
+      statusCode: 202,
+      ruleKey: "abuse.report_cluster",
+      ipHash,
+      targetType: "resource",
+      targetId: parsed.data.target_id,
+      metadata: {
+        target_kind: parsed.data.target_kind,
+        category: parsed.data.category,
+      },
+    }).catch(() => undefined);
+  }
 
   return jsonNoStore(
     {

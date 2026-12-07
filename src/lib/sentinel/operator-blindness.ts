@@ -5,6 +5,7 @@ import {
 } from "@/lib/operator/allowlist";
 
 export const SENTINEL_OPERATOR_CACHE_TTL_MS = 30_000;
+export const SENTINEL_OPERATOR_CACHE_MAX_SIZE = 2_000;
 
 interface CachedOperatorStatus {
   readonly excluded: boolean;
@@ -17,6 +18,8 @@ declare global {
     | undefined;
 }
 
+const inFlightOperatorLookups = new Map<string, Promise<boolean>>();
+
 function getCacheMap(): Map<string, CachedOperatorStatus> {
   if (!globalThis.__gatewardSentinelOperatorCache) {
     globalThis.__gatewardSentinelOperatorCache = new Map();
@@ -24,8 +27,30 @@ function getCacheMap(): Map<string, CachedOperatorStatus> {
   return globalThis.__gatewardSentinelOperatorCache;
 }
 
+function pruneAndSetOperatorCache(
+  cache: Map<string, CachedOperatorStatus>,
+  key: string,
+  value: CachedOperatorStatus,
+  nowMs: number,
+): void {
+  if (cache.size >= SENTINEL_OPERATOR_CACHE_MAX_SIZE) {
+    for (const [k, entry] of cache.entries()) {
+      if (entry.expiresAtMs <= nowMs) {
+        cache.delete(k);
+      }
+    }
+    while (cache.size >= SENTINEL_OPERATOR_CACHE_MAX_SIZE) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+}
+
 export function invalidateSentinelOperatorCache(): void {
   globalThis.__gatewardSentinelOperatorCache?.clear();
+  inFlightOperatorLookups.clear();
 }
 
 export interface SentinelActorContext {
@@ -60,29 +85,47 @@ export async function isSentinelExcludedUserId(
     return cached.excluded;
   }
 
-  try {
-    const res = await query<{
-      email: string;
-      email_verified_at: Date | string | null;
-    }>(
-      `SELECT email, email_verified_at
-       FROM users
-       WHERE id = $1
-       LIMIT 1`,
-      [normalizedId],
-    );
-    const row = res.rows[0];
-    const excluded = Boolean(
-      row && row.email_verified_at && isOperatorEmail(row.email, env),
-    );
-    cache.set(cacheKey, {
-      excluded,
-      expiresAtMs: nowMs + SENTINEL_OPERATOR_CACHE_TTL_MS,
-    });
-    return excluded;
-  } catch {
-    return false;
+  const inFlight = inFlightOperatorLookups.get(cacheKey);
+  if (inFlight) {
+    return inFlight;
   }
+
+  const lookupPromise = (async () => {
+    try {
+      const res = await query<{
+        email: string;
+        email_verified_at: Date | string | null;
+      }>(
+        `SELECT email, email_verified_at
+         FROM users
+         WHERE id = $1
+         LIMIT 1`,
+        [normalizedId],
+      );
+      const row = res.rows[0];
+      const excluded = Boolean(
+        row && row.email_verified_at && isOperatorEmail(row.email, env),
+      );
+      const ts = Date.now();
+      pruneAndSetOperatorCache(
+        cache,
+        cacheKey,
+        {
+          excluded,
+          expiresAtMs: ts + SENTINEL_OPERATOR_CACHE_TTL_MS,
+        },
+        ts,
+      );
+      return excluded;
+    } catch {
+      return false;
+    } finally {
+      inFlightOperatorLookups.delete(cacheKey);
+    }
+  })();
+
+  inFlightOperatorLookups.set(cacheKey, lookupPromise);
+  return lookupPromise;
 }
 
 /**

@@ -129,9 +129,13 @@ export function OperatorShell({
   async function handleLockConsole() {
     setLocking(true);
     try {
-      await fetch("/api/operator/lock", { method: "POST" });
-      router.push("/app");
-      router.refresh();
+      const res = await fetch("/api/operator/lock", { method: "POST" });
+      if (res.ok) {
+        router.push("/app");
+        router.refresh();
+      }
+    } catch {
+      // Ignore transient network errors without uncaught promise rejection
     } finally {
       setLocking(false);
     }
@@ -140,9 +144,13 @@ export function OperatorShell({
   async function handleSignOut() {
     setSigningOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
-      router.refresh();
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (res.ok) {
+        router.push("/login");
+        router.refresh();
+      }
+    } catch {
+      // Ignore transient network errors without uncaught promise rejection
     } finally {
       setSigningOut(false);
     }

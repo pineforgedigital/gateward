@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronRightIcon } from "@/components/ui";
 
 export interface SentinelTechnicalItem {
@@ -31,12 +31,16 @@ export function SentinelTechnicalDisclosure({
   defaultOpen = false,
   className = "",
 }: SentinelTechnicalDisclosureProps) {
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
+  const isOpen = manualOpen ?? defaultOpen;
+
   return (
     <details
-      open={defaultOpen}
+      open={isOpen}
+      onToggle={(e) => setManualOpen(e.currentTarget.open)}
       className={`group rounded-xl border border-border bg-surface-subtle/70 text-xs transition-colors open:bg-surface ${className}`.trim()}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 font-medium text-fg-secondary hover:text-fg">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 font-medium text-fg-secondary hover:text-fg [&::-webkit-details-marker]:hidden">
         <span className="inline-flex min-w-0 items-center gap-2">
           <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-muted transition-transform group-open:rotate-90" />
           <span className="truncate">{title}</span>

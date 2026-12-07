@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
@@ -51,6 +53,7 @@ export function OperatorUsersConsole({
   currentOperatorId,
   initialData,
 }: OperatorUsersConsoleProps) {
+  const router = useRouter();
   const toast = useToast();
   const [data, setData] = useState<OperatorUsersListResult>(initialData);
   const [searchInput, setSearchInput] = useState("");
@@ -59,7 +62,9 @@ export function OperatorUsersConsole({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [loading, setLoading] = useState(false);
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
+  const [rowBusyAction, setRowBusyAction] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const fetchSeqRef = useRef(0);
 
   // Plan Override Modal state
   const [overrideUser, setOverrideUser] = useState<OperatorUserSummary | null>(
@@ -95,6 +100,7 @@ export function OperatorUsersConsole({
     status: StatusFilter;
     offset: number;
   }) {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setErrorBanner(null);
     try {
@@ -109,8 +115,14 @@ export function OperatorUsersConsole({
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => null)) as
-        | (OperatorUsersListResult & { ok?: boolean; error?: string })
+        | (OperatorUsersListResult & { ok?: boolean; code?: string; error?: string })
         | null;
+      if (seq !== fetchSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/users")
+      ) {
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to load users.");
       }
@@ -122,11 +134,14 @@ export function OperatorUsersConsole({
         offset: payload.offset,
       });
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setErrorBanner(
         err instanceof Error ? err.message : "Failed to fetch user directory.",
       );
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -173,6 +188,7 @@ export function OperatorUsersConsole({
 
   async function handleVerifyEmail(user: OperatorUserSummary) {
     setRowBusyId(user.id);
+    setRowBusyAction("verify");
     setErrorBanner(null);
     try {
       const res = await fetch(
@@ -194,11 +210,13 @@ export function OperatorUsersConsole({
       );
     } finally {
       setRowBusyId(null);
+      setRowBusyAction(null);
     }
   }
 
   async function handleRevokeSessions(user: OperatorUserSummary) {
     setRowBusyId(user.id);
+    setRowBusyAction("revoke");
     setErrorBanner(null);
     try {
       const res = await fetch(
@@ -224,11 +242,13 @@ export function OperatorUsersConsole({
       );
     } finally {
       setRowBusyId(null);
+      setRowBusyAction(null);
     }
   }
 
   async function handleUnsuspend(user: OperatorUserSummary) {
     setRowBusyId(user.id);
+    setRowBusyAction("unsuspend");
     setErrorBanner(null);
     try {
       const res = await fetch(
@@ -250,6 +270,7 @@ export function OperatorUsersConsole({
       );
     } finally {
       setRowBusyId(null);
+      setRowBusyAction(null);
     }
   }
 
@@ -636,7 +657,7 @@ export function OperatorUsersConsole({
                                 variant="outline"
                                 size="sm"
                                 disabled={busy}
-                                loading={rowBusyId === user.id}
+                                loading={rowBusyId === user.id && rowBusyAction === "verify"}
                                 onClick={() => void handleVerifyEmail(user)}
                               >
                                 Verify Email
@@ -656,6 +677,7 @@ export function OperatorUsersConsole({
                               variant="outline"
                               size="sm"
                               disabled={busy || user.active_session_count === 0}
+                              loading={rowBusyId === user.id && rowBusyAction === "revoke"}
                               onClick={() => void handleRevokeSessions(user)}
                             >
                               Revoke Sessions
@@ -666,6 +688,7 @@ export function OperatorUsersConsole({
                                 variant="outline"
                                 size="sm"
                                 disabled={busy || isSelf}
+                                loading={rowBusyId === user.id && rowBusyAction === "unsuspend"}
                                 onClick={() => void handleUnsuspend(user)}
                               >
                                 Unsuspend

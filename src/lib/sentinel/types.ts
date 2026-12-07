@@ -57,6 +57,7 @@ export const SENTINEL_BUCKET_SCOPES = [
   "user",
   "org",
   "ip_hash",
+  "resource",
   "global",
 ] as const;
 export type SentinelBucketScopeType = (typeof SENTINEL_BUCKET_SCOPES)[number];
@@ -141,7 +142,7 @@ export const DEFAULT_SENTINEL_RULES: readonly Omit<
       "Elevated failed sign-in attempts across accounts or IP hashes within a short window.",
     domain: "auth",
     mode: "shadow",
-    weight: 35,
+    weight: 40,
     windowMinutes: 15,
     thresholdCount: 12,
     containmentAction: "pow_step_up",
@@ -169,7 +170,7 @@ export const DEFAULT_SENTINEL_RULES: readonly Omit<
       "Unusually rapid link creation volume relative to the account or cohort baseline.",
     domain: "transfer",
     mode: "shadow",
-    weight: 30,
+    weight: 40,
     windowMinutes: 60,
     thresholdCount: 40,
     containmentAction: "link_creation_pause",
@@ -211,7 +212,7 @@ export const DEFAULT_SENTINEL_RULES: readonly Omit<
       "Repeated missing, expired, or invalid Proof-of-Work headers on public endpoints.",
     domain: "network",
     mode: "shadow",
-    weight: 35,
+    weight: 40,
     windowMinutes: 15,
     thresholdCount: 10,
     containmentAction: "rate_limit_tighten",
@@ -225,7 +226,7 @@ export const DEFAULT_SENTINEL_RULES: readonly Omit<
       "Repeated quota boundary hits or oversized multipart upload reservation spikes.",
     domain: "quota",
     mode: "shadow",
-    weight: 25,
+    weight: 40,
     windowMinutes: 60,
     thresholdCount: 20,
     containmentAction: "upload_cooldown",
@@ -364,11 +365,24 @@ const FORBIDDEN_METADATA_TERMS = [
   "verifier",
 ] as const;
 
+const EXACT_FORBIDDEN_METADATA_KEYS = new Set([
+  "ip",
+  "ip_address",
+  "client_ip",
+  "remote_addr",
+  "x_forwarded_for",
+  "x_real_ip",
+  "authorization",
+]);
+
 const MAX_METADATA_KEYS = 20;
 const MAX_METADATA_STRING_LEN = 120;
 
 function isForbiddenMetadataKey(key: string): boolean {
   const normalized = key.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+  if (EXACT_FORBIDDEN_METADATA_KEYS.has(normalized)) {
+    return true;
+  }
   return FORBIDDEN_METADATA_TERMS.some((term) => normalized.includes(term));
 }
 

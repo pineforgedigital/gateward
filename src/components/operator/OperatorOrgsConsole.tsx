@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import {
   AlertBanner,
   Badge,
@@ -27,6 +29,7 @@ interface OperatorOrgsConsoleProps {
 }
 
 export function OperatorOrgsConsole({ initialData }: OperatorOrgsConsoleProps) {
+  const router = useRouter();
   const toast = useToast();
   const [data, setData] = useState<OperatorOrgsListResult>(initialData);
   const [searchInput, setSearchInput] = useState("");
@@ -41,8 +44,10 @@ export function OperatorOrgsConsole({ initialData }: OperatorOrgsConsoleProps) {
   const [portalReason, setPortalReason] = useState("");
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState<string | null>(null);
+  const fetchSeqRef = useRef(0);
 
   async function fetchOrgs(params: { q: string; offset: number }) {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setErrorBanner(null);
     try {
@@ -57,8 +62,14 @@ export function OperatorOrgsConsole({ initialData }: OperatorOrgsConsoleProps) {
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => null)) as
-        | (OperatorOrgsListResult & { ok?: boolean; error?: string })
+        | (OperatorOrgsListResult & { ok?: boolean; code?: string; error?: string })
         | null;
+      if (seq !== fetchSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/orgs")
+      ) {
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to load organizations.");
       }
@@ -70,11 +81,14 @@ export function OperatorOrgsConsole({ initialData }: OperatorOrgsConsoleProps) {
         offset: payload.offset,
       });
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setErrorBanner(
         err instanceof Error ? err.message : "Failed to load organizations.",
       );
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 

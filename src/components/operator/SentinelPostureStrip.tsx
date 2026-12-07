@@ -147,6 +147,7 @@ export function SentinelPostureStrip({
                 variant="outline"
                 loading={loading}
                 loadingLabel="Refreshing..."
+                disabled={loading || sweeping}
                 onClick={onRefresh}
               >
                 Refresh
@@ -157,6 +158,7 @@ export function SentinelPostureStrip({
                 variant="secondary"
                 loading={sweeping}
                 loadingLabel="Sweeping..."
+                disabled={loading || sweeping}
                 onClick={onRunSweep}
               >
                 Run sweep

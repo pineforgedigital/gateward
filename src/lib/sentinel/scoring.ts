@@ -1,13 +1,12 @@
 import type { PlanTier } from "@/lib/entitlements/plans";
 import {
   isSentinelExcludedActor,
+  isSentinelExcludedUserId,
   type SentinelActorContext,
 } from "@/lib/sentinel/operator-blindness";
 import {
-  countActiveGlobalContainments,
-  createTimeBoxedContainment,
+  applyTimeBoxedContainmentAtomic,
   enqueueSentinelAlert,
-  getActiveContainmentsForTarget,
 } from "@/lib/sentinel/repository";
 import type {
   SentinelBaseline,
@@ -196,6 +195,12 @@ export async function evaluateAndApplySentinelRule(
   if (params.actor && (await isSentinelExcludedActor(params.actor, env))) {
     return { decision: "excluded_operator" };
   }
+  if (
+    params.targetType === "user" &&
+    (await isSentinelExcludedUserId(params.targetId, env))
+  ) {
+    return { decision: "excluded_operator" };
+  }
 
   if (params.rule.mode === "off") {
     return { decision: "ignored_off" };
@@ -234,31 +239,42 @@ export async function evaluateAndApplySentinelRule(
     };
   }
 
-  const existingActive = await getActiveContainmentsForTarget(
+  const maxActive = resolveMaxActiveContainments(env);
+  const atomicRes = await applyTimeBoxedContainmentAtomic(
     {
       targetType: params.targetType,
       targetId: params.targetId,
+      actionType: params.rule.containmentAction,
+      ruleKey: params.rule.ruleKey,
+      ttlMinutes: params.rule.containmentTtlMinutes,
+      riskScore: breakdown.score,
+      reasonCode: breakdown.tripwires.join("+").toUpperCase(),
+      maxActiveGlobal: maxActive,
+      metadata: {
+        ...(params.metadata ?? {}),
+        observed_count: params.observedCount,
+        tripwires: breakdown.tripwires.join(","),
+      },
       actor: params.actor,
     },
     env,
   );
-  const existingMatch = existingActive.find(
-    (item) =>
-      item.actionType === params.rule.containmentAction &&
-      item.ruleKey === params.rule.ruleKey,
-  );
-  if (existingMatch) {
+
+  if (atomicRes.outcome === "operator_excluded") {
+    return { decision: "excluded_operator" };
+  }
+
+  if (atomicRes.outcome === "reused") {
     return {
       decision: "contained",
       breakdown,
-      containment: existingMatch,
+      containment: atomicRes.containment,
       alertEnqueued: false,
     };
   }
 
-  const maxActive = resolveMaxActiveContainments(env);
-  const activeCount = await countActiveGlobalContainments();
-  if (activeCount >= maxActive) {
+  if (atomicRes.outcome === "circuit_breaker_open") {
+    const activeCount = atomicRes.activeContainments;
     const cbSummary = `Global Sentinel circuit breaker active (${activeCount}/${maxActive} containments); skipping new containment for ${params.rule.ruleKey}`;
     await Promise.all([
       enqueueSentinelAlert({
@@ -293,30 +309,7 @@ export async function evaluateAndApplySentinelRule(
     };
   }
 
-  const containmentRes = await createTimeBoxedContainment(
-    {
-      targetType: params.targetType,
-      targetId: params.targetId,
-      actionType: params.rule.containmentAction,
-      ruleKey: params.rule.ruleKey,
-      ttlMinutes: params.rule.containmentTtlMinutes,
-      riskScore: breakdown.score,
-      reasonCode: breakdown.tripwires.join("+").toUpperCase(),
-      metadata: {
-        ...(params.metadata ?? {}),
-        observed_count: params.observedCount,
-        tripwires: breakdown.tripwires.join(","),
-      },
-      actor: params.actor,
-    },
-    env,
-  );
-
-  if (!containmentRes.created) {
-    return { decision: "excluded_operator" };
-  }
-
-  const containment = containmentRes.containment;
+  const containment = atomicRes.containment;
   const alertSummary = `Time-boxed containment (${containment.actionType}) applied for ${params.rule.ruleKey}`;
   const [consoleAlert, emailAlert] = await Promise.all([
     enqueueSentinelAlert({

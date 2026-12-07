@@ -17,6 +17,7 @@ export interface SentinelSubNavLinkItem {
 export interface SentinelSubNavTabItem {
   readonly id: string;
   readonly label: string;
+  readonly panelId?: string;
   readonly badge?: ReactNode;
   readonly icon?: ReactNode;
 }
@@ -34,6 +35,7 @@ export type SentinelSubNavProps =
       readonly items: readonly SentinelSubNavTabItem[];
       readonly activeId: string;
       readonly onSelect: (id: string) => void;
+      readonly tabIdPrefix?: string;
       readonly ariaLabel?: string;
       readonly actions?: ReactNode;
       readonly className?: string;
@@ -47,7 +49,6 @@ export function SentinelSubNav(props: SentinelSubNavProps) {
   const pathname = usePathname();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const {
-    items,
     ariaLabel = "Sentinel section navigation",
     actions,
     className = "",
@@ -122,17 +123,19 @@ export function SentinelSubNav(props: SentinelSubNavProps) {
           aria-label={ariaLabel}
           className="flex items-center gap-5 overflow-x-auto"
         >
-          {items.map((item, idx) => {
+          {props.items.map((item, idx) => {
             const active = props.activeId === item.id;
             return (
               <button
                 key={item.id}
+                id={props.tabIdPrefix ? `${props.tabIdPrefix}-${item.id}` : undefined}
                 ref={(el) => {
                   tabRefs.current[idx] = el;
                 }}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls={item.panelId}
                 tabIndex={active ? 0 : -1}
                 onClick={() => props.onSelect(item.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}

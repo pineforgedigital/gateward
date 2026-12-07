@@ -4,6 +4,10 @@ import {
   getBillingProvider,
   isDevBillingSimulatorEnabled,
 } from "@/lib/billing/provider";
+import {
+  getStripePriceIdForTier,
+  mapStripePriceIdToPlanTier,
+} from "@/lib/billing/stripe";
 
 const TRACKED_ENV_KEYS = [
   "NODE_ENV",
@@ -72,5 +76,23 @@ describe("Billing provider production fail-closed guard", () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     process.env.ENABLE_DEV_BILLING_SIMULATOR = "true";
     expect(isDevBillingSimulatorEnabled()).toBe(true);
+  });
+
+  it("maps both monthly and annual Stripe price IDs accurately", () => {
+    const env = {
+      STRIPE_PRICE_PRO: "price_pro_monthly",
+      STRIPE_PRICE_PRO_ANNUAL: "price_pro_annual",
+      STRIPE_PRICE_TEAM: "price_team_monthly",
+      STRIPE_PRICE_TEAM_ANNUAL: "price_team_annual",
+    };
+
+    expect(getStripePriceIdForTier("pro", env, "monthly")).toBe("price_pro_monthly");
+    expect(getStripePriceIdForTier("pro", env, "annual")).toBe("price_pro_annual");
+    expect(getStripePriceIdForTier("team", env, "monthly")).toBe("price_team_monthly");
+    expect(getStripePriceIdForTier("team", env, "annual")).toBe("price_team_annual");
+
+    expect(mapStripePriceIdToPlanTier("price_pro_annual", env)).toBe("pro");
+    expect(mapStripePriceIdToPlanTier("price_team_annual", env)).toBe("team");
+    expect(mapStripePriceIdToPlanTier("price_pro_monthly", env)).toBe("pro");
   });
 });

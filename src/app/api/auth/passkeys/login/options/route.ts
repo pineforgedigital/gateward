@@ -8,6 +8,8 @@ import {
   getWebAuthnConfig,
 } from "@/lib/auth/webauthn";
 import { query } from "@/lib/db";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -19,6 +21,14 @@ interface CredentialRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const clientIpHash = hashClientIp(request);
+  if (await isIpHashBlocked(clientIpHash)) {
+    return jsonNoStore(
+      { error: "Access denied from this network address." },
+      403,
+    );
+  }
+
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
   if (limited) return limited;
 

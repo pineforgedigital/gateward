@@ -479,7 +479,20 @@ export async function runReaperSweep(options?: {
          WHERE ctid IN (
            SELECT ctid
            FROM password_reset_tokens
-           WHERE expires_at <= NOW() OR consumed_at IS NOT NULL
+           WHERE expires_at <= NOW()
+           LIMIT ${PRUNE_BATCH_LIMIT}
+         )`,
+      ),
+    undefined,
+  );
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM password_reset_tokens
+         WHERE ctid IN (
+           SELECT ctid
+           FROM password_reset_tokens
+           WHERE consumed_at IS NOT NULL
            LIMIT ${PRUNE_BATCH_LIMIT}
          )`,
       ),
@@ -493,7 +506,20 @@ export async function runReaperSweep(options?: {
          WHERE ctid IN (
            SELECT ctid
            FROM email_change_tokens
-           WHERE expires_at <= NOW() OR consumed_at IS NOT NULL
+           WHERE expires_at <= NOW()
+           LIMIT ${PRUNE_BATCH_LIMIT}
+         )`,
+      ),
+    undefined,
+  );
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `DELETE FROM email_change_tokens
+         WHERE ctid IN (
+           SELECT ctid
+           FROM email_change_tokens
+           WHERE consumed_at IS NOT NULL
            LIMIT ${PRUNE_BATCH_LIMIT}
          )`,
       ),
@@ -568,17 +594,27 @@ export async function runReaperSweep(options?: {
   }, 0);
 
   const backgroundJobsPruned = await runIsolatedCleanup(async () => {
-    const res = await query(
+    const completedRes = await query(
       `DELETE FROM background_jobs
        WHERE ctid IN (
          SELECT ctid
          FROM background_jobs
-         WHERE (status = 'completed' AND COALESCE(completed_at, created_at) <= NOW() - INTERVAL '7 days')
-            OR (status = 'dead_letter' AND created_at <= NOW() - INTERVAL '30 days')
+         WHERE status = 'completed'
+           AND completed_at <= NOW() - INTERVAL '7 days'
          LIMIT ${PRUNE_BATCH_LIMIT}
        )`,
     );
-    return res.rowCount ?? 0;
+    const deadLetterRes = await query(
+      `DELETE FROM background_jobs
+       WHERE ctid IN (
+         SELECT ctid
+         FROM background_jobs
+         WHERE status = 'dead_letter'
+           AND created_at <= NOW() - INTERVAL '30 days'
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    return (completedRes.rowCount ?? 0) + (deadLetterRes.rowCount ?? 0);
   }, 0);
 
   const webhookDeliveriesPruned = await runIsolatedCleanup(async () => {
@@ -609,32 +645,47 @@ export async function runReaperSweep(options?: {
   }, 0);
 
   const signupEmailOtpsPruned = await runIsolatedCleanup(async () => {
-    const res = await query(
+    const expiredRes = await query(
+      `DELETE FROM signup_email_otps
+       WHERE ctid IN (
+         SELECT ctid
+         FROM signup_email_otps
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    const consumedRes = await query(
       `DELETE FROM signup_email_otps
        WHERE ctid IN (
          SELECT ctid
          FROM signup_email_otps
          WHERE consumed_at IS NOT NULL
-            OR (verified_at IS NULL AND expires_at <= NOW())
-            OR (token_expires_at IS NOT NULL AND token_expires_at <= NOW())
          LIMIT ${PRUNE_BATCH_LIMIT}
        )`,
     );
-    return res.rowCount ?? 0;
+    return (expiredRes.rowCount ?? 0) + (consumedRes.rowCount ?? 0);
   }, 0);
 
   const mfaLoginChallengesPruned = await runIsolatedCleanup(async () => {
-    const res = await query(
+    const expiredRes = await query(
+      `DELETE FROM mfa_login_challenges
+       WHERE ctid IN (
+         SELECT ctid
+         FROM mfa_login_challenges
+         WHERE expires_at <= NOW()
+         LIMIT ${PRUNE_BATCH_LIMIT}
+       )`,
+    );
+    const consumedRes = await query(
       `DELETE FROM mfa_login_challenges
        WHERE ctid IN (
          SELECT ctid
          FROM mfa_login_challenges
          WHERE consumed_at IS NOT NULL
-            OR expires_at <= NOW()
          LIMIT ${PRUNE_BATCH_LIMIT}
        )`,
     );
-    return res.rowCount ?? 0;
+    return (expiredRes.rowCount ?? 0) + (consumedRes.rowCount ?? 0);
   }, 0);
 
   // Cancel any pending dropbox reminder schedules for closed/expired dropboxes & scrub PII

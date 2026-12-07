@@ -126,17 +126,20 @@ async function runSingleTick(state) {
   return await processJobBatch({
     limit: BATCH_LIMIT,
     workerId: state.workerId,
+    shouldStop: state.shouldStop,
   });
 }
 
 async function main() {
   const onceMode = process.argv.includes("--once");
   const workerId = generateWorkerId("daemon");
+  let shuttingDown = false;
   const state = {
     workerId,
     lastReaperEnqueueMs: 0,
     lastWebhooksEnqueueMs: 0,
     lastSentinelEnqueueMs: 0,
+    shouldStop: () => shuttingDown,
   };
 
   if (onceMode) {
@@ -159,12 +162,14 @@ async function main() {
     return;
   }
 
-  let shuttingDown = false;
   let sleepTimer = null;
   let wakeSleep = null;
 
   function requestShutdown(signal) {
-    if (shuttingDown) return;
+    if (shuttingDown) {
+      process.stderr.write(`[gateward-worker] received second ${signal}, exiting immediately.\n`);
+      process.exit(1);
+    }
     shuttingDown = true;
     process.stdout.write(`[gateward-worker] received ${signal}, draining...\n`);
     if (sleepTimer) {

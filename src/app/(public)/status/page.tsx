@@ -93,12 +93,12 @@ export default async function PublicStatusPage() {
               </span>
             </p>
           </div>
-          <Link
+          <a
             href="/status"
             className="text-xs font-medium text-accent underline-offset-2 hover:underline"
           >
             Refresh status
-          </Link>
+          </a>
         </div>
 
         {snapshot.maintenance.state === "active" && (

@@ -3,12 +3,16 @@ import {
   query,
   resolveDatabasePoolMax,
 } from "@/lib/db";
-import { resolveResendApiConfig } from "@/lib/email/mailer";
+import {
+  getDirectEmailSent24hCount,
+  resolveResendApiConfig,
+} from "@/lib/email/mailer";
 import {
   dispatchPendingSentinelAlerts,
   type SentinelAlertDispatchSummary,
 } from "@/lib/sentinel/alerts";
 import {
+  pruneOldSentinelHistory,
   pruneOldSentinelTelemetry,
   rollupSentinelBaselines,
 } from "@/lib/sentinel/baselines";
@@ -170,9 +174,10 @@ export function deriveSentinelWatchdogSnapshot(
   }
 
   const poolMax = Math.max(1, signals.poolMax);
-  const poolRatio = signals.poolTotal / poolMax;
+  const poolActive = Math.max(0, signals.poolTotal - signals.poolIdle);
+  const poolRatio = poolActive / poolMax;
   let dbStatus: SentinelWatchdogStatus = "healthy";
-  let dbSummary = `PostgreSQL responsive (${signals.dbLatencyMs}ms); pool ${signals.poolTotal}/${poolMax} active.`;
+  let dbSummary = `PostgreSQL responsive (${signals.dbLatencyMs}ms); pool ${poolActive}/${poolMax} active (${signals.poolIdle} idle).`;
 
   if (!signals.dbHealthy) {
     dbStatus = "critical";
@@ -320,7 +325,11 @@ export async function collectSentinelHealthSnapshot(
 
   const storageHealthy = await checkDefaultStorageHealth().catch(() => false);
 
-  let emailSent24h = 0;
+  const directEmailSent24h =
+    typeof getDirectEmailSent24hCount === "function"
+      ? getDirectEmailSent24hCount()
+      : 0;
+  let emailSent24h = directEmailSent24h;
   let emailFailed24h = 0;
   let emailDeadLetter24h = 0;
   let activeStorageBytes = 0;
@@ -342,10 +351,9 @@ export async function collectSentinelHealthSnapshot(
         unpurged_count: number;
       }>(
         `SELECT
-           COALESCE(SUM(CASE WHEN status = 'active' THEN total_size_bytes ELSE 0 END), 0)::bigint AS active_bytes,
-           COUNT(*) FILTER (WHERE status IN ('expired', 'burned') AND storage_purged_at IS NULL)::int AS unpurged_count
-         FROM transfers`,
-      ),
+           (SELECT COALESCE(SUM(total_size_bytes), 0)::bigint FROM transfers WHERE status = 'active') AS active_bytes,
+           (SELECT COUNT(*)::int FROM transfers WHERE status IN ('expired', 'burned') AND storage_purged_at IS NULL) AS unpurged_count`,
+      ).catch(() => null),
       query<{
         email_sent_24h: number;
         email_failed_24h: number;
@@ -366,34 +374,35 @@ export async function collectSentinelHealthSnapshot(
            COUNT(*) FILTER (WHERE status IN ('pending', 'failed') AND run_at < NOW() - INTERVAL '15 minutes')::int AS overdue_count,
            MAX(completed_at) AS last_completed_at
          FROM background_jobs`,
-      ),
+      ).catch(() => null),
       query<{
         pending_24h: number;
         failed_24h: number;
         dead_letter_24h: number;
       }>(
         `SELECT
-           COUNT(*) FILTER (WHERE status = 'pending' AND created_at >= NOW() - INTERVAL '24 hours')::int AS pending_24h,
-           COUNT(*) FILTER (WHERE status = 'failed' AND created_at >= NOW() - INTERVAL '24 hours')::int AS failed_24h,
-           COUNT(*) FILTER (WHERE status = 'dead_letter' AND created_at >= NOW() - INTERVAL '24 hours')::int AS dead_letter_24h
-         FROM webhook_deliveries`,
-      ),
+           COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_24h,
+           COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_24h,
+           COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS dead_letter_24h
+         FROM webhook_deliveries
+         WHERE created_at >= NOW() - INTERVAL '24 hours'`,
+      ).catch(() => null),
       query<{ events_24h: number }>(
         `SELECT COUNT(*)::int AS events_24h
          FROM billing_webhook_events
          WHERE processed_at >= NOW() - INTERVAL '24 hours'`,
-      ),
+      ).catch(() => null),
     ]);
 
-    const tr = transfersRes.rows[0];
+    const tr = transfersRes?.rows[0];
     if (tr) {
       activeStorageBytes = Number(tr.active_bytes ?? 0);
       unpurgedExpiredOrBurned = tr.unpurged_count ?? 0;
     }
 
-    const jr = jobsRes.rows[0];
+    const jr = jobsRes?.rows[0];
     if (jr) {
-      emailSent24h = jr.email_sent_24h ?? 0;
+      emailSent24h = (jr.email_sent_24h ?? 0) + directEmailSent24h;
       emailFailed24h = jr.email_failed_24h ?? 0;
       emailDeadLetter24h = jr.email_dead_letter_24h ?? 0;
       jobsPending = jr.pending_count ?? 0;
@@ -405,14 +414,14 @@ export async function collectSentinelHealthSnapshot(
         : null;
     }
 
-    const wr = webhooksRes.rows[0];
+    const wr = webhooksRes?.rows[0];
     if (wr) {
       webhookPending24h = wr.pending_24h ?? 0;
       webhookFailed24h = wr.failed_24h ?? 0;
       webhookDeadLetter24h = wr.dead_letter_24h ?? 0;
     }
 
-    billingEvents24h = billingRes.rows[0]?.events_24h ?? 0;
+    billingEvents24h = billingRes?.rows[0]?.events_24h ?? 0;
   }
 
   return deriveSentinelWatchdogSnapshot({
@@ -537,11 +546,45 @@ export async function runSentinelSweep(
   env: Record<string, string | undefined> = process.env,
 ): Promise<SentinelSweepResult> {
   const locked = await withSentinelSweepLock(async () => {
-    const expiredContainments = await expireElapsedContainments();
-    const baselines = await rollupSentinelBaselines(env);
-    const pruned = await pruneOldSentinelTelemetry();
-    const { snapshot, alertsEnqueued } = await runSentinelWatchdogs(env);
-    const dispatch = await dispatchPendingSentinelAlerts({ env });
+    const expiredContainments = await expireElapsedContainments().catch(() => 0);
+    const baselines = await rollupSentinelBaselines(env).catch(() => ({
+      cohortsUpdated: 0,
+      usersUpdated: 0,
+    }));
+    const pruned = await pruneOldSentinelTelemetry().catch(() => ({
+      eventsPruned: 0,
+      bucketsPruned: 0,
+    }));
+    await pruneOldSentinelHistory().catch(() => ({
+      alertsPruned: 0,
+      containmentsPruned: 0,
+    }));
+
+    let snapshot: SentinelHealthSnapshot;
+    let alertsEnqueued = 0;
+    try {
+      const wd = await runSentinelWatchdogs(env);
+      snapshot = wd.snapshot;
+      alertsEnqueued = wd.alertsEnqueued;
+    } catch {
+      snapshot = await collectSentinelHealthSnapshot(env);
+    }
+
+    const emailCheck = snapshot.checks.find((c) => c.id === "email_quota");
+    const emailImpaired =
+      emailCheck?.status === "degraded" || emailCheck?.status === "critical";
+
+    const dispatch = await dispatchPendingSentinelAlerts({
+      env,
+      emailImpaired,
+    }).catch(() => ({
+      claimed: 0,
+      sent: 0,
+      retried: 0,
+      failed: 0,
+      degradedEmail: emailImpaired,
+    }));
+
     return {
       expiredContainments,
       alertsEnqueued,

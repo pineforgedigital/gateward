@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
 import {
   AlertBanner,
   Badge,
@@ -47,6 +49,7 @@ function badgeVariantForJobStatus(
 export function OperatorQueuesConsole({
   initialData,
 }: OperatorQueuesConsoleProps) {
+  const router = useRouter();
   const toast = useToast();
   const [data, setData] = useState<OperatorQueuesData>(initialData);
   const [statusFilter, setStatusFilter] =
@@ -56,12 +59,14 @@ export function OperatorQueuesConsole({
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [retryAllModalOpen, setRetryAllModalOpen] = useState(false);
+  const fetchSeqRef = useRef(0);
 
   async function fetchQueues(params: {
     status: OperatorJobStatusFilter;
     jobType: string;
     offset: number;
   }) {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setErrorBanner(null);
     try {
@@ -75,8 +80,14 @@ export function OperatorQueuesConsole({
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => null)) as
-        | (OperatorQueuesData & { ok?: boolean; error?: string })
+        | (OperatorQueuesData & { ok?: boolean; code?: string; error?: string })
         | null;
+      if (seq !== fetchSeqRef.current) return;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/queues")
+      ) {
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to load worker queues.");
       }
@@ -91,11 +102,14 @@ export function OperatorQueuesConsole({
         failed_webhook_deliveries: payload.failed_webhook_deliveries,
       });
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setErrorBanner(
         err instanceof Error ? err.message : "Failed to load queue state.",
       );
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -477,9 +491,8 @@ export function OperatorQueuesConsole({
                   data.jobs.map((job) => {
                     const retryable =
                       job.status === "failed" || job.status === "dead_letter";
-                    const busyThis =
-                      actionBusy === `retry:${job.id}` ||
-                      actionBusy === `dismiss:${job.id}`;
+                    const retryBusy = actionBusy === `retry:${job.id}`;
+                    const dismissBusy = actionBusy === `dismiss:${job.id}`;
                     return (
                       <tr key={job.id} className="align-top">
                         <td className="px-4 py-3">
@@ -539,7 +552,7 @@ export function OperatorQueuesConsole({
                                 variant="outline"
                                 size="sm"
                                 disabled={actionBusy !== null || loading}
-                                loading={busyThis}
+                                loading={retryBusy}
                                 onClick={() => void handleRetryJob(job.id)}
                               >
                                 Retry
@@ -549,6 +562,7 @@ export function OperatorQueuesConsole({
                                 variant="danger"
                                 size="sm"
                                 disabled={actionBusy !== null || loading}
+                                loading={dismissBusy}
                                 onClick={() => void handleDismissJob(job.id)}
                               >
                                 Dismiss

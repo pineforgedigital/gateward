@@ -88,6 +88,14 @@ describe("Gateward Sentinel Data Foundation (Batch C)", () => {
       expect(migrationSql).toContain(`'${rule.ruleKey}'`);
       expect(schemaSql).toContain(`'${rule.ruleKey}'`);
     }
+
+    const migration0039 = fs.readFileSync(
+      path.join(rootDir, "migrations", "0039_sentinel_hardening_indexes.sql"),
+      "utf8",
+    );
+    expect(migration0039).toContain("idx_sentinel_containments_active_unique");
+    expect(schemaSql).toContain("idx_sentinel_containments_active_unique");
+    expect(schemaSql).toContain("'resource'");
   });
 
   it("sanitizes telemetry metadata and masks alert payloads against zero-knowledge leaks", () => {
@@ -99,6 +107,9 @@ describe("Gateward Sentinel Data Foundation (Batch C)", () => {
       password: "SuperSecretPassword!",
       email: "client@example.com",
       raw_ip: "203.0.113.10",
+      ip: "203.0.113.10",
+      ip_address: "203.0.113.10",
+      ip_hash_prefix: "abcdef123456",
       secretKey: "abc123",
       link_note: "should drop note keys",
       nested: { should_drop: true },
@@ -109,12 +120,15 @@ describe("Gateward Sentinel Data Foundation (Batch C)", () => {
       route: "POST /api/transfers/init",
       attempt_count: 7,
       blocked: false,
+      ip_hash_prefix: "abcdef123456",
       referrer_hint: "Seen at https://gateward.dev/d/123#[fragment-redacted]",
     });
     expect(Object.keys(cleaned)).not.toContain("filename");
     expect(Object.keys(cleaned)).not.toContain("password");
     expect(Object.keys(cleaned)).not.toContain("email");
     expect(Object.keys(cleaned)).not.toContain("raw_ip");
+    expect(Object.keys(cleaned)).not.toContain("ip");
+    expect(Object.keys(cleaned)).not.toContain("ip_address");
     expect(Object.keys(cleaned)).not.toContain("secretKey");
     expect(Object.keys(cleaned)).not.toContain("link_note");
     expect(Object.keys(cleaned)).not.toContain("nested");
@@ -293,8 +307,9 @@ describe("Gateward Sentinel Data Foundation (Batch C)", () => {
       { OPERATOR_EMAILS: "ops@gateward.dev" },
     );
     expect(rec).toEqual({ recorded: true, eventId: "evt-1" });
-    // 1 event insert + 3 windows * 3 scopes (global, user, ip_hash) = 10 queries
-    expect(clientQueryMock).toHaveBeenCalledTimes(10);
+    // 1 event insert + 1 batched UNNEST bucket upsert = 2 queries total
+    expect(clientQueryMock).toHaveBeenCalledTimes(2);
+    expect(String(clientQueryMock.mock.calls[1]?.[0])).toContain("FROM UNNEST(");
     const insertParams = clientQueryMock.mock.calls[0]?.[1] as unknown[];
     expect(insertParams[8]).toBe('{"chunk_count":2}');
 

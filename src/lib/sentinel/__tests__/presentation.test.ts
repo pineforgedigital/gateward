@@ -306,7 +306,8 @@ describe("Gateward Sentinel UI presentation helpers (Batch F)", () => {
     ).toBe(true);
 
     expect(requiresEnforceStepUp("shadow", "enforce")).toBe(true);
-    expect(requiresEnforceStepUp("enforce", "enforce")).toBe(false);
-    expect(requiresEnforceStepUp("enforce", "shadow")).toBe(false);
+    expect(requiresEnforceStepUp("enforce", "enforce")).toBe(true);
+    expect(requiresEnforceStepUp("enforce", "shadow")).toBe(true);
+    expect(requiresEnforceStepUp("shadow", "off")).toBe(false);
   });
 });

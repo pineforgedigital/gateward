@@ -3,6 +3,7 @@ import { renderSentinelAlertEmail } from "@/lib/email/templates";
 import { parseOperatorEmailAllowlist } from "@/lib/operator/allowlist";
 import {
   claimPendingSentinelAlerts,
+  enqueueSentinelAlert,
   markSentinelAlertResult,
 } from "@/lib/sentinel/repository";
 import { isEmailDeliveryConfigured } from "@/lib/status/public-status";
@@ -57,6 +58,7 @@ export async function dispatchPendingSentinelAlerts(options?: {
   readonly limit?: number;
   readonly env?: Record<string, string | undefined>;
   readonly sendEmailFn?: (message: EmailMessage) => Promise<void>;
+  readonly emailImpaired?: boolean;
 }): Promise<SentinelAlertDispatchSummary> {
   const env = options?.env ?? process.env;
   const sendFn = options?.sendEmailFn ?? sendEmail;
@@ -65,7 +67,7 @@ export async function dispatchPendingSentinelAlerts(options?: {
   let sent = 0;
   let retried = 0;
   let failed = 0;
-  let degradedEmail = false;
+  let degradedEmail = Boolean(options?.emailImpaired);
 
   const recipients = Array.from(parseOperatorEmailAllowlist(env.OPERATOR_EMAILS));
   const emailConfigured = isEmailDeliveryConfigured(env);
@@ -90,7 +92,7 @@ export async function dispatchPendingSentinelAlerts(options?: {
       continue;
     }
 
-    if (recipients.length === 0 || !emailConfigured) {
+    if (recipients.length === 0 || !emailConfigured || degradedEmail) {
       degradedEmail = true;
       const updated = await markSentinelAlertResult({
         alertId: alert.id,
@@ -99,10 +101,27 @@ export async function dispatchPendingSentinelAlerts(options?: {
         errorMessage:
           recipients.length === 0
             ? "No OPERATOR_EMAILS recipients configured."
-            : "Outbound email delivery is not configured.",
+            : !emailConfigured
+              ? "Outbound email delivery is not configured."
+              : "Email alert dispatch temporarily paused due to provider impairment.",
       });
       if (updated?.status === "failed") {
         failed += 1;
+        await enqueueSentinelAlert({
+          dedupeKey: `fallback:console:${alert.dedupeKey}`,
+          channel: "console",
+          severity: alert.severity,
+          ruleKey: alert.ruleKey,
+          containmentId: alert.containmentId,
+          cooldownMinutes: 60,
+          payload: {
+            summary:
+              getStringPayloadField(alert.payload, "summary") ??
+              `Email alert ${alert.ruleKey ?? "watchdog"} failed after max retries; surfaced to console.`,
+            ruleKey: alert.ruleKey,
+            extra: { fallback_from_email: true },
+          },
+        }).catch(() => undefined);
       } else {
         retried += 1;
       }
@@ -155,6 +174,19 @@ export async function dispatchPendingSentinelAlerts(options?: {
       });
       if (updated?.status === "failed") {
         failed += 1;
+        await enqueueSentinelAlert({
+          dedupeKey: `fallback:console:${alert.dedupeKey}`,
+          channel: "console",
+          severity: alert.severity,
+          ruleKey: alert.ruleKey,
+          containmentId: alert.containmentId,
+          cooldownMinutes: 60,
+          payload: {
+            summary: `${summary} (email delivery permanently failed; surfaced to console)`,
+            ruleKey: alert.ruleKey,
+            extra: { fallback_from_email: true },
+          },
+        }).catch(() => undefined);
       } else {
         retried += 1;
       }

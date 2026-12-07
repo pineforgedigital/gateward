@@ -68,7 +68,11 @@ import {
   computeSentinelScore,
   evaluateAndApplySentinelRule,
 } from "@/lib/sentinel/scoring";
-import type { SentinelRuleConfig } from "@/lib/sentinel/types";
+import {
+  DEFAULT_SENTINEL_RULES,
+  type SentinelRuleConfig,
+} from "@/lib/sentinel/types";
+import { withSentinelSweepLock } from "@/lib/sentinel/repository";
 import {
   deriveSentinelWatchdogSnapshot,
   runSentinelSweep,
@@ -284,10 +288,17 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
     expect(shadowRes.decision).toBe("shadow_alert");
     expect(mocks.queryMock).not.toHaveBeenCalled(); // no containment INSERT
 
-    // Enforce mode halts new containment when circuit breaker cap is reached
-    mocks.queryMock
-      .mockResolvedValueOnce({ rows: [] }) // no existing active containment
-      .mockResolvedValueOnce({ rows: [{ count: 5 }] });
+    // Enforce mode halts new containment when circuit breaker cap is reached (serialized inside one tx)
+    mocks.withTransactionMock.mockImplementationOnce(
+      async (fn: (c: { query: typeof shadowTxQuery }) => Promise<unknown>) => {
+        const q = vi
+          .fn()
+          .mockResolvedValueOnce({ rows: [] }) // pg_advisory_xact_lock
+          .mockResolvedValueOnce({ rows: [] }) // no existing active containment
+          .mockResolvedValueOnce({ rows: [{ count: 5 }] }); // activeCount >= maxActive
+        return fn({ query: q });
+      },
+    );
     mocks.withTransactionMock.mockImplementation(
       async (fn: (c: { query: typeof shadowTxQuery }) => Promise<unknown>) => {
         const q = vi
@@ -332,30 +343,38 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
     );
     expect(cbRes.decision).toBe("circuit_breaker_open");
 
-    // Existing active containment for the same target & rule is reused idempotently without tripping circuit breaker
+    // Existing active containment for the same target & rule is reused idempotently inside the atomic lock
     mocks.queryMock.mockReset();
-    mocks.queryMock.mockResolvedValueOnce({
-      rows: [
-        {
-          id: CONT_ID,
-          target_type: "ip_hash",
-          target_id: "h2",
-          action_type: "pow_step_up",
-          rule_key: "auth.credential_stuffing",
-          state: "active",
-          risk_score: 80,
-          reason_code: "THRESHOLD_BREACHED",
-          metadata_json: {},
-          starts_at: new Date(),
-          expires_at: new Date(Date.now() + 1_800_000),
-          lifted_at: null,
-          lifted_by_user_id: null,
-          lift_reason: null,
-          created_at: new Date(),
-          updated_at: new Date(),
-        },
-      ],
-    });
+    mocks.withTransactionMock.mockImplementationOnce(
+      async (fn: (c: { query: typeof shadowTxQuery }) => Promise<unknown>) => {
+        const q = vi
+          .fn()
+          .mockResolvedValueOnce({ rows: [] }) // pg_advisory_xact_lock
+          .mockResolvedValueOnce({
+            rows: [
+              {
+                id: CONT_ID,
+                target_type: "ip_hash",
+                target_id: "h2",
+                action_type: "pow_step_up",
+                rule_key: "auth.credential_stuffing",
+                state: "active",
+                risk_score: 80,
+                reason_code: "THRESHOLD_BREACHED",
+                metadata_json: {},
+                starts_at: new Date(),
+                expires_at: new Date(Date.now() + 1_800_000),
+                lifted_at: null,
+                lifted_by_user_id: null,
+                lift_reason: null,
+                created_at: new Date(),
+                updated_at: new Date(),
+              },
+            ],
+          });
+        return fn({ query: q });
+      },
+    );
     const reusedRes = await evaluateAndApplySentinelRule(
       {
         rule: makeRule({ mode: "enforce" }),
@@ -371,13 +390,52 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
       expect(reusedRes.containment.id).toBe(CONT_ID);
       expect(reusedRes.alertEnqueued).toBe(false);
     }
-    expect(mocks.queryMock).toHaveBeenCalledTimes(1);
+    expect(mocks.queryMock).not.toHaveBeenCalled();
+
+    // All 7 default rules reach >= 75 on a 2x burst for new/free or IP targets
+    for (const defRule of DEFAULT_SENTINEL_RULES) {
+      const scoreOut = computeSentinelScore({
+        rule: {
+          ...defRule,
+          updatedByUserId: null,
+          createdAt: "2026-12-05T00:00:00.000Z",
+          updatedAt: "2026-12-05T00:00:00.000Z",
+        },
+        observedCount: defRule.thresholdCount * 2,
+        correlatedSignalsCount: 1,
+        planTier:
+          defRule.domain === "transfer" || defRule.domain === "quota"
+            ? "free"
+            : undefined,
+        maturityBand:
+          defRule.domain === "transfer" || defRule.domain === "quota"
+            ? "new"
+            : undefined,
+      });
+      expect(
+        scoreOut.meetsContainmentThreshold,
+        `${defRule.ruleKey} scored ${scoreOut.score}`,
+      ).toBe(true);
+    }
   });
 
   it("derives all 5 watchdog statuses accurately and suppresses email alerts when email is impaired", async () => {
     const healthy = deriveSentinelWatchdogSnapshot(makeHealthySignals());
     expect(healthy.overallStatus).toBe("healthy");
     expect(healthy.checks).toHaveLength(5);
+
+    // Idle DB connections (e.g. 8 idle / 0 active / 0 waiting / max 10) must not trigger false pool warnings
+    const idlePoolSnap = deriveSentinelWatchdogSnapshot(
+      makeHealthySignals({
+        poolTotal: 8,
+        poolIdle: 8,
+        poolWaiting: 0,
+        poolMax: 10,
+      }),
+    );
+    expect(
+      idlePoolSnap.checks.find((c) => c.id === "database_pool")?.status,
+    ).toBe("healthy");
 
     const degraded = deriveSentinelWatchdogSnapshot(
       makeHealthySignals({
@@ -542,6 +600,41 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
       snapshot: null,
     });
     expect(mockClient.release).toHaveBeenCalledTimes(1);
+
+    // Unlock failure must pass release(true) so a locked pooled session is destroyed instead of reused
+    const brokenLockClient = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [{ acquired: true }] })
+        .mockRejectedValueOnce(new Error("unlock timeout")),
+      release: vi.fn(),
+    };
+    mocks.getPoolMock.mockReturnValue({
+      connect: vi.fn().mockResolvedValue(brokenLockClient),
+    });
+    await expect(withSentinelSweepLock(async () => "ok")).resolves.toEqual({
+      acquired: true,
+      result: "ok",
+    });
+    expect(brokenLockClient.release).toHaveBeenCalledWith(true);
+
+    // Email impairment short-circuits subsequent email alerts in the batch without calling sendEmailFn
+    mocks.withTransactionMock.mockImplementationOnce(
+      async (fn: (c: { query: ReturnType<typeof vi.fn> }) => Promise<unknown>) =>
+        fn({ query: vi.fn().mockResolvedValue({ rows: [claimedRows[1]] }) }),
+    );
+    mocks.queryMock.mockResolvedValueOnce({
+      rows: [{ ...claimedRows[1], status: "pending", attempts: 1 }],
+    });
+    const skippedSend = vi.fn();
+    const impairedRes = await dispatchPendingSentinelAlerts({
+      env: { OPERATOR_EMAILS: "ops@gateward.dev", NODE_ENV: "development" },
+      sendEmailFn: skippedSend,
+      emailImpaired: true,
+    });
+    expect(skippedSend).not.toHaveBeenCalled();
+    expect(impairedRes.retried).toBe(1);
+    expect(impairedRes.degradedEmail).toBe(true);
   });
 
   it("enforces operator 404 stealth and Passkey step-up on /api/operator/sentinel/* routes", async () => {
@@ -592,26 +685,47 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
     mocks.getCurrentSessionMock.mockResolvedValue(
       makeOperatorSession({ stepUp: true }),
     );
-    mocks.queryMock.mockResolvedValueOnce({
-      rows: [
-        {
-          rule_key: "auth.credential_stuffing",
-          display_name: "Credential stuffing burst",
-          description: "Elevated failed logins.",
-          domain: "auth",
-          mode: "enforce",
-          weight: 35,
-          window_minutes: 15,
-          threshold_count: 12,
-          containment_action: "pow_step_up",
-          containment_ttl_minutes: 30,
-          cooldown_minutes: 60,
-          updated_by_user_id: OP_ID,
-          created_at: new Date(),
-          updated_at: new Date(),
-        },
-      ],
-    });
+    mocks.queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            rule_key: "auth.credential_stuffing",
+            display_name: "Credential stuffing burst",
+            description: "Elevated failed logins.",
+            domain: "auth",
+            mode: "shadow",
+            weight: 40,
+            window_minutes: 15,
+            threshold_count: 12,
+            containment_action: "pow_step_up",
+            containment_ttl_minutes: 30,
+            cooldown_minutes: 60,
+            updated_by_user_id: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            rule_key: "auth.credential_stuffing",
+            display_name: "Credential stuffing burst",
+            description: "Elevated failed logins.",
+            domain: "auth",
+            mode: "enforce",
+            weight: 40,
+            window_minutes: 15,
+            threshold_count: 12,
+            containment_action: "pow_step_up",
+            containment_ttl_minutes: 30,
+            cooldown_minutes: 60,
+            updated_by_user_id: OP_ID,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      });
     mocks.withTransactionMock.mockImplementationOnce(
       async (fn: (c: unknown) => Promise<unknown>) => fn({}),
     );
@@ -629,6 +743,48 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
     expect(elevatedRes.status).toBe(200);
     expect(mocks.insertGovernanceAuditEventMock).toHaveBeenCalledTimes(1);
 
+    // Operator without step-up cannot tune parameters OR downgrade an already-enforcing rule
+    mocks.getCurrentSessionMock.mockResolvedValue(
+      makeOperatorSession({ stepUp: false }),
+    );
+    mocks.queryMock.mockResolvedValueOnce({
+      rows: [
+        {
+          rule_key: "auth.credential_stuffing",
+          display_name: "Credential stuffing burst",
+          description: "Elevated failed logins.",
+          domain: "auth",
+          mode: "enforce",
+          weight: 40,
+          window_minutes: 15,
+          threshold_count: 12,
+          containment_action: "pow_step_up",
+          containment_ttl_minutes: 30,
+          cooldown_minutes: 60,
+          updated_by_user_id: OP_ID,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      ],
+    });
+    const downgradeNoStepUp = await sentinelRulesPatch(
+      new Request("https://gateward.dev/api/operator/sentinel/rules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ruleKey: "auth.credential_stuffing",
+          mode: "off",
+        }),
+      }),
+    );
+    expect(downgradeNoStepUp.status).toBe(403);
+    expect(((await downgradeNoStepUp.json()) as { code?: string }).code).toBe(
+      "STEP_UP_REQUIRED",
+    );
+    mocks.getCurrentSessionMock.mockResolvedValue(
+      makeOperatorSession({ stepUp: true }),
+    );
+
     // PATCH /api/operator/sentinel/rules invalidates the 15s runtime rule cache immediately
     const dbEnv = {
       DATABASE_URL: "postgres://test:test@localhost:5432/gateward",
@@ -644,7 +800,27 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
             description: "Elevated failed logins.",
             domain: "auth",
             mode: "shadow",
-            weight: 35,
+            weight: 40,
+            window_minutes: 15,
+            threshold_count: 12,
+            containment_action: "pow_step_up",
+            containment_ttl_minutes: 30,
+            cooldown_minutes: 60,
+            updated_by_user_id: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            rule_key: "auth.credential_stuffing",
+            display_name: "Credential stuffing burst",
+            description: "Elevated failed logins.",
+            domain: "auth",
+            mode: "shadow",
+            weight: 40,
             window_minutes: 15,
             threshold_count: 12,
             containment_action: "pow_step_up",
@@ -664,7 +840,7 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
             description: "Elevated failed logins.",
             domain: "auth",
             mode: "off",
-            weight: 35,
+            weight: 40,
             window_minutes: 15,
             threshold_count: 12,
             containment_action: "pow_step_up",
@@ -684,7 +860,7 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
             description: "Elevated failed logins.",
             domain: "auth",
             mode: "off",
-            weight: 35,
+            weight: 40,
             window_minutes: 15,
             threshold_count: 12,
             containment_action: "pow_step_up",

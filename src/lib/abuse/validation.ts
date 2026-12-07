@@ -22,7 +22,10 @@ export const MAX_RESOLUTION_NOTE_LENGTH = 300;
 
 export const FRAGMENT_REDACTION_MARKER = "[fragment-redacted]";
 
-const URL_WITH_FRAGMENT_RE = /(https?:\/\/[^\s#]*)#[^\s]+/gi;
+const URL_WITH_FRAGMENT_RE =
+  /(?:https?:\/\/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?\/|\/(?:d|u|r|p)\/)[^\s#]*#[^\s]+/gi;
+const UUID_WITH_FRAGMENT_RE =
+  /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#[^\s]+/gi;
 const STANDALONE_FRAGMENT_TOKEN_RE = /(?<![A-Za-z0-9_/-])#[A-Za-z0-9_-]{16,}/g;
 const DISALLOWED_CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
@@ -40,13 +43,30 @@ export function stripFragmentKeysFromText(raw: string): {
 
   const withoutUrlFragments = cleanedControl.replace(
     URL_WITH_FRAGMENT_RE,
-    (_match, baseUrl: string) => {
+    (fullMatch) => {
+      const hashIdx = fullMatch.indexOf("#");
+      const baseUrl = hashIdx >= 0 ? fullMatch.slice(0, hashIdx) : fullMatch;
+      const fragmentPart = hashIdx >= 0 ? fullMatch.slice(hashIdx + 1) : "";
+      if (fragmentPart === FRAGMENT_REDACTION_MARKER) {
+        return fullMatch;
+      }
       redactedCount += 1;
       return `${baseUrl}#${FRAGMENT_REDACTION_MARKER}`;
     },
   );
 
-  const withoutStandaloneTokens = withoutUrlFragments.replace(
+  const withoutUuidFragments = withoutUrlFragments.replace(
+    UUID_WITH_FRAGMENT_RE,
+    (fullMatch, uuid: string) => {
+      if (fullMatch.endsWith(`#${FRAGMENT_REDACTION_MARKER}`)) {
+        return fullMatch;
+      }
+      redactedCount += 1;
+      return `${uuid}#${FRAGMENT_REDACTION_MARKER}`;
+    },
+  );
+
+  const withoutStandaloneTokens = withoutUuidFragments.replace(
     STANDALONE_FRAGMENT_TOKEN_RE,
     (match) => {
       if (match === `#${FRAGMENT_REDACTION_MARKER}`) {

@@ -425,21 +425,33 @@ export function SentinelCommandPanels({
 
   async function handleSaveRule(rule: SentinelRuleConfig) {
     const draft = draftOverrides[rule.ruleKey] ?? ruleToDraft(rule);
-    const weight = Number.parseInt(draft.weight, 10);
-    const thresholdCount = Number.parseInt(draft.thresholdCount, 10);
-    const containmentTtlMinutes = Number.parseInt(
-      draft.containmentTtlMinutes,
-      10,
-    );
+    const weightRaw = draft.weight.trim();
+    const thresholdRaw = draft.thresholdCount.trim();
+    const ttlRaw = draft.containmentTtlMinutes.trim();
 
-    if (
-      !Number.isFinite(weight) ||
-      !Number.isFinite(thresholdCount) ||
-      !Number.isFinite(containmentTtlMinutes)
-    ) {
+    if (!/^\d+$/.test(weightRaw) || !/^\d+$/.test(thresholdRaw) || !/^\d+$/.test(ttlRaw)) {
       toast.error(
         "Invalid rule values",
         "Weight, threshold, and containment TTL must be whole numbers.",
+      );
+      return;
+    }
+
+    const weight = Number.parseInt(weightRaw, 10);
+    const thresholdCount = Number.parseInt(thresholdRaw, 10);
+    const containmentTtlMinutes = Number.parseInt(ttlRaw, 10);
+
+    if (
+      weight < 0 ||
+      weight > 1000 ||
+      thresholdCount < 1 ||
+      thresholdCount > 100_000 ||
+      containmentTtlMinutes < 5 ||
+      containmentTtlMinutes > 1440
+    ) {
+      toast.error(
+        "Out-of-range rule values",
+        "Use weight 0–1000, threshold 1–100000, and containment TTL 5–1440 minutes.",
       );
       return;
     }
@@ -477,12 +489,12 @@ export function SentinelCommandPanels({
         throw new Error(payload?.error ?? "Unable to save rule.");
       }
 
-      resetDraft(rule.ruleKey);
       toast.success(
         "Rule updated",
         `${rule.displayName} saved (${getRuleModeMeta(draft.mode).label} mode).`,
       );
       await refreshOverview();
+      resetDraft(rule.ruleKey);
     } catch (err) {
       toast.error(
         "Rule update failed",
@@ -1016,7 +1028,7 @@ export function SentinelCommandPanels({
                         size="sm"
                         variant="primary"
                         loading={savingRuleKey === rule.ruleKey}
-                        disabled={savingRuleKey !== null}
+                        disabled={!dirty || savingRuleKey !== null}
                         onClick={() => void handleSaveRule(rule)}
                       >
                         Save rule

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
@@ -117,6 +117,31 @@ export function GuestRoomPortal({
   const [showQrModal, setShowQrModal] = useState(false);
   const [showCaptureModal, setShowCaptureModal] = useState(false);
   const [qrUrl, setQrUrl] = useState("");
+  const fragmentKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const pinKeyRef = useRef<Uint8Array<ArrayBuffer> | undefined>(undefined);
+
+  useEffect(() => {
+    fragmentKeyRef.current = fragmentKey;
+  }, [fragmentKey]);
+
+  useEffect(() => {
+    pinKeyRef.current = pinKey;
+  }, [pinKey]);
+
+  useEffect(() => {
+    function zeroSensitiveKeys() {
+      fragmentKeyRef.current?.fill(0);
+      fragmentKeyRef.current = null;
+      pinKeyRef.current?.fill(0);
+      pinKeyRef.current = undefined;
+    }
+
+    window.addEventListener("pagehide", zeroSensitiveKeys);
+    return () => {
+      window.removeEventListener("pagehide", zeroSensitiveKeys);
+      zeroSensitiveKeys();
+    };
+  }, []);
 
   const unlockRoom = useCallback(
     async (keyBytes: Uint8Array<ArrayBuffer>, pinValue?: string) => {
@@ -129,9 +154,11 @@ export function GuestRoomPortal({
         indeterminate: true,
       });
 
+      let derivedPinKey: Uint8Array<ArrayBuffer> | undefined;
+      let unlockSucceeded = false;
       try {
-        let derivedPinKey: Uint8Array<ArrayBuffer> | undefined;
         let pinAuthVerifierB64: string | undefined;
+        let accessVerifier: Uint8Array<ArrayBuffer> | undefined;
         if (pinRequired) {
           if (!pinSaltB64 || !pinValue?.trim()) {
             throw new Error("Enter the 2FA PIN shared by the room host.");
@@ -140,37 +167,47 @@ export function GuestRoomPortal({
             pinValue.trim(),
             decodeBase64Url(pinSaltB64),
           );
-          derivedPinKey = splitPin.pinKey;
-          pinAuthVerifierB64 = encodeBase64Url(splitPin.pinAuthVerifier);
+          try {
+            derivedPinKey = splitPin.pinKey;
+            pinAuthVerifierB64 = encodeBase64Url(splitPin.pinAuthVerifier);
+          } finally {
+            splitPin.pinAuthVerifier.fill(0);
+          }
         }
 
-        const accessVerifier = await deriveRoomAccessVerifier(
-          keyBytes,
-          roomId,
-          derivedPinKey,
-        );
-        const powHeaders = await buildPowHeaders("room_access");
+        let res: Response;
+        try {
+          accessVerifier = await deriveRoomAccessVerifier(
+            keyBytes,
+            roomId,
+            derivedPinKey,
+          );
+          const powHeaders = await buildPowHeaders("room_access");
 
-        setProgress({
-          label: "Opening room in your browser...",
-          indeterminate: true,
-        });
+          setProgress({
+            label: "Opening room in your browser...",
+            indeterminate: true,
+          });
 
-        const res = await fetch(`/api/rooms/${roomId}/access`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...powHeaders,
-          },
-          body: JSON.stringify({
-            access_verifier: encodeBase64Url(accessVerifier),
-            ...(pinAuthVerifierB64
-              ? { pin_auth_verifier: pinAuthVerifierB64 }
-              : {}),
-          }),
-        });
+          res = await fetch(`/api/rooms/${roomId}/access`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...powHeaders,
+            },
+            body: JSON.stringify({
+              access_verifier: encodeBase64Url(accessVerifier),
+              ...(pinAuthVerifierB64
+                ? { pin_auth_verifier: pinAuthVerifierB64 }
+                : {}),
+            }),
+          });
+        } finally {
+          accessVerifier?.fill(0);
+        }
 
         if (res.status === 410) {
+          derivedPinKey?.fill(0);
           setGone(true);
           return;
         }
@@ -235,16 +272,26 @@ export function GuestRoomPortal({
           });
         }
 
+        unlockSucceeded = true;
+        setPinInput("");
         setPinKey(derivedPinKey);
         setRoomToken(data.room_token);
         setRoomTitle(meta.title);
         setRoomDescription(meta.description);
         setItems(decItems);
       } catch (err) {
+        if (!err) return;
         setErrorMsg(
           err instanceof Error ? err.message : "Failed to unlock room.",
         );
       } finally {
+        if (
+          typeof unlockSucceeded === "boolean" &&
+          !unlockSucceeded &&
+          typeof derivedPinKey !== "undefined"
+        ) {
+          derivedPinKey?.fill(0);
+        }
         setProgress(null);
         setIsBusy(false);
       }

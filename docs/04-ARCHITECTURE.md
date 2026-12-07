@@ -73,7 +73,7 @@ Gateward uses PostgreSQL (`background_jobs`) as a durable, lock-safe job queue c
 ### Three-Layer Deletion Strategy
 1. **Layer 1 — Lazy Read Enforcement:** `POST /reveal` and room access endpoints reject expired/burned records immediately (`410`) and trigger cleanup.
 2. **Layer 2 — Manual Kill Switch:** Revoking a transfer, burning a room, revoking a batch, or cascade-burning a matter immediately marks rows burned and deletes S3/BYOS objects.
-3. **Layer 3 — Worker Reaper + R2 8-Day Lifecycle:** `reaper.sweep` (plus `POST /api/internal/reaper` via `CRON_SECRET`) reconciles all unpurged storage; an **8-day Cloudflare R2 Object Lifecycle Rule** serves as an infrastructure backstop.
+3. **Layer 3 — Worker Reaper + R2 32-Day Lifecycle:** `reaper.sweep` (plus `POST /api/internal/reaper` via `CRON_SECRET`) reconciles all unpurged storage; a **32-day Cloudflare R2 Object Lifecycle Rule** serves as an infrastructure backstop beyond the 30-day Pro/Team max TTL.
 
 ### Edge Proxy (`src/proxy.ts`) & Observability
 - **`src/proxy.ts`:** Strips spoofed custom-domain headers, resolves verified tenant domains (`org_custom_domains` via bounded 30s / 500-entry LRU cache), generates per-request CSP nonces, and attaches strict security headers.

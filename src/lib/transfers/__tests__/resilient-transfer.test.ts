@@ -8,6 +8,7 @@ import {
   formatTransferSpeed,
   isLikelyNetworkError,
   isRetryableHttpStatus,
+  NonRetryableHttpError,
   TransferCancelledError,
   TransferController,
   TransferTelemetryTracker,
@@ -140,5 +141,28 @@ describe("Resilient Transfer Helpers & State Machine", () => {
       { attempt: 1, maxRetries: DEFAULT_RESILIENT_MAX_RETRIES },
       { attempt: 2, maxRetries: DEFAULT_RESILIENT_MAX_RETRIES },
     ]);
+  });
+
+  it("fails immediately on non-retryable HTTP 4xx statuses without exponential backoff retries", async () => {
+    let attempts = 0;
+    const onRetry = () => {
+      throw new Error("onRetry must not be called for HTTP 403");
+    };
+
+    await expect(
+      fetchChunkWithRetry({
+        url: "https://storage.local/forbidden",
+        chunkIndex: 0,
+        maxRetries: DEFAULT_RESILIENT_MAX_RETRIES,
+        baseDelayMs: 500,
+        maxDelayMs: 4000,
+        fetchImpl: async () => {
+          attempts += 1;
+          return new Response(null, { status: 403 });
+        },
+        onRetry,
+      }),
+    ).rejects.toBeInstanceOf(NonRetryableHttpError);
+    expect(attempts).toBe(1);
   });
 });

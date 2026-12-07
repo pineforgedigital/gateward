@@ -133,18 +133,20 @@ export async function POST(
   const otpCode = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const codeHash = await hashOtpCode(otpCode);
 
-  await withTransaction(async (client) => {
+  const createdOtpId = await withTransaction(async (client) => {
     await client.query(
       `DELETE FROM transfer_otps
        WHERE transfer_id = $1
          AND consumed_at IS NULL`,
       [row.id],
     );
-    await client.query(
+    const ins = await client.query<{ id: string }>(
       `INSERT INTO transfer_otps (transfer_id, code_hash, expires_at)
-       VALUES ($1, $2, NOW() + INTERVAL '10 minutes')`,
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes')
+       RETURNING id`,
       [row.id, codeHash],
     );
+    return ins.rows[0]?.id ?? null;
   });
 
   const message = renderRevealOtpEmail({
@@ -157,7 +159,18 @@ export async function POST(
   try {
     await sendEmail(message);
   } catch {
-    // Keep response uniform without exposing SMTP internals.
+    if (createdOtpId) {
+      await query(`DELETE FROM transfer_otps WHERE id = $1`, [createdOtpId]).catch(
+        () => undefined,
+      );
+    }
+    return jsonNoStore(
+      {
+        error: "Unable to send verification code right now. Please try again shortly.",
+        code: "EMAIL_TRANSPORT_UNAVAILABLE",
+      },
+      503,
+    );
   }
 
   return jsonNoStore(UNIFORM_OTP_RESPONSE);

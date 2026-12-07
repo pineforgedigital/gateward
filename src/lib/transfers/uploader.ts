@@ -10,6 +10,7 @@ import {
   DEFAULT_RESILIENT_MAX_RETRIES,
   isLikelyNetworkError,
   isRetryableHttpStatus,
+  NonRetryableHttpError,
   TransferCancelledError,
   type TransferController,
   type TransferTelemetrySnapshot,
@@ -285,7 +286,14 @@ export async function uploadEncryptedChunksParallel({
             continue;
           }
 
-          if (!isRetryableHttpStatus(res.status) || attempt >= maxRetries) {
+          if (!isRetryableHttpStatus(res.status)) {
+            throw new NonRetryableHttpError(
+              `Encrypted chunk ${chunkIndex + 1} upload failed (HTTP ${res.status}).`,
+              res.status,
+            );
+          }
+
+          if (attempt >= maxRetries) {
             throw new Error(
               `Encrypted chunk ${chunkIndex + 1} upload failed (HTTP ${res.status}).`,
             );
@@ -293,6 +301,9 @@ export async function uploadEncryptedChunksParallel({
         } catch (err) {
           if (err instanceof TransferCancelledError || controller?.isCancelled()) {
             throw new TransferCancelledError();
+          }
+          if (err instanceof NonRetryableHttpError) {
+            throw err;
           }
           if (
             controller?.isOffline() &&

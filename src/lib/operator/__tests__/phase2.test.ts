@@ -422,17 +422,27 @@ describe("Operator Phase 2 service functions (metadata-only & audited)", () => {
   });
 
   it("retries single and bulk dead-letter jobs and triggers reaper/webhooks with governance audit", async () => {
-    mocks.queryMock.mockResolvedValueOnce({
-      rows: [
-        {
-          id: SAMPLE_UUID_1,
-          job_type: "reminder.send",
-          status: "pending",
-          attempts: 0,
-          run_at: new Date("2026-12-02T12:00:00.000Z"),
-        },
-      ],
-    });
+    mocks.queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: SAMPLE_UUID_1,
+            job_type: "reminder.send",
+            status: "dead_letter",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: SAMPLE_UUID_1,
+            job_type: "reminder.send",
+            status: "pending",
+            attempts: 0,
+            run_at: new Date("2026-12-02T12:00:00.000Z"),
+          },
+        ],
+      });
     const retried = await retryOperatorJob({
       jobId: SAMPLE_UUID_1,
       operatorUserId: OPERATOR_UUID,
@@ -548,5 +558,23 @@ describe("Operator Phase 2 service functions (metadata-only & audited)", () => {
         eventType: "operator.org_portal_toggled",
       }),
     );
+
+    // Rejects retrying a dead-letter periodic job with 409 when an active job already exists
+    mocks.queryMock
+      .mockResolvedValueOnce({
+        rows: [{ id: SAMPLE_UUID_1, job_type: "sentinel.sweep", status: "dead_letter" }],
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: SAMPLE_UUID_2 }],
+      });
+
+    await expect(
+      retryOperatorJob({
+        jobId: SAMPLE_UUID_1,
+        operatorUserId: OPERATOR_UUID,
+        ipHash: "iphash",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
   });
 });

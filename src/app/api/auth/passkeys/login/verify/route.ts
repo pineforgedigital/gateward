@@ -11,6 +11,8 @@ import {
   getWebAuthnConfig,
 } from "@/lib/auth/webauthn";
 import { query } from "@/lib/db";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -30,6 +32,14 @@ interface PasskeyLoginRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const clientIpHash = hashClientIp(request);
+  if (await isIpHashBlocked(clientIpHash)) {
+    return jsonNoStore(
+      { error: "Access denied from this network address." },
+      403,
+    );
+  }
+
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
   if (limited) return limited;
 
@@ -109,6 +119,27 @@ export async function POST(request: Request): Promise<Response> {
 
   if (Boolean(row.suspended_at)) {
     return jsonNoStore({ error: "This account has been suspended." }, 403);
+  }
+
+  if (!verification.authenticationInfo.userVerified) {
+    const mfaRes = await query<{ enabled_at: Date | null }>(
+      `SELECT enabled_at
+       FROM user_totp_mfa
+       WHERE user_id = $1
+         AND enabled_at IS NOT NULL
+       LIMIT 1`,
+      [row.user_id],
+    );
+    if (mfaRes.rowCount && mfaRes.rowCount > 0) {
+      return jsonNoStore(
+        {
+          error:
+            "Authenticator user verification (biometric or device PIN) is required for TOTP MFA accounts.",
+          code: "USER_VERIFICATION_REQUIRED",
+        },
+        403,
+      );
+    }
   }
 
   await query(
