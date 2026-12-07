@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
+import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
   Badge,
@@ -53,6 +54,8 @@ export function OperatorBlocklistPanel({
   const [expiresHours, setExpiresHours] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [stepUpOpen, setStepUpOpen] = useState(false);
+  const [pendingAddRetry, setPendingAddRetry] = useState(false);
   const fetchSeqRef = useRef(0);
 
   const fetchBlocklist = useCallback(
@@ -115,8 +118,7 @@ export function OperatorBlocklistPanel({
     };
   }, [fetchBlocklist, includeRevoked, kindFilter]);
 
-  async function handleAddSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function executeAddSubmit() {
     setAddBusy(true);
     setErrorBanner(null);
     try {
@@ -144,9 +146,20 @@ export function OperatorBlocklistPanel({
       });
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         entry?: OperatorBlocklistEntry;
         error?: string;
       } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/safety")
+      ) {
+        return;
+      }
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingAddRetry(true);
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok || !payload.entry) {
         throw new Error(payload?.error ?? "Unable to add blocklist entry.");
       }
@@ -166,6 +179,11 @@ export function OperatorBlocklistPanel({
     } finally {
       setAddBusy(false);
     }
+  }
+
+  async function handleAddSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await executeAddSubmit();
   }
 
   async function handleRevoke(entry: OperatorBlocklistEntry) {
@@ -411,6 +429,23 @@ export function OperatorBlocklistPanel({
           </div>
         </CardContent>
       </Card>
+
+      <OperatorStepUpModal
+        isOpen={stepUpOpen}
+        onClose={() => {
+          setStepUpOpen(false);
+          setPendingAddRetry(false);
+        }}
+        actionDescription="Confirm your operator identity before adding a network or email-domain blocklist rule."
+        onVerified={async () => {
+          const shouldRetry = pendingAddRetry;
+          setStepUpOpen(false);
+          setPendingAddRetry(false);
+          if (shouldRetry) {
+            await executeAddSubmit();
+          }
+        }}
+      />
     </div>
   );
 }

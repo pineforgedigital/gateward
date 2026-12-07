@@ -80,6 +80,20 @@ export function OperatorOverviewConsole({
   const [controlError, setControlError] = useState<string | null>(null);
   const [confirmMaintenanceOpen, setConfirmMaintenanceOpen] = useState(false);
   const [stepUpOpen, setStepUpOpen] = useState(false);
+  const [pendingStepUpSettings, setPendingStepUpSettings] = useState<{
+    key: string;
+    payload: {
+      maintenance_mode?: boolean;
+      maintenance_message?: string | null;
+      countdown_seconds?: number;
+      maintenance_revoke_sessions?: boolean;
+      signups_paused?: boolean;
+      guest_uploads_paused?: boolean;
+      announcement_banner?: string | null;
+      announcement_level?: AnnouncementLevel;
+    };
+    successTitle: string;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | SentinelOverviewTab>(
     "overview",
   );
@@ -291,6 +305,7 @@ export function OperatorOverviewConsole({
         return false;
       }
       if (res.status === 403 && data?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpSettings({ key, payload, successTitle });
         setStepUpOpen(true);
         return false;
       }
@@ -994,11 +1009,28 @@ export function OperatorOverviewConsole({
 
       <OperatorStepUpModal
         isOpen={stepUpOpen}
-        onClose={() => setStepUpOpen(false)}
-        actionDescription="Confirm your operator identity before enabling site-wide Maintenance Mode."
-        onVerified={async () => {
+        onClose={() => {
           setStepUpOpen(false);
-          await handleConfirmEnableMaintenance({ skipStepUpCheck: true });
+          setPendingStepUpSettings(null);
+        }}
+        actionDescription={
+          pendingStepUpSettings
+            ? "Confirm your operator identity before applying this site-wide safety setting."
+            : "Confirm your operator identity before enabling site-wide Maintenance Mode."
+        }
+        onVerified={async () => {
+          const pending = pendingStepUpSettings;
+          setStepUpOpen(false);
+          setPendingStepUpSettings(null);
+          if (pending) {
+            await patchSettings(
+              pending.key,
+              pending.payload,
+              pending.successTitle,
+            );
+          } else {
+            await handleConfirmEnableMaintenance({ skipStepUpCheck: true });
+          }
         }}
       />
         </div>

@@ -6,6 +6,7 @@ import {
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -62,6 +63,11 @@ export async function POST(
       },
       400,
     );
+  }
+
+  if (parsed.data.action === "false_positive") {
+    const stepUp = requireOperatorStepUp(auth.session);
+    if (!stepUp.ok) return stepUp.response;
   }
 
   const existing = await getSentinelContainmentById(id);

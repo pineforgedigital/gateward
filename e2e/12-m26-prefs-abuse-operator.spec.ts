@@ -299,6 +299,13 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       .getByRole("button", { name: /Confirm burn & action/i })
       .click();
 
+    const takedownStepUpInput = opPage.locator("#operator-step-up-password");
+    await expect(takedownStepUpInput).toBeVisible({ timeout: 15_000 });
+    await takedownStepUpInput.fill("M26Operator!2026#");
+    await opPage
+      .getByRole("button", { name: /^Verify Password & Continue$/i })
+      .click();
+
     await expect(
       opPage.getByText(/Resource burned & reports actioned/i),
     ).toBeVisible({ timeout: 15_000 });
@@ -372,11 +379,12 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       .click();
 
     const stepUpPasswordInput = opPage.locator("#operator-step-up-password");
-    await expect(stepUpPasswordInput).toBeVisible({ timeout: 15_000 });
-    await stepUpPasswordInput.fill("M26Operator!2026#");
-    await opPage
-      .getByRole("button", { name: /^Verify Password & Continue$/i })
-      .click();
+    if (await stepUpPasswordInput.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      await stepUpPasswordInput.fill("M26Operator!2026#");
+      await opPage
+        .getByRole("button", { name: /^Verify Password & Continue$/i })
+        .click();
+    }
 
     await expect(
       opPage.getByText(/Maintenance lockout active \(503\)/i),

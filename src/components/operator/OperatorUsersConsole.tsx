@@ -100,7 +100,12 @@ export function OperatorUsersConsole({
   const [resetMfaBusy, setResetMfaBusy] = useState(false);
   const [resetMfaError, setResetMfaError] = useState<string | null>(null);
   const [pendingStepUpAction, setPendingStepUpAction] = useState<
-    "delete" | "reset-mfa" | null
+    | { kind: "delete" }
+    | { kind: "reset-mfa" }
+    | { kind: "verify-email"; user: OperatorUserSummary }
+    | { kind: "plan-override" }
+    | { kind: "suspend" }
+    | null
   >(null);
   const [stepUpOpen, setStepUpOpen] = useState(false);
 
@@ -207,8 +212,19 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         error?: string;
       } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/users")
+      ) {
+        return;
+      }
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction({ kind: "verify-email", user });
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to verify email.");
       }
@@ -294,8 +310,7 @@ export function OperatorUsersConsole({
     setOverrideError(null);
   }
 
-  async function handleSubmitOverride(e: React.FormEvent) {
-    e.preventDefault();
+  async function executeSubmitOverride() {
     if (!overrideUser) return;
     setOverrideBusy(true);
     setOverrideError(null);
@@ -328,8 +343,19 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         error?: string;
       } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/users")
+      ) {
+        return;
+      }
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction({ kind: "plan-override" });
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to update plan override.");
       }
@@ -349,14 +375,18 @@ export function OperatorUsersConsole({
     }
   }
 
+  async function handleSubmitOverride(e: React.FormEvent) {
+    e.preventDefault();
+    await executeSubmitOverride();
+  }
+
   function openSuspendModal(user: OperatorUserSummary) {
     setSuspendUser(user);
     setSuspendReason("");
     setSuspendError(null);
   }
 
-  async function handleSubmitSuspend(e: React.FormEvent) {
-    e.preventDefault();
+  async function executeSubmitSuspend() {
     if (!suspendUser) return;
     setSuspendBusy(true);
     setSuspendError(null);
@@ -371,8 +401,19 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         error?: string;
       } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/users")
+      ) {
+        return;
+      }
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction({ kind: "suspend" });
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to suspend account.");
       }
@@ -390,6 +431,11 @@ export function OperatorUsersConsole({
     } finally {
       setSuspendBusy(false);
     }
+  }
+
+  async function handleSubmitSuspend(e: React.FormEvent) {
+    e.preventDefault();
+    await executeSubmitSuspend();
   }
 
   function openDeleteModal(user: OperatorUserSummary) {
@@ -424,7 +470,7 @@ export function OperatorUsersConsole({
         code?: string;
       } | null;
       if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
-        setPendingStepUpAction("delete");
+        setPendingStepUpAction({ kind: "delete" });
         setStepUpOpen(true);
         return;
       }
@@ -488,7 +534,7 @@ export function OperatorUsersConsole({
         code?: string;
       } | null;
       if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
-        setPendingStepUpAction("reset-mfa");
+        setPendingStepUpAction({ kind: "reset-mfa" });
         setStepUpOpen(true);
         return;
       }
@@ -1124,17 +1170,29 @@ export function OperatorUsersConsole({
           setPendingStepUpAction(null);
         }}
         actionDescription={
-          pendingStepUpAction === "reset-mfa"
+          pendingStepUpAction?.kind === "reset-mfa"
             ? "Confirm your operator Passkey identity before resetting a user's TOTP MFA and revoking their active sessions."
-            : "Confirm your operator identity before permanently deleting a user account and purging all associated ciphertext."
+            : pendingStepUpAction?.kind === "suspend"
+              ? "Confirm your operator identity before suspending this account and revoking its active sessions and API keys."
+              : pendingStepUpAction?.kind === "plan-override"
+                ? "Confirm your operator identity before applying or clearing a manual plan tier override."
+                : pendingStepUpAction?.kind === "verify-email"
+                  ? "Confirm your operator identity before manually marking this user's email address as verified."
+                  : "Confirm your operator identity before permanently deleting a user account and purging all associated ciphertext."
         }
         onVerified={async () => {
           const action = pendingStepUpAction;
           setStepUpOpen(false);
           setPendingStepUpAction(null);
-          if (action === "reset-mfa") {
+          if (action?.kind === "reset-mfa") {
             await executeResetMfa();
-          } else {
+          } else if (action?.kind === "suspend") {
+            await executeSubmitSuspend();
+          } else if (action?.kind === "plan-override") {
+            await executeSubmitOverride();
+          } else if (action?.kind === "verify-email") {
+            await handleVerifyEmail(action.user);
+          } else if (action?.kind === "delete") {
             await executeDeleteUser();
           }
         }}

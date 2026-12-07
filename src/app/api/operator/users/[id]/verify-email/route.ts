@@ -3,6 +3,7 @@ import {
   OperatorActionError,
   verifyOperatorUserEmail,
 } from "@/lib/operator/service";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { operatorUuidSchema } from "@/lib/operator/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -22,6 +23,9 @@ export async function POST(
     RATE_LIMITS.operatorAction,
   );
   if (limited) return limited;
+
+  const stepUp = requireOperatorStepUp(auth.session);
+  if (!stepUp.ok) return stepUp.response;
 
   const { id } = await context.params;
   if (!operatorUuidSchema.safeParse(id).success) {

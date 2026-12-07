@@ -11,6 +11,7 @@ import {
   consumeWebAuthnChallenge,
   createWebAuthnChallenge,
   getWebAuthnConfig,
+  type WebAuthnChallengeKind,
 } from "@/lib/auth/webauthn";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
@@ -76,6 +77,7 @@ async function fetchOperatorCredentialOptions(params: {
   active: boolean;
   expiresAt: string | null;
   includePasskeyOptions: boolean;
+  challengeKind: Extract<WebAuthnChallengeKind, "operator_unlock" | "operator_step_up">;
 }): Promise<OperatorCredentialStatusPayload> {
   const [userRes, passkeysRes] = await Promise.all([
     query<{
@@ -118,7 +120,7 @@ async function fetchOperatorCredentialOptions(params: {
       })),
     });
     challengeId = await createWebAuthnChallenge(
-      "login",
+      params.challengeKind,
       passkeyOptions.challenge,
       params.userId,
     );
@@ -151,6 +153,7 @@ export async function getOperatorStepUpStatus(
     active,
     expiresAt: session.operatorStepUpUntil ?? null,
     includePasskeyOptions,
+    challengeKind: "operator_step_up",
   });
 }
 
@@ -177,6 +180,7 @@ export async function getOperatorUnlockStatus(
     active: unlocked,
     expiresAt: session.operatorUnlockedUntil ?? null,
     includePasskeyOptions,
+    challengeKind: "operator_unlock",
   });
   return {
     unlocked: payload.verified,
@@ -197,8 +201,9 @@ export type VerifyStepUpInput =
 async function verifyOperatorCredential(params: {
   userId: string;
   input: VerifyStepUpInput;
+  challengeKind: Extract<WebAuthnChallengeKind, "operator_unlock" | "operator_step_up">;
 }): Promise<void> {
-  const { userId, input } = params;
+  const { userId, input, challengeKind } = params;
 
   if (input.mode === "password") {
     const passkeyCheck = await query<{ exists: number }>(
@@ -236,7 +241,7 @@ async function verifyOperatorCredential(params: {
 
   const expectedChallenge = await consumeWebAuthnChallenge(
     input.challenge_id,
-    "login",
+    challengeKind,
     userId,
   );
   if (!expectedChallenge) {
@@ -299,13 +304,60 @@ async function verifyOperatorCredential(params: {
   );
 }
 
+async function recordFailedOperatorAuthAttempt(params: {
+  session: AuthenticatedSession;
+  eventType: "operator.unlock_failed" | "operator.step_up_failed";
+  mode: VerifyStepUpInput["mode"];
+  status: number;
+  code?: string;
+  ipHash: string;
+}): Promise<void> {
+  try {
+    await withTransaction(async (client) => {
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: params.session.user.id,
+        actorUserId: params.session.user.id,
+        eventType: params.eventType,
+        targetId: params.session.sessionId,
+        metadata: {
+          mode: params.mode,
+          status: params.status,
+          code: params.code ?? null,
+        },
+        ipHash: params.ipHash,
+      });
+    });
+  } catch {
+    // Best-effort audit logging must not mask the primary auth rejection.
+  }
+}
+
 export async function verifyOperatorStepUp(params: {
   session: AuthenticatedSession;
   input: VerifyStepUpInput;
   ipHash: string;
 }): Promise<{ readonly verified: true; readonly expires_at: string }> {
   const { session, input, ipHash } = params;
-  await verifyOperatorCredential({ userId: session.user.id, input });
+  try {
+    await verifyOperatorCredential({
+      userId: session.user.id,
+      input,
+      challengeKind: "operator_step_up",
+    });
+  } catch (err) {
+    if (err instanceof OperatorActionError) {
+      await recordFailedOperatorAuthAttempt({
+        session,
+        eventType: "operator.step_up_failed",
+        mode: input.mode,
+        status: err.status,
+        code: err.code,
+        ipHash,
+      });
+    }
+    throw err;
+  }
 
   const expiresAt = await withTransaction(async (client) => {
     const upd = await client.query<{ operator_step_up_until: Date }>(
@@ -350,7 +402,25 @@ export async function verifyOperatorConsoleUnlock(params: {
   ipHash: string;
 }): Promise<{ readonly unlocked: true; readonly expires_at: string }> {
   const { session, input, ipHash } = params;
-  await verifyOperatorCredential({ userId: session.user.id, input });
+  try {
+    await verifyOperatorCredential({
+      userId: session.user.id,
+      input,
+      challengeKind: "operator_unlock",
+    });
+  } catch (err) {
+    if (err instanceof OperatorActionError) {
+      await recordFailedOperatorAuthAttempt({
+        session,
+        eventType: "operator.unlock_failed",
+        mode: input.mode,
+        status: err.status,
+        code: err.code,
+        ipHash,
+      });
+    }
+    throw err;
+  }
 
   const expiresAt = await withTransaction(async (client) => {
     const upd = await client.query<{ operator_unlocked_until: Date }>(

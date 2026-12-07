@@ -3,13 +3,19 @@ import { hashOtpCode } from "@/lib/auth/password";
 import { query, withTransaction } from "@/lib/db";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderRevealOtpEmail } from "@/lib/email/templates";
-import { verifyRecipientEmailHash } from "@/lib/security/ip-hash";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { hashClientIp, verifyRecipientEmailHash } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import {
   enforceIpRateLimit,
   enforceTransferRateLimit,
   RATE_LIMITS,
 } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import {
   requestOtpSchema,
@@ -42,6 +48,19 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const ipHash = hashClientIp(request);
+  const isVerifiedOperator = await isRequestFromVerifiedOperator(request);
+  const opActor = isVerifiedOperator ? { isVerifiedOperator: true } : undefined;
+  const guestThrottleHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: ipHash,
+    actions: ["guest_access_throttle"],
+    actor: opActor,
+  });
+  if (guestThrottleHit) {
+    return sentinelContainmentResponse(guestThrottleHit);
+  }
+
   const ipLimited = await enforceIpRateLimit(
     request,
     RATE_LIMITS.otpRequestIp,
@@ -54,6 +73,16 @@ export async function POST(
   const { id } = await context.params;
   if (!transferIdSchema.safeParse(id).success) {
     return jsonNoStore(UNIFORM_OTP_RESPONSE);
+  }
+
+  const resourceHit = await checkActiveSentinelContainment({
+    targetType: "resource",
+    targetId: id,
+    actions: ["upload_cooldown", "guest_access_throttle"],
+    actor: opActor,
+  });
+  if (resourceHit) {
+    return sentinelContainmentResponse(resourceHit);
   }
 
   const txLimited = await enforceTransferRateLimit(
@@ -127,6 +156,24 @@ export async function POST(
     !row.recipient_email_hash ||
     !verifyRecipientEmailHash(parsed.data.email, row.id, row.recipient_email_hash)
   ) {
+    if (
+      row.delivery_mode === "split_key_email" &&
+      row.server_key_share &&
+      row.recipient_email_hash
+    ) {
+      void emitSentinelSignal({
+        signalType: "transfer.otp_failed",
+        severity: "low",
+        routeKey: "POST /api/transfers/[id]/otp/request",
+        statusCode: 200,
+        ruleKey: "transfer.pin_otp_probe",
+        actor: opActor,
+        ipHash,
+        targetType: "ip_hash",
+        targetId: ipHash,
+        metadata: { attempt_kind: "otp_request_email_mismatch" },
+      }).catch(() => undefined);
+    }
     return jsonNoStore(UNIFORM_OTP_RESPONSE);
   }
 

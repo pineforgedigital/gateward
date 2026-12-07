@@ -51,7 +51,11 @@ export async function PATCH(request: Request): Promise<Response> {
     );
   }
 
-  if (parsed.data.maintenance_mode === true) {
+  if (
+    parsed.data.maintenance_mode !== undefined ||
+    parsed.data.signups_paused !== undefined ||
+    parsed.data.guest_uploads_paused !== undefined
+  ) {
     const stepUp = requireOperatorStepUp(auth.session);
     if (!stepUp.ok) return stepUp.response;
   }

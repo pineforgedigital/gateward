@@ -315,6 +315,10 @@ export function SentinelCommandPanels({
   const [pendingEnforceRuleKey, setPendingEnforceRuleKey] = useState<
     string | null
   >(null);
+  const [pendingTriage, setPendingTriage] = useState<{
+    containmentId: string;
+    action: TriageAction;
+  } | null>(null);
 
   const data = isControlled ? controlledOverview : internalData;
   const loading = isControlled ? (controlledLoading ?? false) : internalLoading;
@@ -556,6 +560,11 @@ export function SentinelCommandPanels({
         error?: string;
       } | null;
 
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingTriage({ containmentId, action });
+        setStepUpOpen(true);
+        return;
+      }
       if (res.status === 403 && payload?.code === "OPERATOR_UNLOCK_REQUIRED") {
         router.push("/operator/unlock?next=%2Foperator");
         return;
@@ -1970,16 +1979,25 @@ export function SentinelCommandPanels({
         onClose={() => {
           setStepUpOpen(false);
           setPendingEnforceRuleKey(null);
+          setPendingTriage(null);
         }}
         actionDescription={
-          pendingEnforceRule
-            ? `Confirm your operator identity before switching "${pendingEnforceRule.displayName}" (${pendingEnforceRule.ruleKey}) into Enforce mode.`
-            : "Confirm your operator identity before switching a Gateward Sentinel rule into enforce mode."
+          pendingTriage
+            ? "Confirm your operator identity before marking a containment as a false positive and suppressing re-triggers."
+            : pendingEnforceRule
+              ? `Confirm your operator identity before switching "${pendingEnforceRule.displayName}" (${pendingEnforceRule.ruleKey}) into Enforce mode.`
+              : "Confirm your operator identity before switching a Gateward Sentinel rule into enforce mode."
         }
         onVerified={async () => {
           const ruleKey = pendingEnforceRuleKey;
+          const triage = pendingTriage;
           setStepUpOpen(false);
           setPendingEnforceRuleKey(null);
+          setPendingTriage(null);
+          if (triage) {
+            await handleTriage(triage.containmentId, triage.action);
+            return;
+          }
           const targetRule = ruleKey
             ? data.rules.find((r) => r.ruleKey === ruleKey)
             : undefined;

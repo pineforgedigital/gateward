@@ -9,6 +9,10 @@ import {
 } from "@/lib/orgs/policies";
 import { verifyRecipientEmailHash } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
   sendTransferEmailSchema,
@@ -73,6 +77,20 @@ export async function POST(
     scopeHint?.batch_id ? RATE_LIMITS.batchSendEmail : RATE_LIMITS.sendEmail,
   );
   if (limited) return limited;
+
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: session.user.id,
+    actions: ["link_creation_pause", "upload_cooldown"],
+    actor: {
+      userId: session.user.id,
+      email: session.user.email,
+      emailVerifiedAt: session.user.emailVerifiedAt,
+    },
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   let rawBody: unknown;
   try {

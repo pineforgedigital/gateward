@@ -44,6 +44,8 @@ function buildValidProdEnv(): Record<string, string | undefined> {
       "11223344556677889900aabbccddeeff99887766554433221100ffeeddccbbaa",
     BYOS_CREDENTIAL_ENCRYPTION_KEY:
       "99887766554433221100ffeeddccbbaa0123456789abcdef0123456789abcdef",
+    TOTP_SECRET_ENCRYPTION_KEY:
+      "2468ace013579bdf2468ace013579bdf0123456789abcdef0123456789abcdef",
     POW_HMAC_SECRET:
       "0f1e2d3c4b5a69788796a5b4c3d2e1f0fedcba9876543210fedcba9876543210",
     RECEIPT_SIGNING_PRIVATE_KEY: keys.privatePkcs8B64u,
@@ -270,5 +272,25 @@ describe("Production environment validator & SSL/SMTP helpers", () => {
     expect(badCodes).toContain("RESEND_API_KEY_INVALID");
     expect(badCodes).toContain("EMAIL_FROM_INVALID");
     expect(JSON.stringify(badRes)).not.toContain("replace-with-key");
+  });
+
+  it("validates TOTP_SECRET_ENCRYPTION_KEY fallback/entropy/reuse and SENTINEL_ALERT_WEBHOOK_SECRET", () => {
+    const envFallback = buildValidProdEnv();
+    delete envFallback.TOTP_SECRET_ENCRYPTION_KEY;
+    const fallbackRes = validateProductionEnv(envFallback);
+    expect(fallbackRes.ok).toBe(true);
+    expect(fallbackRes.warnings.map((w) => w.code)).toContain("TOTP_KEY_FALLBACK");
+
+    const envBad = buildValidProdEnv();
+    envBad.TOTP_SECRET_ENCRYPTION_KEY = envBad.WEBHOOK_SECRET_ENCRYPTION_KEY;
+    envBad.TOTP_SECRET_ENCRYPTION_KEY_PREVIOUS = "short";
+    envBad.SENTINEL_ALERT_WEBHOOK_URL = "https://hooks.example.com/sentinel";
+    envBad.SENTINEL_ALERT_WEBHOOK_SECRET = "short-weak";
+    const badRes = validateProductionEnv(envBad);
+    expect(badRes.ok).toBe(false);
+    const codes = badRes.errors.map((e) => e.code);
+    expect(codes).toContain("SECRET_REUSED");
+    expect(codes).toContain("ROTATION_KEY_WEAK");
+    expect(codes).toContain("SENTINEL_WEBHOOK_SECRET_WEAK");
   });
 });

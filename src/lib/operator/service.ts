@@ -1722,10 +1722,16 @@ export async function suspendOperatorUser(params: {
     );
     const row = res.rows[0]!;
 
-    const sessDel = await client.query(
-      `DELETE FROM sessions WHERE user_id = $1`,
-      [targetUserId],
-    );
+    const [sessDel, keyRevoke] = await Promise.all([
+      client.query(`DELETE FROM sessions WHERE user_id = $1`, [targetUserId]),
+      client.query(
+        `UPDATE api_keys
+         SET revoked_at = NOW()
+         WHERE user_id = $1
+           AND revoked_at IS NULL`,
+        [targetUserId],
+      ),
+    ]);
 
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",
@@ -1736,6 +1742,7 @@ export async function suspendOperatorUser(params: {
       metadata: {
         reason: row.suspended_reason,
         sessions_revoked: sessDel.rowCount ?? 0,
+        api_keys_revoked: keyRevoke.rowCount ?? 0,
       },
       ipHash,
     });

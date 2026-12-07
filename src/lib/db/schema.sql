@@ -367,7 +367,7 @@ CREATE TABLE IF NOT EXISTS webauthn_challenges (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   challenge TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('register', 'login')),
+  kind TEXT NOT NULL CHECK (kind IN ('register', 'login', 'operator_unlock', 'operator_step_up')),
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -580,7 +580,9 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'operator.audit_verified',
       'operator.audit_exported',
       'operator.step_up_verified',
+      'operator.step_up_failed',
       'operator.console_unlocked',
+      'operator.unlock_failed',
       'operator.console_locked',
       'operator.maintenance_scheduled',
       'operator.maintenance_cancelled',
@@ -1121,6 +1123,9 @@ CREATE INDEX IF NOT EXISTS idx_abuse_reports_status_created
 CREATE INDEX IF NOT EXISTS idx_abuse_reports_target
   ON abuse_reports(target_kind, target_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_abuse_reports_target_reporter_created
+  ON abuse_reports(target_id, reporter_ip_hash, created_at DESC);
+
 -- 29. Operator Admin Controls (User suspension index & singleton system_settings)
 CREATE INDEX IF NOT EXISTS idx_users_suspended_at
   ON users(suspended_at)
@@ -1525,6 +1530,9 @@ CREATE INDEX IF NOT EXISTS idx_sentinel_containments_created
 
 CREATE INDEX IF NOT EXISTS idx_sentinel_telemetry_buckets_window_lookup
   ON sentinel_telemetry_buckets(scope_type, scope_key, signal_type, window_minutes, bucket_start DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sentinel_telemetry_buckets_scope_window
+  ON sentinel_telemetry_buckets(scope_type, scope_key, window_minutes, bucket_start DESC);
 
 CREATE INDEX IF NOT EXISTS idx_sentinel_telemetry_buckets_user_60m
   ON sentinel_telemetry_buckets(bucket_start DESC)

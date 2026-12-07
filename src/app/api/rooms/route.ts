@@ -24,6 +24,12 @@ import {
   DEFAULT_ROOM_MAX_ITEMS,
 } from "@/lib/rooms/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { classifyAccountMaturityBand } from "@/lib/sentinel/baselines";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
@@ -185,6 +191,21 @@ export async function POST(request: Request): Promise<Response> {
   }
   const auth = authResult.auth;
   const userId = auth.user.id;
+  const clientIpHash = hashClientIp(request);
+  const actorCtx = {
+    userId,
+    email: auth.user.email,
+    emailVerifiedAt: auth.user.emailVerifiedAt,
+  };
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: userId,
+    actions: ["link_creation_pause"],
+    actor: actorCtx,
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   let rawBody: unknown;
   try {
@@ -247,6 +268,24 @@ export async function POST(request: Request): Promise<Response> {
     currentActiveRooms,
   });
   if (entitlementViolation) {
+    void emitSentinelSignal({
+      signalType: "quota.exceeded",
+      severity: "low",
+      routeKey: "POST /api/rooms",
+      statusCode: 403,
+      ruleKey: "quota.storage_burst",
+      actor: actorCtx,
+      orgId: organization_id,
+      ipHash: clientIpHash,
+      targetType: "user",
+      targetId: userId,
+      byteCount: resolvedMaxTotalBytes,
+      planTier,
+      maturityBand: classifyAccountMaturityBand(
+        new Date(auth.user.createdAt),
+      ),
+      metadata: { reason: entitlementViolation.code },
+    }).catch(() => undefined);
     return planUpgradeRequiredResponse(entitlementViolation);
   }
 
@@ -431,6 +470,28 @@ export async function POST(request: Request): Promise<Response> {
 
       return roomRow;
     });
+
+    void emitSentinelSignal({
+      signalType: "transfer.created",
+      severity: "info",
+      routeKey: "POST /api/rooms",
+      statusCode: 201,
+      ruleKey: "transfer.velocity_spike",
+      actor: actorCtx,
+      orgId: organization_id,
+      ipHash: clientIpHash,
+      targetType: "user",
+      targetId: userId,
+      byteCount: resolvedMaxTotalBytes,
+      planTier,
+      maturityBand: classifyAccountMaturityBand(
+        new Date(auth.user.createdAt),
+      ),
+      metadata: {
+        resource_kind: "room",
+        plan_tier: planTier,
+      },
+    }).catch(() => undefined);
 
     return jsonNoStore(
       {

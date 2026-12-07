@@ -19,7 +19,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const limited = await enforceUserRateLimit(
     auth.session.user.id,
-    RATE_LIMITS.operatorAction,
+    RATE_LIMITS.operatorAuth,
   );
   if (limited) return limited;
 

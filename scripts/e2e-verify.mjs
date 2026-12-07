@@ -11349,6 +11349,29 @@ async function main() {
       assert.equal(lookupRes.json.metadata.encrypted_metadata, undefined);
       assert.equal(lookupRes.json.metadata.sender_email, undefined);
 
+      // Emergency takedown requires step-up before proceeding
+      const takedownBeforeStepUp = await opJar.req("/api/operator/takedown", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target_kind: "transfer",
+          target_id: targetTxId,
+          reason: "Confirmed phishing takedown",
+        }),
+      });
+      assert.equal(takedownBeforeStepUp.status, 403);
+      assert.equal(takedownBeforeStepUp.json.code, "STEP_UP_REQUIRED");
+
+      const takedownStepUpRes = await opJar.req("/api/operator/step-up/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "password",
+          passwordVerifier: b64uEncode(opBundle.authVerifier),
+        }),
+      });
+      assert.equal(takedownStepUpRes.status, 200);
+
       // Emergency takedown of targetTxId
       const takedownRes = await opJar.req("/api/operator/takedown", {
         method: "POST",

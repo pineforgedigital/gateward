@@ -70,6 +70,7 @@ export const RATE_LIMITS = {
   webhookTest: { prefix: "webhook_test", maxRequests: 10, windowSeconds: 300 },
   abuseReport: { prefix: "abuse_report", maxRequests: 5, windowSeconds: 3600 },
   operatorAction: { prefix: "operator_action", maxRequests: 60, windowSeconds: 300 },
+  operatorAuth: { prefix: "operator_auth", maxRequests: 10, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitDecision {

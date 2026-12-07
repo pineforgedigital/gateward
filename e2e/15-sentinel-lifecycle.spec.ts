@@ -198,6 +198,13 @@ test.describe("Flow 15: Gateward Sentinel Lifecycle, Triage Suppression & Step-U
       .first()
       .click();
 
+    const triageStepUpInput = opPage.locator("#operator-step-up-password");
+    await expect(triageStepUpInput).toBeVisible({ timeout: 15_000 });
+    await triageStepUpInput.fill("SentinelOperator!2026#");
+    await opPage
+      .getByRole("button", { name: /^Verify Password & Continue$/i })
+      .click();
+
     await expect(
       opPage.getByRole("button", { name: /^Marked False Positive$/i }).first(),
     ).toBeVisible({ timeout: 15_000 });
@@ -212,7 +219,7 @@ test.describe("Flow 15: Gateward Sentinel Lifecycle, Triage Suppression & Step-U
     });
     expect(unblockedRes.status()).toBe(400);
 
-    // 6. Weights & Rules: switching auth.credential_stuffing to Enforce requires step-up modal
+    // 6. Weights & Rules: verify server-side STEP_UP_REQUIRED or active step-up allows switching auth.credential_stuffing to Enforce
     await opPage.getByRole("tab", { name: /^Weights & Rules/i }).click();
     await expect(
       opPage.getByRole("heading", { name: /Sentinel Weights & Rule Modes/i }),
@@ -223,15 +230,13 @@ test.describe("Flow 15: Gateward Sentinel Lifecycle, Triage Suppression & Step-U
     await ruleSelect.selectOption("enforce");
     await ruleCard.getByRole("button", { name: /^Save rule$/i }).click();
 
-    await expect(
-      opPage.getByRole("heading", { name: /Confirm operator identity/i }),
-    ).toBeVisible({ timeout: 15_000 });
-    await opPage
-      .locator("#operator-step-up-password")
-      .fill("SentinelOperator!2026#");
-    await opPage
-      .getByRole("button", { name: /Verify Password & Continue/i })
-      .click();
+    const ruleStepUpInput = opPage.locator("#operator-step-up-password");
+    if (await ruleStepUpInput.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      await ruleStepUpInput.fill("SentinelOperator!2026#");
+      await opPage
+        .getByRole("button", { name: /^Verify Password & Continue$/i })
+        .click();
+    }
 
     await expect(ruleCard.getByText("Unsaved changes")).toBeHidden({
       timeout: 15_000,

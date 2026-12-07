@@ -68,27 +68,44 @@ export async function POST(request: Request): Promise<Response> {
     ],
   );
 
+  const insertedId = inserted.rows[0]?.id ?? null;
+
   if (!isVerifiedOperator) {
-    void emitSentinelSignal({
-      signalType: "abuse.report_submitted",
-      severity: "medium",
-      routeKey: "POST /api/abuse/report",
-      statusCode: 202,
-      ruleKey: "abuse.report_cluster",
-      ipHash,
-      targetType: "resource",
-      targetId: parsed.data.target_id,
-      metadata: {
-        target_kind: parsed.data.target_kind,
-        category: parsed.data.category,
-      },
-    }).catch(() => undefined);
+    const priorReporterRes = await query<{ exists: number }>(
+      `SELECT 1 AS exists
+       FROM abuse_reports
+       WHERE target_id = $1
+         AND reporter_ip_hash = $2
+         AND ($3::uuid IS NULL OR id <> $3::uuid)
+         AND created_at >= NOW() - INTERVAL '60 minutes'
+       LIMIT 1`,
+      [parsed.data.target_id, ipHash, insertedId],
+    );
+
+    // Deduplicate cluster telemetry by distinct reporter_ip_hash per target_id within 60 minutes
+    // so a small number of repeat IPs cannot weaponize abuse.report_cluster auto-pause.
+    if (priorReporterRes.rows.length === 0) {
+      void emitSentinelSignal({
+        signalType: "abuse.report_submitted",
+        severity: "medium",
+        routeKey: "POST /api/abuse/report",
+        statusCode: 202,
+        ruleKey: "abuse.report_cluster",
+        ipHash,
+        targetType: "resource",
+        targetId: parsed.data.target_id,
+        metadata: {
+          target_kind: parsed.data.target_kind,
+          category: parsed.data.category,
+        },
+      }).catch(() => undefined);
+    }
   }
 
   return jsonNoStore(
     {
       ok: true,
-      reference_id: inserted.rows[0]?.id ?? null,
+      reference_id: insertedId,
     },
     202,
   );

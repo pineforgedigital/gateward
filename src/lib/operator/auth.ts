@@ -194,7 +194,13 @@ function extractSessionTokenFromRequest(request: {
     const name = part.slice(0, idx).trim();
     if (name === SESSION_COOKIE_NAME) {
       const val = part.slice(idx + 1).trim();
-      if (val) return decodeURIComponent(val);
+      if (val) {
+        try {
+          return decodeURIComponent(val);
+        } catch {
+          return undefined;
+        }
+      }
     }
   }
   return undefined;

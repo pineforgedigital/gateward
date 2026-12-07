@@ -5,6 +5,7 @@ import {
 import { verifyAuthVerifier } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import {
   burnAndPurgeRoom,
@@ -166,10 +167,13 @@ export async function POST(
 
   // Unauthenticated Guest Access Path: rate-limited + Web Crypto PoW + Knowledge-of-Key (+ optional PIN)
   const guestIpHash = hashClientIp(request);
+  const isVerifiedOperator = await isRequestFromVerifiedOperator(request);
+  const opActor = isVerifiedOperator ? { isVerifiedOperator: true } : undefined;
   const guestThrottleHit = await checkActiveSentinelContainment({
     targetType: "ip_hash",
     targetId: guestIpHash,
     actions: ["guest_access_throttle"],
+    actor: opActor,
   });
   if (guestThrottleHit) {
     return sentinelContainmentResponse(guestThrottleHit);
@@ -178,6 +182,7 @@ export async function POST(
     targetType: "resource",
     targetId: id,
     actions: ["upload_cooldown", "guest_access_throttle"],
+    actor: opActor,
   });
   if (roomResourceHit) {
     return sentinelContainmentResponse(roomResourceHit);
@@ -224,6 +229,7 @@ export async function POST(
       routeKey: "POST /api/rooms/[id]/access",
       statusCode: 401,
       ruleKey: "transfer.pin_otp_probe",
+      actor: opActor,
       ipHash: guestIpHash,
       targetType: "ip_hash",
       targetId: guestIpHash,
@@ -242,6 +248,7 @@ export async function POST(
       routeKey: "POST /api/rooms/[id]/access",
       statusCode: 401,
       ruleKey: "transfer.pin_otp_probe",
+      actor: opActor,
       ipHash: guestIpHash,
       targetType: "ip_hash",
       targetId: guestIpHash,
@@ -308,6 +315,7 @@ export async function POST(
           routeKey: "POST /api/rooms/[id]/access",
           statusCode: 410,
           ruleKey: "transfer.pin_otp_probe",
+          actor: opActor,
           ipHash: guestIpHash,
           targetType: "ip_hash",
           targetId: guestIpHash,
@@ -334,6 +342,7 @@ export async function POST(
         routeKey: "POST /api/rooms/[id]/access",
         statusCode: 401,
         ruleKey: "transfer.pin_otp_probe",
+        actor: opActor,
         ipHash: guestIpHash,
         targetType: "ip_hash",
         targetId: guestIpHash,

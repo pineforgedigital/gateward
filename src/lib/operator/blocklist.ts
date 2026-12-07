@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { parseOperatorEmailAllowlist } from "@/lib/operator/allowlist";
 import { OperatorActionError } from "@/lib/operator/service";
 import { hashIp } from "@/lib/security/ip-hash";
 
@@ -226,6 +227,17 @@ export async function addOperatorBlocklistEntry(params: {
       storageKind = "email_domain";
       value = normalizeEmailDomain(input.domain);
       valueDisplay = value;
+      const operatorEmails = parseOperatorEmailAllowlist(
+        process.env.OPERATOR_EMAILS,
+      );
+      for (const opEmail of operatorEmails) {
+        if (opEmail.endsWith(`@${value}`)) {
+          throw new OperatorActionError(
+            403,
+            "Email domains belonging to configured operator accounts cannot be blocklisted.",
+          );
+        }
+      }
     } else if (input.kind === "ip_raw") {
       storageKind = "ip_hash";
       const trimmedIp = input.ip.trim();

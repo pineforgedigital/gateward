@@ -2,6 +2,7 @@ import { verifyAuthVerifier, verifyOtpCode } from "@/lib/auth/password";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
+import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -116,10 +117,13 @@ export async function POST(
   if (limited) return limited;
 
   const ipHash = hashClientIp(request);
+  const isVerifiedOperator = await isRequestFromVerifiedOperator(request);
+  const opActor = isVerifiedOperator ? { isVerifiedOperator: true } : undefined;
   const guestThrottleHit = await checkActiveSentinelContainment({
     targetType: "ip_hash",
     targetId: ipHash,
     actions: ["guest_access_throttle"],
+    actor: opActor,
   });
   if (guestThrottleHit) {
     return sentinelContainmentResponse(guestThrottleHit);
@@ -134,6 +138,7 @@ export async function POST(
     targetType: "resource",
     targetId: id,
     actions: ["upload_cooldown", "guest_access_throttle"],
+    actor: opActor,
   });
   if (resourceThrottleHit) {
     return sentinelContainmentResponse(resourceThrottleHit);
@@ -544,6 +549,7 @@ export async function POST(
       routeKey: "POST /api/transfers/[id]/reveal",
       statusCode: 401,
       ruleKey: "transfer.pin_otp_probe",
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,
@@ -565,6 +571,7 @@ export async function POST(
       routeKey: "POST /api/transfers/[id]/reveal",
       statusCode: 401,
       ruleKey: "transfer.pin_otp_probe",
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,
@@ -586,6 +593,7 @@ export async function POST(
       routeKey: "POST /api/transfers/[id]/reveal",
       statusCode: 410,
       ruleKey: "transfer.pin_otp_probe",
+      actor: opActor,
       ipHash,
       targetType: "ip_hash",
       targetId: ipHash,

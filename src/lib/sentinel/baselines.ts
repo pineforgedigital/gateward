@@ -95,8 +95,11 @@ export async function rollupSentinelBaselines(
        PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY b.event_count)::double precision AS p99_val
      FROM sentinel_telemetry_buckets b
      JOIN users u
-       ON b.scope_key ~* '^[0-9a-f-]{36}$'
-      AND u.id = b.scope_key::uuid
+       ON u.id = CASE
+         WHEN b.scope_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN b.scope_key::uuid
+         ELSE NULL
+       END
      WHERE b.scope_type = 'user'
        AND b.window_minutes = 60
        AND b.bucket_start >= NOW() - INTERVAL '7 days'

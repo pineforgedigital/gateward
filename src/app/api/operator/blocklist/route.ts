@@ -4,6 +4,7 @@ import {
   listOperatorBlocklist,
 } from "@/lib/operator/blocklist";
 import { OperatorActionError } from "@/lib/operator/service";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import {
   operatorAddBlocklistSchema,
   operatorBlocklistQuerySchema,
@@ -58,6 +59,9 @@ export async function POST(request: Request): Promise<Response> {
     RATE_LIMITS.operatorAction,
   );
   if (limited) return limited;
+
+  const stepUp = requireOperatorStepUp(auth.session);
+  if (!stepUp.ok) return stepUp.response;
 
   let rawBody: unknown;
   try {

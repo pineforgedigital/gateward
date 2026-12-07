@@ -6,7 +6,14 @@ import {
   checkTransferInitEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { classifyAccountMaturityBand } from "@/lib/sentinel/baselines";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -28,6 +35,22 @@ export async function POST(request: Request): Promise<Response> {
     RATE_LIMITS.transferInit,
   );
   if (limited) return limited;
+
+  const clientIpHash = hashClientIp(request);
+  const actorCtx = {
+    userId: session.user.id,
+    email: session.user.email,
+    emailVerifiedAt: session.user.emailVerifiedAt,
+  };
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: session.user.id,
+    actions: ["link_creation_pause", "upload_cooldown"],
+    actor: actorCtx,
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   let rawBody: unknown;
   try {
@@ -86,6 +109,23 @@ export async function POST(request: Request): Promise<Response> {
     currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
   });
   if (violation) {
+    void emitSentinelSignal({
+      signalType: "quota.exceeded",
+      severity: "low",
+      routeKey: "POST /api/transfers/contact-drop/init",
+      statusCode: 403,
+      ruleKey: "quota.storage_burst",
+      actor: actorCtx,
+      ipHash: clientIpHash,
+      targetType: "user",
+      targetId: session.user.id,
+      byteCount: total_size_bytes,
+      planTier: session.user.planTier,
+      maturityBand: classifyAccountMaturityBand(
+        new Date(session.user.createdAt),
+      ),
+      metadata: { reason: violation.code },
+    }).catch(() => undefined);
     return planUpgradeRequiredResponse(violation);
   }
 
@@ -154,6 +194,28 @@ export async function POST(request: Request): Promise<Response> {
     chunk_count,
     total_size_bytes,
   );
+
+  void emitSentinelSignal({
+    signalType: "transfer.created",
+    severity: "info",
+    routeKey: "POST /api/transfers/contact-drop/init",
+    statusCode: 201,
+    ruleKey: "transfer.velocity_spike",
+    actor: actorCtx,
+    ipHash: clientIpHash,
+    targetType: "user",
+    targetId: session.user.id,
+    byteCount: total_size_bytes,
+    planTier: session.user.planTier,
+    maturityBand: classifyAccountMaturityBand(
+      new Date(session.user.createdAt),
+    ),
+    metadata: {
+      chunk_count,
+      delivery_mode: "contact_drop",
+      plan_tier: session.user.planTier,
+    },
+  }).catch(() => undefined);
 
   return jsonNoStore(
     {

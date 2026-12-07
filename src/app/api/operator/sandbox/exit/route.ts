@@ -5,6 +5,7 @@ import {
   deleteOperatorSandbox,
 } from "@/lib/operator/sandbox";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,12 @@ export async function POST(request: Request): Promise<Response> {
     { requireUnlock: false },
   );
   if (!auth.ok) return auth.response;
+
+  const limited = await enforceUserRateLimit(
+    auth.session.user.id,
+    RATE_LIMITS.operatorAction,
+  );
+  if (limited) return limited;
 
   await deleteOperatorSandbox({
     session: auth.session,

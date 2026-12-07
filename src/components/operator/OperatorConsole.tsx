@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
+import { OperatorStepUpModal } from "@/components/operator/OperatorStepUpModal";
 import {
   AlertBanner,
   AlertTriangleIcon,
@@ -118,6 +119,10 @@ export function OperatorConsole({
   const [banExpiresHours, setBanExpiresHours] = useState("");
   const [banBusy, setBanBusy] = useState(false);
   const [banError, setBanError] = useState<string | null>(null);
+  const [stepUpOpen, setStepUpOpen] = useState(false);
+  const [pendingStepUpAction, setPendingStepUpAction] = useState<
+    "takedown" | "ban-reporter" | null
+  >(null);
   const router = useRouter();
   const reportsSeqRef = useRef(0);
   const lookupSeqRef = useRef(0);
@@ -259,8 +264,7 @@ export function OperatorConsole({
     }
   }
 
-  async function handleConfirmTakedown(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function executeConfirmedTakedown() {
     if (!takedownTarget) return;
     setTakedownError(null);
     setTakedownBusy(true);
@@ -276,11 +280,22 @@ export function OperatorConsole({
       });
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         resource_found?: boolean;
         new_status?: string | null;
         reports_actioned?: number;
         error?: string;
       } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, data, router, "/operator/safety")
+      ) {
+        return;
+      }
+      if (res.status === 403 && data?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction("takedown");
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error ?? "Unable to complete takedown.");
       }
@@ -310,8 +325,12 @@ export function OperatorConsole({
     }
   }
 
-  async function handleConfirmBanReporterIp(e: React.FormEvent) {
+  async function handleConfirmTakedown(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    await executeConfirmedTakedown();
+  }
+
+  async function executeBanReporterIp() {
     if (!banReportTarget) return;
     setBanBusy(true);
     setBanError(null);
@@ -330,9 +349,20 @@ export function OperatorConsole({
       });
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        code?: string;
         entry?: { value_display: string };
         error?: string;
       } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, data, router, "/operator/safety")
+      ) {
+        return;
+      }
+      if (res.status === 403 && data?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction("ban-reporter");
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error ?? "Unable to ban reporter IP hash.");
       }
@@ -354,6 +384,11 @@ export function OperatorConsole({
     } finally {
       setBanBusy(false);
     }
+  }
+
+  async function handleConfirmBanReporterIp(e: React.FormEvent) {
+    e.preventDefault();
+    await executeBanReporterIp();
   }
 
   return (
@@ -962,6 +997,29 @@ export function OperatorConsole({
           </form>
         )}
       </Modal>
+
+      <OperatorStepUpModal
+        isOpen={stepUpOpen}
+        onClose={() => {
+          setStepUpOpen(false);
+          setPendingStepUpAction(null);
+        }}
+        actionDescription={
+          pendingStepUpAction === "ban-reporter"
+            ? "Confirm your operator identity before adding this reporter IP hash to the active platform blocklist."
+            : "Confirm your operator identity before permanently burning this resource and purging its encrypted storage."
+        }
+        onVerified={async () => {
+          const action = pendingStepUpAction;
+          setStepUpOpen(false);
+          setPendingStepUpAction(null);
+          if (action === "ban-reporter") {
+            await executeBanReporterIp();
+          } else if (action === "takedown") {
+            await executeConfirmedTakedown();
+          }
+        }}
+      />
     </div>
   );
 }

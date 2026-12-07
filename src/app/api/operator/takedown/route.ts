@@ -2,6 +2,7 @@ import { operatorTakedownSchema } from "@/lib/abuse/validation";
 import { resolveNotificationOrigin } from "@/lib/email/notifications";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import { executeOperatorTakedown } from "@/lib/operator/service";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -17,6 +18,9 @@ export async function POST(request: Request): Promise<Response> {
     RATE_LIMITS.operatorAction,
   );
   if (limited) return limited;
+
+  const stepUp = requireOperatorStepUp(auth.session);
+  if (!stepUp.ok) return stepUp.response;
 
   let rawBody: unknown;
   try {

@@ -464,10 +464,37 @@ export function validateProductionEnv(
     }
   }
 
-  // Optional Envelope Rotation Fallbacks
+  // Optional Envelope Rotation Fallbacks & Dedicated TOTP Encryption Key
+  const totpKey = trimmed(env, "TOTP_SECRET_ENCRYPTION_KEY");
+  if (!totpKey) {
+    pushWarning(
+      "TOTP_KEY_FALLBACK",
+      "TOTP_SECRET_ENCRYPTION_KEY",
+      "TOTP_SECRET_ENCRYPTION_KEY is unset; TOTP secrets will fall back to WEBHOOK_SECRET_ENCRYPTION_KEY. Configure a dedicated >=32-char secret for cryptographic domain separation.",
+    );
+  } else if (isLowEntropySecret(totpKey)) {
+    pushError(
+      "SECRET_WEAK",
+      "TOTP_SECRET_ENCRYPTION_KEY",
+      "TOTP_SECRET_ENCRYPTION_KEY is too short, uses a placeholder/dev prefix, or lacks entropy (use at least 32 random chars / 64 hex chars).",
+    );
+  } else {
+    const existingField = seenSecrets.get(totpKey);
+    if (existingField) {
+      pushError(
+        "SECRET_REUSED",
+        "TOTP_SECRET_ENCRYPTION_KEY",
+        `TOTP_SECRET_ENCRYPTION_KEY must be distinct from ${existingField} to preserve cryptographic domain separation.`,
+      );
+    } else {
+      seenSecrets.set(totpKey, "TOTP_SECRET_ENCRYPTION_KEY");
+    }
+  }
+
   for (const [prevField, primaryField] of [
     ["WEBHOOK_SECRET_ENCRYPTION_KEY_PREVIOUS", "WEBHOOK_SECRET_ENCRYPTION_KEY"],
     ["BYOS_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS", "BYOS_CREDENTIAL_ENCRYPTION_KEY"],
+    ["TOTP_SECRET_ENCRYPTION_KEY_PREVIOUS", "TOTP_SECRET_ENCRYPTION_KEY"],
   ] as const) {
     const prevVal = trimmed(env, prevField);
     if (!prevVal) continue;
@@ -645,6 +672,7 @@ export function validateProductionEnv(
 
   // 11. Sentinel Outbound Webhook Check (optional)
   const sentinelWebhookUrl = trimmed(env, "SENTINEL_ALERT_WEBHOOK_URL");
+  const sentinelWebhookSecret = trimmed(env, "SENTINEL_ALERT_WEBHOOK_SECRET");
   if (sentinelWebhookUrl) {
     const syntax = validateWebhookUrlSyntax(sentinelWebhookUrl, {
       allowDevLoopback: isDevLoopbackWebhooksAllowed(env),
@@ -657,12 +685,32 @@ export function validateProductionEnv(
         syntax.error ??
           "SENTINEL_ALERT_WEBHOOK_URL must be a valid public HTTPS webhook URL.",
       );
-    } else if (!trimmed(env, "SENTINEL_ALERT_WEBHOOK_SECRET")) {
+    } else if (!sentinelWebhookSecret) {
       pushWarning(
         "SENTINEL_WEBHOOK_SECRET_MISSING",
         "SENTINEL_ALERT_WEBHOOK_SECRET",
         "SENTINEL_ALERT_WEBHOOK_SECRET is unset; Sentinel webhook alerts will not include HMAC signatures.",
       );
+    }
+  }
+  if (sentinelWebhookSecret) {
+    if (isLowEntropySecret(sentinelWebhookSecret)) {
+      pushError(
+        "SENTINEL_WEBHOOK_SECRET_WEAK",
+        "SENTINEL_ALERT_WEBHOOK_SECRET",
+        "SENTINEL_ALERT_WEBHOOK_SECRET is too short, uses a placeholder/dev prefix, or lacks entropy (use at least 32 random chars / 64 hex chars).",
+      );
+    } else {
+      const existingField = seenSecrets.get(sentinelWebhookSecret);
+      if (existingField) {
+        pushError(
+          "SECRET_REUSED",
+          "SENTINEL_ALERT_WEBHOOK_SECRET",
+          `SENTINEL_ALERT_WEBHOOK_SECRET must be distinct from ${existingField} to preserve cryptographic domain separation.`,
+        );
+      } else {
+        seenSecrets.set(sentinelWebhookSecret, "SENTINEL_ALERT_WEBHOOK_SECRET");
+      }
     }
   }
 

@@ -14,6 +14,7 @@ import {
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -288,6 +289,20 @@ export async function POST(request: Request): Promise<Response> {
     });
   } catch (error) {
     if (error instanceof SignupTokenInvalidError) {
+      void emitSentinelSignal({
+        signalType: "auth.login_failed",
+        severity: "low",
+        routeKey: "POST /api/auth/signup",
+        statusCode: 401,
+        ruleKey: "auth.credential_stuffing",
+        actor: operator.isVerifiedOperator
+          ? { isVerifiedOperator: true }
+          : undefined,
+        ipHash,
+        targetType: "ip_hash",
+        targetId: ipHash,
+        metadata: { reason: "invalid_signup_token" },
+      }).catch(() => undefined);
       return jsonNoStore(
         {
           error:

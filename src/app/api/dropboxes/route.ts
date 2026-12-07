@@ -34,6 +34,13 @@ import {
   enqueueDropboxScheduleReminderJob,
   validateDropboxReminderSchedule,
 } from "@/lib/reminders";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { classifyAccountMaturityBand } from "@/lib/sentinel/baselines";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +115,22 @@ export async function POST(request: Request): Promise<Response> {
     return authResult.response;
   }
   const session = authResult.auth;
+
+  const clientIpHash = hashClientIp(request);
+  const actorCtx = {
+    userId: session.user.id,
+    email: session.user.email,
+    emailVerifiedAt: session.user.emailVerifiedAt,
+  };
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: session.user.id,
+    actions: ["link_creation_pause"],
+    actor: actorCtx,
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   let rawBody: unknown;
   try {
@@ -251,6 +274,24 @@ export async function POST(request: Request): Promise<Response> {
       currentActiveDropboxes: activeOrgBoxes.rows[0]?.count ?? 0,
     });
     if (boxViolation) {
+      void emitSentinelSignal({
+        signalType: "quota.exceeded",
+        severity: "low",
+        routeKey: "POST /api/dropboxes",
+        statusCode: 403,
+        ruleKey: "quota.storage_burst",
+        actor: actorCtx,
+        orgId: orgId,
+        ipHash: clientIpHash,
+        targetType: "user",
+        targetId: session.user.id,
+        byteCount: max_size_bytes,
+        planTier: ownerTier,
+        maturityBand: classifyAccountMaturityBand(
+          new Date(session.user.createdAt),
+        ),
+        metadata: { reason: boxViolation.code },
+      }).catch(() => undefined);
       return planUpgradeRequiredResponse(boxViolation);
     }
 
@@ -301,6 +342,23 @@ export async function POST(request: Request): Promise<Response> {
       currentActiveDropboxes: activeRes.rows[0]?.count ?? 0,
     });
     if (violation) {
+      void emitSentinelSignal({
+        signalType: "quota.exceeded",
+        severity: "low",
+        routeKey: "POST /api/dropboxes",
+        statusCode: 403,
+        ruleKey: "quota.storage_burst",
+        actor: actorCtx,
+        ipHash: clientIpHash,
+        targetType: "user",
+        targetId: session.user.id,
+        byteCount: max_size_bytes,
+        planTier: session.user.planTier,
+        maturityBand: classifyAccountMaturityBand(
+          new Date(session.user.createdAt),
+        ),
+        metadata: { reason: violation.code },
+      }).catch(() => undefined);
       return planUpgradeRequiredResponse(violation);
     }
 
@@ -632,6 +690,28 @@ export async function POST(request: Request): Promise<Response> {
       scheduledFor: new Date(sched.scheduledFor),
     }).catch(() => undefined);
   }
+
+  void emitSentinelSignal({
+    signalType: "transfer.created",
+    severity: "info",
+    routeKey: "POST /api/dropboxes",
+    statusCode: 201,
+    ruleKey: "transfer.velocity_spike",
+    actor: actorCtx,
+    orgId: row.organization_id,
+    ipHash: clientIpHash,
+    targetType: "user",
+    targetId: session.user.id,
+    byteCount: max_size_bytes,
+    planTier: session.user.planTier,
+    maturityBand: classifyAccountMaturityBand(
+      new Date(session.user.createdAt),
+    ),
+    metadata: {
+      resource_kind: "dropbox",
+      plan_tier: session.user.planTier,
+    },
+  }).catch(() => undefined);
 
   return jsonNoStore(
     {

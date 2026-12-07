@@ -788,6 +788,21 @@ export async function applyTimeBoxedContainmentAtomic(
       };
     }
 
+    // Expire any elapsed 'active' row for this tuple before inserting so worker lag
+    // never blocks re-containment on the partial unique index.
+    await client.query(
+      `UPDATE sentinel_containments
+       SET state = 'expired',
+           updated_at = NOW()
+       WHERE target_type = $1
+         AND target_id = $2
+         AND action_type = $3
+         AND rule_key = $4
+         AND state = 'active'
+         AND expires_at <= NOW()`,
+      [parsed.targetType, parsed.targetId, parsed.actionType, parsed.ruleKey],
+    );
+
     const insertRes = await client.query<ContainmentRow>(
       `INSERT INTO sentinel_containments (
          target_type,
@@ -836,7 +851,7 @@ export async function applyTimeBoxedContainmentAtomic(
       };
     }
 
-    // Fallback in case an expired row with state = 'active' blocked partial unique insert
+    // Fallback in case a concurrent active unexpired row blocked partial unique insert
     const fallbackRes = await client.query<ContainmentRow>(
       `SELECT *
        FROM sentinel_containments
@@ -845,6 +860,7 @@ export async function applyTimeBoxedContainmentAtomic(
          AND action_type = $3
          AND rule_key = $4
          AND state = 'active'
+         AND expires_at > NOW()
        ORDER BY created_at DESC
        LIMIT 1`,
       [parsed.targetType, parsed.targetId, parsed.actionType, parsed.ruleKey],

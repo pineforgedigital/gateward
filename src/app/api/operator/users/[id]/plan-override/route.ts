@@ -3,6 +3,7 @@ import {
   OperatorActionError,
   setOperatorUserPlanOverride,
 } from "@/lib/operator/service";
+import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import {
   operatorPlanOverrideSchema,
   operatorUuidSchema,
@@ -25,6 +26,9 @@ export async function POST(
     RATE_LIMITS.operatorAction,
   );
   if (limited) return limited;
+
+  const stepUp = requireOperatorStepUp(auth.session);
+  if (!stepUp.ok) return stepUp.response;
 
   const { id } = await context.params;
   if (!operatorUuidSchema.safeParse(id).success) {

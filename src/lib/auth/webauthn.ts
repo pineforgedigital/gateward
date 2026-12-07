@@ -8,6 +8,12 @@ export interface WebAuthnConfig {
 
 const WEBAUTHN_CHALLENGE_TTL_SECONDS = 300; // 5 minutes
 
+export type WebAuthnChallengeKind =
+  | "register"
+  | "login"
+  | "operator_unlock"
+  | "operator_step_up";
+
 /**
  * Resolves WebAuthn Relying Party configuration from `NEXT_PUBLIC_APP_URL`.
  */
@@ -35,7 +41,7 @@ export function getWebAuthnConfig(): WebAuthnConfig {
  * Stores a short-lived single-use WebAuthn challenge and returns its UUID.
  */
 export async function createWebAuthnChallenge(
-  kind: "register" | "login",
+  kind: WebAuthnChallengeKind,
   challenge: string,
   userId: string | null,
 ): Promise<string> {
@@ -58,7 +64,7 @@ export async function createWebAuthnChallenge(
  */
 export async function consumeWebAuthnChallenge(
   challengeId: string,
-  kind: "register" | "login",
+  kind: WebAuthnChallengeKind,
   userId?: string,
 ): Promise<string | null> {
   const result = userId
