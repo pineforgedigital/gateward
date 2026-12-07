@@ -189,8 +189,8 @@ export function OperatorUnlockForm({
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12 text-fg">
-      <div className="w-full max-w-md space-y-6">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-warm-canvas gw-hero-backdrop px-4 py-12 text-fg">
+      <div className="gw-animate-in w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
           <Link
             href="/app"
@@ -199,12 +199,12 @@ export function OperatorUnlockForm({
             <ChevronLeftIcon className="h-3.5 w-3.5" />
             <span>Back to Workspace</span>
           </Link>
-          <Badge variant="accent">Sentinel Gate</Badge>
+          <Badge variant="sage">Sentinel Gate</Badge>
         </div>
 
         <Card>
           <CardHeader>
-            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
+            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
               <ShieldIcon className="h-5 w-5" />
             </div>
             <CardTitle>Unlock Gateward Sentinel</CardTitle>

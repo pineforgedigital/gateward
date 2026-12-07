@@ -19,19 +19,36 @@ import {
 import type { AuditChainVerificationResult } from "@/lib/audit/chain";
 import type { TransferLabelPayload } from "@/lib/crypto";
 
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  created: "Created",
+  revealed: "Revealed",
+  downloaded: "Downloaded",
+  burned_manual: "Deleted manually",
+  burned_auto: "Auto-deleted",
+  failed_pin: "Failed passcode",
+};
+
+function formatEventLabel(eventType: string): string {
+  const mapped = EVENT_TYPE_LABELS[eventType];
+  if (mapped) return mapped;
+  const spaced = eventType.replaceAll("_", " ").trim();
+  return spaced ? `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}` : "Event";
+}
+
 function EventBadge({ eventType }: { eventType: string }) {
+  const label = formatEventLabel(eventType);
   switch (eventType) {
     case "created":
-      return <Badge variant="accent">created</Badge>;
+      return <Badge variant="accent">{label}</Badge>;
     case "revealed":
     case "downloaded":
-      return <Badge variant="accent">{eventType}</Badge>;
+      return <Badge variant="sage">{label}</Badge>;
     case "burned_manual":
     case "burned_auto":
     case "failed_pin":
-      return <Badge variant="danger">{eventType}</Badge>;
+      return <Badge variant="danger">{label}</Badge>;
     default:
-      return <Badge variant="neutral">{eventType}</Badge>;
+      return <Badge variant="neutral">{label}</Badge>;
   }
 }
 
@@ -143,7 +160,7 @@ export function TransferAuditTab({
             >
               {EVENT_TYPE_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
-                  {opt === "all" ? "All Event Types" : opt}
+                  {opt === "all" ? "All Event Types" : formatEventLabel(opt)}
                 </option>
               ))}
             </Select>
@@ -161,14 +178,14 @@ export function TransferAuditTab({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <label htmlFor="audit-from-date">From (UTC):</label>
               <input
                 id="audit-from-date"
                 type="date"
                 value={fromDate}
                 onChange={(e) => onFromDateChange(e.target.value)}
-                className="rounded-md border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                className="rounded-lg border border-warm-border bg-warm-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
               />
               <label htmlFor="audit-to-date" className="ml-2">
                 To (UTC):
@@ -178,7 +195,7 @@ export function TransferAuditTab({
                 type="date"
                 value={toDate}
                 onChange={(e) => onToDateChange(e.target.value)}
-                className="rounded-md border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                className="rounded-lg border border-warm-border bg-warm-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
               />
               {(searchQuery ||
                 eventTypeFilter !== "all" ||
@@ -208,8 +225,9 @@ export function TransferAuditTab({
                   Unlock Vault for private labels
                 </Button>
               )}
-              <span className="font-mono text-xs text-muted">
-                {filteredEvents.length} events
+              <span className="text-xs font-medium tabular-nums text-muted">
+                {filteredEvents.length}{" "}
+                {filteredEvents.length === 1 ? "event" : "events"}
               </span>
             </div>
           </div>
@@ -235,7 +253,7 @@ export function TransferAuditTab({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
+                <tr className="border-b border-warm-border bg-warm-canvas text-xs font-medium text-muted">
                   <th className="px-4 py-3">Seq</th>
                   <th className="px-4 py-3">Event</th>
                   <th className="px-4 py-3">Transfer</th>

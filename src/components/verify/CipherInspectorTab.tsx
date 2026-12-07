@@ -281,10 +281,10 @@ export function CipherInspectorTab() {
                 <button
                   type="button"
                   onClick={() => setMode("split_key_email")}
-                  className={`cursor-pointer rounded-md border px-3 py-2.5 text-left text-xs transition-colors ${
+                  className={`cursor-pointer rounded-lg border px-3 py-2.5 text-left text-xs transition-colors ${
                     mode === "split_key_email"
                       ? "border-accent bg-accent/10 text-fg"
-                      : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong"
+                      : "border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong"
                   }`}
                 >
                   <div className="font-semibold text-accent">
@@ -297,10 +297,10 @@ export function CipherInspectorTab() {
                 <button
                   type="button"
                   onClick={() => setMode("magic_link")}
-                  className={`cursor-pointer rounded-md border px-3 py-2.5 text-left text-xs transition-colors ${
+                  className={`cursor-pointer rounded-lg border px-3 py-2.5 text-left text-xs transition-colors ${
                     mode === "magic_link"
                       ? "border-accent bg-accent/10 text-fg"
-                      : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong"
+                      : "border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong"
                   }`}
                 >
                   <div className="font-semibold text-accent">
@@ -313,7 +313,7 @@ export function CipherInspectorTab() {
               </div>
             </fieldset>
 
-            <div className="space-y-2.5 rounded-md border border-border bg-surface-subtle p-3.5">
+            <div className="space-y-2.5 rounded-lg border border-warm-border bg-warm-canvas p-3.5">
               <Checkbox
                 id="verify-pin-toggle"
                 checked={pinEnabled}
@@ -412,7 +412,7 @@ export function CipherInspectorTab() {
               title={decryptOutcome.message}
             >
               {decryptOutcome.recoveredPreview !== undefined && (
-                <pre className="mt-2 overflow-x-auto rounded border border-border bg-canvas p-2.5 font-mono text-[11px] text-fg">
+                <pre className="mt-2 overflow-x-auto rounded-lg border border-warm-border bg-warm-canvas p-2.5 font-mono text-[11px] text-fg">
                   {decryptOutcome.recoveredPreview}
                 </pre>
               )}
@@ -420,7 +420,7 @@ export function CipherInspectorTab() {
           )}
 
           <dl className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-md border border-border bg-surface-subtle p-3">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
               <dt className="font-mono text-[10px] text-muted uppercase">
                 Transfer UUID (HKDF Salt)
               </dt>
@@ -428,7 +428,7 @@ export function CipherInspectorTab() {
                 {cipherRun.transferUuid}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-surface-subtle p-3">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
               <dt className="font-mono text-[10px] text-muted uppercase">
                 {cipherRun.mode === "split_key_email"
                   ? "KeyA (#fragment share, 256-bit)"
@@ -439,7 +439,7 @@ export function CipherInspectorTab() {
               </dd>
             </div>
             {cipherRun.keyB && (
-              <div className="rounded-md border border-border bg-surface-subtle p-3">
+              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
                 <dt className="font-mono text-[10px] text-muted uppercase">
                   KeyB (Server OTP Share, 256-bit)
                 </dt>
@@ -449,7 +449,7 @@ export function CipherInspectorTab() {
               </div>
             )}
             {cipherRun.pinSaltB64 && (
-              <div className="rounded-md border border-border bg-surface-subtle p-3">
+              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
                 <dt className="font-mono text-[10px] text-muted uppercase">
                   2FA PIN PBKDF2 Salt (16B)
                 </dt>
@@ -458,7 +458,7 @@ export function CipherInspectorTab() {
                 </dd>
               </div>
             )}
-            <div className="rounded-md border border-border bg-surface-subtle p-3">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
               <dt className="font-mono text-[10px] text-muted uppercase">
                 96-bit Random IV (12 bytes)
               </dt>
@@ -466,7 +466,7 @@ export function CipherInspectorTab() {
                 {cipherRun.ivHex}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-surface-subtle p-3">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
               <dt className="font-mono text-[10px] text-muted uppercase">
                 128-bit GCM Auth Tag (16 bytes)
               </dt>
@@ -474,7 +474,7 @@ export function CipherInspectorTab() {
                 {cipherRun.tagHex}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-surface-subtle p-3 sm:col-span-2">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3 sm:col-span-2">
               <dt className="font-mono text-[10px] text-muted uppercase">
                 Chunk AAD (UUID || chunkIndex || isLastFlag)
               </dt>
@@ -482,7 +482,7 @@ export function CipherInspectorTab() {
                 {cipherRun.aadHex}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-surface-subtle p-3 sm:col-span-2">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3 sm:col-span-2">
               <dt className="font-mono text-[10px] text-muted uppercase">
                 Encrypted Ciphertext Bytes{" "}
                 {cipherRun.tampered ? "(1-BIT TAMPERED)" : "(Authentic)"}

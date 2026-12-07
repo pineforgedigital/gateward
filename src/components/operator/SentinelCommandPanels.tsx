@@ -638,7 +638,7 @@ export function SentinelCommandPanels({
                     ) : null}
 
                     {pres.highlights.length > 0 ? (
-                      <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs">
+                      <div className="grid grid-cols-3 gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2 text-xs">
                         {pres.highlights.map((item) => (
                           <div key={item.label} className="min-w-0">
                             <p className="truncate text-[11px] text-muted">
@@ -734,7 +734,7 @@ export function SentinelCommandPanels({
                     return (
                       <div
                         key={c.id}
-                        className="space-y-3 rounded-xl border border-border bg-canvas p-4"
+                        className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4"
                       >
                         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                           <div className="min-w-0 space-y-1.5">
@@ -859,7 +859,7 @@ export function SentinelCommandPanels({
                     return (
                       <div
                         key={alert.id}
-                        className="space-y-2.5 rounded-xl border border-border bg-canvas p-3.5"
+                        className="space-y-2.5 rounded-xl border border-warm-border bg-warm-canvas p-3.5"
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                           <div className="flex flex-wrap items-center gap-2">
@@ -951,7 +951,7 @@ export function SentinelCommandPanels({
               return (
                 <div
                   key={rule.ruleKey}
-                  className="space-y-3 rounded-xl border border-border bg-canvas p-4"
+                  className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4"
                 >
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 space-y-1.5">

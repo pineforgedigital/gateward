@@ -19,10 +19,12 @@ import {
   Button,
   Card,
   CardContent,
+  ConfirmModal,
   CopyButton,
   Input,
   SectionHeader,
   Tabs,
+  useToast,
   type TabItem,
 } from "@/components/ui";
 import type {
@@ -61,6 +63,7 @@ export function ContactsConsole({
   initialWorkspace,
   planTier = "free",
 }: ContactsConsoleProps) {
+  const toast = useToast();
   const limits = getPlanLimits(planTier);
   const {
     isUnlocked: keysUnlocked,
@@ -117,6 +120,13 @@ export function ContactsConsole({
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [pendingRevokeContactId, setPendingRevokeContactId] = useState<
+    string | null
+  >(null);
+  const [pendingBurnDropId, setPendingBurnDropId] = useState<string | null>(
+    null,
+  );
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -203,6 +213,7 @@ export function ContactsConsole({
       setRequestEmail("");
       await refreshWorkspace();
       setStatusMessage("Pairing request sent.");
+      toast.success("Pairing request sent", "Your contact can accept it from their Contacts tab.");
       setActiveTab("invites");
     } catch (error) {
       setErrorMessage(
@@ -231,6 +242,10 @@ export function ContactsConsole({
       await refreshWorkspace();
       setStatusMessage(
         "Contact accepted. Verify their SHA-256 key fingerprint out-of-band before sending sensitive drops.",
+      );
+      toast.success(
+        "Contact accepted",
+        "Verify their key fingerprint out-of-band before sending sensitive drops.",
       );
       setActiveTab("contacts");
     } catch (error) {
@@ -300,6 +315,7 @@ export function ContactsConsole({
 
       await refreshWorkspace();
       setStatusMessage("Contact pairing revoked on both accounts.");
+      toast.info("Contact revoked", "Direct contact pairing removed on both accounts.");
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to revoke contact.",
@@ -737,6 +753,7 @@ export function ContactsConsole({
             : d,
         ),
       }));
+      toast.success("Drop deleted", "Encrypted direct drop permanently deleted.");
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to burn contact drop.",
@@ -765,7 +782,7 @@ export function ContactsConsole({
             setSelectedRecipientId(contactUserId);
             setActiveTab("drops");
           }}
-          onRevokeContact={(id) => void handleRevokeContact(id)}
+          onRevokeContact={(id) => setPendingRevokeContactId(id)}
         />
       ),
     },
@@ -786,7 +803,7 @@ export function ContactsConsole({
           outgoingRequests={workspace.outgoingRequests}
           busyContactId={busyContactId}
           onAcceptRequest={(id) => void handleAcceptRequest(id)}
-          onRevokeContact={(id) => void handleRevokeContact(id)}
+          onRevokeContact={(id) => setPendingRevokeContactId(id)}
         />
       ),
     },
@@ -852,7 +869,7 @@ export function ContactsConsole({
           }}
           onCopyError={setErrorMessage}
           onDecryptDrop={(item) => void handleDecryptDrop(item)}
-          onBurnDrop={(id) => void handleBurnDrop(id)}
+          onBurnDrop={(id) => setPendingBurnDropId(id)}
         />
       ),
     },
@@ -869,7 +886,7 @@ export function ContactsConsole({
 
       <Card>
         <CardContent className="space-y-5">
-          <div className="rounded-md border border-border bg-canvas p-4">
+          <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted">
                 Your public verification fingerprint ({workspace.myEmail})
@@ -931,6 +948,52 @@ export function ContactsConsole({
         value={activeTab}
         onChange={(nextId) => setActiveTab(nextId as ContactsTabId)}
         ariaLabel="Contacts Workspace Sections"
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingRevokeContactId)}
+        onClose={() => {
+          if (!confirmBusy) setPendingRevokeContactId(null);
+        }}
+        eyebrow="Revoke contact"
+        title="Revoke contact pairing?"
+        description="Removes this verified contact pairing from both accounts. Existing direct drops remain accessible until they expire or are deleted."
+        confirmLabel="Revoke pairing"
+        loading={confirmBusy}
+        loadingLabel="Revoking..."
+        onConfirm={async () => {
+          if (!pendingRevokeContactId) return;
+          setConfirmBusy(true);
+          try {
+            await handleRevokeContact(pendingRevokeContactId);
+            setPendingRevokeContactId(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingBurnDropId)}
+        onClose={() => {
+          if (!confirmBusy) setPendingBurnDropId(null);
+        }}
+        eyebrow="Permanent deletion"
+        title="Permanently delete this direct drop?"
+        description="Immediately deletes the encrypted payload from storage. This cannot be undone."
+        confirmLabel="Delete drop"
+        loading={confirmBusy}
+        loadingLabel="Deleting..."
+        onConfirm={async () => {
+          if (!pendingBurnDropId) return;
+          setConfirmBusy(true);
+          try {
+            await handleBurnDrop(pendingBurnDropId);
+            setPendingBurnDropId(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
       />
     </div>
   );

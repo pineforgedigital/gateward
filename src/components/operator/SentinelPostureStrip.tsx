@@ -87,11 +87,11 @@ export function SentinelPostureStrip({
         : "default";
 
   const tileBaseClasses =
-    "flex flex-col justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer";
+    "flex flex-col justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer gw-card-lift";
   const tileStateClasses = (selected: boolean) =>
     selected
-      ? "border-accent/40 bg-accent-soft/40"
-      : "border-border bg-canvas/70 hover:border-border-strong hover:bg-surface-subtle";
+      ? "border-accent/40 bg-accent-soft/50"
+      : "border-warm-border bg-warm-canvas hover:border-border-strong hover:bg-surface";
 
   const healthyChecksCount = Math.max(
     0,
@@ -125,7 +125,7 @@ export function SentinelPostureStrip({
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <ShieldIcon className="h-4 w-4 shrink-0 text-accent" />
-                <span className="text-sm font-semibold text-fg">
+                <span className="font-display text-sm font-semibold text-fg">
                   Sentinel posture
                 </span>
                 <Badge variant={posture.badgeVariant} dot>

@@ -13,6 +13,7 @@ import {
   resolveEffectivePlanTier,
   type PlanTier,
 } from "@/lib/entitlements/plans";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
 import {
   getSystemSettings,
   invalidateSystemSettingsCache,
@@ -1281,6 +1282,7 @@ export interface OperatorUserSummary {
   readonly active_room_count: number;
   readonly active_storage_bytes: number;
   readonly totp_enabled: boolean;
+  readonly is_operator?: boolean;
   readonly created_at: string;
 }
 
@@ -1484,6 +1486,7 @@ export async function listOperatorUsers(params: {
       active_room_count: row.active_room_count,
       active_storage_bytes: Number(row.active_storage_bytes ?? 0),
       totp_enabled: Boolean(row.totp_enabled),
+      is_operator: isOperatorEmail(row.email),
       created_at: row.created_at.toISOString(),
     })),
     total,
@@ -1686,6 +1689,24 @@ export async function suspendOperatorUser(params: {
   }
 
   return withTransaction(async (client) => {
+    const targetRes = await client.query<{ id: string; email: string }>(
+      `SELECT id, email
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [targetUserId],
+    );
+    const target = targetRes.rows[0];
+    if (!target) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+    if (isOperatorEmail(target.email)) {
+      throw new OperatorActionError(
+        403,
+        "Operator admin accounts cannot be suspended.",
+      );
+    }
+
     const res = await client.query<{
       id: string;
       suspended_at: Date;
@@ -1699,10 +1720,7 @@ export async function suspendOperatorUser(params: {
        RETURNING id, suspended_at, suspended_reason`,
       [targetUserId, reason],
     );
-    const row = res.rows[0];
-    if (!row) {
-      throw new OperatorActionError(404, "User not found.");
-    }
+    const row = res.rows[0]!;
 
     const sessDel = await client.query(
       `DELETE FROM sessions WHERE user_id = $1`,
@@ -1765,6 +1783,12 @@ export async function resetOperatorUserTotpMfa(params: {
     const user = userRes.rows[0];
     if (!user) {
       throw new OperatorActionError(404, "User not found.");
+    }
+    if (isOperatorEmail(user.email)) {
+      throw new OperatorActionError(
+        403,
+        "Operator admin accounts cannot have MFA reset via this console.",
+      );
     }
 
     const totpRes = await client.query<{ enabled_at: Date | null }>(
@@ -1899,6 +1923,12 @@ export async function deleteOperatorUser(params: {
   const targetUser = userRes.rows[0];
   if (!targetUser) {
     throw new OperatorActionError(404, "User not found.");
+  }
+  if (isOperatorEmail(targetUser.email)) {
+    throw new OperatorActionError(
+      403,
+      "Operator admin accounts cannot be deleted.",
+    );
   }
 
   if (confirmEmail.trim().toLowerCase() !== targetUser.email.toLowerCase()) {

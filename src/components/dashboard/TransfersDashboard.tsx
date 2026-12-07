@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import {
+  OnboardingChecklist,
+  type OnboardingChecklistStatus,
+} from "@/components/dashboard/OnboardingChecklist";
 import { TransferDetailDrawer } from "@/components/dashboard/TransferDetailDrawer";
 import {
   AlertBanner,
@@ -102,6 +106,7 @@ interface TransfersDashboardProps {
   initialNowMs: number;
   totalWorkspaceItems?: number;
   workspaceCounts?: WorkspaceAreaCounts;
+  onboardingStatus?: OnboardingChecklistStatus;
 }
 
 export function TransfersDashboard({
@@ -109,6 +114,7 @@ export function TransfersDashboard({
   initialNowMs,
   totalWorkspaceItems = initialTransfers.length,
   workspaceCounts = { dropboxes: 0, rooms: 0, folders: 0 },
+  onboardingStatus,
 }: TransfersDashboardProps) {
   const toast = useToast();
   const {
@@ -502,6 +508,9 @@ export function TransfersDashboard({
         </section>
       ) : (
         <>
+          {onboardingStatus && (
+            <OnboardingChecklist initialStatus={onboardingStatus} />
+          )}
 
           {/* KPI Strip */}
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

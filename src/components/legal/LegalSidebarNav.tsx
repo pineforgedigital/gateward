@@ -57,7 +57,7 @@ export function LegalSidebarNav({ sections }: LegalSidebarNavProps) {
               <a
                 key={section.id}
                 href={`#${section.id}`}
-                className="block rounded-md px-2 py-1 text-xs leading-snug text-muted transition-colors hover:bg-surface-subtle hover:text-fg"
+                className="block rounded-lg px-2 py-1 text-xs leading-snug text-muted transition-colors hover:bg-warm-canvas hover:text-fg"
               >
                 {section.label}
               </a>

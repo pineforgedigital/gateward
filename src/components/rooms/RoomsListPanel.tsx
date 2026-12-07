@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { InitialRoomSummary } from "@/app/app/rooms/page";
 import {
+  AlertBanner,
   Badge,
   Button,
   Card,
@@ -17,8 +18,16 @@ import {
 } from "@/components/ui";
 import { formatBytes } from "@/lib/transfers/format";
 
+interface DecryptedRoomSummary {
+  readonly title: string;
+  readonly description?: string;
+}
+
 interface RoomsListPanelProps {
   readonly rooms: readonly InitialRoomSummary[];
+  readonly decryptedRoomsById?: Readonly<Record<string, DecryptedRoomSummary>>;
+  readonly isUnlocked?: boolean;
+  readonly onOpenUnlockModal?: () => void;
   readonly isRoomBusy: boolean;
   readonly onOpenRoom: (room: InitialRoomSummary) => void;
   readonly onBurnRoom: (roomId: string) => void;
@@ -27,6 +36,9 @@ interface RoomsListPanelProps {
 
 export function RoomsListPanel({
   rooms,
+  decryptedRoomsById = {},
+  isUnlocked = false,
+  onOpenUnlockModal,
   isRoomBusy,
   onOpenRoom,
   onBurnRoom,
@@ -72,9 +84,12 @@ export function RoomsListPanel({
     if (scopeFilter === "personal" && room.organization_id) return false;
     if (scopeFilter === "org" && !room.organization_id) return false;
     if (!normalizedSearch) return true;
+    const dec = decryptedRoomsById[room.id];
     return (
       room.id.toLowerCase().includes(normalizedSearch) ||
-      Boolean(room.organization_name?.toLowerCase().includes(normalizedSearch))
+      Boolean(room.organization_name?.toLowerCase().includes(normalizedSearch)) ||
+      Boolean(dec?.title.toLowerCase().includes(normalizedSearch)) ||
+      Boolean(dec?.description?.toLowerCase().includes(normalizedSearch))
     );
   });
 
@@ -95,7 +110,26 @@ export function RoomsListPanel({
         />
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
+          {!isUnlocked && onOpenUnlockModal && (
+            <AlertBanner
+              variant="info"
+              title="Client Room titles are encrypted"
+              action={
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={onOpenUnlockModal}
+                >
+                  Unlock Vault
+                </Button>
+              }
+            >
+              Unlock your workspace keys in this browser to see room titles and
+              search them privately.
+            </AlertBanner>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warm-border bg-surface px-4 py-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -139,13 +173,13 @@ export function RoomsListPanel({
                   <option value="org">Team orgs</option>
                 </Select>
               )}
-              <div className="w-52">
+              <div className="w-56">
                 <Input
                   type="search"
-                  aria-label="Search rooms by ID or org"
+                  aria-label="Search rooms by title, ID, or org"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search room ID..."
+                  placeholder="Search room title or ID..."
                   className="py-1.5 text-xs"
                 />
               </div>
@@ -174,7 +208,9 @@ export function RoomsListPanel({
             />
           ) : (
             <div className="space-y-2.5">
-              {filteredRooms.map((room) => (
+              {filteredRooms.map((room) => {
+                const decrypted = decryptedRoomsById[room.id];
+                return (
             <Card key={room.id}>
               <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="space-y-1.5">
@@ -201,7 +237,13 @@ export function RoomsListPanel({
                           Uploads paused
                         </Badge>
                       )}
-                    <span className="font-mono text-fg">{room.id}</span>
+                    {decrypted ? (
+                      <span className="font-display text-sm font-semibold text-fg">
+                        {decrypted.title}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-fg">{room.id}</span>
+                    )}
                     {room.pin_required && (
                       <Badge variant="warning" size="sm">
                         Passcode
@@ -213,7 +255,20 @@ export function RoomsListPanel({
                       </Badge>
                     )}
                   </div>
+                  {decrypted?.description && (
+                    <p className="line-clamp-1 text-xs text-fg-secondary">
+                      {decrypted.description}
+                    </p>
+                  )}
                   <p className="text-muted">
+                    {decrypted && (
+                      <>
+                        <span className="font-mono text-[11px]">
+                          {room.id.slice(0, 8)}
+                        </span>
+                        {" · "}
+                      </>
+                    )}
                     Items: {room.item_count}/{room.max_items} · Storage:{" "}
                     {formatBytes(room.used_bytes)}/
                     {formatBytes(room.max_total_bytes)}
@@ -260,7 +315,8 @@ export function RoomsListPanel({
                 </div>
               </CardContent>
             </Card>
-          ))}
+                );
+              })}
             </div>
           )}
         </div>

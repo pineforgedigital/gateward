@@ -631,6 +631,8 @@ export function OperatorUsersConsole({
                 ) : (
                   data.users.map((user) => {
                     const isSelf = user.id === currentOperatorId;
+                    const isProtectedOperator =
+                      isSelf || Boolean(user.is_operator);
                     const busy = rowBusyId === user.id || loading;
                     return (
                       <tr key={user.id} className="align-top">
@@ -639,6 +641,11 @@ export function OperatorUsersConsole({
                             <span className="font-medium text-fg">
                               {user.email}
                             </span>
+                            {user.is_operator && (
+                              <Badge variant="sage" size="sm">
+                                Operator
+                              </Badge>
+                            )}
                             {isSelf && <Badge variant="accent">You</Badge>}
                           </div>
                           <p className="mt-0.5 font-mono text-muted">
@@ -753,18 +760,22 @@ export function OperatorUsersConsole({
                               type="button"
                               variant="outline"
                               size="sm"
-                              disabled={busy || user.active_session_count === 0}
+                              disabled={
+                                busy ||
+                                user.active_session_count === 0 ||
+                                (Boolean(user.is_operator) && !isSelf)
+                              }
                               loading={rowBusyId === user.id && rowBusyAction === "revoke"}
                               onClick={() => void handleRevokeSessions(user)}
                             >
-                              Revoke Sessions
+                              {isSelf ? "Revoke Other Sessions" : "Revoke Sessions"}
                             </Button>
-                            {user.totp_enabled && (
+                            {!isProtectedOperator && user.totp_enabled && (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={busy || isSelf}
+                                disabled={busy}
                                 onClick={() => openResetMfaModal(user)}
                               >
                                 Reset TOTP
@@ -782,25 +793,29 @@ export function OperatorUsersConsole({
                                 Unsuspend
                               </Button>
                             ) : (
+                              !isProtectedOperator && (
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => openSuspendModal(user)}
+                                >
+                                  Suspend
+                                </Button>
+                              )
+                            )}
+                            {!isProtectedOperator && (
                               <Button
                                 type="button"
                                 variant="danger"
                                 size="sm"
-                                disabled={busy || isSelf}
-                                onClick={() => openSuspendModal(user)}
+                                disabled={busy}
+                                onClick={() => openDeleteModal(user)}
                               >
-                                Suspend
+                                Delete
                               </Button>
                             )}
-                            <Button
-                              type="button"
-                              variant="danger"
-                              size="sm"
-                              disabled={busy || isSelf}
-                              onClick={() => openDeleteModal(user)}
-                            >
-                              Delete
-                            </Button>
                           </div>
                         </td>
                       </tr>

@@ -12,6 +12,7 @@ import {
   CardTitle,
   Checkbox,
   CodeIcon,
+  ConfirmModal,
   CopyButton,
   EmptyState,
   Input,
@@ -19,6 +20,7 @@ import {
   Select,
   StatusBadge,
   Tabs,
+  useToast,
   type TabItem,
 } from "@/components/ui";
 import { AutomationRecipesTab } from "@/components/developer/AutomationRecipesTab";
@@ -100,11 +102,19 @@ export function DeveloperConsole({
 }: {
   organizations: readonly OrganizationOption[];
 }) {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState("keys");
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingRevokeKeyId, setPendingRevokeKeyId] = useState<string | null>(
+    null,
+  );
+  const [pendingDeleteWebhookId, setPendingDeleteWebhookId] = useState<
+    string | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // API key creation state
   const [keyName, setKeyName] = useState("");
@@ -239,6 +249,7 @@ export function DeveloperConsole({
       }
       setNewToken(json.token ?? null);
       setKeyName("");
+      toast.success("API key created", "Copy your bearer token before closing.");
       await loadDeveloperData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create key.");
@@ -256,6 +267,7 @@ export function DeveloperConsole({
       setError("Failed to revoke API key.");
       return;
     }
+    toast.info("API key revoked", "Bearer token access was disabled immediately.");
     await loadDeveloperData();
   }
 
@@ -283,6 +295,7 @@ export function DeveloperConsole({
       }
       setNewSigningSecret(json.signing_secret ?? null);
       setWebhookUrl("");
+      toast.success("Webhook registered", "Copy your signing secret below.");
       await loadDeveloperData();
     } catch (err) {
       setError(
@@ -302,6 +315,7 @@ export function DeveloperConsole({
       setError("Failed to delete webhook.");
       return;
     }
+    toast.info("Webhook deleted", "Endpoint will no longer receive events.");
     if (expandedWebhookId === webhookId) {
       setExpandedWebhookId(null);
       setDeliveries([]);
@@ -345,6 +359,11 @@ export function DeveloperConsole({
           ...prev,
           [webhookId]: json as WebhookTestResponse,
         }));
+        if (json.delivered) {
+          toast.success("Test event delivered", "Webhook endpoint returned HTTP 2xx.");
+        } else {
+          toast.warning("Test event failed", "Check the HTTP response details below.");
+        }
       } else if (!res.ok) {
         throw new Error(json.error ?? "Failed to send test webhook event.");
       }
@@ -460,7 +479,7 @@ export function DeveloperConsole({
                 {API_KEY_SCOPES.map((scope) => (
                   <div
                     key={scope}
-                    className="rounded-md border border-border bg-canvas px-3 py-2"
+                    className="rounded-lg border border-warm-border bg-warm-canvas px-3 py-2"
                   >
                     <Checkbox
                       label={
@@ -499,7 +518,7 @@ export function DeveloperConsole({
                 keys.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warm-border bg-warm-canvas px-4 py-3"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -512,13 +531,13 @@ export function DeveloperConsole({
                         {item.revokedAt ? (
                           <StatusBadge
                             status="burned"
-                            label="REVOKED"
+                            label="Revoked"
                             size="sm"
                           />
                         ) : (
                           <StatusBadge
                             status="active"
-                            label="ACTIVE"
+                            label="Active"
                             size="sm"
                           />
                         )}
@@ -532,7 +551,7 @@ export function DeveloperConsole({
                         type="button"
                         variant="danger"
                         size="sm"
-                        onClick={() => void handleRevokeKey(item.id)}
+                        onClick={() => setPendingRevokeKeyId(item.id)}
                       >
                         Revoke
                       </Button>
@@ -618,7 +637,7 @@ export function DeveloperConsole({
                 {WEBHOOK_EVENTS.map((ev) => (
                   <div
                     key={ev}
-                    className="rounded-md border border-border bg-canvas px-3 py-2"
+                    className="rounded-lg border border-warm-border bg-warm-canvas px-3 py-2"
                   >
                     <Checkbox
                       label={
@@ -657,7 +676,7 @@ export function DeveloperConsole({
                 webhooks.map((hook) => (
                   <div
                     key={hook.id}
-                    className="space-y-3 rounded-md border border-border bg-canvas p-4"
+                    className="space-y-3 rounded-lg border border-warm-border bg-warm-canvas p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-1">
@@ -695,7 +714,7 @@ export function DeveloperConsole({
                           type="button"
                           variant="danger"
                           size="sm"
-                          onClick={() => void handleDeleteWebhook(hook.id)}
+                          onClick={() => setPendingDeleteWebhookId(hook.id)}
                         >
                           Delete
                         </Button>
@@ -831,7 +850,7 @@ export function DeveloperConsole({
               {CLI_SNIPPETS.map((snippet) => (
                 <div
                   key={snippet.title}
-                  className="space-y-2 rounded-md border border-border bg-canvas p-4"
+                  className="space-y-2 rounded-lg border border-warm-border bg-warm-canvas p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-fg">
@@ -869,7 +888,7 @@ export function DeveloperConsole({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-xs text-fg-secondary">
-              <div className="rounded-md border border-border bg-canvas p-4 space-y-2">
+              <div className="rounded-lg border border-warm-border bg-warm-canvas p-4 space-y-2">
                 <p className="font-semibold text-fg">
                   Setup with a scoped API key
                 </p>
@@ -937,6 +956,52 @@ export function DeveloperConsole({
         value={activeTab}
         onChange={setActiveTab}
         ariaLabel="Developer Platform Sections"
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingRevokeKeyId)}
+        onClose={() => {
+          if (!confirmBusy) setPendingRevokeKeyId(null);
+        }}
+        eyebrow="Revoke API key"
+        title="Revoke this API key?"
+        description="Any scripts, CLI runners, or extensions using this key will lose access immediately. This cannot be undone."
+        confirmLabel="Revoke API key"
+        loading={confirmBusy}
+        loadingLabel="Revoking..."
+        onConfirm={async () => {
+          if (!pendingRevokeKeyId) return;
+          setConfirmBusy(true);
+          try {
+            await handleRevokeKey(pendingRevokeKeyId);
+            setPendingRevokeKeyId(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteWebhookId)}
+        onClose={() => {
+          if (!confirmBusy) setPendingDeleteWebhookId(null);
+        }}
+        eyebrow="Delete webhook"
+        title="Delete this webhook endpoint?"
+        description="Gateward will stop sending signed event notifications to this URL immediately."
+        confirmLabel="Delete webhook"
+        loading={confirmBusy}
+        loadingLabel="Deleting..."
+        onConfirm={async () => {
+          if (!pendingDeleteWebhookId) return;
+          setConfirmBusy(true);
+          try {
+            await handleDeleteWebhook(pendingDeleteWebhookId);
+            setPendingDeleteWebhookId(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
       />
     </div>
   );

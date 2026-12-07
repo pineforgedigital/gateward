@@ -76,7 +76,7 @@ export function OnboardingChecklist({
   }
 
   return (
-    <Card className="border-accent/25 bg-surface">
+    <Card className="gw-animate-panel border-accent/25 bg-surface">
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold text-accent">
@@ -102,8 +102,8 @@ export function OnboardingChecklist({
       <CardContent className="mt-4 space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <div
-            className={`flex flex-col justify-between rounded-xl border bg-canvas p-4 ${
-              nextStepKey === "kit" ? "border-accent/50" : "border-border"
+            className={`flex flex-col justify-between rounded-lg border bg-warm-canvas p-4 ${
+              nextStepKey === "kit" ? "border-accent/50" : "border-warm-border"
             }`}
           >
             <div>
@@ -148,8 +148,8 @@ export function OnboardingChecklist({
           </div>
 
           <div
-            className={`flex flex-col justify-between rounded-xl border bg-canvas p-4 ${
-              nextStepKey === "passkey" ? "border-accent/50" : "border-border"
+            className={`flex flex-col justify-between rounded-lg border bg-warm-canvas p-4 ${
+              nextStepKey === "passkey" ? "border-accent/50" : "border-warm-border"
             }`}
           >
             <div>
@@ -184,8 +184,8 @@ export function OnboardingChecklist({
           </div>
 
           <div
-            className={`flex flex-col justify-between rounded-xl border bg-canvas p-4 ${
-              nextStepKey === "transfer" ? "border-accent/50" : "border-border"
+            className={`flex flex-col justify-between rounded-lg border bg-warm-canvas p-4 ${
+              nextStepKey === "transfer" ? "border-accent/50" : "border-warm-border"
             }`}
           >
             <div>
@@ -222,28 +222,28 @@ export function OnboardingChecklist({
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-surface-subtle p-3.5">
+        <div className="rounded-xl border border-warm-border bg-warm-canvas p-3.5">
           <p className="text-xs font-semibold text-fg">
             Or start in 10 seconds with another workflow
           </p>
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
             <Link
               href="/app/dropboxes?tab=templates"
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong hover:bg-canvas"
+              className="rounded-lg border border-warm-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong"
             >
               <span className="block font-semibold text-fg">
                 Collect client documents
               </span>
               <span className="mt-0.5 block text-muted">
-                Launch a checklist dropbox from a starter pack
+                Create a File Request checklist from a template
               </span>
             </Link>
             <Link
               href="/app/rooms"
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong hover:bg-canvas"
+              className="rounded-lg border border-warm-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong"
             >
               <span className="block font-semibold text-fg">
-                Start an Exchange Room
+                Open a Client Room
               </span>
               <span className="mt-0.5 block text-muted">
                 Two-way encrypted space for back-and-forth handoffs
@@ -251,13 +251,13 @@ export function OnboardingChecklist({
             </Link>
             <Link
               href="/app/matters"
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong hover:bg-canvas"
+              className="rounded-lg border border-warm-border bg-surface px-3 py-2 text-xs transition-colors hover:border-border-strong"
             >
               <span className="block font-semibold text-fg">
-                Organize Client Matters
+                Organize Client Folders
               </span>
               <span className="mt-0.5 block text-muted">
-                Group transfers, dropboxes, and rooms under one shred lifecycle
+                Group links, File Requests, and Client Rooms under one folder
               </span>
             </Link>
           </div>

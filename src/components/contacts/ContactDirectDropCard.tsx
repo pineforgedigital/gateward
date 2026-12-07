@@ -346,7 +346,7 @@ export function ContactDirectDropCard({
           )}
 
           {keysUnlocked && decryptedBundle && (
-            <div className="space-y-3 rounded-md border border-accent/40 bg-canvas p-4">
+            <div className="space-y-3 rounded-lg border border-accent/40 bg-warm-canvas p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-xs text-accent">
@@ -384,7 +384,7 @@ export function ContactDirectDropCard({
                 </div>
               </div>
 
-              <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+              <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
                 {decryptedBundle.files.map((entry, idx) => {
                   const previewInfo = classifyPreviewableFile(
                     entry.name,
@@ -446,7 +446,7 @@ export function ContactDirectDropCard({
           />
 
           {keysUnlocked && revealedSecret && (
-            <div className="space-y-3 rounded-md border border-accent/40 bg-canvas p-4">
+            <div className="space-y-3 rounded-lg border border-accent/40 bg-warm-canvas p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs text-accent">
                   Decrypted Secret from{" "}
@@ -490,7 +490,7 @@ export function ContactDirectDropCard({
                   </Button>
                 </div>
               </div>
-              <pre className="overflow-x-auto rounded-md border border-border bg-surface p-3 font-mono text-xs whitespace-pre-wrap break-all text-fg">
+              <pre className="overflow-x-auto rounded-lg border border-border bg-surface p-3 font-mono text-xs whitespace-pre-wrap break-all text-fg">
                 {showRevealedText
                   ? revealedSecret.text
                   : "••••••••••••••••••••••••••••••••"}

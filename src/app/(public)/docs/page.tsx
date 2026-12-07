@@ -209,7 +209,7 @@ export default async function DocsPage() {
       >
         <div className="scroll-mt-24 space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-canvas p-5">
+            <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
               <h3 className="font-display text-base font-semibold text-fg">
                 Outgoing HTTP headers
               </h3>
@@ -250,7 +250,7 @@ export default async function DocsPage() {
               </ul>
             </div>
 
-            <div className="rounded-2xl border border-border bg-canvas p-5">
+            <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
               <h3 className="font-display text-base font-semibold text-fg">
                 Subscribed event types ({WEBHOOK_EVENTS.length})
               </h3>
@@ -258,7 +258,7 @@ export default async function DocsPage() {
                 {WEBHOOK_EVENTS.map((ev) => (
                   <span
                     key={ev}
-                    className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[11px] text-fg-secondary"
+                    className="rounded-lg border border-warm-border bg-surface px-2 py-1 font-mono text-[11px] text-fg-secondary"
                   >
                     {ev}
                   </span>
@@ -312,7 +312,7 @@ export default async function DocsPage() {
         description="Encrypt secret text, right-click page selections, or up to 50 files locally in Chrome, Edge, or Firefox via native Web Crypto without third-party dependencies."
       >
         <div className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-border bg-canvas p-5">
+          <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
               Protocol parity &amp; storage hygiene
             </h3>
@@ -340,7 +340,7 @@ export default async function DocsPage() {
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-border bg-canvas p-5">
+          <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
               Load unpacked &amp; verify
             </h3>
@@ -365,7 +365,7 @@ export default async function DocsPage() {
         description="Organization owners and admins can configure a dedicated S3-compatible bucket in Team settings. Access credentials are encrypted at rest with AES-256-GCM before storage."
       >
         <div className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-border bg-canvas p-5">
+          <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
               Required configuration fields
             </h3>
@@ -399,7 +399,7 @@ export default async function DocsPage() {
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-border bg-canvas p-5">
+          <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
               Live connectivity &amp; purge test
             </h3>

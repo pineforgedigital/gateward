@@ -64,7 +64,7 @@ export default async function PublicStatusPage() {
   const snapshot = await loadPublicStatusSnapshot();
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-8 px-4 py-12 sm:px-6">
+    <div className="gw-animate-in mx-auto w-full max-w-4xl space-y-8 px-4 py-12 sm:px-6">
       <SectionHeader
         eyebrow="System status"
         title="Gateward service status"
@@ -82,7 +82,7 @@ export default async function PublicStatusPage() {
               >
                 {stateBadgeLabel(snapshot.overallState)}
               </Badge>
-              <h2 className="text-lg font-semibold text-fg">
+              <h2 className="font-display text-lg font-semibold text-fg">
                 {snapshot.overallLabel}
               </h2>
             </div>
@@ -129,17 +129,17 @@ export default async function PublicStatusPage() {
       <section aria-labelledby="components-heading" className="space-y-4">
         <h2
           id="components-heading"
-          className="text-base font-semibold text-fg"
+          className="font-display text-base font-semibold text-fg"
         >
           Core components
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-2">
           {snapshot.components.map((component) => (
-            <Card key={component.id} padding="md" className="space-y-2.5">
+            <Card key={component.id} padding="md" className="gw-card-lift space-y-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-fg">
+                  <h3 className="font-display text-sm font-semibold text-fg">
                     {component.name}
                   </h3>
                   <p className="text-xs text-muted">{component.description}</p>
@@ -152,7 +152,7 @@ export default async function PublicStatusPage() {
                   {stateBadgeLabel(component.state)}
                 </Badge>
               </div>
-              <p className="border-t border-border pt-2.5 text-xs leading-relaxed text-fg-secondary">
+              <p className="border-t border-warm-border/80 pt-2.5 text-xs leading-relaxed text-fg-secondary">
                 {component.summary}
               </p>
             </Card>
@@ -160,7 +160,7 @@ export default async function PublicStatusPage() {
         </div>
       </section>
 
-      <Card variant="subtle" padding="md">
+      <Card variant="subtle" padding="md" className="border-warm-border bg-warm-canvas">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-fg-secondary">
           <p>
             Gateward never stores plaintext files, secrets, or decryption keys

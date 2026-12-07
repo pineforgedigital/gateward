@@ -240,7 +240,7 @@ export function AuditChainVerifierTab() {
           </AlertBanner>
 
           {entries.length > 0 && (
-            <div className="divide-y divide-border rounded-md border border-border bg-surface-subtle">
+            <div className="divide-y divide-border rounded-lg border border-warm-border bg-warm-canvas">
               {entries.map((ev) => {
                 const isBroken = auditResult.brokenAtSeq === ev.seq;
                 return (

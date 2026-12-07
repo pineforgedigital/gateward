@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { CreateOrgCard } from "@/components/team/CreateOrgCard";
 import { OrgDomainsPanel } from "@/components/team/OrgDomainsPanel";
 import { OrgMembersTab } from "@/components/team/OrgMembersTab";
@@ -20,6 +21,7 @@ import {
   CardTitle,
   EmptyState,
   Modal,
+  PlusIcon,
   ProgressBar,
   SectionHeader,
   Tabs,
@@ -45,6 +47,9 @@ export function TeamConsole({
   currentUserId,
 }: TeamConsoleProps) {
   const team = useTeamWorkspace(initialOrganizations, initialPendingInvites);
+  const [showCreateOrg, setShowCreateOrg] = useState(
+    () => initialOrganizations.length === 0,
+  );
 
   return (
     <div className="space-y-8">
@@ -53,6 +58,19 @@ export function TeamConsole({
         eyebrow="Organizations & Access"
         title="Teams & Key Rosters"
         description="Create teams with role-based access control and branded Team File Requests. External uploaders lock each submission independently to every active member right inside the browser."
+        actions={
+          <Button
+            type="button"
+            variant={showCreateOrg ? "secondary" : "primary"}
+            size="sm"
+            onClick={() => setShowCreateOrg((prev) => !prev)}
+            leftIcon={
+              showCreateOrg ? undefined : <PlusIcon className="h-3.5 w-3.5" />
+            }
+          >
+            {showCreateOrg ? "Hide form" : "New Organization"}
+          </Button>
+        }
       />
 
       {team.errorMessage && (
@@ -81,15 +99,19 @@ export function TeamConsole({
         }
       />
 
-      <CreateOrgCard
-        planTier={planTier}
-        orgNameInput={team.orgNameInput}
-        onOrgNameChange={team.setOrgNameInput}
-        orgSlugInput={team.orgSlugInput}
-        onOrgSlugChange={team.setOrgSlugInput}
-        isCreatingOrg={team.isCreatingOrg}
-        onSubmit={(e) => void team.handleCreateOrg(e)}
-      />
+      {showCreateOrg && (
+        <div className="gw-animate-panel">
+          <CreateOrgCard
+            planTier={planTier}
+            orgNameInput={team.orgNameInput}
+            onOrgNameChange={team.setOrgNameInput}
+            orgSlugInput={team.orgSlugInput}
+            onOrgSlugChange={team.setOrgSlugInput}
+            isCreatingOrg={team.isCreatingOrg}
+            onSubmit={(e) => void team.handleCreateOrg(e)}
+          />
+        </div>
+      )}
 
       <section className="space-y-6">
         {team.organizations.length === 0 ? (

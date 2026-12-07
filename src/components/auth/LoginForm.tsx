@@ -289,7 +289,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             />
 
             {statusLabel && (
-              <div className="rounded-md border border-border bg-surface-subtle p-3">
+              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
                 <ProgressBar
                   label={statusLabel}
                   detail="Two-factor check"
@@ -389,7 +389,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
           />
 
           {statusLabel && (
-            <div className="rounded-md border border-border bg-surface-subtle p-3">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
               <ProgressBar
                 label={statusLabel}
                 detail="In-browser verification"

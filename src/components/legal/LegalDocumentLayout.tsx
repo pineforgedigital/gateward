@@ -43,9 +43,9 @@ export function LegalDocumentLayout({
       <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
         <LegalSidebarNav sections={sections} />
 
-        <Card padding="lg" className="sm:p-10 print:border-0 print:shadow-none">
+        <Card padding="lg" className="gw-animate-in sm:p-10 print:border-0 print:shadow-none">
           <article className="space-y-8">
-            <header className="space-y-3 border-b border-border pb-6">
+            <header className="space-y-3 border-b border-warm-border/80 pb-6">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="accent" size="sm">
                   {badgeLabel}
@@ -101,7 +101,7 @@ export function LegalDocumentLayout({
               {children}
             </div>
 
-            <footer className="border-t border-border pt-6 text-xs text-muted print:hidden">
+            <footer className="border-t border-warm-border/80 pt-6 text-xs text-muted print:hidden">
               <p className="font-medium text-fg">Other Gateward legal policies</p>
               <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-2">
                 {otherDocs.map((doc) => (

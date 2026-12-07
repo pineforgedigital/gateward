@@ -48,7 +48,7 @@ export default async function DashboardPage() {
     return null;
   }
 
-  const [result, countsRes, effectivePolicy] = await Promise.all([
+  const [result, countsRes, onboardingRes, effectivePolicy] = await Promise.all([
     query<TransferRow>(
       `SELECT
          t.id,
@@ -120,6 +120,20 @@ export default async function DashboardPage() {
          (SELECT COUNT(*)::int FROM dropboxes d WHERE d.owner_id = $1) AS dropbox_count,
          (SELECT COUNT(*)::int FROM exchange_rooms r WHERE r.creator_user_id = $1) AS room_count,
          (SELECT COUNT(*)::int FROM matters m WHERE m.creator_user_id = $1) AS matter_count`,
+      [session.user.id],
+    ),
+    query<{
+      emergency_kit_saved_at: Date | null;
+      onboarding_dismissed_at: Date | null;
+      passkey_count: number;
+    }>(
+      `SELECT
+         u.emergency_kit_saved_at,
+         u.onboarding_dismissed_at,
+         (SELECT COUNT(*)::int FROM passkeys p WHERE p.user_id = $1) AS passkey_count
+       FROM users u
+       WHERE u.id = $1
+       LIMIT 1`,
       [session.user.id],
     ),
     loadEffectiveTransferPolicyForUser(session.user.id),
@@ -203,6 +217,7 @@ export default async function DashboardPage() {
   });
 
   const countsRow = countsRes.rows[0];
+  const onboardingRow = onboardingRes.rows[0];
   const totalWorkspaceItems =
     (countsRow?.transfer_count ?? 0) +
     (countsRow?.dropbox_count ?? 0) +
@@ -218,6 +233,12 @@ export default async function DashboardPage() {
         dropboxes: countsRow?.dropbox_count ?? 0,
         rooms: countsRow?.room_count ?? 0,
         folders: countsRow?.matter_count ?? 0,
+      }}
+      onboardingStatus={{
+        emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
+        passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,
+        firstTransferSent: (countsRow?.transfer_count ?? 0) > 0,
+        dismissed: Boolean(onboardingRow?.onboarding_dismissed_at),
       }}
     />
   );

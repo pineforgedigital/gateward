@@ -154,6 +154,9 @@ export function RoomsConsole({
   const [decryptedMattersById, setDecryptedMattersById] = useState<
     Record<string, import("@/lib/crypto").MatterMetadataPayload>
   >({});
+  const [decryptedRoomsById, setDecryptedRoomsById] = useState<
+    Record<string, { title: string; description?: string }>
+  >({});
   const [pinInput, setPinInput] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
@@ -205,6 +208,58 @@ export function RoomsConsole({
   }, [isUnlocked, initialMatters, userId, getKek, getPrivateKey]);
 
   const effectiveDecryptedMatters = isUnlocked ? decryptedMattersById : {};
+
+  useEffect(() => {
+    if (!isUnlocked || rooms.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const next: Record<string, { title: string; description?: string }> = {};
+      for (const room of rooms) {
+        if (cancelled) return;
+        if (!room.encrypted_room_meta || !room.key_envelope) continue;
+        const privKey =
+          getPrivateKey(room.key_envelope.recipient_key_version) ??
+          getPrivateKey();
+        if (!privKey) continue;
+        let unwrapped:
+          | Awaited<ReturnType<typeof unwrapRoomKeyForMember>>
+          | undefined;
+        try {
+          unwrapped = await unwrapRoomKeyForMember(
+            decodeBase64Url(room.key_envelope.wrapped_room_key),
+            decodeBase64Url(room.key_envelope.ephemeral_public_key),
+            privKey,
+            room.id,
+            userId,
+          );
+          const meta = await decryptRoomMetadata(
+            decodeBase64Url(room.encrypted_room_meta),
+            unwrapped.roomKey,
+            room.id,
+            unwrapped.pinKey,
+          );
+          next[room.id] = {
+            title: meta.title,
+            description: meta.description,
+          };
+        } catch {
+          // Skip rooms whose envelope cannot be unwrapped with current key set
+        } finally {
+          unwrapped?.roomKey.fill(0);
+          unwrapped?.pinKey?.fill(0);
+        }
+      }
+      if (!cancelled) {
+        setDecryptedRoomsById(next);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      setDecryptedRoomsById({});
+    };
+  }, [isUnlocked, rooms, userId, getPrivateKey]);
+
+  const effectiveDecryptedRooms = isUnlocked ? decryptedRoomsById : {};
   const activePolicy =
     (selectedOrgId
       ? policiesSummary?.byOrgId[selectedOrgId]
@@ -1044,6 +1099,9 @@ export function RoomsConsole({
 
       <RoomsListPanel
         rooms={rooms}
+        decryptedRoomsById={effectiveDecryptedRooms}
+        isUnlocked={isUnlocked}
+        onOpenUnlockModal={openUnlockModal}
         isRoomBusy={isRoomBusy}
         onOpenRoom={(room) => void handleOpenRoom(room)}
         onBurnRoom={(id) => setPendingBurnRoomId(id)}

@@ -116,7 +116,7 @@ export function ReportAbuseModal({ target }: ReportAbuseModalProps) {
             <AlertBanner variant="success" title={t.abuse.successTitle}>
               <p>{t.abuse.successBody}</p>
             </AlertBanner>
-            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-xs">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5 text-xs">
               <p className="font-medium text-muted">{t.abuse.referenceLabel}</p>
               <p className="mt-1 font-mono text-fg break-all">{referenceId}</p>
             </div>

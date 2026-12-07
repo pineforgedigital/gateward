@@ -73,7 +73,7 @@ export function OrgMembersTab({
       {canManage && (
         <form
           onSubmit={onInviteMember}
-          className="grid gap-3 rounded-md border border-border bg-canvas p-4 sm:grid-cols-4"
+          className="grid gap-3 rounded-lg border border-warm-border bg-warm-canvas p-4 sm:grid-cols-4"
         >
           <Input
             id={`invite-email-${org.id}`}
@@ -119,7 +119,7 @@ export function OrgMembersTab({
         <h3 className="text-xs font-semibold text-muted">
           Member roster ({org.members.length})
         </h3>
-        <div className="mt-2 divide-y divide-border rounded-md border border-border bg-canvas">
+        <div className="mt-2 divide-y divide-border rounded-lg border border-warm-border bg-warm-canvas">
           {org.members.map((member) => {
             const isSoleOwner =
               member.role === "owner" &&
@@ -217,7 +217,7 @@ export function OrgMembersTab({
       {canManage && (
         <form
           onSubmit={onSaveBranding}
-          className="space-y-4 rounded-md border border-border bg-canvas p-4"
+          className="space-y-4 rounded-lg border border-warm-border bg-warm-canvas p-4"
         >
           <h3 className="text-xs font-semibold text-muted">
             Team portal branding (shown on team /u/[id] pages)
