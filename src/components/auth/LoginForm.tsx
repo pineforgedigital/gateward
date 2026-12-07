@@ -57,7 +57,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
 
   async function handlePasskeyLogin() {
     setErrorMessage(null);
-    setStatusLabel("Requesting WebAuthn Passkey challenge...");
+    setStatusLabel("Starting Passkey sign-in...");
 
     try {
       const optionsRes = await fetch("/api/auth/passkeys/login/options", {
@@ -114,7 +114,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
   async function handlePasswordLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMessage(null);
-    setStatusLabel("Fetching account key-derivation salt...");
+    setStatusLabel("Preparing secure sign-in...");
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
@@ -132,7 +132,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       }
 
       const { kdf_salt } = (await saltRes.json()) as { kdf_salt: string };
-      setStatusLabel("Deriving split PBKDF2 verifier locally...");
+      setStatusLabel("Verifying credentials locally in your browser...");
       const { authVerifier, kek } = await deriveSplitPasswordKeys(
         password,
         decodeBase64Url(kdf_salt),
@@ -173,7 +173,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
         throw new Error("Incomplete sign-in response.");
       }
 
-      setStatusLabel("Verifying local identity key unwrap...");
+      setStatusLabel("Unlocking your encrypted workspace...");
       // Verify local key unwrap succeeds with KEK, then immediately wipe PKCS#8 bytes from RAM.
       const unwrapped = await unwrapPrivateKeyWithKek(
         decodeBase64Url(loginData.encrypted_private_key),
@@ -222,7 +222,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       }
 
       if (verifyData?.encrypted_private_key && pendingMfaKekRef.current) {
-        setStatusLabel("Verifying local identity key unwrap...");
+        setStatusLabel("Unlocking your encrypted workspace...");
         const unwrapped = await unwrapPrivateKeyWithKek(
           decodeBase64Url(verifyData.encrypted_private_key),
           pendingMfaKekRef.current,
@@ -259,8 +259,8 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
         </div>
         <CardTitle>Sign in to Gateward</CardTitle>
         <CardDescription>
-          Your password never leaves your browser. Only a derived authentication
-          verifier or WebAuthn Passkey assertion reaches the server.
+          Your password stays inside your browser — only a privacy-preserving
+          proof reaches Gateward.
         </CardDescription>
       </CardHeader>
 
@@ -336,17 +336,17 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
         <div className="space-y-2">
           <Button
             type="button"
-            variant="primary"
+            variant="secondary"
             size="lg"
             fullWidth
             disabled={isWorking}
             onClick={handlePasskeyLogin}
-            leftIcon={<FingerprintIcon className="h-4 w-4" />}
+            leftIcon={<FingerprintIcon className="h-4 w-4 text-accent" />}
           >
             Sign in with Passkey
           </Button>
-          <p className="text-center font-mono text-[11px] text-muted">
-            Supports Touch ID, Face ID, Windows Hello &amp; FIDO2 hardware keys
+          <p className="text-center text-[11px] text-muted">
+            Supports Touch ID, Face ID, Windows Hello &amp; security keys
           </p>
         </div>
 
@@ -392,7 +392,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             <div className="rounded-md border border-border bg-surface-subtle p-3">
               <ProgressBar
                 label={statusLabel}
-                detail="Local Web Crypto"
+                detail="In-browser verification"
                 indeterminate
               />
             </div>
@@ -404,7 +404,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="primary"
             size="lg"
             fullWidth
             loading={isWorking}
@@ -419,9 +419,9 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       </CardContent>
 
       <CardFooter className="mt-6">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
-          <ShieldIcon className="h-3.5 w-3.5 text-accent" />
-          <span>Zero-knowledge session boundary</span>
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+          <ShieldIcon className="h-3.5 w-3.5 text-sage" />
+          <span>Protected end-to-end inside your browser</span>
         </span>
         <Link
           href="/signup"

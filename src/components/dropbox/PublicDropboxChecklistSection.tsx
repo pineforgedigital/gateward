@@ -17,8 +17,6 @@ interface PublicDropboxChecklistSectionProps {
   acceptsNewSubmissions: boolean;
   isUploading: boolean;
   onSelectSlot: (slotId: string) => void;
-  onTakePhotoForSlot: (slotId: string) => void;
-  onOpenQrForSlot: (slotKey: string, slotLabel: string) => void;
 }
 
 export function PublicDropboxChecklistSection({
@@ -30,8 +28,6 @@ export function PublicDropboxChecklistSection({
   acceptsNewSubmissions,
   isUploading,
   onSelectSlot,
-  onTakePhotoForSlot,
-  onOpenQrForSlot,
 }: PublicDropboxChecklistSectionProps) {
   const { t } = useRecipientLocale();
   const d = t.dropbox;
@@ -50,7 +46,7 @@ export function PublicDropboxChecklistSection({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
+    <div className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-fg">
@@ -150,28 +146,6 @@ export function PublicDropboxChecklistSection({
                           ? d.uploadReplacement
                           : d.selectSlot}
                   </Button>
-                  {canSelect && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={isUploading}
-                        onClick={() => onTakePhotoForSlot(slot.id)}
-                      >
-                        {d.takePhoto}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={isUploading}
-                        onClick={() => onOpenQrForSlot(slot.slotKey, slot.label)}
-                      >
-                        {d.phoneQr}
-                      </Button>
-                    </>
-                  )}
                 </div>
               </div>
             </div>

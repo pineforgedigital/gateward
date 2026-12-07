@@ -150,7 +150,7 @@ export function RecipientLanguageSwitcher() {
         aria-label={t.shell.languageLabel}
         value={locale}
         onChange={(e) => setLocale(e.target.value as RecipientLocale)}
-        className="h-7 cursor-pointer rounded-lg border border-border bg-surface px-2 text-xs font-medium text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="h-9 cursor-pointer rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {RECIPIENT_LOCALES.map((code) => (
           <option key={code} value={code}>

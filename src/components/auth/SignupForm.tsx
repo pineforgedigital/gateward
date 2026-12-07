@@ -48,7 +48,15 @@ interface PreparedAccountPayload {
 
 type SignupStep = 1 | 2 | 3;
 
-export function SignupForm() {
+export interface SignupFormProps {
+  readonly selectedPlan?: "pro" | "team" | null;
+  readonly selectedInterval?: "monthly" | "yearly" | null;
+}
+
+export function SignupForm({
+  selectedPlan = null,
+  selectedInterval = null,
+}: SignupFormProps = {}) {
   const router = useRouter();
 
   // Step 1: Name & Email
@@ -121,8 +129,8 @@ export function SignupForm() {
     setOtpStatusNote(null);
 
     setProgressStage({
-      label: "Solving anti-abuse Proof-of-Work challenge...",
-      detail: "Step 1 of 2 · Web Worker",
+      label: "Checking browser security...",
+      detail: "Step 1 of 2 · Local check",
       value: 40,
     });
 
@@ -284,8 +292,8 @@ export function SignupForm() {
     }
 
     setProgressStage({
-      label: "Generating X25519 identity keypair & 256-bit Recovery Key...",
-      detail: "Step 1 of 3 · Browser Web Crypto",
+      label: "Creating your private encryption & recovery keys...",
+      detail: "Step 1 of 3 · In your browser",
       value: 30,
     });
 
@@ -297,8 +305,8 @@ export function SignupForm() {
       ]);
 
       setProgressStage({
-        label: "Deriving split PBKDF2 authentication & KEK keys locally...",
-        detail: "Step 2 of 3 · Browser Web Crypto",
+        label: "Securing your password locally...",
+        detail: "Step 2 of 3 · Never sent to server",
         value: 65,
       });
 
@@ -308,8 +316,8 @@ export function SignupForm() {
       );
 
       setProgressStage({
-        label: "Wrapping private identity key with AES-256-GCM...",
-        detail: "Step 3 of 3 · Zero plaintext sent",
+        label: "Sealing your private key backup...",
+        detail: "Step 3 of 3 · Almost ready",
         value: 92,
       });
 
@@ -396,8 +404,8 @@ export function SignupForm() {
     }
 
     setProgressStage({
-      label: "Solving anti-abuse Proof-of-Work challenge off main thread...",
-      detail: "Step 1 of 2 · Web Worker",
+      label: "Running quick browser verification...",
+      detail: "Step 1 of 2 · Local check",
       value: 45,
     });
 
@@ -405,7 +413,7 @@ export function SignupForm() {
       const powHeaders = await buildPowHeaders("auth_signup");
 
       setProgressStage({
-        label: "Provisioning zero-knowledge account & wrapped vault slot...",
+        label: "Finishing account setup...",
         detail: "Step 2 of 2",
         value: 85,
       });
@@ -457,14 +465,16 @@ export function SignupForm() {
     }
   }
 
+  const displayStep = step === 3 && prepared ? 4 : step;
+
   return (
     <Card padding="lg">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <Badge
-            variant={step === 1 ? "accent" : "success"}
+            variant={displayStep === 1 ? "accent" : "success"}
             size="sm"
-            dot={step === 1}
+            dot={displayStep === 1}
           >
             1. Name &amp; email
           </Badge>
@@ -472,9 +482,15 @@ export function SignupForm() {
             /
           </span>
           <Badge
-            variant={step === 2 ? "accent" : step > 2 ? "success" : "neutral"}
+            variant={
+              displayStep === 2
+                ? "accent"
+                : displayStep > 2
+                  ? "success"
+                  : "neutral"
+            }
             size="sm"
-            dot={step === 2}
+            dot={displayStep === 2}
           >
             2. Verify email
           </Badge>
@@ -483,16 +499,30 @@ export function SignupForm() {
           </span>
           <Badge
             variant={
-              step === 3 ? (prepared ? "warning" : "accent") : "neutral"
+              displayStep === 3
+                ? "accent"
+                : displayStep > 3
+                  ? "success"
+                  : "neutral"
             }
             size="sm"
-            dot={step === 3}
+            dot={displayStep === 3}
           >
-            3. Password &amp; vault
+            3. Password
+          </Badge>
+          <span aria-hidden="true" className="text-muted">
+            /
+          </span>
+          <Badge
+            variant={displayStep === 4 ? "warning" : "neutral"}
+            size="sm"
+            dot={displayStep === 4}
+          >
+            4. Recovery key
           </Badge>
         </div>
         <span className="text-xs font-medium text-muted">
-          Step {step} of 3
+          Step {displayStep} of 4
         </span>
       </div>
 
@@ -510,6 +540,19 @@ export function SignupForm() {
           </CardHeader>
 
           <CardContent className="space-y-4">
+            {selectedPlan && (
+              <AlertBanner variant="info" title="Selected plan">
+                Starting with{" "}
+                <strong className="font-semibold text-fg">
+                  {selectedPlan === "pro" ? "Pro" : "Team"}
+                </strong>
+                {selectedInterval
+                  ? ` (${selectedInterval === "yearly" ? "Yearly billing" : "Monthly billing"})`
+                  : ""}{" "}
+                — you can complete billing in Settings right after creating your
+                account.
+              </AlertBanner>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 id="signup-first-name"

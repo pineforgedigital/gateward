@@ -15,24 +15,6 @@ interface RoomInfoRow {
   id: string;
   organization_id: string | null;
   status: string;
-  pin_required: boolean;
-  pin_salt: Buffer | null;
-  max_items: number;
-  max_total_bytes: string;
-  used_bytes: string;
-  expires_at: Date;
-  user_org_name: string | null;
-  user_brand_logo_url: string | null;
-  user_brand_accent_hex: string | null;
-  team_org_name: string | null;
-  team_brand_logo_url: string | null;
-  team_brand_accent_hex: string | null;
-}
-
-interface RoomInfoRow {
-  id: string;
-  organization_id: string | null;
-  status: string;
   guest_uploads_paused: boolean;
   pin_required: boolean;
   pin_salt: Buffer | null;

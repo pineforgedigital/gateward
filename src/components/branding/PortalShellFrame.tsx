@@ -53,13 +53,13 @@ function PortalShellInner({
           rightSlot={<RecipientLanguageSwitcher />}
         />
 
-        <div className="mx-auto mt-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs text-fg-secondary shadow-2xs">
-          <span className="inline-flex items-center gap-2">
-            <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+        <div className="mx-auto mt-2.5 flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px] text-fg-secondary">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-sage" />
             <span>{t.shell.trustBanner}</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-            <LockIcon className="h-3 w-3 text-accent" />
+          <span className="inline-flex items-center gap-1 font-medium text-fg">
+            <LockIcon className="h-3 w-3 text-sage" />
             <span>{t.shell.privatePortal}</span>
           </span>
         </div>
@@ -67,13 +67,13 @@ function PortalShellInner({
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto my-6 w-full max-w-3xl focus:outline-none sm:my-10"
+          className="gw-animate-in mx-auto my-5 w-full max-w-3xl focus:outline-none sm:my-8"
         >
           {children}
         </main>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-3xl flex-col gap-3 border-t border-border/80 pt-6 text-xs text-muted">
+      <footer className="mx-auto flex w-full max-w-3xl flex-col gap-3 border-t border-warm-border/80 pt-6 text-xs text-muted">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>{t.shell.footerBrand}</span>
           <div className="flex flex-wrap items-center gap-3">
@@ -85,7 +85,7 @@ function PortalShellInner({
                 href={LEGAL_REPORT_ABUSE_MAILTO}
                 className="text-muted underline transition-colors hover:text-fg"
               >
-                Report Abuse
+                {t.shell.reportAbuse}
               </a>
             )}
           </div>
@@ -100,7 +100,8 @@ function PortalShellInner({
             rel="noopener noreferrer"
             className="hover:text-fg hover:underline"
           >
-            Terms of Service
+            {t.shell.legalTerms}
+            <span className="sr-only"> {t.shell.opensNewTab}</span>
           </a>
           <a
             href="/legal/privacy"
@@ -108,7 +109,8 @@ function PortalShellInner({
             rel="noopener noreferrer"
             className="hover:text-fg hover:underline"
           >
-            Privacy Policy
+            {t.shell.legalPrivacy}
+            <span className="sr-only"> {t.shell.opensNewTab}</span>
           </a>
           <a
             href="/legal/acceptable-use"
@@ -116,7 +118,8 @@ function PortalShellInner({
             rel="noopener noreferrer"
             className="hover:text-fg hover:underline"
           >
-            Acceptable Use Policy
+            {t.shell.legalAcceptableUse}
+            <span className="sr-only"> {t.shell.opensNewTab}</span>
           </a>
         </nav>
       </footer>

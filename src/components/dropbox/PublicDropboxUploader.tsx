@@ -167,7 +167,7 @@ export function PublicDropboxUploader({
               ) : null}
             </div>
 
-            <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+            <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
               {activeDropbox.title}
             </h1>
 
@@ -184,7 +184,12 @@ export function PublicDropboxUploader({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => uploader.openQrForSlot()}
+            onClick={() =>
+              uploader.openQrForSlot(
+                uploader.selectedSlot?.slotKey,
+                uploader.selectedSlot?.label,
+              )
+            }
           >
             {t.common.scanWithPhone}
           </Button>
@@ -204,17 +209,11 @@ export function PublicDropboxUploader({
               uploader.setAllowFormatMismatchOverride(false);
               uploader.setErrorMessage(null);
             }}
-            onTakePhotoForSlot={(slotId) => {
-              uploader.setSelectedSlotId(slotId);
-              uploader.setAllowFormatMismatchOverride(false);
-              uploader.setShowCaptureModal(true);
-            }}
-            onOpenQrForSlot={uploader.openQrForSlot}
           />
         )}
 
         {uploader.intakeFields.length > 0 && (
-          <div className="space-y-4 rounded-xl border border-border bg-surface-subtle p-4">
+          <div className="space-y-4 rounded-xl border border-warm-border bg-warm-canvas p-4">
             <p className="text-xs font-semibold text-fg-secondary">
               {d.intakeHeading}
             </p>

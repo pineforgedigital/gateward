@@ -57,7 +57,9 @@ function RevealedStatusHeader({
         <Badge variant="accent" size="sm" dot>
           {p.verifiedBadge}
         </Badge>
-        <h1 className="mt-3 text-xl font-semibold text-fg">{title}</h1>
+        <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg">
+          {title}
+        </h1>
         {subtitle && <p className="mt-1 text-xs text-muted">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">

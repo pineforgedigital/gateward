@@ -73,6 +73,11 @@ export interface RecipientMessages {
     readonly footerBrand: string;
     readonly footerRetention: string;
     readonly languageLabel: string;
+    readonly reportAbuse: string;
+    readonly legalTerms: string;
+    readonly legalPrivacy: string;
+    readonly legalAcceptableUse: string;
+    readonly opensNewTab: string;
     readonly badges: Record<PortalBadgeKey, string>;
   };
   readonly common: {
@@ -348,6 +353,17 @@ export interface RecipientMessages {
     readonly uploadsPausedBannerBody: string;
     readonly downloadAllAsZip: string;
     readonly zipBuildingLabel: string;
+    readonly refreshButton: string;
+    readonly refreshingLabel: string;
+    readonly sessionExpiredNotice: string;
+    readonly enterPinError: string;
+    readonly checkingPinProgress: string;
+    readonly openingRoomProgress: string;
+    readonly decryptingRoomProgress: string;
+    readonly initializingUploadProgress: string;
+    readonly uploadingFileProgress: string;
+    readonly dropzoneCaption: string;
+    readonly uploadFilesButton: string;
   };
   readonly abuse: {
     readonly triggerLabel: string;
@@ -417,6 +433,11 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       footerBrand: "Gateward — A Pineforge Digital product",
       footerRetention: "Protected end-to-end · Automatically deletes on schedule",
       languageLabel: "Portal language",
+      reportAbuse: "Report abuse",
+      legalTerms: "Terms of Service",
+      legalPrivacy: "Privacy Policy",
+      legalAcceptableUse: "Acceptable Use Policy",
+      opensNewTab: "(opens in a new tab)",
       badges: {
         delivery: "Private delivery",
         upload: "Private file upload",
@@ -750,6 +771,20 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "You can still read existing notes and download shared files, while new uploads and messages are paused by the host.",
       downloadAllAsZip: "Download all files as ZIP",
       zipBuildingLabel: "Building encrypted archive locally...",
+      refreshButton: "Refresh",
+      refreshingLabel: "Checking...",
+      sessionExpiredNotice:
+        "Your room session expired or the access PIN changed. Enter the current PIN to reconnect.",
+      enterPinError: "Enter the access PIN shared by the room host.",
+      checkingPinProgress: "Checking access PIN and opening private room...",
+      openingRoomProgress: "Opening private Client Room...",
+      decryptingRoomProgress: "Decrypting messages in your browser...",
+      initializingUploadProgress: "Preparing encrypted upload ({parts} parts)...",
+      uploadingFileProgress:
+        "Encrypting & uploading {filename} (part {completed} of {total})...",
+      dropzoneCaption:
+        "Drop files here or click to attach — encrypted inside your browser before upload.",
+      uploadFilesButton: "Upload {count} files",
     },
     abuse: {
       triggerLabel: "Report abuse",
@@ -830,6 +865,11 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       footerRetention:
         "Protegido de extremo a extremo · Se elimina automáticamente según lo programado",
       languageLabel: "Idioma del portal",
+      reportAbuse: "Reportar abuso",
+      legalTerms: "Términos de servicio",
+      legalPrivacy: "Política de privacidad",
+      legalAcceptableUse: "Uso aceptable",
+      opensNewTab: "(se abre en una pestaña nueva)",
       badges: {
         delivery: "Entrega privada",
         upload: "Carga privada de archivos",
@@ -1172,6 +1212,21 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "Aún puedes leer las notas existentes y descargar archivos compartidos, pero el anfitrión pausó los nuevos envíos.",
       downloadAllAsZip: "Descargar todos los archivos (.zip)",
       zipBuildingLabel: "Preparando archivo ZIP en tu navegador...",
+      refreshButton: "Actualizar",
+      refreshingLabel: "Comprobando...",
+      sessionExpiredNotice:
+        "Tu sesión de sala expiró o cambió el PIN de acceso. Ingresa el PIN actual para reconectar.",
+      enterPinError: "Ingresa el PIN de acceso compartido por el anfitrión.",
+      checkingPinProgress: "Verificando el PIN y abriendo la sala privada...",
+      openingRoomProgress: "Abriendo la sala privada...",
+      decryptingRoomProgress: "Descifrando mensajes en tu navegador...",
+      initializingUploadProgress:
+        "Preparando envío cifrado ({parts} partes)...",
+      uploadingFileProgress:
+        "Cifrando y subiendo {filename} (parte {completed} de {total})...",
+      dropzoneCaption:
+        "Arrastra archivos aquí o haz clic para adjuntar — cifrados en tu navegador antes de subir.",
+      uploadFilesButton: "Subir {count} archivos",
     },
     abuse: {
       triggerLabel: "Reportar abuso",
@@ -1252,6 +1307,11 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       footerRetention:
         "Protégé de bout en bout · Suppression automatique programmée",
       languageLabel: "Langue du portail",
+      reportAbuse: "Signaler un abus",
+      legalTerms: "Conditions d'utilisation",
+      legalPrivacy: "Politique de confidentialité",
+      legalAcceptableUse: "Utilisation acceptable",
+      opensNewTab: "(s'ouvre dans un nouvel onglet)",
       badges: {
         delivery: "Envoi privé",
         upload: "Dépôt de fichiers privé",
@@ -1595,6 +1655,21 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         "Vous pouvez toujours consulter les notes et télécharger les fichiers existants, mais l'hôte a mis les nouveaux envois en pause.",
       downloadAllAsZip: "Tout télécharger en ZIP",
       zipBuildingLabel: "Création de l'archive locale...",
+      refreshButton: "Actualiser",
+      refreshingLabel: "Vérification...",
+      sessionExpiredNotice:
+        "Votre session a expiré ou le code PIN a changé. Saisissez le code PIN actuel pour vous reconnecter.",
+      enterPinError: "Saisissez le code PIN partagé par l'hôte.",
+      checkingPinProgress: "Vérification du code PIN et ouverture...",
+      openingRoomProgress: "Ouverture de l'espace client privé...",
+      decryptingRoomProgress: "Déchiffrement des messages dans votre navigateur...",
+      initializingUploadProgress:
+        "Préparation de l'envoi chiffré ({parts} parties)...",
+      uploadingFileProgress:
+        "Chiffrement et envoi de {filename} (partie {completed} sur {total})...",
+      dropzoneCaption:
+        "Déposez des fichiers ici ou cliquez pour joindre — chiffrés dans votre navigateur avant l'envoi.",
+      uploadFilesButton: "Envoyer {count} fichiers",
     },
     abuse: {
       triggerLabel: "Signaler un abus",

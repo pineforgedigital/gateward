@@ -26,7 +26,7 @@ export function PortalShell({
   children,
 }: PortalShellProps) {
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-3 py-6 text-fg sm:px-6 sm:py-10">
+    <div className="flex min-h-screen flex-col justify-between bg-warm-canvas px-3 py-6 text-fg sm:px-6 sm:py-10">
       {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
       <PortalShellFrame
         branding={branding}

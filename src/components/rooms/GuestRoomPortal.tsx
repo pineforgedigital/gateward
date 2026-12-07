@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
+import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
 import { RequestNewLinkHelper } from "@/components/shared/RequestNewLinkHelper";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
@@ -54,6 +55,7 @@ interface GuestRoomPortalProps {
   readonly guestUploadsPaused?: boolean;
   readonly pinRequired: boolean;
   readonly pinSaltB64: string | null;
+  readonly maxTotalBytes?: number;
   readonly expiresAtIso: string;
 }
 
@@ -93,6 +95,7 @@ export function GuestRoomPortal({
   guestUploadsPaused: initialGuestUploadsPaused = false,
   pinRequired,
   pinSaltB64,
+  maxTotalBytes = 2 * 1024 * 1024 * 1024,
   expiresAtIso,
 }: GuestRoomPortalProps) {
   const { t } = useRecipientLocale();
@@ -112,8 +115,9 @@ export function GuestRoomPortal({
   );
   const [items, setItems] = useState<readonly GuestItemView[]>([]);
   const [noteInput, setNoteInput] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isBusy, setIsBusy] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [progress, setProgress] = useState<TransferProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [gone, setGone] = useState(!available);
@@ -149,14 +153,59 @@ export function GuestRoomPortal({
     };
   }, []);
 
+  const decryptServerItems = useCallback(
+    async (
+      rawItems: readonly RawServerItem[],
+      keyBytes: Uint8Array<ArrayBuffer>,
+      contentPinKey: Uint8Array<ArrayBuffer> | undefined,
+    ): Promise<GuestItemView[]> => {
+      const decItems: GuestItemView[] = [];
+      for (const item of rawItems) {
+        const subkeys = await deriveRoomItemKeys(
+          keyBytes,
+          roomId,
+          item.id,
+          contentPinKey,
+        );
+        const itemMeta = await decryptRoomItemMetadata(
+          decodeBase64Url(item.encrypted_metadata),
+          subkeys.itemMetaKey,
+          roomId,
+          item.id,
+        );
+        let noteText: string | undefined;
+        if (item.kind === "note" && item.encrypted_note) {
+          noteText = await decryptRoomNote(
+            decodeBase64Url(item.encrypted_note),
+            subkeys.itemPayloadKey,
+            roomId,
+            item.id,
+          );
+        }
+        decItems.push({
+          id: item.id,
+          seq: item.seq,
+          authorRole: item.author_role,
+          kind: item.kind,
+          noteText,
+          filename:
+            "filename" in itemMeta && itemMeta.filename
+              ? itemMeta.filename
+              : undefined,
+          originalSizeBytes: itemMeta.originalSizeBytes,
+        });
+      }
+      return decItems;
+    },
+    [roomId],
+  );
+
   const unlockRoom = useCallback(
     async (keyBytes: Uint8Array<ArrayBuffer>, pinValue?: string) => {
       setIsBusy(true);
       setErrorMsg(null);
       setProgress({
-        label: pinRequired
-          ? "Checking access PIN and preparing private room..."
-          : "Preparing private Client Room...",
+        label: pinRequired ? r.checkingPinProgress : r.openingRoomProgress,
         indeterminate: true,
       });
 
@@ -167,7 +216,7 @@ export function GuestRoomPortal({
         let accessVerifier: Uint8Array<ArrayBuffer> | undefined;
         if (pinRequired) {
           if (!pinSaltB64 || !pinValue?.trim()) {
-            throw new Error("Enter the 2FA PIN shared by the room host.");
+            throw new Error(r.enterPinError);
           }
           const splitPin = await deriveSplitPinKeys(
             pinValue.trim(),
@@ -191,7 +240,7 @@ export function GuestRoomPortal({
           const powHeaders = await buildPowHeaders("room_access");
 
           setProgress({
-            label: "Opening room in your browser...",
+            label: r.decryptingRoomProgress,
             indeterminate: true,
           });
 
@@ -268,42 +317,11 @@ export function GuestRoomPortal({
           effectiveContentPinKey,
         );
 
-        const decItems: GuestItemView[] = [];
-        for (const item of data.items ?? []) {
-          const subkeys = await deriveRoomItemKeys(
-            keyBytes,
-            roomId,
-            item.id,
-            effectiveContentPinKey,
-          );
-          const itemMeta = await decryptRoomItemMetadata(
-            decodeBase64Url(item.encrypted_metadata),
-            subkeys.itemMetaKey,
-            roomId,
-            item.id,
-          );
-          let noteText: string | undefined;
-          if (item.kind === "note" && item.encrypted_note) {
-            noteText = await decryptRoomNote(
-              decodeBase64Url(item.encrypted_note),
-              subkeys.itemPayloadKey,
-              roomId,
-              item.id,
-            );
-          }
-          decItems.push({
-            id: item.id,
-            seq: item.seq,
-            authorRole: item.author_role,
-            kind: item.kind,
-            noteText,
-            filename:
-              "filename" in itemMeta && itemMeta.filename
-                ? itemMeta.filename
-                : undefined,
-            originalSizeBytes: itemMeta.originalSizeBytes,
-          });
-        }
+        const decItems = await decryptServerItems(
+          data.items ?? [],
+          keyBytes,
+          effectiveContentPinKey,
+        );
 
         unlockSucceeded = true;
         setPinInput("");
@@ -330,8 +348,62 @@ export function GuestRoomPortal({
         setIsBusy(false);
       }
     },
-    [pinRequired, pinSaltB64, roomId],
+    [
+      decryptServerItems,
+      pinRequired,
+      pinSaltB64,
+      r.checkingPinProgress,
+      r.decryptingRoomProgress,
+      r.enterPinError,
+      r.openingRoomProgress,
+      roomId,
+    ],
   );
+
+  async function handleRefreshRoom() {
+    if (!fragmentKey || !roomToken || isBusy || isRefreshing) return;
+    setIsRefreshing(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/access`, {
+        method: "GET",
+        headers: { "X-Gateward-Room-Token": roomToken },
+        cache: "no-store",
+      });
+      if (res.status === 410) {
+        setGone(true);
+        return;
+      }
+      if (res.status === 401) {
+        setRoomToken(null);
+        setErrorMsg(r.sessionExpiredNotice);
+        return;
+      }
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(err?.error ?? "Unable to refresh room updates.");
+      }
+      const data = (await res.json()) as {
+        guest_uploads_paused?: boolean;
+        items?: RawServerItem[];
+      };
+      const decItems = await decryptServerItems(
+        data.items ?? [],
+        fragmentKey,
+        pinKey,
+      );
+      setGuestUploadsPaused(Boolean(data.guest_uploads_paused));
+      setItems(decItems);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to refresh room updates.",
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -433,7 +505,9 @@ export function GuestRoomPortal({
     if (!fragmentKey || !roomToken) return;
     const chunkCount = calculateChunkCount(targetFile.size, CHUNK_SIZE_BYTES);
     setProgress({
-      label: `Initializing encrypted room file upload (${chunkCount} chunks)...`,
+      label: formatRecipientMessage(r.initializingUploadProgress, {
+        parts: chunkCount,
+      }),
       indeterminate: true,
     });
 
@@ -483,7 +557,11 @@ export function GuestRoomPortal({
         controller: uploadController,
         onTelemetry: (telemetry) => {
           setProgress({
-            label: `Encrypting & uploading ${targetFile.name} (part ${telemetry.completedChunks} of ${telemetry.totalChunks})...`,
+            label: formatRecipientMessage(r.uploadingFileProgress, {
+              filename: targetFile.name,
+              completed: telemetry.completedChunks,
+              total: telemetry.totalChunks,
+            }),
             value: telemetry.completedChunks,
             max: telemetry.totalChunks,
             telemetry,
@@ -491,7 +569,11 @@ export function GuestRoomPortal({
         },
         onProgress: ({ completedChunks, totalChunks }) => {
           setProgress((prev) => ({
-            label: `Encrypting & uploading ${targetFile.name} (part ${completedChunks} of ${totalChunks})...`,
+            label: formatRecipientMessage(r.uploadingFileProgress, {
+              filename: targetFile.name,
+              completed: completedChunks,
+              total: totalChunks,
+            }),
             value: completedChunks,
             max: totalChunks,
             telemetry:
@@ -562,7 +644,7 @@ export function GuestRoomPortal({
       for (const f of filesToSend) {
         await uploadSingleFileToRoom(f);
       }
-      setSelectedFile(null);
+      setSelectedFiles([]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "File upload failed.");
     } finally {
@@ -572,8 +654,8 @@ export function GuestRoomPortal({
   }
 
   async function handleUploadFile() {
-    if (!selectedFile) return;
-    await handleUploadFiles([selectedFile]);
+    if (selectedFiles.length === 0) return;
+    await handleUploadFiles(selectedFiles);
   }
 
   async function handleDownloadFile(item: GuestItemView) {
@@ -709,7 +791,7 @@ export function GuestRoomPortal({
         <Badge variant="neutral" size="sm">
           {r.unavailableBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">
+        <h1 className="font-display text-xl font-semibold tracking-tight text-fg">
           {r.unavailableHeading}
         </h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
@@ -730,7 +812,9 @@ export function GuestRoomPortal({
         <Badge variant="warning" size="sm">
           {r.incompleteBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">{r.missingKeyHeading}</h1>
+        <h1 className="font-display text-xl font-semibold tracking-tight text-fg">
+          {r.missingKeyHeading}
+        </h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
           {r.missingKeyBeforeHash}{" "}
           <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
@@ -754,7 +838,7 @@ export function GuestRoomPortal({
           <Badge variant="accent" size="sm" dot>
             {r.headerBadge}
           </Badge>
-          <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+          <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
             {pinRequired ? r.pinGateHeading : r.openingHeading}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
@@ -843,7 +927,7 @@ export function GuestRoomPortal({
               </Badge>
             )}
           </div>
-          <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+          <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
             {roomTitle}
           </h1>
           {roomDescription && (
@@ -852,7 +936,7 @@ export function GuestRoomPortal({
             </p>
           )}
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex flex-col items-start gap-2 sm:items-end">
           <Button
             type="button"
             variant="secondary"
@@ -866,7 +950,7 @@ export function GuestRoomPortal({
           >
             {t.common.scanWithPhone}
           </Button>
-          <div className="text-right text-[11px] text-muted">
+          <div className="text-left text-[11px] text-muted sm:text-right">
             <p className="font-medium">{r.closesAutomatically}</p>
             <p className="mt-0.5 text-fg-secondary">
               {new Date(expiresAtIso).toLocaleString()}
@@ -888,14 +972,25 @@ export function GuestRoomPortal({
       )}
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-fg-secondary">
             {formatRecipientMessage(r.sharedHeading, { count: items.length })}
           </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            loading={isRefreshing}
+            loadingLabel={r.refreshingLabel}
+            disabled={isBusy}
+            onClick={() => void handleRefreshRoom()}
+          >
+            {r.refreshButton}
+          </Button>
         </div>
 
         {items.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle px-4 py-6 text-center text-xs text-muted">
+          <div className="rounded-xl border border-dashed border-border-strong bg-warm-canvas px-4 py-6 text-center text-xs text-muted">
             {r.emptyItems}
           </div>
         ) : (
@@ -905,8 +1000,8 @@ export function GuestRoomPortal({
                 key={item.id}
                 className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs ${
                   item.authorRole === "host"
-                    ? "border-border bg-surface-subtle"
-                    : "border-accent/30 bg-accent/5"
+                    ? "border-warm-border bg-warm-canvas"
+                    : "border-accent/25 bg-accent-soft/45"
                 }`}
               >
                 <div className="min-w-0 space-y-1.5">
@@ -986,42 +1081,52 @@ export function GuestRoomPortal({
             </Button>
           </form>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4">
-            <div className="space-y-1">
-              <label
-                htmlFor="guest-room-file-input"
-                className="block text-xs font-medium text-fg-secondary"
-              >
+          <div className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-fg-secondary">
                 {r.shareFileLabel}
-              </label>
-              <input
-                id="guest-room-file-input"
-                type="file"
-                disabled={isBusy}
-                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+              </span>
               <Button
                 type="button"
                 variant="secondary"
-                size="md"
+                size="sm"
                 disabled={isBusy}
                 onClick={() => setShowCaptureModal(true)}
               >
                 {t.common.takePhotoScan}
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                disabled={isBusy || !selectedFile}
-                onClick={() => void handleUploadFile()}
-              >
-                {r.uploadFileButton}
-              </Button>
             </div>
+
+            <MultiFileDropzone
+              inputId="guest-room-file-input"
+              files={selectedFiles}
+              maxTotalBytes={maxTotalBytes}
+              disabled={isBusy}
+              onChange={(nextFiles) => {
+                setSelectedFiles(nextFiles);
+                setErrorMsg(null);
+              }}
+              onValidationError={(msg) => setErrorMsg(msg)}
+              caption={r.dropzoneCaption}
+            />
+
+            {selectedFiles.length > 0 && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  disabled={isBusy}
+                  onClick={() => void handleUploadFile()}
+                >
+                  {selectedFiles.length > 1
+                    ? formatRecipientMessage(r.uploadFilesButton, {
+                        count: selectedFiles.length,
+                      })
+                    : r.uploadFileButton}
+                </Button>
+              </div>
+            )}
           </div>
         </>
       )}

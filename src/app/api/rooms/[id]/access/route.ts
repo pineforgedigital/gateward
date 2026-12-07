@@ -13,7 +13,9 @@ import {
 } from "@/lib/rooms/auth";
 import {
   createRoomSessionToken,
+  ROOM_TOKEN_HEADER,
   ROOM_TOKEN_TTL_SECONDS,
+  verifyRoomSessionToken,
 } from "@/lib/rooms/session-token";
 import {
   MAX_ROOM_FAIL_ATTEMPTS,
@@ -367,6 +369,59 @@ export async function POST(
       used_bytes: Number(room.used_bytes),
       expires_at: room.expires_at.toISOString(),
     },
+    items,
+  });
+}
+
+/**
+ * Refreshes active room items and upload-pause state for an already-unlocked
+ * guest holding a valid epoch-matched `X-Gateward-Room-Token`.
+ */
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const limited = await enforceIpRateLimit(request, RATE_LIMITS.roomInfo);
+  if (limited) return limited;
+
+  const { id } = await context.params;
+  if (!roomIdSchema.safeParse(id).success) {
+    return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
+  }
+
+  const token = request.headers.get(ROOM_TOKEN_HEADER)?.trim() ?? "";
+  if (!token) {
+    return jsonNoStore({ error: "Room session required." }, 401);
+  }
+
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
+  const room = await loadExchangeRoom(id);
+  if (
+    !room ||
+    room.status !== "active" ||
+    room.expires_at.getTime() <= Date.now() ||
+    (customOrgId && room.organization_id !== customOrgId)
+  ) {
+    return jsonNoStore(UNIFORM_ROOM_UNAVAILABLE_BODY, 410);
+  }
+
+  const valid = verifyRoomSessionToken(token, room.id, {
+    expectedEpoch: room.token_epoch,
+  });
+  if (!valid) {
+    return jsonNoStore(
+      {
+        error: "Room session expired or access PIN changed.",
+        code: "ROOM_TOKEN_INVALID",
+      },
+      401,
+    );
+  }
+
+  const items = await fetchSerializedActiveItems(room.id);
+  return jsonNoStore({
+    guest_uploads_paused: room.guest_uploads_paused,
+    expires_at: room.expires_at.toISOString(),
     items,
   });
 }

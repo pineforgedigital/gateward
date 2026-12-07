@@ -77,7 +77,7 @@ export function RevealGateCard({
           <Badge variant="accent" size="sm" dot>
             {isSplitKey ? g.splitKeyBadge : g.privateDeliveryBadge}
           </Badge>
-          <h1 className="mt-3 text-2xl font-semibold text-fg">
+          <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-fg">
             {isSplitKey ? g.splitKeyHeading : g.privateDeliveryHeading}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
@@ -101,7 +101,7 @@ export function RevealGateCard({
         ) : null}
 
         {isSplitKey && (
-          <div className="space-y-4 rounded-xl border border-border bg-surface-subtle p-5">
+          <div className="space-y-4 rounded-xl border border-warm-border bg-warm-canvas p-5">
             <div className="space-y-2">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">

@@ -31,6 +31,7 @@ export default async function PublicExchangeRoomPage({
   let guestUploadsPaused = false;
   let pinRequired = false;
   let pinSaltB64: string | null = null;
+  let maxTotalBytes = 2 * 1024 * 1024 * 1024;
   let expiresAtIso = "";
   let branding: BrandingConfig | null = null;
 
@@ -44,6 +45,7 @@ export default async function PublicExchangeRoomPage({
       guest_uploads_paused: boolean;
       pin_required: boolean;
       pin_salt: Buffer | null;
+      max_total_bytes: string;
       expires_at: Date;
       user_org_name: string | null;
       user_brand_logo_url: string | null;
@@ -59,6 +61,7 @@ export default async function PublicExchangeRoomPage({
          er.guest_uploads_paused,
          er.pin_required,
          er.pin_salt,
+         er.max_total_bytes,
          er.expires_at,
          u.org_name AS user_org_name,
          u.brand_logo_url AS user_brand_logo_url,
@@ -85,6 +88,7 @@ export default async function PublicExchangeRoomPage({
       pinSaltB64 = row.pin_salt
         ? encodeBase64Url(new Uint8Array(row.pin_salt))
         : null;
+      maxTotalBytes = Number(row.max_total_bytes) || maxTotalBytes;
       expiresAtIso = row.expires_at.toISOString();
       branding = row.organization_id
         ? sanitizeStoredBranding({
@@ -120,6 +124,7 @@ export default async function PublicExchangeRoomPage({
         guestUploadsPaused={guestUploadsPaused}
         pinRequired={pinRequired}
         pinSaltB64={pinSaltB64}
+        maxTotalBytes={maxTotalBytes}
         expiresAtIso={expiresAtIso}
       />
     </PortalShell>
