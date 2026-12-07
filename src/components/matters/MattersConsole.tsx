@@ -28,6 +28,7 @@ import {
   Tabs,
   Textarea,
   UnlockIcon,
+  useToast,
   type TabItem,
 } from "@/components/ui";
 import {
@@ -61,10 +62,9 @@ export function MattersConsole({
   organizations,
   planTier,
 }: MattersConsoleProps) {
+  const toast = useToast();
   const {
     isUnlocked,
-    canUnlockWithPassword,
-    canUnlockWithPasskeyPrf,
     getKek,
     getPrivateKey,
     openUnlockModal,
@@ -247,6 +247,10 @@ export function MattersConsole({
       setNotesInput("");
       setMatters((prev) => [payload.matter!, ...prev]);
       setDecryptedById((prev) => ({ ...prev, [matterId]: metaPayload }));
+      toast.success(
+        "Client Folder created",
+        `Created encrypted folder "${metaPayload.title}".`,
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to create matter.",
@@ -383,6 +387,10 @@ export function MattersConsole({
       }
       await refreshMatters();
       setSelectedMatterId(null);
+      toast.success(
+        "Client Folder deleted",
+        "All linked links, File Requests, and Client Rooms were permanently deleted.",
+      );
     } catch (err) {
       setDrawerError(
         err instanceof Error ? err.message : "Failed to shred matter.",
@@ -579,8 +587,8 @@ export function MattersConsole({
                   : `Encrypted Client Folder (${m.id.slice(0, 8)})`;
 
                 return (
-                  <Card key={m.id}>
-                    <CardContent className="flex flex-col justify-between gap-4 p-4">
+                  <Card key={m.id} padding="none">
+                    <CardContent className="flex flex-col justify-between gap-4 p-5">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
@@ -592,7 +600,7 @@ export function MattersConsole({
                                     ? "expired"
                                     : "active"
                               }
-                              label={m.status}
+                              label={m.status === "closed" ? "Closed" : undefined}
                             />
                             {m.organization_name ? (
                               <Badge variant="info" size="sm">
@@ -611,7 +619,7 @@ export function MattersConsole({
                           )}
                         </div>
 
-                        <h3 className="text-sm font-semibold text-fg">
+                        <h3 className="font-display text-sm font-semibold text-fg">
                           {displayName}
                         </h3>
 
@@ -621,7 +629,7 @@ export function MattersConsole({
                           </p>
                         )}
 
-                        <p className="font-mono text-[11px] text-muted">
+                        <p className="text-[11px] text-muted tabular-nums">
                           {m.counts.transfers} links · {m.counts.dropboxes}{" "}
                           File Requests · {m.counts.rooms} Client Rooms
                         </p>
@@ -713,20 +721,8 @@ export function MattersConsole({
             <Badge variant="neutral" size="sm">
               {activeCount} active
             </Badge>
-            {isUnlocked ? (
+            {isUnlocked && (
               <StatusBadge status="unlocked" label="Vault Unlocked" />
-            ) : (
-              (canUnlockWithPassword || canUnlockWithPasskeyPrf) && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<UnlockIcon className="h-3.5 w-3.5" />}
-                  onClick={openUnlockModal}
-                >
-                  Unlock Vault
-                </Button>
-              )
             )}
           </div>
         }

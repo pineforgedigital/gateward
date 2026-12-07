@@ -13,6 +13,7 @@ import {
   Card,
   Checkbox,
   EmptyState,
+  FolderLockIcon,
   HelpTip,
   InboxIcon,
   Input,
@@ -24,6 +25,7 @@ import {
   Select,
   SendIcon,
   StatusBadge,
+  useToast,
 } from "@/components/ui";
 import {
   decodeBase64Url,
@@ -89,17 +91,26 @@ function getChannelLabel(item: DashboardTransferItem): string {
   }
 }
 
+interface WorkspaceAreaCounts {
+  dropboxes: number;
+  rooms: number;
+  folders: number;
+}
+
 interface TransfersDashboardProps {
   initialTransfers: DashboardTransferItem[];
   initialNowMs: number;
   totalWorkspaceItems?: number;
+  workspaceCounts?: WorkspaceAreaCounts;
 }
 
 export function TransfersDashboard({
   initialTransfers,
   initialNowMs,
   totalWorkspaceItems = initialTransfers.length,
+  workspaceCounts = { dropboxes: 0, rooms: 0, folders: 0 },
 }: TransfersDashboardProps) {
+  const toast = useToast();
   const {
     userId,
     isUnlocked,
@@ -280,6 +291,7 @@ export function TransfersDashboard({
       );
       setSelectedBulkIds((prev) => prev.filter((id) => id !== transferId));
       setConfirmingBurnId(null);
+      toast.success("Transfer deleted", "Link disabled and encrypted files purged.");
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to revoke transfer.",
@@ -332,6 +344,10 @@ export function TransfersDashboard({
       );
       setSelectedBulkIds((prev) => prev.filter((id) => !burnedSet.has(id)));
       setBulkBurnModalOpen(false);
+      toast.success(
+        "Transfers deleted",
+        `${burnedSet.size} transfer${burnedSet.size === 1 ? "" : "s"} permanently deleted.`,
+      );
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Bulk revoke failed.",
@@ -360,6 +376,7 @@ export function TransfersDashboard({
       }
       return copy;
     });
+    toast.success("Label updated", "Private label saved locally and encrypted.");
   }
 
   const showFirstRunPicker =
@@ -372,13 +389,38 @@ export function TransfersDashboard({
         title="Active & recent transfers"
         description="Track client handoffs, decrypt private labels in your browser, download signed receipts, or delete links immediately."
         actions={
-          <Link
-            href="/app/send"
-            className={buttonStyles({ variant: "primary", size: "md" })}
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            <span>New Transfer</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/app/dropboxes"
+              className={`hidden md:inline-flex ${buttonStyles({
+                variant: "secondary",
+                size: "sm",
+              })}`}
+            >
+              <InboxIcon className="h-3.5 w-3.5 text-sage-fg" />
+              <span>Request Files</span>
+            </Link>
+            <Link
+              href="/app/rooms"
+              className={`hidden md:inline-flex ${buttonStyles({
+                variant: "secondary",
+                size: "sm",
+              })}`}
+            >
+              <MessageSquareLockIcon className="h-3.5 w-3.5 text-slate-accent" />
+              <span>Open Room</span>
+            </Link>
+            <Link
+              href="/app/send"
+              className={`md:hidden ${buttonStyles({
+                variant: "primary",
+                size: "md",
+              })}`}
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              <span>New Transfer</span>
+            </Link>
+          </div>
         }
       />
 
@@ -463,7 +505,15 @@ export function TransfersDashboard({
 
           {/* KPI Strip */}
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card padding="sm">
+            <button
+              type="button"
+              onClick={() => setActiveTab("active")}
+              className={`gw-card-lift cursor-pointer rounded-xl border bg-surface p-4 text-left gw-shadow-card sm:p-5 ${
+                activeTab === "active"
+                  ? "border-accent/50 ring-2 ring-accent/25"
+                  : "border-border"
+              }`}
+            >
               <dt className="flex items-center gap-2 text-xs font-medium text-muted">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
                 <span>Active transfers</span>
@@ -471,8 +521,16 @@ export function TransfersDashboard({
               <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                 {activeCount}
               </dd>
-            </Card>
-            <Card padding="sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("all")}
+              className={`gw-card-lift cursor-pointer rounded-xl border bg-surface p-4 text-left gw-shadow-card sm:p-5 ${
+                activeTab === "all"
+                  ? "border-accent/50 ring-2 ring-accent/25"
+                  : "border-border"
+              }`}
+            >
               <dt className="flex items-center gap-2 text-xs font-medium text-muted">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-accent" />
                 <span>Total recorded</span>
@@ -480,8 +538,16 @@ export function TransfersDashboard({
               <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                 {totalCount}
               </dd>
-            </Card>
-            <Card padding="sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("burned")}
+              className={`gw-card-lift cursor-pointer rounded-xl border bg-surface p-4 text-left gw-shadow-card sm:p-5 ${
+                activeTab === "burned"
+                  ? "border-accent/50 ring-2 ring-accent/25"
+                  : "border-border"
+              }`}
+            >
               <dt className="flex items-center gap-2 text-xs font-medium text-muted">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
                 <span>Burned or expired</span>
@@ -489,7 +555,7 @@ export function TransfersDashboard({
               <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-bronze-fg">
                 {retiredCount}
               </dd>
-            </Card>
+            </button>
             <Card padding="sm">
               <dt className="flex items-center gap-2 text-xs font-medium text-muted">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
@@ -500,6 +566,48 @@ export function TransfersDashboard({
               </dd>
             </Card>
           </dl>
+
+          {/* Workspace Areas Quick-Jump Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warm-border bg-surface px-4 py-3 text-xs">
+            <span className="font-medium text-fg-secondary">
+              Workspace areas
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/app/dropboxes"
+                className="inline-flex items-center gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-sage/40 hover:bg-sage-soft/60"
+              >
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
+                <InboxIcon className="h-3.5 w-3.5 text-sage-fg" />
+                <span>File Requests</span>
+                <span className="rounded-full bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
+                  {workspaceCounts.dropboxes}
+                </span>
+              </Link>
+              <Link
+                href="/app/rooms"
+                className="inline-flex items-center gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-border-strong hover:bg-slate-soft"
+              >
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-accent" />
+                <MessageSquareLockIcon className="h-3.5 w-3.5 text-slate-accent" />
+                <span>Client Rooms</span>
+                <span className="rounded-full bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
+                  {workspaceCounts.rooms}
+                </span>
+              </Link>
+              <Link
+                href="/app/matters"
+                className="inline-flex items-center gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-bronze/40 hover:bg-bronze-soft/60"
+              >
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
+                <FolderLockIcon className="h-3.5 w-3.5 text-bronze-fg" />
+                <span>Client Folders</span>
+                <span className="rounded-full bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
+                  {workspaceCounts.folders}
+                </span>
+              </Link>
+            </div>
+          </div>
 
           {!isUnlocked && hasEncryptedLabels && (
             <AlertBanner
@@ -831,7 +939,7 @@ export function TransfersDashboard({
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
                               {formatBytes(item.totalSizeBytes)} ({item.chunkCount}{" "}
-                              {item.chunkCount === 1 ? "chunk" : "chunks"})
+                              {item.chunkCount === 1 ? "part" : "parts"})
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
+import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
 import {
   Badge,
   Button,
@@ -82,7 +83,7 @@ export function RoomWorkspacePanel({
 
   async function handleSubmitPinRotation(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!onRotateRoomPin || newPinDraft.trim().length < 4 || rotatingPin) return;
+    if (!onRotateRoomPin || newPinDraft.trim().length < 6 || rotatingPin) return;
     setRotatingPin(true);
     try {
       await onRotateRoomPin(openedRoom.roomId, newPinDraft.trim());
@@ -184,18 +185,22 @@ export function RoomWorkspacePanel({
             {openedRoom.items.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas p-3.5 text-xs"
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3.5 text-xs ${
+                  item.authorRole === "host"
+                    ? "border-accent/25 bg-accent-soft/25"
+                    : "border-warm-border bg-warm-canvas"
+                }`}
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge
-                      variant={item.authorRole === "host" ? "accent" : "info"}
+                      variant={item.authorRole === "host" ? "accent" : "sage"}
                       size="sm"
                     >
-                      {item.authorRole}
+                      {item.authorRole === "host" ? "Host" : "Guest"}
                     </Badge>
                     <Badge variant="neutral" size="sm">
-                      {item.kind}
+                      {item.kind === "file" ? "File" : "Note"}
                     </Badge>
                     <span className="font-mono text-[11px] text-muted">
                       {formatBytes(item.originalSizeBytes)}
@@ -248,14 +253,19 @@ export function RoomWorkspacePanel({
           </Button>
         </form>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          <input
-            type="file"
-            aria-label="Select file to encrypt and upload to room"
-            onChange={(e) => onSelectedFileChange(e.target.files?.[0] ?? null)}
-            className="text-xs text-fg-secondary file:mr-3 file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg hover:file:border-accent/60"
+        <div className="space-y-3 border-t border-border pt-4">
+          <MultiFileDropzone
+            inputId={`room-upload-${openedRoom.roomId}`}
+            files={selectedFile ? [selectedFile] : []}
+            maxTotalBytes={100 * 1024 * 1024}
+            maxFiles={1}
+            disabled={isRoomBusy}
+            onChange={(nextFiles) =>
+              onSelectedFileChange(nextFiles[nextFiles.length - 1] ?? null)
+            }
+            caption="Select or drop a file to encrypt before adding it to this Client Room."
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {onUploadCapturedFiles && (
               <Button
                 type="button"
@@ -269,7 +279,7 @@ export function RoomWorkspacePanel({
             )}
             <Button
               type="button"
-              variant="secondary"
+              variant="primary"
               size="sm"
               disabled={isRoomBusy || !selectedFile}
               onClick={onUploadFile}
@@ -311,14 +321,14 @@ export function RoomWorkspacePanel({
           >
             <Input
               id={`rotate-room-pin-${openedRoom.roomId}`}
-              label="New passcode (4+ characters)"
+              label="New passcode (6+ characters)"
               type="password"
               required
-              minLength={4}
+              minLength={6}
               maxLength={64}
               value={newPinDraft}
               onChange={(e) => setNewPinDraft(e.target.value)}
-              placeholder="Enter new room passcode"
+              placeholder="Enter 6+ character passcode"
             />
             <div className="flex justify-end gap-2 pt-2">
               <Button
@@ -336,7 +346,7 @@ export function RoomWorkspacePanel({
                 size="sm"
                 loading={rotatingPin}
                 loadingLabel="Rotating passcode..."
-                disabled={rotatingPin || newPinDraft.trim().length < 4}
+                disabled={rotatingPin || newPinDraft.trim().length < 6}
               >
                 Save new passcode
               </Button>

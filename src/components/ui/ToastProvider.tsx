@@ -137,14 +137,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-relevant="additions"
-        className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2 pl-4"
+        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2 pl-4"
       >
         {toasts.map((item) => (
           <div
             key={item.id}
             role={item.variant === "error" ? "alert" : "status"}
             aria-atomic="true"
-            className={`pointer-events-auto flex items-start justify-between gap-3 rounded-xl border bg-surface p-4 text-xs gw-shadow-elevated ${TOAST_BORDER[item.variant]}`}
+            className={`gw-animate-panel pointer-events-auto flex items-start justify-between gap-3 rounded-xl border bg-surface p-4 text-xs gw-shadow-elevated ${TOAST_BORDER[item.variant]}`}
           >
             <div className="flex min-w-0 items-start gap-2.5">
               {renderToastIcon(item.variant)}

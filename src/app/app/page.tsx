@@ -214,6 +214,11 @@ export default async function DashboardPage() {
       initialTransfers={items}
       initialNowMs={now.getTime()}
       totalWorkspaceItems={totalWorkspaceItems}
+      workspaceCounts={{
+        dropboxes: countsRow?.dropbox_count ?? 0,
+        rooms: countsRow?.room_count ?? 0,
+        folders: countsRow?.matter_count ?? 0,
+      }}
     />
   );
 }

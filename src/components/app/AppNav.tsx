@@ -190,7 +190,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
             "Decrypted keys were cleared from browser memory.",
           );
         }}
-        title="Click to wipe decrypted keys from browser memory"
+        title="Click to lock and clear decrypted keys from this browser"
         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-success/25 bg-success-soft px-3 text-xs font-medium text-success-fg transition-colors hover:border-warning/40 hover:bg-warning-soft hover:text-warning-fg"
       >
         <UnlockIcon className="h-3.5 w-3.5 shrink-0" />
@@ -208,8 +208,8 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
       disabled={!canUnlock}
       title={
         canUnlockWithPasskeyPrf
-          ? "Unlock workspace keys with Passkey PRF or password"
-          : "Unlock workspace keys in browser RAM"
+          ? "Unlock workspace keys with a passkey or password"
+          : "Unlock workspace keys in this browser"
       }
       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
     >
@@ -273,6 +273,7 @@ export function AppShell({
 
   const collapsed = sidebarPref === "collapsed";
   const currentSection = getSectionLabel(pathname, isOperator);
+  const isOnSendPage = isActiveRoute(pathname, "/app/send", false);
 
   function toggleSidebar() {
     const next: SidebarPreference =
@@ -318,7 +319,7 @@ export function AppShell({
               } ${
                 active
                   ? "bg-accent-soft font-medium text-accent"
-                  : "font-normal text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                  : "font-normal text-fg-secondary hover:bg-warm-canvas hover:text-fg"
               }`}
             >
               {item.icon(
@@ -350,7 +351,7 @@ export function AppShell({
       </a>
       {/* Desktop Left Sidebar Rail */}
       <aside
-        className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-border md:bg-surface md:transition-[width] md:duration-150 ${
+        className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-warm-border/80 md:bg-surface md:transition-[width] md:duration-150 ${
           collapsed ? "md:w-16" : "md:w-64"
         }`}
       >
@@ -361,9 +362,9 @@ export function AppShell({
             }`}
           >
             <Link
-              href="/"
+              href="/app"
               className="flex items-center gap-2.5 rounded-lg py-0.5"
-              title="Gateward Home"
+              title="Gateward Workspace Overview"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
                 <ShieldIcon className="h-3.5 w-3.5" />
@@ -543,7 +544,7 @@ export function AppShell({
             message={announcementBanner}
             level={announcementLevel}
           />
-          <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
+          <header className="sticky top-0 z-30 border-b border-warm-border/80 bg-surface/90 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">
               <div className="flex items-center gap-2.5">
@@ -588,13 +589,15 @@ export function AppShell({
                   </svg>
                 </button>
                 <VaultStatusPill compact />
-                <Link
-                  href="/app/send"
-                  aria-label="New Transfer"
-                  className={buttonStyles({ variant: "primary", size: "icon" })}
-                >
-                  <PlusIcon className="h-4 w-4" />
-                </Link>
+                {!isOnSendPage && (
+                  <Link
+                    href="/app/send"
+                    aria-label="New Transfer"
+                    className={buttonStyles({ variant: "primary", size: "icon" })}
+                  >
+                    <PlusIcon className="h-4 w-4" />
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -604,14 +607,6 @@ export function AppShell({
                 <span className="font-display text-sm font-semibold text-fg">
                   {currentSection}
                 </span>
-                <Link href="/app/billing">
-                  <Badge
-                    variant={planTier === "free" ? "neutral" : "accent"}
-                    size="sm"
-                  >
-                    {formatPlanLabel(planTier)} plan
-                  </Badge>
-                </Link>
               </div>
 
               <div className="flex items-center gap-2.5">
@@ -639,13 +634,15 @@ export function AppShell({
                   </kbd>
                 </button>
                 <VaultStatusPill />
-                <Link
-                  href="/app/send"
-                  className={buttonStyles({ variant: "primary", size: "sm" })}
-                >
-                  <PlusIcon className="h-3.5 w-3.5" />
-                  <span>New Transfer</span>
-                </Link>
+                {!isOnSendPage && (
+                  <Link
+                    href="/app/send"
+                    className={buttonStyles({ variant: "primary", size: "sm" })}
+                  >
+                    <PlusIcon className="h-3.5 w-3.5" />
+                    <span>New Transfer</span>
+                  </Link>
+                )}
               </div>
             </div>
           </header>

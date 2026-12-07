@@ -23,7 +23,7 @@ export function SectionHeader({
 
   return (
     <div
-      className={`flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-end sm:justify-between ${className}`}
+      className={`flex flex-col gap-4 border-b border-warm-border/80 pb-6 sm:flex-row sm:items-end sm:justify-between ${className}`}
     >
       <div className="min-w-0 space-y-1.5">
         {eyebrow && (

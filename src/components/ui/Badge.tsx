@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 export type BadgeVariant =
   | "neutral"
   | "accent"
+  | "sage"
+  | "bronze"
   | "success"
   | "warning"
   | "danger"
@@ -12,6 +14,8 @@ export type BadgeSize = "sm" | "md";
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   neutral: "bg-elevated text-fg-secondary",
   accent: "bg-accent-soft text-accent",
+  sage: "bg-sage-soft text-sage-fg",
+  bronze: "bg-bronze-soft text-bronze-fg",
   success: "bg-success-soft text-success-fg",
   warning: "bg-warning-soft text-warning-fg",
   danger: "bg-danger-soft text-danger-fg",
@@ -21,6 +25,8 @@ const VARIANT_CLASSES: Record<BadgeVariant, string> = {
 const DOT_CLASSES: Record<BadgeVariant, string> = {
   neutral: "bg-muted",
   accent: "bg-accent",
+  sage: "bg-sage",
+  bronze: "bg-bronze",
   success: "bg-success",
   warning: "bg-warning",
   danger: "bg-danger",
@@ -99,6 +105,29 @@ export interface StatusBadgeProps {
   className?: string;
 }
 
+const NORMALIZED_STATUS_LABELS = new Set([
+  "active",
+  "viewed",
+  "expired",
+  "burned",
+  "closed",
+  "locked",
+  "unlocked",
+  "pending",
+  "verified",
+]);
+
+function normalizeStatusLabel(
+  label: string | undefined,
+  defaultLabel: string,
+): string {
+  if (!label) return defaultLabel;
+  if (NORMALIZED_STATUS_LABELS.has(label)) {
+    return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  }
+  return label;
+}
+
 export function StatusBadge({
   status,
   label,
@@ -113,7 +142,7 @@ export function StatusBadge({
       dot={meta.dot}
       className={className}
     >
-      {label ?? meta.defaultLabel}
+      {normalizeStatusLabel(label, meta.defaultLabel)}
     </Badge>
   );
 }

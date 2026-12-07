@@ -37,6 +37,7 @@ interface SettingsConsoleProps {
   initialPreferences: AccountPreferencesState;
   soleOwnedOrgs: readonly SoleOwnedOrgSummary[];
   canChangePassword: boolean;
+  canDeleteAccount?: boolean;
   planTier: PlanTier;
   initialTab?: SettingsTabId;
   initialAction?: string | null;
@@ -52,6 +53,7 @@ export function SettingsConsole({
   initialPreferences,
   soleOwnedOrgs,
   canChangePassword,
+  canDeleteAccount = true,
   planTier,
   initialTab = "preferences",
   initialAction = null,
@@ -68,6 +70,7 @@ export function SettingsConsole({
           initialProfile={initialProfile}
           initialPreferences={initialPreferences}
           soleOwnedOrgs={soleOwnedOrgs}
+          canDeleteAccount={canDeleteAccount}
         />
       ),
     },

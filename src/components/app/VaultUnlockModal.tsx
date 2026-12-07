@@ -87,20 +87,20 @@ export function VaultUnlockModal({
     <Modal
       isOpen={isOpen}
       onClose={handleDismiss}
-      eyebrow="Client-Side Key Vault"
-      title="Unlock Identity & Label Keys"
-      description="Unlock your private identity keys locally in your browser. Keys are never sent to the server and clear automatically when you lock or leave."
+      eyebrow="Workspace key vault"
+      title="Unlock workspace keys"
+      description="Unlock your private workspace keys locally in this browser. Your keys never leave your device and clear automatically when you lock or leave."
       preventClose={busy}
       size="md"
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="accent" size="sm" dot>
-            Zero-Knowledge RAM Only
+          <Badge variant="sage" size="sm" dot>
+            Unlocked in this browser only
           </Badge>
           {canUnlockWithPasskeyPrf && (
             <Badge variant="info" size="sm">
-              WebAuthn PRF Ready
+              Biometric unlock ready
             </Badge>
           )}
         </div>
@@ -146,7 +146,7 @@ export function VaultUnlockModal({
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password to unwrap keys in RAM"
+              placeholder="Enter your account password"
             />
 
             {errorMessage && (
@@ -154,9 +154,9 @@ export function VaultUnlockModal({
             )}
 
             <div className="flex items-center justify-between gap-3 pt-1">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
-                <ShieldIcon className="h-3.5 w-3.5 text-accent" />
-                <span>Web Crypto PBKDF2 + AES-GCM</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+                <ShieldIcon className="h-3.5 w-3.5 text-sage-fg" />
+                <span>Encrypted locally · Web Crypto AES-GCM</span>
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -173,7 +173,7 @@ export function VaultUnlockModal({
                   variant={canUnlockWithPasskeyPrf ? "secondary" : "primary"}
                   size="sm"
                   loading={isSubmitting}
-                  loadingLabel="Deriving KEK..."
+                  loadingLabel="Unlocking keys..."
                   disabled={busy || password.length === 0}
                   leftIcon={<KeyIcon className="h-3.5 w-3.5" />}
                 >

@@ -211,7 +211,7 @@ export function BillingConsole({
       <Card>
         <CardContent className="space-y-6">
           <dl className="grid gap-4 sm:grid-cols-4">
-            <div className="rounded-md border border-border bg-canvas p-4">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Max transfer size
               </dt>
@@ -219,7 +219,7 @@ export function BillingConsole({
                 {formatBytes(limits.maxTransferSizeBytes)}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-canvas p-4">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Max retention window
               </dt>
@@ -227,7 +227,7 @@ export function BillingConsole({
                 {`${Math.round(limits.maxTtlSeconds / 86_400)} days`}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-canvas p-4">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Custom branding
               </dt>
@@ -235,7 +235,7 @@ export function BillingConsole({
                 {limits.customBranding ? "Enabled" : "Pro / Team"}
               </dd>
             </div>
-            <div className="rounded-md border border-border bg-canvas p-4">
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Active storage
               </dt>
@@ -266,9 +266,8 @@ export function BillingConsole({
                 limit={limits.maxVerifiedContacts}
               />
             </div>
-            <p className="font-mono text-[11px] text-muted">
-              Adapter: {billingProviderName} · Plan updated{" "}
-              {new Date(planUpdatedAt).toLocaleString()}
+            <p className="text-xs text-muted">
+              Plan updated {new Date(planUpdatedAt).toLocaleString()}
             </p>
           </div>
         </CardContent>
@@ -314,10 +313,10 @@ export function BillingConsole({
                 return (
                   <div
                     key={tier}
-                    className={`flex flex-col justify-between rounded-md border p-4 ${
+                    className={`flex flex-col justify-between rounded-lg border p-4 ${
                       isCurrent
                         ? "border-accent bg-accent/10"
-                        : "border-border bg-canvas"
+                        : "border-warm-border bg-warm-canvas"
                     }`}
                   >
                     <div>

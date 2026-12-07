@@ -115,7 +115,7 @@ export function TransferDetailDrawer({
           detail.confirmBurn ? (
             <AlertBanner
               variant="danger"
-              title="Permanently purge MinIO/R2 chunks and shred server key share?"
+              title="Permanently delete this transfer and its encrypted files?"
               action={
                 <div className="flex items-center gap-2">
                   <Button
@@ -140,7 +140,8 @@ export function TransferDetailDrawer({
                 </div>
               }
             >
-              This action is irreversible and destroys all active chunks.
+              This action cannot be undone. Recipients will immediately lose
+              access.
             </AlertBanner>
           ) : (
             <div className="flex items-center gap-2">
@@ -155,7 +156,7 @@ export function TransferDetailDrawer({
               <HelpTip
                 align="end"
                 label="About Burn now"
-                text="Immediately disables this link and permanently deletes every encrypted chunk from storage."
+                text="Immediately disables this link and permanently deletes every encrypted file part from storage."
               />
             </div>
           )

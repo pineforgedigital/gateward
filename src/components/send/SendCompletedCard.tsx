@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   AlertBanner,
   Badge,
   Button,
+  buttonStyles,
   Card,
   CardFooter,
   CopyButton,
@@ -37,15 +39,15 @@ export function SendCompletedCard({
       : null;
 
   return (
-    <Card padding="lg" className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
+    <Card padding="lg" className="gw-animate-panel space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warm-border/80 pb-5">
         <div>
           <p className="text-xs font-medium text-accent">
             {completed.channel === "magic_link"
               ? "Ready to share"
               : "Email dispatched"}
           </p>
-          <h1 className="mt-1 text-xl font-semibold text-fg sm:text-2xl">
+          <h1 className="mt-1 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
             {completed.channel === "magic_link"
               ? "Your private link is ready"
               : completed.channel === "contact_drop"
@@ -66,7 +68,7 @@ export function SendCompletedCard({
               Deletes after viewing
             </Badge>
           ) : (
-            <Badge variant="accent" size="sm" dot>
+            <Badge variant="sage" size="sm" dot>
               Active
             </Badge>
           )}
@@ -110,11 +112,11 @@ export function SendCompletedCard({
           </div>
 
           {emailReadyBlock && (
-            <details className="rounded-lg border border-border bg-surface-subtle px-4 py-3">
+            <details className="rounded-lg border border-warm-border bg-warm-canvas px-4 py-3">
               <summary className="cursor-pointer text-xs font-medium text-fg-secondary hover:text-fg">
                 Preview email-ready message snippet
               </summary>
-              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-md border border-border bg-surface p-3 text-xs leading-relaxed text-fg-secondary">
+              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-fg-secondary">
                 {emailReadyBlock}
               </pre>
             </details>
@@ -159,7 +161,7 @@ export function SendCompletedCard({
         </AlertBanner>
       )}
 
-      <dl className="grid gap-3 border-t border-border pt-5 text-xs sm:grid-cols-2">
+      <dl className="grid gap-3 rounded-lg border border-warm-border bg-warm-canvas p-4 text-xs sm:grid-cols-2">
         <div>
           <dt className="font-medium text-muted">Delivery ID</dt>
           <dd className="mt-1 font-mono text-fg">{completed.transferUuid}</dd>
@@ -176,10 +178,16 @@ export function SendCompletedCard({
         <AlertBanner variant="danger">{displayError}</AlertBanner>
       )}
 
-      <CardFooter>
+      <CardFooter className="justify-start">
         <Button type="button" variant="secondary" size="md" onClick={onReset}>
           Send another transfer
         </Button>
+        <Link
+          href="/app"
+          className={buttonStyles({ variant: "outline", size: "md" })}
+        >
+          View in Overview
+        </Link>
       </CardFooter>
     </Card>
   );

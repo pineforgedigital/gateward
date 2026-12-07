@@ -9,6 +9,7 @@ import {
   type DropboxTabId,
 } from "@/components/dropbox/types";
 import { useDropboxDecryption } from "@/components/dropbox/useDropboxDecryption";
+import { useToast } from "@/components/ui";
 import type { MatterMetadataPayload } from "@/lib/crypto";
 import type {
   ChecklistSlotStatus,
@@ -65,6 +66,7 @@ export function useDropboxesWorkspace({
   initialNowMs,
   planTier,
 }: UseDropboxesWorkspaceParams) {
+  const toast = useToast();
   const matchedInitMatter = initialMatterId
     ? initialMatters.find(
         (m) => m.id === initialMatterId && m.status === "active",
@@ -552,6 +554,10 @@ export function useDropboxesWorkspace({
       setIntakeDrafts([]);
       setChecklistDrafts([]);
       setActiveTab("active");
+      toast.success(
+        "File Request created",
+        `Upload link ready for "${payload.dropbox!.title}".`,
+      );
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to create file request.",
@@ -621,6 +627,10 @@ export function useDropboxesWorkspace({
             : d,
         ),
       );
+      toast.info(
+        "File Request closed",
+        "New client uploads on this link are now stopped.",
+      );
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to close file request.",
@@ -663,6 +673,12 @@ export function useDropboxesWorkspace({
             : d,
         ),
       );
+      toast.success(
+        nextStatus === "paused" ? "Intake paused" : "Intake resumed",
+        nextStatus === "paused"
+          ? "Clients cannot upload until you resume."
+          : "Upload link is accepting client files again.",
+      );
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -701,6 +717,10 @@ export function useDropboxesWorkspace({
 
       setDropboxes((prev) => [payload.dropbox!, ...prev]);
       setLastCreatedDropbox(payload.dropbox);
+      toast.success(
+        "File Request cloned",
+        `Created "${payload.dropbox.title}" with the same checklist settings.`,
+      );
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to clone file request.",
@@ -818,6 +838,7 @@ export function useDropboxesWorkspace({
             : t,
         ),
       );
+      toast.success("Submission deleted", "Encrypted submission permanently removed.");
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to delete submission.",

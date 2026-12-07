@@ -3,6 +3,7 @@ import { clearSessionCookie, getCurrentSession } from "@/lib/auth/session";
 import { emailSchema } from "@/lib/auth/validation";
 import { cancelStripeSubscription } from "@/lib/billing/stripe";
 import { query, withTransaction } from "@/lib/db";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
   deleteRoomPrefixObjects,
@@ -32,6 +33,16 @@ export async function POST(request: Request): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
+  if (isOperatorEmail(session.user.email)) {
+    return jsonNoStore(
+      {
+        error: "Operator admin accounts cannot be self-deleted.",
+        code: "OPERATOR_ACCOUNT_PROTECTED",
+      },
+      403,
+    );
   }
 
   const limited = await enforceUserRateLimit(

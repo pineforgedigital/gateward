@@ -228,7 +228,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
             id: "action-unlock-vault",
             group: "Quick actions",
             label: "Unlock vault",
-            description: "Decrypt workspace keys to search private matter titles",
+            description: "Decrypt workspace keys to search private Client Folder titles",
             keywords: "unlock vault passkey password decrypt",
             badge: "Vault",
             onSelect: () => {
@@ -361,7 +361,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
         aria-modal="true"
         aria-label="Workspace command palette"
         tabIndex={-1}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-elevated shadow-xl focus:outline-none"
+        className="gw-animate-panel w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-elevated focus:outline-none"
       >
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <svg
@@ -399,7 +399,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
         </div>
 
         {!isUnlocked && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle px-4 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border/80 bg-warm-canvas px-4 py-2 text-xs">
             <span className="text-muted">
               Unlock vault to search private Client Folders in your browser.
             </span>
@@ -424,7 +424,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
             <div className="px-4 py-8 text-center text-xs text-muted">
               {isLoadingData
                 ? "Loading workspace items..."
-                : "No matching actions, pages, matters, or templates."}
+                : "No matching actions, pages, folders, or templates."}
             </div>
           ) : (
             <ul className="space-y-1">

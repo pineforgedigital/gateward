@@ -29,6 +29,7 @@ export {
   type CardVariant,
 } from "@/components/ui/Card";
 export { CopyButton, type CopyButtonProps } from "@/components/ui/CopyButton";
+export { ConfirmModal, type ConfirmModalProps } from "@/components/ui/ConfirmModal";
 export { Drawer, type DrawerProps } from "@/components/ui/Drawer";
 export { EmptyState, type EmptyStateProps } from "@/components/ui/EmptyState";
 export { HelpTip, type HelpTipProps } from "@/components/ui/HelpTip";
@@ -53,6 +54,7 @@ export {
   type ProgressBarVariant,
 } from "@/components/ui/ProgressBar";
 export { SectionHeader, type SectionHeaderProps } from "@/components/ui/SectionHeader";
+export { Skeleton, type SkeletonProps } from "@/components/ui/Skeleton";
 export { Tabs, type TabItem, type TabsProps } from "@/components/ui/Tabs";
 export {
   ToastProvider,

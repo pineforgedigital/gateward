@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ActiveDropboxesTab } from "@/components/dropbox/ActiveDropboxesTab";
 import { ChecklistReplacementModal } from "@/components/dropbox/ChecklistReplacementModal";
 import { CreateDropboxCard } from "@/components/dropbox/CreateDropboxCard";
@@ -16,9 +17,11 @@ import {
   Button,
   Card,
   CardContent,
+  ConfirmModal,
   CopyButton,
   HelpTip,
   LockIcon,
+  PlusIcon,
   ProgressBar,
   SectionHeader,
   StatusBadge,
@@ -84,6 +87,23 @@ export function DropboxesConsole({
   });
 
   const { decryption } = ws;
+  const [showCreateForm, setShowCreateForm] = useState(
+    () =>
+      initialDropboxes.length === 0 ||
+      Boolean(initialTemplateId) ||
+      Boolean(initialMatterId),
+  );
+  const [pendingCloseDropboxId, setPendingCloseDropboxId] = useState<
+    string | null
+  >(null);
+  const [pendingBurnSubmissionId, setPendingBurnSubmissionId] = useState<
+    string | null
+  >(null);
+  const [isConfirmBusy, setIsConfirmBusy] = useState(false);
+
+  const pendingCloseDropbox = pendingCloseDropboxId
+    ? (ws.dropboxes.find((d) => d.id === pendingCloseDropboxId) ?? null)
+    : null;
 
   const tabItems: TabItem[] = [
     {
@@ -102,7 +122,7 @@ export function DropboxesConsole({
           reviewBusySlotId={ws.reviewBusySlotId}
           chaseBusyDropboxId={ws.chaseBusyDropboxId}
           controlBusyDropboxId={ws.controlBusyDropboxId}
-          onCloseDropbox={(id) => void ws.handleCloseDropbox(id)}
+          onCloseDropbox={(id) => setPendingCloseDropboxId(id)}
           onToggleDropboxStatus={(id, status) =>
             void ws.handleToggleDropboxStatus(id, status)
           }
@@ -142,7 +162,7 @@ export function DropboxesConsole({
             void decryption.handleDecryptSubmission(item)
           }
           onOpenQuorumTab={ws.handleOpenQuorumTab}
-          onBurnSubmission={(id) => void ws.handleBurnSubmission(id)}
+          onBurnSubmission={(id) => setPendingBurnSubmissionId(id)}
           onApproveSlot={(dId, sId) =>
             void ws.handleReviewChecklistSlot(dId, sId, "approved")
           }
@@ -201,7 +221,10 @@ export function DropboxesConsole({
           onTemplatesChanged={(next) =>
             ws.setTemplates(next.filter((t) => t.target_kind === "dropbox"))
           }
-          onUseTemplate={(tpl) => ws.applyDropboxTemplate(tpl)}
+          onUseTemplate={(tpl) => {
+            ws.applyDropboxTemplate(tpl);
+            setShowCreateForm(true);
+          }}
         />
       ),
     },
@@ -219,28 +242,43 @@ export function DropboxesConsole({
             text="File Requests give clients a private upload link so they can send documents securely without creating an account."
           />
         }
-        description="Create private upload links (/u/[id]) so clients can send documents safely without creating an account."
+        description="Create private upload links so clients can send documents safely without creating an account."
         actions={
-          ws.keysUnlocked ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status="unlocked" label="Account keys unlocked" />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={ws.handleLockKeys}
-                leftIcon={<LockIcon className="h-3.5 w-3.5" />}
-              >
-                Lock keys
-              </Button>
-            </div>
-          ) : (
-            <StatusBadge status="locked" label="Account keys locked" />
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={showCreateForm ? "secondary" : "primary"}
+              size="sm"
+              onClick={() => setShowCreateForm((prev) => !prev)}
+              leftIcon={
+                showCreateForm ? undefined : <PlusIcon className="h-3.5 w-3.5" />
+              }
+            >
+              {showCreateForm ? "Hide form" : "New File Request"}
+            </Button>
+            {ws.keysUnlocked ? (
+              <>
+                <StatusBadge status="unlocked" label="Account keys unlocked" />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={ws.handleLockKeys}
+                  leftIcon={<LockIcon className="h-3.5 w-3.5" />}
+                >
+                  Lock keys
+                </Button>
+              </>
+            ) : (
+              <StatusBadge status="locked" label="Account keys locked" />
+            )}
+          </div>
         }
       />
 
-      <CreateDropboxCard
+      {showCreateForm && (
+        <div className="gw-animate-panel">
+          <CreateDropboxCard
         title={ws.title}
         onTitleChange={ws.setTitle}
         scopeOrgId={ws.scopeOrgId}
@@ -291,6 +329,8 @@ export function DropboxesConsole({
         onToggleMoreOptions={() => ws.setShowMoreOptions((prev) => !prev)}
         onSubmit={(e) => void ws.handleCreateDropbox(e)}
       />
+        </div>
+      )}
 
       {ws.lastCreatedDropbox && (
         <AlertBanner
@@ -309,7 +349,7 @@ export function DropboxesConsole({
                   ? `${ws.origin}/u/${ws.lastCreatedDropbox.id}`
                   : `/u/${ws.lastCreatedDropbox.id}`
               }
-              label="Copy /u/ Link"
+              label="Copy upload link"
               copiedLabel="Copied link"
               variant="secondary"
               size="sm"
@@ -407,6 +447,56 @@ export function DropboxesConsole({
             "replacement_requested",
             ws.replacementNoteInput,
           );
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingCloseDropboxId)}
+        onClose={() => {
+          if (!isConfirmBusy) setPendingCloseDropboxId(null);
+        }}
+        eyebrow="Close File Request"
+        title={
+          pendingCloseDropbox
+            ? `Close "${pendingCloseDropbox.title}"?`
+            : "Close this File Request?"
+        }
+        description="This immediately stops new client uploads on this link and cancels any pending reminders. Files you already received stay accessible until they expire."
+        confirmLabel="Close File Request"
+        loading={isConfirmBusy}
+        loadingLabel="Closing..."
+        onConfirm={async () => {
+          if (!pendingCloseDropboxId) return;
+          setIsConfirmBusy(true);
+          try {
+            await ws.handleCloseDropbox(pendingCloseDropboxId);
+            setPendingCloseDropboxId(null);
+          } finally {
+            setIsConfirmBusy(false);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingBurnSubmissionId)}
+        onClose={() => {
+          if (!isConfirmBusy) setPendingBurnSubmissionId(null);
+        }}
+        eyebrow="Permanent deletion"
+        title="Permanently delete this received submission?"
+        description="This immediately destroys all submitted encrypted files in this delivery. This cannot be undone."
+        confirmLabel="Burn submission"
+        loading={isConfirmBusy}
+        loadingLabel="Deleting..."
+        onConfirm={async () => {
+          if (!pendingBurnSubmissionId) return;
+          setIsConfirmBusy(true);
+          try {
+            await ws.handleBurnSubmission(pendingBurnSubmissionId);
+            setPendingBurnSubmissionId(null);
+          } finally {
+            setIsConfirmBusy(false);
+          }
         }}
       />
     </div>

@@ -19,6 +19,7 @@ import {
 import { getCurrentSession } from "@/lib/auth/session";
 import { computePublicKeyFingerprint, decodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
 import {
   buildBrandAccentCss,
   sanitizeStoredBranding,
@@ -227,9 +228,9 @@ export default async function SettingsPage({
         description="Manage your email address, vault auto-lock preferences, passkeys, Emergency Kit recovery keys, active sessions, and custom client portal branding."
       />
 
-      <Card>
-        <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-2">
+      <Card padding="sm" className="border-warm-border">
+        <CardContent className="space-y-4">
+          <dl className="grid gap-4 sm:grid-cols-3">
             {displayName && (
               <div>
                 <dt className="text-xs font-medium text-muted">Name</dt>
@@ -240,7 +241,7 @@ export default async function SettingsPage({
             )}
             <div>
               <dt className="text-xs font-medium text-muted">Email</dt>
-              <dd className="mt-1 text-sm font-medium text-fg">
+              <dd className="mt-1 truncate text-sm font-medium text-fg">
                 {session.user.email}
               </dd>
             </div>
@@ -250,11 +251,20 @@ export default async function SettingsPage({
                 {new Date(session.user.createdAt).toLocaleDateString()}
               </dd>
             </div>
-            <div className="sm:col-span-2">
+          </dl>
+
+          <details className="rounded-lg border border-warm-border bg-warm-canvas px-4 py-2.5">
+            <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-fg-secondary hover:text-fg">
+              <span>Public Key Fingerprint</span>
+              <span className="font-mono text-[11px] text-muted">
+                {fingerprint.slice(0, 16)}…
+              </span>
+            </summary>
+            <div className="mt-3 space-y-2 border-t border-warm-border pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="text-xs font-medium text-muted">
-                  Public Key Fingerprint
-                </dt>
+                <span className="text-xs text-muted">
+                  Share this fingerprint so contacts can verify your encryption key out-of-band.
+                </span>
                 <CopyButton
                   value={fingerprint}
                   label="Copy fingerprint"
@@ -262,11 +272,11 @@ export default async function SettingsPage({
                   size="sm"
                 />
               </div>
-              <dd className="mt-1.5 rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs break-all text-accent">
+              <p className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs break-all text-accent">
                 {fingerprint}
-              </dd>
+              </p>
             </div>
-          </dl>
+          </details>
         </CardContent>
       </Card>
 
@@ -283,6 +293,7 @@ export default async function SettingsPage({
         initialPreferences={initialPreferences}
         soleOwnedOrgs={soleOwnedOrgs}
         canChangePassword={canChangePassword}
+        canDeleteAccount={!isOperatorEmail(session.user.email)}
         planTier={session.user.planTier}
         initialTab={initialTab}
         initialAction={resolvedSearchParams.action ?? null}

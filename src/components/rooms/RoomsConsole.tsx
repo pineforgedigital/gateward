@@ -14,7 +14,15 @@ import {
   type DecryptedRoomItemView,
   type OpenedRoomState,
 } from "@/components/rooms/RoomWorkspacePanel";
-import { AlertBanner, HelpTip, SectionHeader } from "@/components/ui";
+import {
+  AlertBanner,
+  Button,
+  ConfirmModal,
+  HelpTip,
+  PlusIcon,
+  SectionHeader,
+  useToast,
+} from "@/components/ui";
 import {
   calculateChunkCount,
   CHUNK_SIZE_BYTES,
@@ -85,6 +93,7 @@ export function RoomsConsole({
   initialTemplateId = null,
   initialMatterId = null,
 }: RoomsConsoleProps) {
+  const toast = useToast();
   const { isUnlocked, openUnlockModal, getKek, getPrivateKey } = useVaultKey();
 
   const matchedInitMatter = initialMatterId
@@ -107,6 +116,16 @@ export function RoomsConsole({
     : null;
 
   const [rooms, setRooms] = useState<readonly InitialRoomSummary[]>(initialRooms);
+  const [showCreateForm, setShowCreateForm] = useState(
+    () =>
+      initialRooms.length === 0 ||
+      Boolean(initialTemplateId) ||
+      Boolean(initialMatterId),
+  );
+  const [pendingBurnRoomId, setPendingBurnRoomId] = useState<string | null>(
+    null,
+  );
+  const [isBurnConfirmBusy, setIsBurnConfirmBusy] = useState(false);
   const [titleInput, setTitleInput] = useState(
     matchedInitTemplate?.name ?? "",
   );
@@ -346,6 +365,10 @@ export function RoomsConsole({
       setTitleInput("");
       setDescInput("");
       setPinInput("");
+      toast.success(
+        "Client Room created",
+        "Private room link ready to copy and share.",
+      );
       await refreshRooms();
     } catch (err) {
       setErrorMsg(
@@ -779,6 +802,12 @@ export function RoomsConsole({
           r.id === roomId ? { ...r, guest_uploads_paused: nextPaused } : r,
         ),
       );
+      toast.info(
+        nextPaused ? "Guest uploads paused" : "Guest uploads resumed",
+        nextPaused
+          ? "Guests can still read existing items but cannot upload new ones."
+          : "Guests can upload files and post notes again.",
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to update room controls.",
@@ -838,6 +867,10 @@ export function RoomsConsole({
       setOpenedRoom((prev) =>
         prev && prev.roomId === roomId ? { ...prev, pinRequired: true } : prev,
       );
+      toast.success(
+        "Passcode updated",
+        "Previous guest sessions were signed out cleanly.",
+      );
       await refreshRooms();
     } catch (err) {
       setErrorMsg(
@@ -867,6 +900,10 @@ export function RoomsConsole({
       openedRoom.pinKey?.fill(0);
       setOpenedRoom(null);
     }
+    toast.success(
+      "Client Room deleted",
+      "Room closed and all notes and encrypted files were permanently removed.",
+    );
     await refreshRooms();
   }
 
@@ -903,7 +940,20 @@ export function RoomsConsole({
             text="Client Rooms are temporary two-way encrypted spaces where you and a client can share notes and files without creating accounts."
           />
         }
-        description="Open auto-expiring shared spaces (/r/[id]) where clients can exchange notes and files without creating an account."
+        description="Open auto-expiring shared spaces where clients can exchange notes and files without creating an account."
+        actions={
+          <Button
+            type="button"
+            variant={showCreateForm ? "secondary" : "primary"}
+            size="sm"
+            onClick={() => setShowCreateForm((prev) => !prev)}
+            leftIcon={
+              showCreateForm ? undefined : <PlusIcon className="h-3.5 w-3.5" />
+            }
+          >
+            {showCreateForm ? "Hide form" : "New Client Room"}
+          </Button>
+        }
       />
 
       {errorMsg && (
@@ -912,7 +962,9 @@ export function RoomsConsole({
         </AlertBanner>
       )}
 
-      <CreateRoomCard
+      {showCreateForm && (
+        <div className="gw-animate-panel">
+          <CreateRoomCard
         titleInput={titleInput}
         onTitleChange={setTitleInput}
         descInput={descInput}
@@ -966,6 +1018,8 @@ export function RoomsConsole({
         onCopyError={setErrorMsg}
         onSubmit={(e) => void handleCreateRoom(e)}
       />
+        </div>
+      )}
 
       {openedRoom && (
         <RoomWorkspacePanel
@@ -984,7 +1038,7 @@ export function RoomsConsole({
           }
           onRotateRoomPin={handleRotateRoomPin}
           onCloseWorkspace={closeWorkspace}
-          onBurnRoom={(id) => void handleBurnRoom(id)}
+          onBurnRoom={(id) => setPendingBurnRoomId(id)}
         />
       )}
 
@@ -992,8 +1046,31 @@ export function RoomsConsole({
         rooms={rooms}
         isRoomBusy={isRoomBusy}
         onOpenRoom={(room) => void handleOpenRoom(room)}
-        onBurnRoom={(id) => void handleBurnRoom(id)}
+        onBurnRoom={(id) => setPendingBurnRoomId(id)}
         onDownloadReceipt={(id) => void handleDownloadReceipt(id)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingBurnRoomId)}
+        onClose={() => {
+          if (!isBurnConfirmBusy) setPendingBurnRoomId(null);
+        }}
+        eyebrow="Close & burn Client Room"
+        title="Permanently close and delete this Client Room?"
+        description="This immediately closes the guest link and permanently deletes every note and encrypted file inside the room. This cannot be undone."
+        confirmLabel="Close & burn room"
+        loading={isBurnConfirmBusy}
+        loadingLabel="Deleting room..."
+        onConfirm={async () => {
+          if (!pendingBurnRoomId) return;
+          setIsBurnConfirmBusy(true);
+          try {
+            await handleBurnRoom(pendingBurnRoomId);
+            setPendingBurnRoomId(null);
+          } finally {
+            setIsBurnConfirmBusy(false);
+          }
+        }}
       />
     </div>
   );

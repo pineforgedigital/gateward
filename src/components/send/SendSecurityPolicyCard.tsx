@@ -155,9 +155,6 @@ export function SendSecurityPolicyCard({
     : maxTtlSeconds;
 
   const activeChips: string[] = [];
-  if (deliveryChannel === "email") {
-    activeChips.push("Send via email");
-  }
   if (selectedMatterId) {
     activeChips.push("Client Folder");
   }
@@ -241,14 +238,14 @@ export function SendSecurityPolicyCard({
                       : undefined
                 }
                 onClick={() => onSelectPreset(preset.id)}
-                className={`rounded-md border px-3 py-2.5 text-left transition-colors ${
+                className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
                   isDisabled
                     ? "cursor-not-allowed border-border/60 bg-surface-subtle/50 text-muted opacity-60"
                     : active
                       ? preset.burnAfterView
                         ? "cursor-pointer border-warning bg-warning/10 text-warning-fg"
                         : "cursor-pointer border-accent bg-accent/10 text-accent"
-                      : "cursor-pointer border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
+                      : "cursor-pointer border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-xs font-semibold">
@@ -284,7 +281,7 @@ export function SendSecurityPolicyCard({
       </fieldset>
 
       {quickSecretMode ? (
-        <div className="space-y-4 rounded-md border border-border bg-surface-subtle p-4">
+        <div className="space-y-4 rounded-lg border border-warm-border bg-warm-canvas p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-fg-secondary">
               Streamlined secret options (24h default, burn-after-view to 7d)
@@ -347,158 +344,158 @@ export function SendSecurityPolicyCard({
           )}
         </div>
       ) : (
-      <div className="rounded-md border border-border bg-surface-subtle">
-        <button
-          type="button"
-          aria-expanded={showMoreOptions}
-          onClick={onToggleMoreOptions}
-          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface"
-        >
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-              <span>Advanced security &amp; compliance</span>
-            </div>
-            {!showMoreOptions && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {activeChips.length > 0 ? (
-                  activeChips.map((chip) => (
-                    <Badge key={chip} variant="accent" size="sm">
-                      {chip}
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-[11px] text-muted">
-                    PIN protection, Privacy Curtain, Sign-Off Receipt, custom
-                    labels, email delivery &amp; Client Folder
-                  </span>
-                )}
+      <div className="space-y-4">
+        <fieldset disabled={isSubmitting}>
+          <legend className="text-xs font-medium text-fg-secondary">
+            Delivery method
+          </legend>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={policyRequireSplitKeyEmail}
+              title={
+                policyRequireSplitKeyEmail
+                  ? "Email delivery is required by your organization policy."
+                  : undefined
+              }
+              onClick={() => onDeliveryChannelChange("magic_link")}
+              className={`rounded-lg border px-4 py-3 text-left transition-colors ${
+                policyRequireSplitKeyEmail
+                  ? "cursor-not-allowed border-border/60 bg-surface/50 text-muted opacity-60"
+                  : deliveryChannel === "magic_link"
+                    ? "cursor-pointer border-accent bg-accent/10 text-fg"
+                    : "cursor-pointer border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+              }`}
+            >
+              <div className="text-xs font-semibold text-accent">
+                Private link
               </div>
-            )}
+              <div className="mt-0.5 text-[11px] text-muted">
+                Creates a link you can copy and paste anywhere.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onDeliveryChannelChange("email")}
+              className={`cursor-pointer rounded-lg border px-4 py-3 text-left transition-colors ${
+                deliveryChannel === "email"
+                  ? "border-accent bg-accent/10 text-fg"
+                  : "border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+              }`}
+            >
+              <div className="text-xs font-semibold text-accent">
+                Send via email
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted">
+                Verifies the recipient with a 6-digit email code (or drops
+                directly to a contact).
+              </div>
+            </button>
           </div>
-          <span className="text-xs font-medium text-accent">
-            {showMoreOptions ? "Hide options" : "Customize"}
-          </span>
-        </button>
 
-        {showMoreOptions && (
-          <div className="space-y-5 border-t border-border p-4">
-            <SendPresetsBar
-              activePreset={activeScenarioPreset}
-              disabled={isSubmitting}
-              onSelectPreset={onSelectScenarioPreset}
-            />
+          {deliveryChannel === "email" && (
+            <Card variant="subtle" padding="sm" className="mt-3 space-y-3 bg-surface">
+              <Input
+                id="recipient-email-input"
+                type="email"
+                label="Recipient email address"
+                required
+                value={recipientEmail}
+                onChange={(e) => onRecipientEmailChange(e.target.value)}
+                placeholder="client@company.com"
+              />
 
-            {contextSelectors}
-
-            <fieldset disabled={isSubmitting} className="border-t border-border pt-4">
-              <legend className="text-xs font-medium text-fg-secondary">
-                Delivery method
-              </legend>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={policyRequireSplitKeyEmail}
-                  title={
-                    policyRequireSplitKeyEmail
-                      ? "Email delivery is required by your organization policy."
-                      : undefined
-                  }
-                  onClick={() => onDeliveryChannelChange("magic_link")}
-                  className={`rounded-md border px-4 py-3 text-left transition-colors ${
-                    policyRequireSplitKeyEmail
-                      ? "cursor-not-allowed border-border/60 bg-surface/50 text-muted opacity-60"
-                      : deliveryChannel === "magic_link"
-                        ? "cursor-pointer border-accent bg-accent/10 text-fg"
-                        : "cursor-pointer border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
-                  }`}
-                >
-                  <div className="text-xs font-semibold text-accent">
-                    Private link
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-muted">
-                    Creates a link you can copy and paste anywhere.
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onDeliveryChannelChange("email")}
-                  className={`cursor-pointer rounded-md border px-4 py-3 text-left transition-colors ${
-                    deliveryChannel === "email"
-                      ? "border-accent bg-accent/10 text-fg"
-                      : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
-                  }`}
-                >
-                  <div className="text-xs font-semibold text-accent">
-                    Send via email
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-muted">
-                    Verifies the recipient with a 6-digit email code (or drops
-                    directly to a contact).
-                  </div>
-                </button>
-              </div>
-
-              {deliveryChannel === "email" && (
-                <Card variant="subtle" padding="sm" className="mt-3 space-y-3 bg-surface">
-                  <Input
-                    id="recipient-email-input"
-                    type="email"
-                    label="Recipient email address"
-                    required
-                    value={recipientEmail}
-                    onChange={(e) => onRecipientEmailChange(e.target.value)}
-                    placeholder="client@company.com"
-                  />
-
-                  {acceptedContacts.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-muted">
-                        Verified contacts:
-                      </span>
-                      {acceptedContacts.slice(0, 5).map((contact) => (
-                        <button
-                          key={contact.contactUserId}
-                          type="button"
-                          onClick={() => onRecipientEmailChange(contact.email)}
-                          className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] transition-colors ${
-                            matchedContact?.contactUserId ===
-                            contact.contactUserId
-                              ? "border-accent/50 bg-accent/10 font-medium text-accent"
-                              : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
-                          }`}
-                        >
-                          {contact.email}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchedContact ? (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <Badge variant="accent" size="sm">
-                        Verified contact
-                      </Badge>
-                      <span className="text-muted">
-                        Delivered directly to their encrypted inbox.
-                      </span>
-                    </div>
-                  ) : (
-                    normalizedEmail.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Badge variant="accent" size="sm">
-                          Email verification required
-                        </Badge>
-                        <span className="text-muted">
-                          Recipient will confirm a 6-digit email code before
-                          unlocking.
-                        </span>
-                      </div>
-                    )
-                  )}
-                </Card>
+              {acceptedContacts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-muted">
+                    Verified contacts:
+                  </span>
+                  {acceptedContacts.slice(0, 5).map((contact) => (
+                    <button
+                      key={contact.contactUserId}
+                      type="button"
+                      onClick={() => onRecipientEmailChange(contact.email)}
+                      className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] transition-colors ${
+                        matchedContact?.contactUserId === contact.contactUserId
+                          ? "border-accent/50 bg-accent/10 font-medium text-accent"
+                          : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                      }`}
+                    >
+                      {contact.email}
+                    </button>
+                  ))}
+                </div>
               )}
-            </fieldset>
+
+              {matchedContact ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Badge variant="accent" size="sm">
+                    Verified contact
+                  </Badge>
+                  <span className="text-muted">
+                    Delivered directly to their encrypted inbox.
+                  </span>
+                </div>
+              ) : (
+                normalizedEmail.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <Badge variant="accent" size="sm">
+                      Email verification required
+                    </Badge>
+                    <span className="text-muted">
+                      Recipient will confirm a 6-digit email code before
+                      unlocking.
+                    </span>
+                  </div>
+                )
+              )}
+            </Card>
+          )}
+        </fieldset>
+
+        <div className="rounded-lg border border-warm-border bg-warm-canvas">
+          <button
+            type="button"
+            aria-expanded={showMoreOptions}
+            onClick={onToggleMoreOptions}
+            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-surface"
+          >
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                <span>Advanced security &amp; compliance</span>
+              </div>
+              {!showMoreOptions && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeChips.length > 0 ? (
+                    activeChips.map((chip) => (
+                      <Badge key={chip} variant="accent" size="sm">
+                        {chip}
+                      </Badge>
+                    ))
+                  ) : (
+                    <span className="text-[11px] text-muted">
+                      PIN protection, Privacy Curtain, Sign-Off Receipt, presets,
+                      labels &amp; Client Folder
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            <span className="text-xs font-medium text-accent">
+              {showMoreOptions ? "Hide options" : "Customize"}
+            </span>
+          </button>
+
+          {showMoreOptions && (
+            <div className="space-y-5 border-t border-warm-border p-4">
+              <SendPresetsBar
+                activePreset={activeScenarioPreset}
+                disabled={isSubmitting}
+                onSelectPreset={onSelectScenarioPreset}
+              />
+
+              {contextSelectors}
 
             {matchedContact === null && (
               <>
@@ -846,6 +843,7 @@ export function SendSecurityPolicyCard({
             </div>
           </div>
         )}
+        </div>
       </div>
       )}
     </div>

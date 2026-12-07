@@ -75,7 +75,7 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${SIZE_CLASSES[size]} max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-fg gw-shadow-elevated focus:outline-none`}
+        className={`gw-animate-panel w-full ${SIZE_CLASSES[size]} max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-fg gw-shadow-elevated focus:outline-none`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">

@@ -17,6 +17,32 @@ interface TransferAuditTimelineSectionProps {
   onRefresh: () => void;
 }
 
+const AUDIT_EVENT_LABELS: Record<string, string> = {
+  transfer_created: "Transfer created",
+  transfer_uploaded: "Encrypted upload completed",
+  transfer_viewed: "Transfer viewed",
+  transfer_downloaded: "Encrypted payload downloaded",
+  transfer_burned: "Transfer burned",
+  transfer_expired: "Transfer expired",
+  transfer_purged: "Encrypted files purged",
+  split_key_email_sent: "Verification email sent",
+  split_key_otp_sent: "Verification code sent",
+  split_key_otp_verified: "Email code verified",
+  pin_failed: "Incorrect passcode attempt",
+  pin_locked: "Locked after too many passcode attempts",
+  attestation_signed: "Sign-off receipt recorded",
+  quorum_approved: "Team approval recorded",
+  transfer_settings_updated: "Transfer settings updated",
+};
+
+function formatAuditEventType(eventType: string): string {
+  const mapped = AUDIT_EVENT_LABELS[eventType];
+  if (mapped) return mapped;
+  const spaced = eventType.replaceAll("_", " ").trim();
+  if (!spaced) return "Activity event";
+  return `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
+}
+
 export function TransferAuditTimelineSection({
   transferId,
   auditEvents,
@@ -44,13 +70,13 @@ export function TransferAuditTimelineSection({
       </div>
 
       {isLoadingAudit ? (
-        <p className="rounded border border-border bg-surface-subtle p-4 font-mono text-xs text-muted">
+        <p className="rounded-lg border border-warm-border bg-warm-canvas p-4 text-xs text-muted">
           Loading transfer lifecycle events...
         </p>
       ) : auditError ? (
         <AlertBanner variant="danger">{auditError}</AlertBanner>
       ) : auditEvents.length === 0 ? (
-        <p className="rounded border border-border bg-surface-subtle p-4 font-mono text-xs text-muted">
+        <p className="rounded-lg border border-warm-border bg-warm-canvas p-4 text-xs text-muted">
           No audit events recorded for this transfer yet.
         </p>
       ) : (
@@ -58,19 +84,19 @@ export function TransferAuditTimelineSection({
           {auditEvents.map((ev) => (
             <li
               key={ev.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface-subtle px-3 py-2.5 font-mono text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5 text-xs"
             >
               <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-muted">#{ev.seq}</span>
-                  <span className="font-semibold text-fg uppercase">
-                    {ev.event_type}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-muted">#{ev.seq}</span>
+                  <span className="font-semibold text-fg">
+                    {formatAuditEventType(ev.event_type)}
                   </span>
                   <Badge variant="neutral" size="sm">
                     {ev.is_own_chain ? "My Chain" : "Peer Chain"}
                   </Badge>
                 </div>
-                <p className="text-[11px] text-muted">
+                <p className="font-mono text-[11px] text-muted">
                   IP {ev.ip_hash_prefix}… · SHA-256{" "}
                   {ev.event_hash.slice(0, 12)}…
                 </p>

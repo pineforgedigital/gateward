@@ -306,8 +306,8 @@ export function ActiveDropboxesTab({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted">
-                    <span>ID: {d.id}</span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                    <span className="font-mono">ID: {d.id}</span>
                     <span>
                       Submissions: {d.submissionCount}/{d.maxSubmissions}
                     </span>
@@ -320,152 +320,159 @@ export function ActiveDropboxesTab({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {slots.length > 0 && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        setExpandedBoxId(isExpanded ? null : d.id)
-                      }
-                    >
-                      {isExpanded
-                        ? "Hide checklist"
-                        : `Checklist (${slots.length})`}
-                    </Button>
-                  )}
-                  <CopyButton
-                    value={shareLink}
-                    label="Copy /u/ Link"
-                    copiedLabel="Copied Link"
-                    variant="secondary"
-                    size="sm"
-                    onError={onCopyError}
-                  />
-                  {isOpen && (
-                    <CopyButton
-                      value={buildFileRequestEmailReadyBlock({
-                        title: d.title,
-                        shareUrl: shareLink,
-                        expiresAt: d.expiresAt,
-                        maxSizeBytes: d.maxSizeBytes,
-                        organizationName: d.organizationName,
-                        checklistLabels: slots.map((slot) => slot.label),
-                      })}
-                      label="Copy Email-Ready Block"
-                      copiedLabel="Copied email block"
-                      variant="secondary"
-                      size="sm"
-                      onError={onCopyError}
-                    />
-                  )}
-                  {d.submissionCount > 0 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={onSwitchToInbound}
-                    >
-                      View Submissions
-                    </Button>
-                  )}
-                  {isOpen &&
-                    d.organizationId &&
-                    (d.memberRole === "owner" || d.memberRole === "admin") && (
+                <div className="flex flex-col items-start gap-2 lg:items-end">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {slots.length > 0 && (
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
                         onClick={() =>
-                          onTogglePortalListing(d.id, !d.listedOnPortal)
+                          setExpandedBoxId(isExpanded ? null : d.id)
                         }
                       >
-                        {d.listedOnPortal ? "Unlist Portal" : "List on Portal"}
+                        {isExpanded
+                          ? "Hide checklist"
+                          : `Checklist (${slots.length})`}
                       </Button>
                     )}
-                  {isOpen &&
-                    canManageSlots &&
-                    hasChase &&
-                    !d.chaseCancelledAt &&
-                    pendingSchedules.length > 0 &&
-                    onUpdateChase && (
-                      <>
+                    <CopyButton
+                      value={shareLink}
+                      label="Copy upload link"
+                      copiedLabel="Copied Link"
+                      variant="secondary"
+                      size="sm"
+                      onError={onCopyError}
+                    />
+                    {isOpen && (
+                      <CopyButton
+                        value={buildFileRequestEmailReadyBlock({
+                          title: d.title,
+                          shareUrl: shareLink,
+                          expiresAt: d.expiresAt,
+                          maxSizeBytes: d.maxSizeBytes,
+                          organizationName: d.organizationName,
+                          checklistLabels: slots.map((slot) => slot.label),
+                        })}
+                        label="Copy Email-Ready Block"
+                        copiedLabel="Copied email block"
+                        variant="secondary"
+                        size="sm"
+                        onError={onCopyError}
+                      />
+                    )}
+                    {d.submissionCount > 0 && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={onSwitchToInbound}
+                      >
+                        View Submissions
+                      </Button>
+                    )}
+                  </div>
+
+                  {(isOpen || isToggleable || Boolean(onCloneDropbox)) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isOpen &&
+                        d.organizationId &&
+                        (d.memberRole === "owner" || d.memberRole === "admin") && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              onTogglePortalListing(d.id, !d.listedOnPortal)
+                            }
+                          >
+                            {d.listedOnPortal ? "Unlist Portal" : "List on Portal"}
+                          </Button>
+                        )}
+                      {isOpen &&
+                        canManageSlots &&
+                        hasChase &&
+                        !d.chaseCancelledAt &&
+                        pendingSchedules.length > 0 &&
+                        onUpdateChase && (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isChaseBusy}
+                              onClick={() =>
+                                onUpdateChase(
+                                  d.id,
+                                  d.chasePausedAt ? "resume" : "pause",
+                                )
+                              }
+                            >
+                              {d.chasePausedAt
+                                ? "Resume reminders"
+                                : "Pause reminders"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={isChaseBusy}
+                              onClick={() => onUpdateChase(d.id, "cancel")}
+                            >
+                              Cancel reminders
+                            </Button>
+                          </>
+                        )}
+                      {isToggleable && canManageSlots && onToggleDropboxStatus && (
                         <Button
                           type="button"
-                          variant="secondary"
+                          variant="outline"
                           size="sm"
-                          disabled={isChaseBusy}
+                          disabled={isControlBusy}
+                          loading={isControlBusy}
                           onClick={() =>
-                            onUpdateChase(
+                            onToggleDropboxStatus(
                               d.id,
-                              d.chasePausedAt ? "resume" : "pause",
+                              isPaused ? "active" : "paused",
                             )
                           }
                         >
-                          {d.chasePausedAt
-                            ? "Resume reminders"
-                            : "Pause reminders"}
+                          {isPaused ? "Resume intake" : "Pause intake"}
                         </Button>
+                      )}
+                      {onCloneDropbox && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          disabled={isChaseBusy}
-                          onClick={() => onUpdateChase(d.id, "cancel")}
+                          disabled={isControlBusy}
+                          onClick={() => onCloneDropbox(d.id)}
                         >
-                          Cancel reminders
+                          Clone
                         </Button>
-                      </>
-                    )}
-                  {isToggleable && canManageSlots && onToggleDropboxStatus && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={isControlBusy}
-                      loading={isControlBusy}
-                      onClick={() =>
-                        onToggleDropboxStatus(
-                          d.id,
-                          isPaused ? "active" : "paused",
-                        )
-                      }
-                    >
-                      {isPaused ? "Resume intake" : "Pause intake"}
-                    </Button>
+                      )}
+                      {isToggleable &&
+                        (!d.organizationId ||
+                          d.memberRole === "owner" ||
+                          d.memberRole === "admin") && (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              onClick={() => onCloseDropbox(d.id)}
+                            >
+                              Close
+                            </Button>
+                            <HelpTip
+                              align="end"
+                              label="About closing a File Request"
+                              text="Stops new client uploads on this link right away without deleting files you already received."
+                            />
+                          </div>
+                        )}
+                    </div>
                   )}
-                  {onCloneDropbox && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isControlBusy}
-                      onClick={() => onCloneDropbox(d.id)}
-                    >
-                      Clone
-                    </Button>
-                  )}
-                  {isToggleable &&
-                    (!d.organizationId ||
-                      d.memberRole === "owner" ||
-                      d.memberRole === "admin") && (
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="danger"
-                          size="sm"
-                          onClick={() => onCloseDropbox(d.id)}
-                        >
-                          Close
-                        </Button>
-                        <HelpTip
-                          align="end"
-                          label="About closing a File Request"
-                          text="Stops new client uploads on this link right away without deleting files you already received."
-                        />
-                      </div>
-                    )}
                 </div>
               </div>
 

@@ -14,6 +14,7 @@ import {
   HelpTip,
   Input,
   LockIcon,
+  Select,
   ShieldIcon,
   StatusBadge,
   Textarea,
@@ -121,9 +122,9 @@ export function MatterDetailDrawer({
                   ? "expired"
                   : "active"
             }
-            label={raw.status}
+            label={raw.status === "closed" ? "Closed" : undefined}
           />
-          <Badge variant="info" size="sm">
+          <Badge variant="sage" size="sm">
             Zero-Knowledge Encrypted
           </Badge>
           {metadata?.clientRef && (
@@ -134,24 +135,24 @@ export function MatterDetailDrawer({
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          <Card>
-            <CardContent className="p-3 text-center">
+          <Card padding="none">
+            <CardContent className="p-3.5 text-center">
               <div className="font-mono text-lg font-semibold text-fg">
                 {raw.counts.transfers}
               </div>
               <div className="text-xs text-muted">Transfers</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-3 text-center">
+          <Card padding="none">
+            <CardContent className="p-3.5 text-center">
               <div className="font-mono text-lg font-semibold text-fg">
                 {raw.counts.dropboxes}
               </div>
               <div className="text-xs text-muted">File Requests</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-3 text-center">
+          <Card padding="none">
+            <CardContent className="p-3.5 text-center">
               <div className="font-mono text-lg font-semibold text-fg">
                 {raw.counts.rooms}
               </div>
@@ -161,7 +162,7 @@ export function MatterDetailDrawer({
         </div>
 
         {isActive && (
-          <Card>
+          <Card padding="none">
             <CardContent className="space-y-3 p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-fg">
@@ -171,27 +172,19 @@ export function MatterDetailDrawer({
               </div>
 
               {templates.length > 0 && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="drawer-template-select"
-                    className="block text-xs font-medium text-muted"
-                  >
-                    Optional Request Template
-                  </label>
-                  <select
-                    id="drawer-template-select"
-                    value={selectedTemplateId}
-                    onChange={(e) => setSelectedTemplateId(e.target.value)}
-                    className="w-full rounded-md border border-border bg-elevated px-3 py-1.5 text-xs text-fg"
-                  >
-                    <option value="">No template (manual setup)</option>
-                    {templates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.name} ({tpl.target_kind})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Select
+                  id="drawer-template-select"
+                  label="Optional Request Template"
+                  value={selectedTemplateId}
+                  onChange={(e) => setSelectedTemplateId(e.target.value)}
+                >
+                  <option value="">No template (manual setup)</option>
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} ({tpl.target_kind})
+                    </option>
+                  ))}
+                </Select>
               )}
 
               <div className="flex flex-wrap gap-2">
@@ -219,7 +212,7 @@ export function MatterDetailDrawer({
         )}
 
         {unlocked && !isBurned && (
-          <Card>
+          <Card padding="none">
             <CardContent className="p-4">
               <form
                 onSubmit={(e) => void handleSaveMeta(e)}

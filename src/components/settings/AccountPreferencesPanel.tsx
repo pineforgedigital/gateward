@@ -51,6 +51,7 @@ interface AccountPreferencesPanelProps {
   initialProfile: AccountProfileState;
   initialPreferences: AccountPreferencesState;
   soleOwnedOrgs: readonly SoleOwnedOrgSummary[];
+  canDeleteAccount?: boolean;
 }
 
 export function AccountPreferencesPanel({
@@ -58,6 +59,7 @@ export function AccountPreferencesPanel({
   initialProfile,
   initialPreferences,
   soleOwnedOrgs,
+  canDeleteAccount = true,
 }: AccountPreferencesPanelProps) {
   const router = useRouter();
   const { setAutoLockMinutes, lockKeys } = useVaultKey();
@@ -266,6 +268,7 @@ export function AccountPreferencesPanel({
 
   async function handleDeleteAccount(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!canDeleteAccount) return;
     setDeleteError(null);
     setDeletingAccount(true);
     try {
@@ -619,111 +622,115 @@ export function AccountPreferencesPanel({
         </CardContent>
       </Card>
 
-      <Card variant="danger">
-        <CardHeader>
-          <p className="text-xs font-semibold text-danger-fg">Danger Zone</p>
-          <CardTitle>Delete Gateward account</CardTitle>
-          <CardDescription>
-            Permanently deletes your account, keys, passkeys, active sessions,
-            and any personal transfers or rooms. Surviving team organizations
-            and team dropboxes stay intact.
-          </CardDescription>
-        </CardHeader>
+      {canDeleteAccount && (
+        <>
+          <Card variant="danger">
+            <CardHeader>
+              <p className="text-xs font-semibold text-danger-fg">Danger Zone</p>
+              <CardTitle>Delete Gateward account</CardTitle>
+              <CardDescription>
+                Permanently deletes your account, keys, passkeys, active sessions,
+                and any personal transfers or rooms. Surviving team organizations
+                and team dropboxes stay intact.
+              </CardDescription>
+            </CardHeader>
 
-        <CardContent className="space-y-4">
-          {soleOwnedOrgs.length > 0 ? (
-            <AlertBanner variant="warning" title="Transfer organization ownership first">
-              <p>
-                You are currently the sole active owner of{" "}
-                <strong>
-                  {soleOwnedOrgs.map((o) => o.name).join(", ")}
-                </strong>
-                . Transfer ownership to another active teammate before deleting
-                your account.
-              </p>
-              <div className="mt-3">
-                <Link
-                  href="/app/team"
-                  className={buttonStyles({ variant: "secondary", size: "sm" })}
+            <CardContent className="space-y-4">
+              {soleOwnedOrgs.length > 0 ? (
+                <AlertBanner variant="warning" title="Transfer organization ownership first">
+                  <p>
+                    You are currently the sole active owner of{" "}
+                    <strong>
+                      {soleOwnedOrgs.map((o) => o.name).join(", ")}
+                    </strong>
+                    . Transfer ownership to another active teammate before deleting
+                    your account.
+                  </p>
+                  <div className="mt-3">
+                    <Link
+                      href="/app/team"
+                      className={buttonStyles({ variant: "secondary", size: "sm" })}
+                    >
+                      Open Team settings
+                    </Link>
+                  </div>
+                </AlertBanner>
+              ) : (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setConfirmDeleteEmail("");
+                    setDeleteModalOpen(true);
+                  }}
                 >
-                  Open Team settings
-                </Link>
-              </div>
-            </AlertBanner>
-          ) : (
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                setDeleteError(null);
-                setConfirmDeleteEmail("");
-                setDeleteModalOpen(true);
-              }}
-            >
-              Delete my account...
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+                  Delete my account...
+                </Button>
+              )}
+            </CardContent>
+          </Card>
 
-      <Modal
-        isOpen={deleteModalOpen}
-        onClose={() => {
-          if (!deletingAccount) {
-            setDeleteModalOpen(false);
-          }
-        }}
-        eyebrow="Permanent Deletion"
-        title="Confirm account deletion"
-        description="This immediately cancels any active subscription, shreds your personal transfers and rooms, and deletes your account keys."
-        preventClose={deletingAccount}
-      >
-        <form
-          onSubmit={(e) => void handleDeleteAccount(e)}
-          className="space-y-4"
-        >
-          <Input
-            id="confirm-delete-email"
-            type="email"
-            label={`Type ${currentEmail} to confirm`}
-            required
-            value={confirmDeleteEmail}
-            onChange={(e) => setConfirmDeleteEmail(e.target.value)}
-            placeholder={currentEmail}
-          />
-
-          {deleteError && (
-            <AlertBanner variant="danger">{deleteError}</AlertBanner>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={deletingAccount}
-              onClick={() => setDeleteModalOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="danger"
-              size="sm"
-              loading={deletingAccount}
-              loadingLabel="Deleting account..."
-              disabled={
-                deletingAccount ||
-                confirmDeleteEmail.trim().toLowerCase() !==
-                  currentEmail.toLowerCase()
+          <Modal
+            isOpen={deleteModalOpen}
+            onClose={() => {
+              if (!deletingAccount) {
+                setDeleteModalOpen(false);
               }
+            }}
+            eyebrow="Permanent Deletion"
+            title="Confirm account deletion"
+            description="This immediately cancels any active subscription, shreds your personal transfers and rooms, and deletes your account keys."
+            preventClose={deletingAccount}
+          >
+            <form
+              onSubmit={(e) => void handleDeleteAccount(e)}
+              className="space-y-4"
             >
-              Permanently delete account
-            </Button>
-          </div>
-        </form>
-      </Modal>
+              <Input
+                id="confirm-delete-email"
+                type="email"
+                label={`Type ${currentEmail} to confirm`}
+                required
+                value={confirmDeleteEmail}
+                onChange={(e) => setConfirmDeleteEmail(e.target.value)}
+                placeholder={currentEmail}
+              />
+
+              {deleteError && (
+                <AlertBanner variant="danger">{deleteError}</AlertBanner>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={deletingAccount}
+                  onClick={() => setDeleteModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  size="sm"
+                  loading={deletingAccount}
+                  loadingLabel="Deleting account..."
+                  disabled={
+                    deletingAccount ||
+                    confirmDeleteEmail.trim().toLowerCase() !==
+                      currentEmail.toLowerCase()
+                  }
+                >
+                  Permanently delete account
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        </>
+      )}
     </div>
   );
 }

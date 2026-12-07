@@ -196,7 +196,6 @@ export function InboundSubmissionsTab({
                             ? "viewed"
                             : "active"
                     }
-                    label={item.liveStatus}
                   />
                   <span className="text-sm font-semibold text-fg">
                     {item.dropboxTitle ?? "File Request submission"}
@@ -229,9 +228,9 @@ export function InboundSubmissionsTab({
                   )}
                   <span className="font-mono text-xs text-muted">{item.id}</span>
                 </div>
-                <p className="font-mono text-xs text-muted">
+                <p className="text-xs text-muted tabular-nums">
                   {formatBytes(item.totalSizeBytes)} · {item.chunkCount}{" "}
-                  {item.chunkCount === 1 ? "chunk" : "chunks"} · Downloads:{" "}
+                  {item.chunkCount === 1 ? "part" : "parts"} · Downloads:{" "}
                   {item.downloadCount} ·{" "}
                   {isAvailable
                     ? formatRemainingTime(item.expiresAt, nowMs)
