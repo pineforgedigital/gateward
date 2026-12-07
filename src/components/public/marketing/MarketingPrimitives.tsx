@@ -5,6 +5,7 @@ import {
   buttonStyles,
   CheckIcon,
   ChevronRightIcon,
+  ShieldIcon,
 } from "@/components/ui";
 
 export interface BreadcrumbItem {
@@ -284,40 +285,50 @@ export function MarketingCtaBand({
 }: MarketingCtaBandProps) {
   return (
     <section className="bg-canvas">
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-        <div className="flex flex-col items-start justify-between gap-8 rounded-2xl bg-fg px-8 py-12 text-white gw-shadow-elevated lg:flex-row lg:items-center lg:px-12 lg:py-14">
-          <div className="max-w-2xl space-y-2.5">
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              {title}
-            </h2>
-            <p className="text-sm leading-relaxed text-white/80">
-              {description}
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+        <div className="relative overflow-hidden rounded-3xl border border-border bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-elevated sm:px-12 sm:py-12">
+          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <div className="max-w-xl space-y-3">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/15 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent">
+                <ShieldIcon className="h-3.5 w-3.5" />
+                <span>Encrypted in your browser · Zero client sign-up</span>
+              </span>
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                {title}
+              </h2>
+              <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
+                {description}
+              </p>
+            </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <Link
-              href={primaryCta.href}
-              className={buttonStyles({ variant: "primary", size: "lg" })}
-            >
-              {primaryCta.label}
-            </Link>
-            {secondaryCta && (
-              <Link
-                href={secondaryCta.href}
-                className="inline-flex h-10.5 items-center justify-center rounded-lg border border-white/25 bg-white/10 px-5 text-sm font-medium text-white transition-colors hover:bg-white/20"
-              >
-                {secondaryCta.label}
-              </Link>
-            )}
-            {tertiaryCta && (
-              <Link
-                href={tertiaryCta.href}
-                className="inline-flex h-10.5 items-center justify-center rounded-lg px-4 text-sm font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                {tertiaryCta.label}
-              </Link>
-            )}
+            <div className="flex shrink-0 flex-col items-start gap-3 lg:items-end">
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href={primaryCta.href}
+                  className={buttonStyles({ variant: "primary", size: "lg" })}
+                >
+                  <span>{primaryCta.label}</span>
+                  <ArrowRightIcon className="h-4 w-4" />
+                </Link>
+                {secondaryCta && (
+                  <Link
+                    href={secondaryCta.href}
+                    className={buttonStyles({ variant: "secondary", size: "lg" })}
+                  >
+                    {secondaryCta.label}
+                  </Link>
+                )}
+              </div>
+              {tertiaryCta && (
+                <Link
+                  href={tertiaryCta.href}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-accent transition-colors hover:text-accent-hover hover:underline"
+                >
+                  <span>{tertiaryCta.label}</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -218,3 +218,17 @@ textarea:focus-visible,
   );
   background-size: 20px 20px;
 }
+
+.gw-cta-backdrop {
+  background-image:
+    radial-gradient(
+      50% 90% at 100% 0%,
+      rgba(79, 70, 229, 0.08),
+      transparent 65%
+    ),
+    radial-gradient(
+      40% 70% at 0% 100%,
+      rgba(79, 70, 229, 0.045),
+      transparent 60%
+    );
+}
