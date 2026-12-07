@@ -176,7 +176,7 @@ export function LiveZeroKnowledgeDemo() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Left: Browser side (Plaintext + #fragment key) */}
-        <div className="gw-border-top-accent relative overflow-hidden flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+        <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
           <div>
             <div className="flex items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">

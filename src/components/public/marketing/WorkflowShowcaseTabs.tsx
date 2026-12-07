@@ -202,7 +202,7 @@ export function WorkflowShowcaseTabs() {
         id={`workflow-panel-${activeItem.id}`}
         role="tabpanel"
         aria-labelledby={`workflow-tab-${activeItem.id}`}
-        className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8"
+        className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8"
       >
         <div
           key={activeItem.id}

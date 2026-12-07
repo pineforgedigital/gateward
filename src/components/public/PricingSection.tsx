@@ -350,7 +350,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                   padding="lg"
                   className={`flex flex-col justify-between ${
                     highlighted
-                      ? "gw-border-top-accent relative overflow-hidden ring-1 ring-accent/30 gw-shadow-hero"
+                      ? "ring-1 ring-accent/30 gw-shadow-hero"
                       : "gw-card-lift"
                   }`}
                 >

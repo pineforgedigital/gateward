@@ -326,7 +326,7 @@ export function MarketingCtaBand({
     <section className="bg-warm-canvas">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
         <RevealOnScroll>
-          <div className="gw-border-top-accent relative overflow-hidden rounded-3xl border border-warm-border bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-hero sm:px-12 sm:py-12">
+          <div className="rounded-3xl border border-warm-border bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-hero sm:px-12 sm:py-12">
             <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
             <div className="max-w-xl space-y-3">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/20 bg-sage-soft px-3 py-1 text-xs font-medium text-sage-fg">
