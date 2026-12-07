@@ -1,4 +1,4 @@
-import type { PoolClient, QueryResult, QueryResultRow } from "pg";
+import type { PoolClient, QueryResultRow } from "pg";
 import { query } from "@/lib/db";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -14,18 +14,15 @@ export interface NonCompliantMfaOrg {
   readonly name: string;
 }
 
-interface QueryableRunner {
-  query<R extends QueryResultRow = Record<string, unknown>>(
-    text: string,
-    params?: unknown[],
-  ): Promise<QueryResult<R>>;
-}
-
-function resolveRunner(client?: PoolClient): QueryableRunner {
+async function runQuery<R extends QueryResultRow>(
+  text: string,
+  params: unknown[],
+  client?: PoolClient,
+): Promise<{ rows: R[] }> {
   if (client) {
-    return client as unknown as QueryableRunner;
+    return client.query<R>(text, params);
   }
-  return query as unknown as QueryableRunner;
+  return query<R>(text, params);
 }
 
 /**
@@ -66,8 +63,7 @@ export async function getUserMfaFactorCounts(
   userId: string,
   client?: PoolClient,
 ): Promise<UserMfaFactors> {
-  const runner = resolveRunner(client);
-  const res = await runner.query<{
+  const res = await runQuery<{
     totp_enabled: boolean;
     passkey_count: string;
   }>(
@@ -84,6 +80,7 @@ export async function getUserMfaFactorCounts(
          WHERE user_id = $1
        ) AS passkey_count`,
     [userId],
+    client,
   );
   const row = res.rows[0];
   return {
@@ -113,8 +110,7 @@ export async function assertOrgMemberMfa(
     return null;
   }
 
-  const runner = resolveRunner(client);
-  const policyRes = await runner.query<{
+  const policyRes = await runQuery<{
     require_member_mfa: boolean;
     mfa_compliant: boolean;
   }>(
@@ -139,6 +135,7 @@ export async function assertOrgMemberMfa(
          )
        ) AS mfa_compliant`,
     [organizationId, userId],
+    client,
   );
 
   const row = policyRes.rows[0];
@@ -161,8 +158,7 @@ export async function listUserMfaNonCompliantOrgs(
     return [];
   }
 
-  const runner = resolveRunner(client);
-  const res = await runner.query<{ id: string; name: string }>(
+  const res = await runQuery<{ id: string; name: string }>(
     `SELECT o.id, o.name
      FROM organization_members om
      JOIN organizations o ON o.id = om.organization_id
@@ -172,6 +168,7 @@ export async function listUserMfaNonCompliantOrgs(
        AND op.require_member_mfa = TRUE
      ORDER BY o.name ASC`,
     [userId],
+    client,
   );
   return res.rows;
 }
@@ -198,8 +195,7 @@ export async function assertCanDisableMfaFactor(
     return null;
   }
 
-  const runner = resolveRunner(client);
-  const enforcingRes = await runner.query<{ name: string }>(
+  const enforcingRes = await runQuery<{ name: string }>(
     `SELECT o.name
      FROM organization_members om
      JOIN organizations o ON o.id = om.organization_id
@@ -209,6 +205,7 @@ export async function assertCanDisableMfaFactor(
        AND op.require_member_mfa = TRUE
      ORDER BY o.name ASC`,
     [userId],
+    client,
   );
 
   if (enforcingRes.rows.length > 0) {
