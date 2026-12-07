@@ -269,12 +269,12 @@ export function TransfersDashboard({
         prev.map((item) =>
           item.id === transferId
             ? {
-                ...item,
-                status: "burned",
-                liveStatus: "burned",
-                storagePurgedAt:
-                  payload?.storage_purged_at ?? new Date().toISOString(),
-              }
+              ...item,
+              status: "burned",
+              liveStatus: "burned",
+              storagePurgedAt:
+                payload?.storage_purged_at ?? new Date().toISOString(),
+            }
             : item,
         ),
       );
@@ -322,11 +322,11 @@ export function TransfersDashboard({
         prev.map((item) =>
           burnedSet.has(item.id)
             ? {
-                ...item,
-                status: "burned",
-                liveStatus: "burned",
-                storagePurgedAt: item.storagePurgedAt ?? purgedAt,
-              }
+              ...item,
+              status: "burned",
+              liveStatus: "burned",
+              storagePurgedAt: item.storagePurgedAt ?? purgedAt,
+            }
             : item,
         ),
       );
@@ -461,453 +461,456 @@ export function TransfersDashboard({
       ) : (
         <>
 
-      {/* KPI Strip */}
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card padding="sm">
-          <dt className="text-xs font-medium text-muted">Active transfers</dt>
-          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-            {activeCount}
-          </dd>
-        </Card>
-        <Card padding="sm">
-          <dt className="text-xs font-medium text-muted">Total recorded</dt>
-          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-            {totalCount}
-          </dd>
-        </Card>
-        <Card padding="sm">
-          <dt className="text-xs font-medium text-muted">Burned or expired</dt>
-          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg-secondary">
-            {retiredCount}
-          </dd>
-        </Card>
-        <Card padding="sm">
-          <dt className="text-xs font-medium text-muted">
-            Active encrypted storage
-          </dt>
-          <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-accent">
-            {formatBytes(activeStorageBytes)}
-          </dd>
-        </Card>
-      </dl>
+          {/* KPI Strip */}
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card padding="sm">
+              <dt className="text-xs font-medium text-muted">Active transfers</dt>
+              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {activeCount}
+              </dd>
+            </Card>
+            <Card padding="sm">
+              <dt className="text-xs font-medium text-muted">Total recorded</dt>
+              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {totalCount}
+              </dd>
+            </Card>
+            <Card padding="sm">
+              <dt className="text-xs font-medium text-muted">Burned or expired</dt>
+              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg-secondary">
+                {retiredCount}
+              </dd>
+            </Card>
+            <Card padding="sm">
+              <dt className="text-xs font-medium text-muted">
+                Active encrypted storage
+              </dt>
+              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-accent">
+                {formatBytes(activeStorageBytes)}
+              </dd>
+            </Card>
+          </dl>
 
-      {!isUnlocked && hasEncryptedLabels && (
-        <AlertBanner
-          variant="info"
-          title="Private transfer labels are encrypted"
-          action={
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              disabled={!canUnlockVault}
-              onClick={openUnlockModal}
-            >
-              Unlock Vault
-            </Button>
-          }
-        >
-          Unlock your vault key in browser RAM to reveal private transfer
-          titles, notes, and client-side search.
-        </AlertBanner>
-      )}
-
-      <Card padding="none">
-        {/* Filter & Search Toolbar */}
-        <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div
-            role="tablist"
-            aria-label="Transfer status filter"
-            className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-surface-subtle p-1"
-          >
-            {FILTER_TABS.map((tab) => {
-              const count = transfers.filter((item) =>
-                matchesStatusFilter(item.liveStatus, tab.id),
-              ).length;
-              const selected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
+          {!isUnlocked && hasEncryptedLabels && (
+            <AlertBanner
+              variant="info"
+              title="Private transfer labels are encrypted"
+              action={
+                <Button
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
-                    selected
-                      ? "bg-surface text-fg shadow-2xs"
-                      : "text-muted hover:text-fg"
-                  }`}
+                  variant="primary"
+                  size="sm"
+                  disabled={!canUnlockVault}
+                  onClick={openUnlockModal}
                 >
-                  <span>{tab.label}</span>
-                  <span className="tabular-nums text-muted">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {hasOrgTransfers && (
-              <Select
-                aria-label="Filter by workspace scope"
-                value={scopeFilter}
-                onChange={(e) => setScopeFilter(e.target.value as ScopeFilter)}
-                className="w-auto py-1.5 text-xs"
-              >
-                <option value="all">All scopes</option>
-                <option value="personal">Personal</option>
-                <option value="org">Team orgs</option>
-              </Select>
-            )}
-
-            <Select
-              aria-label="Filter by delivery channel"
-              value={channelFilter}
-              onChange={(e) =>
-                setChannelFilter(e.target.value as ChannelFilter)
+                  Unlock Vault
+                </Button>
               }
-              className="w-auto py-1.5 text-xs"
             >
-              {CHANNEL_FILTERS.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.label}
-                </option>
-              ))}
-            </Select>
+              Unlock your vault key in browser RAM to reveal private transfer
+              titles, notes, and client-side search.
+            </AlertBanner>
+          )}
 
-            <div className="w-60 sm:w-64">
-              <Input
-                type="search"
-                aria-label="Search transfers by private label, tag, or UUID"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  isUnlocked
-                    ? "Search label, tag, or ID..."
-                    : "Search by transfer ID..."
-                }
-                className="py-1.5 text-xs"
-              />
+          <Card padding="none">
+            {/* Filter & Search Toolbar */}
+            <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div
+                role="tablist"
+                aria-label="Transfer status filter"
+                className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-surface-subtle p-1"
+              >
+                {FILTER_TABS.map((tab) => {
+                  const count = transfers.filter((item) =>
+                    matchesStatusFilter(item.liveStatus, tab.id),
+                  ).length;
+                  const selected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${selected
+                          ? "bg-surface text-fg shadow-2xs"
+                          : "text-muted hover:text-fg"
+                        }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="tabular-nums text-muted">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {hasOrgTransfers && (
+                  <Select
+                    aria-label="Filter by workspace scope"
+                    value={scopeFilter}
+                    onChange={(e) => setScopeFilter(e.target.value as ScopeFilter)}
+                    className="w-auto py-1.5 text-xs"
+                  >
+                    <option value="all">All scopes</option>
+                    <option value="personal">Personal</option>
+                    <option value="org">Team orgs</option>
+                  </Select>
+                )}
+
+                <Select
+                  aria-label="Filter by delivery channel"
+                  value={channelFilter}
+                  onChange={(e) =>
+                    setChannelFilter(e.target.value as ChannelFilter)
+                  }
+                  className="w-auto py-1.5 text-xs"
+                >
+                  {CHANNEL_FILTERS.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {ch.label}
+                    </option>
+                  ))}
+                </Select>
+
+                <div className="w-60 sm:w-64">
+                  <Input
+                    type="search"
+                    aria-label="Search transfers by private label, tag, or UUID"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      isUnlocked
+                        ? "Search label, tag, or ID..."
+                        : "Search by transfer ID..."
+                    }
+                    className="py-1.5 text-xs"
+                  />
+                </div>
+
+                <span className="text-xs tabular-nums text-muted">
+                  {filteredTransfers.length} shown
+                </span>
+              </div>
             </div>
 
-            <span className="text-xs tabular-nums text-muted">
-              {filteredTransfers.length} shown
-            </span>
-          </div>
-        </div>
-
-        {/* Cross-workspace quick filters + Bulk Burn selection bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-5 py-2.5 sm:px-6">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "all", label: "All views" },
-                { id: "unviewed", label: "Unviewed" },
-                { id: "expiring_24h", label: "Expiring < 24h" },
-                { id: "awaiting_attestation", label: "Awaiting attestation" },
-              ] as const
-            ).map((chip) => {
-              const active = quickFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setQuickFilter(chip.id)}
-                  className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    active
-                      ? "border-accent bg-accent-soft text-accent"
-                      : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {(() => {
-              const revocableVisible = filteredTransfers.filter(
-                (t) =>
-                  t.liveStatus === "active" ||
-                  t.liveStatus === "viewed" ||
-                  t.liveStatus === "pending",
-              );
-              if (revocableVisible.length === 0) return null;
-              const visibleIds = revocableVisible.slice(0, 25).map((t) => t.id);
-              const allSelected =
-                visibleIds.length > 0 &&
-                visibleIds.every((id) => selectedBulkIds.includes(id));
-
-              return (
-                <>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setSelectedBulkIds(allSelected ? [] : visibleIds)
-                    }
-                  >
-                    {allSelected ? "Clear selection" : `Select active (${visibleIds.length})`}
-                  </Button>
-                  {selectedBulkIds.length > 0 && (
-                    <Button
+            {/* Cross-workspace quick filters + Bulk Burn selection bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-5 py-2.5 sm:px-6">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "all", label: "All views" },
+                    { id: "unviewed", label: "Unviewed" },
+                    { id: "expiring_24h", label: "Expiring < 24h" },
+                    { id: "awaiting_attestation", label: "Awaiting attestation" },
+                  ] as const
+                ).map((chip) => {
+                  const active = quickFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
                       type="button"
-                      variant="danger"
-                      size="sm"
-                      onClick={() => setBulkBurnModalOpen(true)}
+                      onClick={() => setQuickFilter(chip.id)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${active
+                          ? "border-accent bg-accent-soft text-accent"
+                          : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                        }`}
                     >
-                      Burn {selectedBulkIds.length} selected
-                    </Button>
-                  )}
-                </>
-              );
-            })()}
-          </div>
-        </div>
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-        {errorMessage && (
-          <div className="px-6 pt-4">
-            <AlertBanner variant="danger">{errorMessage}</AlertBanner>
-          </div>
-        )}
+              <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const revocableVisible = filteredTransfers.filter(
+                    (t) =>
+                      t.liveStatus === "active" ||
+                      t.liveStatus === "viewed" ||
+                      t.liveStatus === "pending",
+                  );
+                  if (revocableVisible.length === 0) return null;
+                  const visibleIds = revocableVisible.slice(0, 25).map((t) => t.id);
+                  const allSelected =
+                    visibleIds.length > 0 &&
+                    visibleIds.every((id) => selectedBulkIds.includes(id));
 
-        {filteredTransfers.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              icon={<SendIcon className="h-5 w-5" />}
-              title={
-                transfers.length === 0
-                  ? "No encrypted transfers yet"
-                  : "No transfers match this filter"
-              }
-              description={
-                transfers.length === 0
-                  ? "Send an encrypted file or secret in seconds, or create a File Request from a starter template."
-                  : "Try adjusting your status, channel, or search filters, or create a new encrypted transfer."
-              }
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {(activeTab !== "all" ||
-                    quickFilter !== "all" ||
-                    scopeFilter !== "all" ||
-                    channelFilter !== "all" ||
-                    searchQuery.trim() !== "") && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setActiveTab("all");
-                        setQuickFilter("all");
-                        setScopeFilter("all");
-                        setChannelFilter("all");
-                        setSearchQuery("");
-                      }}
-                    >
-                      Reset Filters
-                    </Button>
-                  )}
-                  <Link
-                    href="/app/send"
-                    className={buttonStyles({ variant: "primary", size: "sm" })}
-                  >
-                    Send Encrypted Transfer
-                  </Link>
-                  {transfers.length === 0 && (
-                    <Link
-                      href="/app/dropboxes?tab=templates"
-                      className={buttonStyles({
-                        variant: "secondary",
-                        size: "sm",
-                      })}
-                    >
-                      Browse Starter Packs
-                    </Link>
-                  )}
-                </div>
-              }
-            />
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {filteredTransfers.map((item) => {
-              const canRevoke =
-                item.liveStatus === "active" ||
-                item.liveStatus === "viewed" ||
-                item.liveStatus === "pending";
-              const isConfirming = confirmingBurnId === item.id;
-              const isBurning = burningId === item.id;
-              const dec = visibleLabels[item.id];
-
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedTransferId(item.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedTransferId(item.id);
-                    }
-                  }}
-                  className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-surface-subtle sm:px-6 lg:flex-row lg:items-center lg:justify-between"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    {canRevoke && (
-                      <div
-                        className="pt-0.5"
-                        onClick={(e) => e.stopPropagation()}
+                  return (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setSelectedBulkIds(allSelected ? [] : visibleIds)
+                        }
                       >
-                        <Checkbox
-                          aria-label={`Select transfer ${item.id} for bulk burn`}
-                          checked={selectedBulkIds.includes(item.id)}
-                          disabled={
-                            !selectedBulkIds.includes(item.id) &&
-                            selectedBulkIds.length >= 25
-                          }
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setSelectedBulkIds((prev) =>
-                              checked
-                                ? prev.includes(item.id)
-                                  ? prev
-                                  : [...prev, item.id].slice(0, 25)
-                                : prev.filter((id) => id !== item.id),
-                            );
-                          }}
-                        />
-                      </div>
-                    )}
-                    <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {dec ? (
-                        <span className="font-display text-sm font-semibold text-fg">
-                          {dec.label}
-                        </span>
-                      ) : (
-                        <span className="font-mono text-xs font-medium break-all text-fg">
-                          {item.id}
-                        </span>
+                        {allSelected ? "Clear selection" : `Select active (${visibleIds.length})`}
+                      </Button>
+                      {selectedBulkIds.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setBulkBurnModalOpen(true)}
+                        >
+                          Burn {selectedBulkIds.length} selected
+                        </Button>
                       )}
-                      <StatusBadge status={item.liveStatus} />
-                      {item.burnAfterView && (
-                        <Badge variant="warning" size="sm">
-                          Delete after viewing
-                        </Badge>
-                      )}
-                      {item.deliveryMode === "split_key_email" &&
-                        !item.emailSentAt && (
-                          <Badge variant="info" size="sm">
-                            Email queued
-                          </Badge>
-                        )}
-                      {!isUnlocked && item.encryptedSenderLabel && (
-                        <Badge variant="neutral" size="sm">
-                          <LockIcon className="h-3 w-3" />
-                          <span>Locked label</span>
-                        </Badge>
-                      )}
-                    </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                      <span className="font-medium text-fg-secondary">
-                        {getChannelLabel(item)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {formatBytes(item.totalSizeBytes)} ({item.chunkCount}{" "}
-                        {item.chunkCount === 1 ? "chunk" : "chunks"})
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {item.downloadCount}{" "}
-                        {item.downloadCount === 1 ? "reveal" : "reveals"}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {item.liveStatus === "burned" ||
-                        item.liveStatus === "expired"
-                          ? item.storagePurgedAt
-                            ? "Storage purged"
-                            : "Purge queued"
-                          : formatRemainingTime(item.expiresAt, nowMs)}
-                      </span>
-                      {dec && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono text-[11px]">
-                            {item.id.slice(0, 8)}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  </div>
+            {errorMessage && (
+              <div className="px-6 pt-4">
+                <AlertBanner variant="danger">{errorMessage}</AlertBanner>
+              </div>
+            )}
 
-                  <div
-                    className="flex shrink-0 items-center gap-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setSelectedTransferId(item.id)}
-                    >
-                      Inspect
-                    </Button>
-                    {canRevoke &&
-                      (isConfirming ? (
-                        <div className="flex items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="danger"
-                            size="sm"
-                            loading={isBurning}
-                            loadingLabel="Purging..."
-                            onClick={() => void handleConfirmBurn(item.id)}
-                          >
-                            Confirm Burn
-                          </Button>
+            {filteredTransfers.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={<SendIcon className="h-5 w-5" />}
+                  title={
+                    transfers.length === 0
+                      ? "No encrypted transfers yet"
+                      : "No transfers match this filter"
+                  }
+                  description={
+                    transfers.length === 0
+                      ? "Send an encrypted file or secret in seconds, or create a File Request from a starter template."
+                      : "Try adjusting your status, channel, or search filters, or create a new encrypted transfer."
+                  }
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {(activeTab !== "all" ||
+                        quickFilter !== "all" ||
+                        scopeFilter !== "all" ||
+                        channelFilter !== "all" ||
+                        searchQuery.trim() !== "") && (
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
-                            disabled={isBurning}
-                            onClick={() => setConfirmingBurnId(null)}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            type="button"
-                            variant="danger"
-                            size="sm"
                             onClick={() => {
-                              setConfirmingBurnId(item.id);
-                              setErrorMessage(null);
+                              setActiveTab("all");
+                              setQuickFilter("all");
+                              setScopeFilter("all");
+                              setChannelFilter("all");
+                              setSearchQuery("");
                             }}
                           >
-                            Revoke
+                            Reset Filters
                           </Button>
-                          <HelpTip
-                            align="end"
-                            label="About Revoke"
-                            text="Immediately disables this link and permanently deletes its encrypted files from storage."
-                          />
+                        )}
+                      <Link
+                        href="/app/send"
+                        className={buttonStyles({ variant: "primary", size: "sm" })}
+                      >
+                        Send Encrypted Transfer
+                      </Link>
+                      {transfers.length === 0 && (
+                        <Link
+                          href="/app/dropboxes?tab=templates"
+                          className={buttonStyles({
+                            variant: "secondary",
+                            size: "sm",
+                          })}
+                        >
+                          Browse Starter Packs
+                        </Link>
+                      )}
+                    </div>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {filteredTransfers.map((item) => {
+                  const canRevoke =
+                    item.liveStatus === "active" ||
+                    item.liveStatus === "viewed" ||
+                    item.liveStatus === "pending";
+                  const isConfirming = confirmingBurnId === item.id;
+                  const isBurning = burningId === item.id;
+                  const dec = visibleLabels[item.id];
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedTransferId(item.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedTransferId(item.id);
+                        }
+                      }}
+                      className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-surface-subtle sm:px-6 lg:flex-row lg:items-center lg:justify-between"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        {canRevoke && (
+                          <div
+                            className="pt-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Checkbox
+                              label={
+                                <span className="sr-only">
+                                  {`Select transfer ${item.id} for bulk burn`}
+                                </span>
+                              }
+                              aria-label={`Select transfer ${item.id} for bulk burn`}
+                              checked={selectedBulkIds.includes(item.id)}
+                              disabled={
+                                !selectedBulkIds.includes(item.id) &&
+                                selectedBulkIds.length >= 25
+                              }
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setSelectedBulkIds((prev) =>
+                                  checked
+                                    ? prev.includes(item.id)
+                                      ? prev
+                                      : [...prev, item.id].slice(0, 25)
+                                    : prev.filter((id) => id !== item.id),
+                                );
+                              }}
+                            />
+                          </div>
+                        )}
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {dec ? (
+                              <span className="font-display text-sm font-semibold text-fg">
+                                {dec.label}
+                              </span>
+                            ) : (
+                              <span className="font-mono text-xs font-medium break-all text-fg">
+                                {item.id}
+                              </span>
+                            )}
+                            <StatusBadge status={item.liveStatus} />
+                            {item.burnAfterView && (
+                              <Badge variant="warning" size="sm">
+                                Delete after viewing
+                              </Badge>
+                            )}
+                            {item.deliveryMode === "split_key_email" &&
+                              !item.emailSentAt && (
+                                <Badge variant="info" size="sm">
+                                  Email queued
+                                </Badge>
+                              )}
+                            {!isUnlocked && item.encryptedSenderLabel && (
+                              <Badge variant="neutral" size="sm">
+                                <LockIcon className="h-3 w-3" />
+                                <span>Locked label</span>
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                            <span className="font-medium text-fg-secondary">
+                              {getChannelLabel(item)}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {formatBytes(item.totalSizeBytes)} ({item.chunkCount}{" "}
+                              {item.chunkCount === 1 ? "chunk" : "chunks"})
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {item.downloadCount}{" "}
+                              {item.downloadCount === 1 ? "reveal" : "reveals"}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {item.liveStatus === "burned" ||
+                                item.liveStatus === "expired"
+                                ? item.storagePurgedAt
+                                  ? "Storage purged"
+                                  : "Purge queued"
+                                : formatRemainingTime(item.expiresAt, nowMs)}
+                            </span>
+                            {dec && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono text-[11px]">
+                                  {item.id.slice(0, 8)}
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
+                      </div>
+
+                      <div
+                        className="flex shrink-0 items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setSelectedTransferId(item.id)}
+                        >
+                          Inspect
+                        </Button>
+                        {canRevoke &&
+                          (isConfirming ? (
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                loading={isBurning}
+                                loadingLabel="Purging..."
+                                onClick={() => void handleConfirmBurn(item.id)}
+                              >
+                                Confirm Burn
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={isBurning}
+                                onClick={() => setConfirmingBurnId(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                onClick={() => {
+                                  setConfirmingBurnId(item.id);
+                                  setErrorMessage(null);
+                                }}
+                              >
+                                Revoke
+                              </Button>
+                              <HelpTip
+                                align="end"
+                                label="About Revoke"
+                                text="Immediately disables this link and permanently deletes its encrypted files from storage."
+                              />
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
         </>
       )}
 

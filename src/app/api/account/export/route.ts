@@ -9,10 +9,12 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
 
+type TimestampLike = Date | string | null | undefined;
+
 interface AccountExportUserRow {
   first_name: string | null;
   last_name: string | null;
-  email_verified_at: Date | null;
+  email_verified_at: TimestampLike;
   vault_auto_lock_minutes: number | null;
   notify_on_transfer_viewed: boolean;
   notify_on_transfer_burned: boolean;
@@ -20,24 +22,24 @@ interface AccountExportUserRow {
   notify_on_attestation_completed: boolean;
   notify_on_room_item: boolean;
   notify_on_expiry_summary: boolean;
-  emergency_kit_saved_at: Date | null;
-  recovery_key_rotated_at: Date | null;
+  emergency_kit_saved_at: TimestampLike;
+  recovery_key_rotated_at: TimestampLike;
 }
 
 interface PasskeyExportRow {
   id: string;
   label: string | null;
   prf_supported: boolean;
-  created_at: Date;
-  last_used_at: Date | null;
+  created_at: Date | string;
+  last_used_at: TimestampLike;
 }
 
 interface SessionExportRow {
   id: string;
   user_agent_family: string | null;
-  created_at: Date;
-  last_seen_at: Date | null;
-  expires_at: Date;
+  created_at: Date | string;
+  last_seen_at: TimestampLike;
+  expires_at: Date | string;
 }
 
 interface OrgExportRow {
@@ -46,7 +48,7 @@ interface OrgExportRow {
   slug: string;
   role: string;
   status: string;
-  joined_at: Date | null;
+  joined_at: TimestampLike;
   require_member_mfa: boolean;
 }
 
@@ -67,8 +69,8 @@ interface TransferExportRow {
   total_size_bytes: string;
   download_count: number;
   max_downloads: number | null;
-  created_at: Date;
-  expires_at: Date;
+  created_at: Date | string;
+  expires_at: Date | string;
 }
 
 interface DropboxExportRow {
@@ -78,8 +80,8 @@ interface DropboxExportRow {
   submission_count: number;
   max_submissions: number;
   max_size_bytes: string;
-  created_at: Date;
-  expires_at: Date;
+  created_at: Date | string;
+  expires_at: Date | string;
 }
 
 interface RoomExportRow {
@@ -89,15 +91,28 @@ interface RoomExportRow {
   pin_required: boolean;
   used_bytes: string;
   max_total_bytes: string;
-  created_at: Date;
-  expires_at: Date;
+  created_at: Date | string;
+  expires_at: Date | string;
 }
 
 interface GovernanceExportRow {
   seq: string;
   event_type: string;
   target_id: string | null;
-  created_at: Date;
+  created_at: Date | string;
+}
+
+function toIsoOrNull(value: TimestampLike): string | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString();
+}
+
+function toIsoRequired(value: TimestampLike, fallback: string): string {
+  return toIsoOrNull(value) ?? fallback;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -149,7 +164,7 @@ export async function GET(request: Request): Promise<Response> {
        LIMIT 1`,
       [userId],
     ),
-    query<{ enabled_at: Date | null }>(
+    query<{ enabled_at: TimestampLike }>(
       `SELECT enabled_at FROM user_totp_mfa WHERE user_id = $1 LIMIT 1`,
       [userId],
     ),
@@ -266,6 +281,7 @@ export async function GET(request: Request): Promise<Response> {
   const countsRow = countsRes.rows[0];
   const totpEnabledAt = totpRes.rows[0]?.enabled_at ?? null;
   const exportedAt = new Date().toISOString();
+  const epochFallback = new Date(0).toISOString();
 
   const payload = buildAccountMetadataExport({
     exportedAt,
@@ -275,17 +291,15 @@ export async function GET(request: Request): Promise<Response> {
       firstName: userRow.first_name,
       lastName: userRow.last_name,
       planTier: session.user.planTier,
-      createdAt: session.user.createdAt.toISOString(),
-      emailVerifiedAt: userRow.email_verified_at
-        ? userRow.email_verified_at.toISOString()
-        : null,
+      createdAt: toIsoRequired(session.user.createdAt, epochFallback),
+      emailVerifiedAt: toIsoOrNull(userRow.email_verified_at),
       keyFingerprint: fingerprint,
     },
     preferences: {
       vaultAutoLockMinutes:
         userRow.vault_auto_lock_minutes === 0 ||
-        userRow.vault_auto_lock_minutes === 15 ||
-        userRow.vault_auto_lock_minutes === 60
+          userRow.vault_auto_lock_minutes === 15 ||
+          userRow.vault_auto_lock_minutes === 60
           ? userRow.vault_auto_lock_minutes
           : 60,
       notifyOnTransferViewed: userRow.notify_on_transfer_viewed,
@@ -294,16 +308,12 @@ export async function GET(request: Request): Promise<Response> {
       notifyOnAttestationCompleted: userRow.notify_on_attestation_completed,
       notifyOnRoomItem: userRow.notify_on_room_item,
       notifyOnExpirySummary: userRow.notify_on_expiry_summary,
-      emergencyKitSavedAt: userRow.emergency_kit_saved_at
-        ? userRow.emergency_kit_saved_at.toISOString()
-        : null,
-      recoveryKeyRotatedAt: userRow.recovery_key_rotated_at
-        ? userRow.recovery_key_rotated_at.toISOString()
-        : null,
+      emergencyKitSavedAt: toIsoOrNull(userRow.emergency_kit_saved_at),
+      recoveryKeyRotatedAt: toIsoOrNull(userRow.recovery_key_rotated_at),
     },
     security: {
       totpEnabled: Boolean(totpEnabledAt),
-      totpEnabledAt: totpEnabledAt ? totpEnabledAt.toISOString() : null,
+      totpEnabledAt: toIsoOrNull(totpEnabledAt),
       unusedBackupCodes: Number.parseInt(
         backupRes.rows[0]?.unused_count ?? "0",
         10,
@@ -312,15 +322,15 @@ export async function GET(request: Request): Promise<Response> {
         id: p.id,
         label: p.label,
         prfSupported: p.prf_supported,
-        createdAt: p.created_at.toISOString(),
-        lastUsedAt: p.last_used_at ? p.last_used_at.toISOString() : null,
+        createdAt: toIsoRequired(p.created_at, epochFallback),
+        lastUsedAt: toIsoOrNull(p.last_used_at),
       })),
       activeSessions: sessionsRes.rows.map((s) => ({
         id: s.id,
         userAgentFamily: s.user_agent_family,
-        createdAt: s.created_at.toISOString(),
-        lastSeenAt: s.last_seen_at ? s.last_seen_at.toISOString() : null,
-        expiresAt: s.expires_at.toISOString(),
+        createdAt: toIsoRequired(s.created_at, epochFallback),
+        lastSeenAt: toIsoOrNull(s.last_seen_at),
+        expiresAt: toIsoRequired(s.expires_at, epochFallback),
       })),
     },
     organizations: orgsRes.rows.map((org) => ({
@@ -329,7 +339,7 @@ export async function GET(request: Request): Promise<Response> {
       slug: org.slug,
       role: org.role,
       status: org.status,
-      joinedAt: org.joined_at ? org.joined_at.toISOString() : null,
+      joinedAt: toIsoOrNull(org.joined_at),
       requireMemberMfa: org.require_member_mfa,
     })),
     workspaceSummary: {
@@ -348,8 +358,8 @@ export async function GET(request: Request): Promise<Response> {
       totalSizeBytes: Number(t.total_size_bytes),
       downloadCount: t.download_count,
       maxDownloads: t.max_downloads,
-      createdAt: t.created_at.toISOString(),
-      expiresAt: t.expires_at.toISOString(),
+      createdAt: toIsoRequired(t.created_at, epochFallback),
+      expiresAt: toIsoRequired(t.expires_at, epochFallback),
     })),
     recentDropboxes: dropboxesRes.rows.map((d) => ({
       id: d.id,
@@ -358,8 +368,8 @@ export async function GET(request: Request): Promise<Response> {
       submissionCount: d.submission_count,
       maxSubmissions: d.max_submissions,
       maxSizeBytes: Number(d.max_size_bytes),
-      createdAt: d.created_at.toISOString(),
-      expiresAt: d.expires_at.toISOString(),
+      createdAt: toIsoRequired(d.created_at, epochFallback),
+      expiresAt: toIsoRequired(d.expires_at, epochFallback),
     })),
     recentRooms: roomsRes.rows.map((r) => ({
       id: r.id,
@@ -368,14 +378,14 @@ export async function GET(request: Request): Promise<Response> {
       pinRequired: r.pin_required,
       usedBytes: Number(r.used_bytes),
       maxTotalBytes: Number(r.max_total_bytes),
-      createdAt: r.created_at.toISOString(),
-      expiresAt: r.expires_at.toISOString(),
+      createdAt: toIsoRequired(r.created_at, epochFallback),
+      expiresAt: toIsoRequired(r.expires_at, epochFallback),
     })),
     recentGovernanceEvents: govRes.rows.map((e) => ({
       seq: Number(e.seq),
       eventType: e.event_type,
       targetId: e.target_id,
-      createdAt: e.created_at.toISOString(),
+      createdAt: toIsoRequired(e.created_at, epochFallback),
     })),
   });
 

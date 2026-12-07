@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import { query } from "@/lib/db";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -14,10 +14,18 @@ export interface NonCompliantMfaOrg {
   readonly name: string;
 }
 
-type DbRunner = Pick<PoolClient, "query"> | { query: typeof query };
+interface QueryableRunner {
+  query<R extends QueryResultRow = Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ): Promise<QueryResult<R>>;
+}
 
-function resolveRunner(client?: PoolClient): DbRunner {
-  return client ?? { query };
+function resolveRunner(client?: PoolClient): QueryableRunner {
+  if (client) {
+    return client as unknown as QueryableRunner;
+  }
+  return query as unknown as QueryableRunner;
 }
 
 /**
@@ -204,7 +212,9 @@ export async function assertCanDisableMfaFactor(
   );
 
   if (enforcingRes.rows.length > 0) {
-    return orgMfaPolicyLockResponse(enforcingRes.rows.map((r) => r.name));
+    return orgMfaPolicyLockResponse(
+      enforcingRes.rows.map((r: { name: string }) => r.name),
+    );
   }
   return null;
 }

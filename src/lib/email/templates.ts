@@ -186,10 +186,10 @@ export function renderContactDropNotificationEmail(
         Expires: <strong style="color:#0A2540;">${escapeHtml(expiryLabel)}</strong>
       </p>
       ${renderPrimaryCtaButton({
-        href: safeInboxUrl,
-        label: "Open inbox",
-        accentHex: safeAccent,
-      })}`,
+      href: safeInboxUrl,
+      label: "Open inbox",
+      accentHex: safeAccent,
+    })}`,
     footerNote:
       "Sign in and unlock your workspace keys in your browser to view this delivery.",
   });
@@ -269,11 +269,11 @@ export function renderSplitKeyHandoffEmail(
         Expires: <strong style="color:#0A2540;">${escapeHtml(expiryLabel)}</strong>
       </p>
       ${renderPrimaryCtaButton({
-        href: safeHandoffUrl,
-        label: "Verify email and open",
-        accentHex: safeAccent,
-        marginBottomPx: 18,
-      })}
+      href: safeHandoffUrl,
+      label: "Verify email and open",
+      accentHex: safeAccent,
+      marginBottomPx: 18,
+    })}
       <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5;color:#64748B;word-break:break-all;">
         Direct link: ${escapeHtml(safeHandoffUrl)}
       </p>`,
@@ -452,10 +452,10 @@ export function renderOrgInviteEmail(
         Once you accept, you can receive and open encrypted files sent to your team workspace.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeTeamUrl,
-        label: "Review invitation",
-        accentHex: safeAccent,
-      })}`,
+      href: safeTeamUrl,
+      label: "Review invitation",
+      accentHex: safeAccent,
+    })}`,
     footerNote:
       "Sign in to your Gateward account to accept or decline this invitation.",
   });
@@ -502,11 +502,11 @@ export function renderPasswordResetEmail(
         Your account, teams, billing plan, and upload links stay intact. Older unopened inbox deliveries encrypted to your previous key can no longer be opened.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeResetUrl,
-        label: "Reset password",
-        accentHex: DEFAULT_BRAND_ACCENT,
-        marginBottomPx: 18,
-      })}
+      href: safeResetUrl,
+      label: "Reset password",
+      accentHex: DEFAULT_BRAND_ACCENT,
+      marginBottomPx: 18,
+    })}
       <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
         This single-use link expires in 30 minutes.
       </p>`,
@@ -557,11 +557,11 @@ export function renderEmailChangeVerificationEmail(
         Click below to confirm changing your Gateward sign-in email address to <strong style="color:#0A2540;">${escapeHtml(params.to)}</strong>.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeVerifyUrl,
-        label: "Confirm email address",
-        accentHex: DEFAULT_BRAND_ACCENT,
-        marginBottomPx: 18,
-      })}
+      href: safeVerifyUrl,
+      label: "Confirm email address",
+      accentHex: DEFAULT_BRAND_ACCENT,
+      marginBottomPx: 18,
+    })}
       <p style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
         This single-use link expires in 30 minutes. Your saved workspace keys stay unchanged.
       </p>`,
@@ -612,10 +612,10 @@ export function renderTransferViewedNotificationEmail(
         Transfer <strong style="color:#0A2540;">#${shortId}</strong> was just opened by a recipient.${params.burnAfterView ? " Auto-delete after viewing was enabled, so it is now scheduled for permanent removal." : ""}
       </p>
       ${renderPrimaryCtaButton({
-        href: safeDashboardUrl,
-        label: "Open workspace",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeDashboardUrl,
+      label: "Open workspace",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote:
       "Manage email alerts anytime in Settings.",
   });
@@ -660,10 +660,10 @@ export function renderDropboxSubmissionNotificationEmail(
         Someone submitted encrypted files to <strong style="color:#0A2540;">${safeTitle}</strong>. Open your workspace to review and download them.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeUrl,
-        label: "Open File Requests",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeUrl,
+      label: "Open File Requests",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote:
       "Manage email alerts anytime in Settings.",
   });
@@ -708,10 +708,10 @@ export function renderRoomItemNotificationEmail(
         A participant added ${escapeHtml(itemLabel)} to one of your active client rooms. Open your workspace to view it.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeUrl,
-        label: "Open client rooms",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeUrl,
+      label: "Open client rooms",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote:
       "Manage email alerts anytime in Settings.",
   });
@@ -754,8 +754,8 @@ export function renderExpiryReminderEmail(params: {
   const isTransfer = params.targetKind === "transfer";
   const checklistProgress =
     !isTransfer &&
-    params.checklistProgress &&
-    params.checklistProgress.totalRequired > 0
+      params.checklistProgress &&
+      params.checklistProgress.totalRequired > 0
       ? params.checklistProgress
       : null;
 
@@ -799,10 +799,10 @@ export function renderExpiryReminderEmail(params: {
         Scheduled deletion: <strong style="color:#0A2540;">${escapeHtml(expiryText)}</strong>
       </p>
       ${renderPrimaryCtaButton({
-        href: safeUrl,
-        label: ctaLabel,
-        accentHex: safeAccent,
-      })}
+      href: safeUrl,
+      label: ctaLabel,
+      accentHex: safeAccent,
+    })}
       <p style="margin:18px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;">
         Privacy notice: Gateward cannot see filenames, contents, or your browser link key, so this reminder intentionally contains no details.
       </p>`,
@@ -865,10 +865,10 @@ export function renderDropboxInviteEmail(params: {
         Upload deadline: <strong style="color:#0A2540;">${escapeHtml(expiryText)}</strong>
       </p>
       ${renderPrimaryCtaButton({
-        href: safeUrl,
-        label: "Open upload link",
-        accentHex: safeAccent,
-      })}`,
+      href: safeUrl,
+      label: "Open upload link",
+      accentHex: safeAccent,
+    })}`,
     footerNote:
       "Every file you select is encrypted inside your browser before leaving your device.",
   });
@@ -930,10 +930,10 @@ export function renderTransferBurnedNotificationEmail(
         ${detailLine}
       </p>
       ${renderPrimaryCtaButton({
-        href: safeDashboardUrl,
-        label: "Open workspace",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeDashboardUrl,
+      label: "Open workspace",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote: "Manage email alerts anytime in Settings.",
   });
 
@@ -983,10 +983,10 @@ export function renderAttestationCompletedNotificationEmail(
         ${progressPhrase} Open your workspace to inspect or export the signed receipt.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeDashboardUrl,
-        label: "View audit & receipts",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeDashboardUrl,
+      label: "View audit & receipts",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote: "Manage email alerts anytime in Settings.",
   });
 
@@ -1045,10 +1045,10 @@ export function renderExpirySummaryNotificationEmail(
         ${summaryLine} Gateward does not include filenames, recipient emails, or decryption keys in reminder summaries.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeUrl,
-        label: params.targetKind === "transfer" ? "Open transfers" : "Open File Requests",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeUrl,
+      label: params.targetKind === "transfer" ? "Open transfers" : "Open File Requests",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote: "Manage email alerts anytime in Settings.",
   });
 
@@ -1143,10 +1143,10 @@ export function renderSentinelAlertEmail(
         ${detailRows.join("\n")}
       </ul>
       ${renderPrimaryCtaButton({
-        href: safeUrl,
-        label: "Open Gateward Sentinel",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeUrl,
+      label: "Open Gateward Sentinel",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote:
       "Metadata-only Sentinel alert. Plaintext user payloads, filenames, and #fragment keys are never inspected or included.",
   });
@@ -1177,7 +1177,7 @@ export function renderSentinelAlertEmail(
 export function renderOperatorTotpResetEmail(params: {
   to: string;
   settingsUrl: string;
-}): RenderedEmail {
+}): EmailMessage {
   const safeSettingsUrl = assertSafeHttpUrl(params.settingsUrl);
 
   const html = wrapLightEmailLayout({
@@ -1196,10 +1196,10 @@ export function renderOperatorTotpResetEmail(params: {
         Sign back in and re-enroll an Authenticator App or Passkey in Account Settings right away. If you did not request this reset, rotate your password and contact security@gateward.dev immediately.
       </p>
       ${renderPrimaryCtaButton({
-        href: safeSettingsUrl,
-        label: "Open MFA Settings",
-        accentHex: DEFAULT_BRAND_ACCENT,
-      })}`,
+      href: safeSettingsUrl,
+      label: "Open MFA Settings",
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}`,
     footerNote:
       "Always-on account security notification from Gateward. Cannot be disabled via email preferences.",
   });

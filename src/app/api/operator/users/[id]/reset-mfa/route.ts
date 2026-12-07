@@ -17,6 +17,32 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
 
+function isEmailDeliverySuccess(result: unknown): boolean {
+  if (typeof result === "boolean") return result;
+  if (result && typeof result === "object") {
+    const record = result as {
+      ok?: unknown;
+      sent?: unknown;
+      delivered?: unknown;
+      queued?: unknown;
+      status?: unknown;
+    };
+    if (typeof record.ok === "boolean") return record.ok;
+    if (typeof record.sent === "boolean") return record.sent;
+    if (typeof record.delivered === "boolean") return record.delivered;
+    if (typeof record.queued === "boolean") return record.queued;
+    if (typeof record.status === "string") {
+      return (
+        record.status === "sent" ||
+        record.status === "delivered" ||
+        record.status === "queued" ||
+        record.status === "ok"
+      );
+    }
+  }
+  return false;
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -72,7 +98,8 @@ export async function POST(
         to: result.verifiedEmail,
         settingsUrl: `${origin}/app/settings?tab=passkeys`,
       });
-      emailNotified = await sendEmailWithRetryFallback(emailPayload);
+      const deliveryResult = await sendEmailWithRetryFallback(emailPayload);
+      emailNotified = isEmailDeliverySuccess(deliveryResult);
     }
 
     return jsonNoStore({
