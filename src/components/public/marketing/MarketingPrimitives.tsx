@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { RevealOnScroll } from "@/components/public/marketing/RevealOnScroll";
 import {
   ArrowRightIcon,
   buttonStyles,
@@ -77,6 +78,13 @@ interface MarketingHeroProps {
   readonly trustBar?: readonly TrustBarItem[];
 }
 
+const TRUST_DOT_CLASSES = [
+  "bg-accent",
+  "bg-sage",
+  "bg-bronze",
+  "bg-slate-accent",
+] as const;
+
 export function MarketingHero({
   breadcrumbs,
   eyebrow,
@@ -99,17 +107,28 @@ export function MarketingHero({
         >
           <div className={visual ? "lg:col-span-6" : undefined}>
             {breadcrumbs && breadcrumbs.length > 0 && (
-              <MarketingBreadcrumbs items={breadcrumbs} className="mb-4" />
+              <MarketingBreadcrumbs
+                items={breadcrumbs}
+                className="gw-animate-in mb-4"
+              />
             )}
-            <p className="text-sm font-medium text-accent">{eyebrow}</p>
-            <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
+            <div className="gw-animate-in">
+              <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent shadow-2xs">
+                <span
+                  aria-hidden="true"
+                  className="gw-status-dot h-2 w-2 rounded-full bg-accent text-accent"
+                />
+                <span>{eyebrow}</span>
+              </span>
+            </div>
+            <h1 className="gw-animate-in gw-animate-delay-1 mt-4 font-display text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
               {title}
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-fg-secondary">
+            <p className="gw-animate-in gw-animate-delay-2 mt-5 max-w-xl text-base leading-relaxed text-fg-secondary">
               {description}
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="gw-animate-in gw-animate-delay-3 mt-8 flex flex-wrap items-center gap-3">
               <Link
                 href={primaryCta.href}
                 className={buttonStyles({ variant: "primary", size: "lg" })}
@@ -128,11 +147,15 @@ export function MarketingHero({
             </div>
           </div>
 
-          {visual && <div className="lg:col-span-6">{visual}</div>}
+          {visual && (
+            <div className="gw-animate-in gw-animate-delay-2 lg:col-span-6">
+              <div className="gw-float-gentle">{visual}</div>
+            </div>
+          )}
         </div>
 
         {trustBar && trustBar.length > 0 && (
-          <dl className="mt-14 grid gap-6 border-t border-border pt-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
+          <dl className="gw-animate-in gw-animate-delay-3 mt-14 grid gap-6 border-t border-border pt-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
             {trustBar.map((item, idx) => (
               <div
                 key={item.label}
@@ -144,8 +167,14 @@ export function MarketingHero({
                       : "lg:px-6"
                 }
               >
-                <dt className="text-xs font-medium text-muted">{item.label}</dt>
-                <dd className="mt-1 font-display text-sm font-semibold text-fg">
+                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${TRUST_DOT_CLASSES[idx % TRUST_DOT_CLASSES.length]}`}
+                  />
+                  <span>{item.label}</span>
+                </dt>
+                <dd className="mt-1.5 font-display text-sm font-semibold text-fg">
                   {item.value}
                 </dd>
               </div>
@@ -159,7 +188,7 @@ export function MarketingHero({
 
 interface MarketingSectionProps {
   readonly id?: string;
-  readonly tone?: "white" | "canvas";
+  readonly tone?: "white" | "canvas" | "warm";
   readonly eyebrow?: string;
   readonly title?: string;
   readonly description?: string;
@@ -176,32 +205,40 @@ export function MarketingSection({
 }: MarketingSectionProps) {
   const bgClass =
     tone === "white"
-      ? "border-b border-border/80 bg-surface"
-      : "border-b border-border/80 bg-canvas";
+      ? "border-b border-warm-border/80 bg-surface"
+      : "border-b border-warm-border/80 bg-warm-canvas";
 
   return (
     <section id={id} className={bgClass}>
       <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-        {(eyebrow || title || description) && (
-          <div className="max-w-2xl space-y-2.5">
-            {eyebrow && (
-              <p className="text-xs font-medium text-accent">{eyebrow}</p>
-            )}
-            {title && (
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
-                {title}
-              </h2>
-            )}
-            {description && (
-              <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
-                {description}
-              </p>
-            )}
+        <RevealOnScroll>
+          {(eyebrow || title || description) && (
+            <div className="max-w-2xl space-y-2.5">
+              {eyebrow && (
+                <p className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-accent"
+                  />
+                  <span>{eyebrow}</span>
+                </p>
+              )}
+              {title && (
+                <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                  {title}
+                </h2>
+              )}
+              {description && (
+                <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
+                  {description}
+                </p>
+              )}
+            </div>
+          )}
+          <div className={eyebrow || title || description ? "mt-10" : undefined}>
+            {children}
           </div>
-        )}
-        <div className={eyebrow || title || description ? "mt-10" : undefined}>
-          {children}
-        </div>
+        </RevealOnScroll>
       </div>
     </section>
   );
@@ -240,10 +277,12 @@ export function FeatureSplit({
         <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
           {description}
         </p>
-        <ul className="space-y-2.5 pt-2 text-sm text-fg-secondary">
+        <ul className="space-y-3 pt-2 text-sm text-fg-secondary">
           {bullets.map((bullet) => (
             <li key={bullet} className="flex items-start gap-2.5">
-              <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                <CheckIcon className="h-3.5 w-3.5" />
+              </span>
               <span>{bullet}</span>
             </li>
           ))}
@@ -284,12 +323,13 @@ export function MarketingCtaBand({
   tertiaryCta,
 }: MarketingCtaBandProps) {
   return (
-    <section className="bg-canvas">
+    <section className="bg-warm-canvas">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
-        <div className="relative overflow-hidden rounded-3xl border border-border bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-elevated sm:px-12 sm:py-12">
-          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+        <RevealOnScroll>
+          <div className="gw-border-top-accent relative overflow-hidden rounded-3xl border border-warm-border bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-hero sm:px-12 sm:py-12">
+            <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
             <div className="max-w-xl space-y-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/15 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/20 bg-sage-soft px-3 py-1 text-xs font-medium text-sage-fg">
                 <ShieldIcon className="h-3.5 w-3.5" />
                 <span>Encrypted in your browser · Zero client sign-up</span>
               </span>
@@ -331,6 +371,7 @@ export function MarketingCtaBand({
             </div>
           </div>
         </div>
+        </RevealOnScroll>
       </div>
     </section>
   );

@@ -95,7 +95,7 @@ export default async function ProductMattersPage() {
           label: "How Gateward works",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
             <MattersMockup />
           </div>
         }
@@ -113,9 +113,9 @@ export default async function ProductMattersPage() {
             return (
               <div
                 key={cap.title}
-                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+                className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
                   <Icon className="h-4 w-4" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -142,7 +142,7 @@ export default async function ProductMattersPage() {
             "Auditor Compliance Packs verify tamper-evident event chains and signed receipts",
           ]}
           visual={
-            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
               <CompliancePackMockup />
             </div>
           }

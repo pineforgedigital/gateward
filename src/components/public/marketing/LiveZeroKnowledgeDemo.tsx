@@ -176,7 +176,7 @@ export function LiveZeroKnowledgeDemo() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Left: Browser side (Plaintext + #fragment key) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+        <div className="gw-border-top-accent relative overflow-hidden flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
           <div>
             <div className="flex items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
@@ -192,8 +192,12 @@ export function LiveZeroKnowledgeDemo() {
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-                Your device only
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-2.5 py-0.5 text-[11px] font-medium text-sage-fg">
+                <span
+                  aria-hidden="true"
+                  className="gw-status-dot h-1.5 w-1.5 rounded-full bg-sage text-sage"
+                />
+                <span>Your device only</span>
               </span>
             </div>
 
@@ -249,11 +253,11 @@ export function LiveZeroKnowledgeDemo() {
         </div>
 
         {/* Right: Server side (Blind ciphertext only) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-canvas p-6">
+        <div className="flex flex-col justify-between rounded-2xl border border-warm-border bg-warm-canvas p-6">
           <div>
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-4">
+            <div className="flex items-center justify-between gap-2 border-b border-warm-border pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-warm-border bg-surface text-slate-accent">
                   <EyeOffIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -287,7 +291,10 @@ export function LiveZeroKnowledgeDemo() {
                   {preview?.ivHex ?? "…"}
                 </dd>
               </div>
-              <div className="rounded-xl border border-border bg-surface px-3.5 py-3">
+              <div
+                key={preview?.ivHex ?? "init"}
+                className="gw-animate-panel rounded-xl border border-border bg-surface px-3.5 py-3"
+              >
                 <div className="flex items-center justify-between">
                   <dt className="text-muted">Encrypted ciphertext payload</dt>
                   <dd className="tabular-nums text-[11px] text-muted">
@@ -302,9 +309,9 @@ export function LiveZeroKnowledgeDemo() {
             </dl>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-warm-border pt-4 text-xs">
             <span className="inline-flex items-center gap-1.5 text-muted">
-              <ShieldIcon className="h-3.5 w-3.5 text-accent" />
+              <ShieldIcon className="h-3.5 w-3.5 text-sage" />
               <span>Encrypted locally with zero server calls</span>
             </span>
             <Link

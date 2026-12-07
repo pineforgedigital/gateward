@@ -91,6 +91,7 @@ const DEEP_DIVES = [
   {
     href: "/compare/email",
     icon: MailIcon,
+    iconToneClass: "bg-bronze-soft text-bronze-fg",
     title: "Gateward vs. Email Attachments",
     description:
       "Why email should stay your conversation layer while tax packages, IDs, and passwords move through auto-deleting links.",
@@ -102,6 +103,7 @@ const DEEP_DIVES = [
   {
     href: "/compare/cloud-drives",
     icon: ShieldIcon,
+    iconToneClass: "bg-sage-soft text-sage-fg",
     title: "Gateward vs. Cloud Drives",
     description:
       "Why Google Drive and Dropbox work for long-term co-editing while Gateward stops forgotten public share links.",
@@ -113,6 +115,7 @@ const DEEP_DIVES = [
   {
     href: "/compare/client-portals",
     icon: InboxIcon,
+    iconToneClass: "bg-accent-soft text-accent",
     title: "Gateward vs. Client Portals",
     description:
       "How password-free checklists and built-in phone QR scanning raise client completion rates before busy deadlines.",
@@ -196,10 +199,12 @@ export default async function CompareHubPage() {
               <Link
                 key={card.href}
                 href={card.href}
-                className="group flex flex-col justify-between rounded-2xl border border-border bg-canvas p-6 transition-all hover:border-accent/50 hover:bg-surface hover:gw-shadow-card"
+                className="gw-card-lift group flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
               >
                 <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <span
+                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${card.iconToneClass}`}
+                  >
                     <Icon className="h-5 w-5" />
                   </span>
                   <h3 className="mt-4 font-display text-lg font-semibold text-fg">

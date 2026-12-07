@@ -106,10 +106,48 @@ function renderMockup(id: WorkflowId) {
   return <MattersMockup />;
 }
 
+const WORKFLOW_ACCENTS: Readonly<
+  Record<
+    WorkflowId,
+    {
+      readonly tabBorder: string;
+      readonly textAccent: string;
+      readonly iconBg: string;
+      readonly dotBg: string;
+    }
+  >
+> = {
+  send: {
+    tabBorder: "border-accent bg-surface text-accent gw-shadow-card",
+    textAccent: "text-accent",
+    iconBg: "bg-accent-soft text-accent",
+    dotBg: "bg-accent",
+  },
+  dropboxes: {
+    tabBorder: "border-sage bg-surface text-sage-fg gw-shadow-card",
+    textAccent: "text-sage-fg",
+    iconBg: "bg-sage-soft text-sage-fg",
+    dotBg: "bg-sage",
+  },
+  rooms: {
+    tabBorder: "border-slate-accent bg-surface text-fg gw-shadow-card",
+    textAccent: "text-slate-accent",
+    iconBg: "bg-slate-soft text-slate-accent",
+    dotBg: "bg-slate-accent",
+  },
+  matters: {
+    tabBorder: "border-bronze bg-surface text-bronze-fg gw-shadow-card",
+    textAccent: "text-bronze-fg",
+    iconBg: "bg-bronze-soft text-bronze-fg",
+    dotBg: "bg-bronze",
+  },
+};
+
 export function WorkflowShowcaseTabs() {
   const [activeId, setActiveId] = useState<WorkflowId>("send");
   const activeItem =
     WORKFLOW_ITEMS.find((item) => item.id === activeId) ?? WORKFLOW_ITEMS[0]!;
+  const activeAccent = WORKFLOW_ACCENTS[activeItem.id];
 
   function handleTabKeyDown(
     event: KeyboardEvent<HTMLButtonElement>,
@@ -133,6 +171,7 @@ export function WorkflowShowcaseTabs() {
       >
         {WORKFLOW_ITEMS.map((item, idx) => {
           const selected = item.id === activeId;
+          const itemAccent = WORKFLOW_ACCENTS[item.id];
           return (
             <button
               key={item.id}
@@ -146,12 +185,12 @@ export function WorkflowShowcaseTabs() {
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all sm:text-sm ${
                 selected
-                  ? "border-accent bg-surface text-accent gw-shadow-card"
-                  : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:bg-surface hover:text-fg"
+                  ? itemAccent.tabBorder
+                  : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
               }`}
             >
               {item.icon(
-                `h-4 w-4 shrink-0 ${selected ? "text-accent" : "text-muted"}`,
+                `h-4 w-4 shrink-0 ${selected ? itemAccent.textAccent : "text-muted"}`,
               )}
               <span>{item.tabLabel}</span>
             </button>
@@ -163,11 +202,14 @@ export function WorkflowShowcaseTabs() {
         id={`workflow-panel-${activeItem.id}`}
         role="tabpanel"
         aria-labelledby={`workflow-tab-${activeItem.id}`}
-        className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8"
+        className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8"
       >
-        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+        <div
+          key={activeItem.id}
+          className="gw-animate-panel grid items-center gap-8 lg:grid-cols-12 lg:gap-10"
+        >
           <div className="space-y-4 lg:col-span-5">
-            <p className="text-xs font-medium text-accent">
+            <p className={`text-xs font-semibold ${activeAccent.textAccent}`}>
               {activeItem.bestWhen}
             </p>
             <h3 className="font-display text-2xl font-semibold tracking-tight text-fg">
@@ -180,7 +222,11 @@ export function WorkflowShowcaseTabs() {
             <ul className="space-y-2.5 pt-2 text-sm text-fg-secondary">
               {activeItem.highlights.map((bullet) => (
                 <li key={bullet} className="flex items-start gap-2.5">
-                  <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                  <span
+                    className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${activeAccent.iconBg}`}
+                  >
+                    <CheckIcon className="h-3.5 w-3.5" />
+                  </span>
                   <span>{bullet}</span>
                 </li>
               ))}
@@ -198,7 +244,7 @@ export function WorkflowShowcaseTabs() {
           </div>
 
           <div className="lg:col-span-7">
-            <div className="gw-dot-grid rounded-2xl border border-border/80 bg-canvas p-4 sm:p-6">
+            <div className="gw-dot-grid rounded-2xl border border-warm-border bg-warm-canvas p-4 sm:p-6">
               {renderMockup(activeItem.id)}
             </div>
           </div>

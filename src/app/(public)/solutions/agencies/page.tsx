@@ -95,7 +95,7 @@ export default async function AgenciesSolutionsPage() {
           label: "Read CLI & API docs",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
             <SendMockup />
           </div>
         }
@@ -113,7 +113,7 @@ export default async function AgenciesSolutionsPage() {
             return (
               <div
                 key={item.title}
-                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+                className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
               >
                 <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
                   <Icon className="h-4 w-4" />
@@ -142,7 +142,7 @@ export default async function AgenciesSolutionsPage() {
             "Webhook alerts notify Ops channels the moment a credential handoff is opened",
           ]}
           visual={
-            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
               <DeletionCertificateMockup />
             </div>
           }

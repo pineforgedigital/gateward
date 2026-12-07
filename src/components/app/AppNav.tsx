@@ -46,6 +46,7 @@ interface NavItem {
   label: string;
   exact: boolean;
   icon: (className: string) => ReactNode;
+  iconAccentClass?: string;
 }
 
 const CORE_NAV_ITEMS: readonly NavItem[] = [
@@ -54,30 +55,35 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     label: "Overview",
     exact: true,
     icon: (cls) => <LayoutDashboardIcon className={cls} />,
+    iconAccentClass: "text-accent",
   },
   {
     href: "/app/send",
     label: "Send",
     exact: false,
     icon: (cls) => <SendIcon className={cls} />,
+    iconAccentClass: "text-accent",
   },
   {
     href: "/app/dropboxes",
     label: "File Requests",
     exact: false,
     icon: (cls) => <InboxIcon className={cls} />,
+    iconAccentClass: "text-sage-fg",
   },
   {
     href: "/app/rooms",
     label: "Client Rooms",
     exact: false,
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
+    iconAccentClass: "text-slate-accent",
   },
   {
     href: "/app/matters",
     label: "Client Folders",
     exact: false,
     icon: (cls) => <FolderLockIcon className={cls} />,
+    iconAccentClass: "text-bronze-fg",
   },
 ];
 
@@ -316,7 +322,13 @@ export function AppShell({
               }`}
             >
               {item.icon(
-                `h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`,
+                `h-4 w-4 shrink-0 ${
+                  active
+                    ? item.iconAccentClass ?? "text-accent"
+                    : item.iconAccentClass
+                      ? `${item.iconAccentClass}/75`
+                      : "text-muted"
+                }`,
               )}
               {!isCompactRail && (
                 <span className="truncate">{item.label}</span>
@@ -329,7 +341,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-fg md:flex-row">
+    <div className="flex min-h-screen flex-col bg-warm-canvas text-fg md:flex-row">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
@@ -403,7 +415,7 @@ export function AppShell({
 
         <div className="space-y-3 border-t border-border p-3.5">
           {!collapsed && (
-            <div className="min-w-0 rounded-lg bg-surface-subtle px-3 py-2.5">
+            <div className="min-w-0 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-medium text-muted">
                   Signed in
@@ -672,7 +684,7 @@ export function AppShell({
           </main>
         </div>
 
-        <footer className="border-t border-border/80 px-4 py-5 text-xs text-muted sm:px-8">
+        <footer className="border-t border-warm-border/80 px-4 py-5 text-xs text-muted sm:px-8">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
             <span>Gateward — A Pineforge Digital product</span>
             <span className="hidden sm:inline">

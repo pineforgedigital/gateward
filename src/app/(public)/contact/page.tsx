@@ -38,6 +38,7 @@ export const metadata: Metadata = {
 const CONTACT_CHANNELS = [
   {
     icon: BuildingIcon,
+    iconToneClass: "bg-accent-soft text-accent",
     title: "General & team inquiries",
     email: LEGAL_CONTACT_EMAIL,
     href: `mailto:${LEGAL_CONTACT_EMAIL}?subject=Gateward%20Team%20Inquiry`,
@@ -47,6 +48,7 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: HelpCircleIcon,
+    iconToneClass: "bg-slate-soft text-slate-accent",
     title: "Account & technical support",
     email: "support@gateward.dev",
     href: "mailto:support@gateward.dev?subject=Gateward%20Support%20Request",
@@ -56,6 +58,7 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: ShieldIcon,
+    iconToneClass: "bg-sage-soft text-sage-fg",
     title: "Security & vulnerability disclosures",
     email: "security@gateward.dev",
     href: "mailto:security@gateward.dev?subject=Gateward%20Security%20Report",
@@ -68,6 +71,7 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: AlertTriangleIcon,
+    iconToneClass: "bg-bronze-soft text-bronze-fg",
     title: "Abuse & urgent takedowns",
     email: LEGAL_CONTACT_EMAIL,
     href: LEGAL_REPORT_ABUSE_MAILTO,
@@ -109,11 +113,13 @@ export default async function ContactPage() {
             return (
               <div
                 key={channel.title}
-                className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+                className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
               >
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <span
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${channel.iconToneClass}`}
+                    >
                       <Icon className="h-5 w-5" />
                     </span>
                     <CopyButton

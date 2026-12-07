@@ -95,13 +95,33 @@ const PRODUCT_PILLARS = [
   },
 ] as const;
 
-function renderPillarIcon(icon: (typeof PRODUCT_PILLARS)[number]["icon"]) {
-  if (icon === "send") return <SendIcon className="h-5 w-5 text-accent" />;
-  if (icon === "inbox") return <InboxIcon className="h-5 w-5 text-accent" />;
-  if (icon === "rooms") {
-    return <MessageSquareLockIcon className="h-5 w-5 text-accent" />;
+function renderPillarBadge(icon: (typeof PRODUCT_PILLARS)[number]["icon"]) {
+  if (icon === "send") {
+    return (
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+        <SendIcon className="h-5 w-5" />
+      </span>
+    );
   }
-  return <FolderLockIcon className="h-5 w-5 text-accent" />;
+  if (icon === "inbox") {
+    return (
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sage-soft text-sage-fg">
+        <InboxIcon className="h-5 w-5" />
+      </span>
+    );
+  }
+  if (icon === "rooms") {
+    return (
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-soft text-slate-accent">
+        <MessageSquareLockIcon className="h-5 w-5" />
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bronze-soft text-bronze-fg">
+      <FolderLockIcon className="h-5 w-5" />
+    </span>
+  );
 }
 
 export default async function HomePage() {
@@ -148,7 +168,7 @@ export default async function HomePage() {
           label: "See how it works",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
             <HomepageHandoffMockup />
           </div>
         }
@@ -186,12 +206,10 @@ export default async function HomePage() {
             <Link
               key={pillar.href}
               href={pillar.href}
-              className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 gw-shadow-card transition-all hover:border-accent/50"
+              className="gw-card-lift group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 gw-shadow-card"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
-                  {renderPillarIcon(pillar.icon)}
-                </span>
+                {renderPillarBadge(pillar.icon)}
                 <div className="min-w-0">
                   <h3 className="truncate font-display text-sm font-semibold text-fg">
                     {pillar.title}
@@ -225,12 +243,12 @@ export default async function HomePage() {
         description="Gateward removes security theater for non-technical clients while letting security and compliance reviewers verify every cryptographic guarantee."
       >
         <div className="grid gap-6 lg:grid-cols-2">
-          <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
+          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
             <div>
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
                 <ShieldIcon className="h-5 w-5" />
               </span>
-              <p className="mt-5 text-xs font-medium text-accent">
+              <p className="mt-5 text-xs font-semibold text-sage-fg">
                 Plain-English privacy guarantee
               </p>
               <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
@@ -261,12 +279,12 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
+          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
             <div>
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
                 <CodeIcon className="h-5 w-5" />
               </span>
-              <p className="mt-5 text-xs font-medium text-accent">
+              <p className="mt-5 text-xs font-semibold text-bronze-fg">
                 Cryptographic verification
               </p>
               <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">

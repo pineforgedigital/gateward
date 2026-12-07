@@ -95,7 +95,7 @@ export default async function ItSecuritySolutionsPage() {
           label: "Read Security Architecture",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
             <MattersMockup />
           </div>
         }
@@ -113,9 +113,9 @@ export default async function ItSecuritySolutionsPage() {
             return (
               <div
                 key={ctrl.title}
-                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+                className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-soft text-slate-accent">
                   <Icon className="h-4 w-4" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -142,7 +142,7 @@ export default async function ItSecuritySolutionsPage() {
             "gateward audit verify & gateward receipt verify validate evidence completely offline",
           ]}
           visual={
-            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
               <CompliancePackMockup />
             </div>
           }

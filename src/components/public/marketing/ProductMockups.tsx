@@ -21,7 +21,7 @@ import {
 export function HomepageHandoffMockup() {
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-elevated">
+      <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-5 gw-shadow-hero">
         <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -36,8 +36,12 @@ export function HomepageHandoffMockup() {
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-            End-to-end encrypted
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+            <span
+              aria-hidden="true"
+              className="gw-status-dot h-1.5 w-1.5 rounded-full bg-success text-success"
+            />
+            <span>End-to-end encrypted</span>
           </span>
         </div>
 
@@ -61,14 +65,16 @@ export function HomepageHandoffMockup() {
         </div>
       </div>
 
-      <div className="flex justify-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-medium text-fg-secondary gw-shadow-card">
+      <div className="flex flex-col items-center">
+        <span aria-hidden="true" className="gw-flow-line h-3 w-px" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-surface px-3 py-1 text-[11px] font-medium text-fg-secondary gw-shadow-card">
           <span>Client clicks email link</span>
           <ArrowRightIcon className="h-3 w-3 text-accent" />
         </span>
+        <span aria-hidden="true" className="gw-flow-line h-3 w-px" />
       </div>
 
-      <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-elevated">
+      <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-5 gw-shadow-hero">
         <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-success-soft text-success-fg">
@@ -107,7 +113,7 @@ export function HomepageHandoffMockup() {
  */
 export function SendMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div>
           <p className="font-display text-sm font-semibold text-fg">
@@ -180,7 +186,7 @@ export function SendMockup() {
  */
 export function DropboxMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-fg">
@@ -248,7 +254,7 @@ export function DropboxMockup() {
  */
 export function RoomsMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -312,7 +318,7 @@ export function RoomsMockup() {
  */
 export function MattersMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -365,7 +371,7 @@ export function MattersMockup() {
  */
 export function DeletionCertificateMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success-fg">
@@ -420,7 +426,7 @@ export function DeletionCertificateMockup() {
  */
 export function ChecklistReviewMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -478,7 +484,7 @@ export function ChecklistReviewMockup() {
  */
 export function RoomControlsMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -549,7 +555,7 @@ export function RoomControlsMockup() {
  */
 export function CompliancePackMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+    <div className="gw-border-top-accent relative overflow-hidden rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">

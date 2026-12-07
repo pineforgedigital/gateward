@@ -393,7 +393,7 @@ export function TransfersDashboard({
           <div className="grid gap-4 md:grid-cols-3">
             <Link
               href="/app/send"
-              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
             >
               <div>
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
@@ -415,10 +415,10 @@ export function TransfersDashboard({
 
             <Link
               href="/app/dropboxes"
-              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
             >
               <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
                   <InboxIcon className="h-5 w-5" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -429,7 +429,7 @@ export function TransfersDashboard({
                   checklists so clients can send files safely.
                 </p>
               </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-fg transition-transform group-hover:translate-x-0.5">
                 <span>Create File Request</span>
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </span>
@@ -437,10 +437,10 @@ export function TransfersDashboard({
 
             <Link
               href="/app/rooms"
-              className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
             >
               <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
                   <MessageSquareLockIcon className="h-5 w-5" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -451,7 +451,7 @@ export function TransfersDashboard({
                   notes back and forth.
                 </p>
               </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-bronze-fg transition-transform group-hover:translate-x-0.5">
                 <span>Open Client Room</span>
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </span>
@@ -464,28 +464,38 @@ export function TransfersDashboard({
           {/* KPI Strip */}
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card padding="sm">
-              <dt className="text-xs font-medium text-muted">Active transfers</dt>
+              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
+                <span>Active transfers</span>
+              </dt>
               <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                 {activeCount}
               </dd>
             </Card>
             <Card padding="sm">
-              <dt className="text-xs font-medium text-muted">Total recorded</dt>
+              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-accent" />
+                <span>Total recorded</span>
+              </dt>
               <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                 {totalCount}
               </dd>
             </Card>
             <Card padding="sm">
-              <dt className="text-xs font-medium text-muted">Burned or expired</dt>
-              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg-secondary">
+              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
+                <span>Burned or expired</span>
+              </dt>
+              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-bronze-fg">
                 {retiredCount}
               </dd>
             </Card>
             <Card padding="sm">
-              <dt className="text-xs font-medium text-muted">
-                Active encrypted storage
+              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
+                <span>Active encrypted storage</span>
               </dt>
-              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-accent">
+              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-sage-fg">
                 {formatBytes(activeStorageBytes)}
               </dd>
             </Card>

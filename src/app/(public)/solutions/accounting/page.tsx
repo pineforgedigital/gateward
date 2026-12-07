@@ -96,7 +96,7 @@ export default async function AccountingSolutionsPage() {
           label: "Compare with client portals",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
             <DropboxMockup />
           </div>
         }
@@ -114,9 +114,9 @@ export default async function AccountingSolutionsPage() {
             return (
               <div
                 key={item.title}
-                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+                className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
                   <Icon className="h-4 w-4" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -143,7 +143,7 @@ export default async function AccountingSolutionsPage() {
             "Safe in-browser preview lets preparers check PDFs without cluttering Downloads",
           ]}
           visual={
-            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
               <ChecklistReviewMockup />
             </div>
           }

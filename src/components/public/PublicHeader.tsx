@@ -26,6 +26,7 @@ interface DropdownItem {
   readonly label: string;
   readonly description: string;
   readonly icon?: ReactNode;
+  readonly iconToneClass?: string;
 }
 
 const PRODUCT_ITEMS: readonly DropdownItem[] = [
@@ -34,24 +35,28 @@ const PRODUCT_ITEMS: readonly DropdownItem[] = [
     label: "Send files & secrets",
     description: "Private links, 6-digit email codes & redaction",
     icon: <SendIcon className="h-4 w-4 text-accent" />,
+    iconToneClass: "bg-accent-soft",
   },
   {
     href: "/product/dropboxes",
     label: "File Requests",
     description: "Zero-login client checklists & phone QR scan",
-    icon: <InboxIcon className="h-4 w-4 text-accent" />,
+    icon: <InboxIcon className="h-4 w-4 text-sage-fg" />,
+    iconToneClass: "bg-sage-soft",
   },
   {
     href: "/product/rooms",
     label: "Client Rooms",
     description: "Temporary two-way encrypted workspaces",
-    icon: <MessageSquareLockIcon className="h-4 w-4 text-accent" />,
+    icon: <MessageSquareLockIcon className="h-4 w-4 text-slate-accent" />,
+    iconToneClass: "bg-slate-soft",
   },
   {
     href: "/product/matters",
     label: "Client Folders",
     description: "Organize client handoffs & close in one click",
-    icon: <FolderLockIcon className="h-4 w-4 text-accent" />,
+    icon: <FolderLockIcon className="h-4 w-4 text-bronze-fg" />,
+    iconToneClass: "bg-bronze-soft",
   },
 ];
 
@@ -60,25 +65,29 @@ const SOLUTIONS_INDUSTRY_ITEMS: readonly DropdownItem[] = [
     href: "/solutions/accounting",
     label: "CPA & Tax Firms",
     description: "Zero-onboarding tax checklists & bulk dispatch",
-    icon: <BuildingIcon className="h-4 w-4 text-accent" />,
+    icon: <BuildingIcon className="h-4 w-4 text-sage-fg" />,
+    iconToneClass: "bg-sage-soft",
   },
   {
     href: "/solutions/legal",
     label: "Law Firms & Legal",
     description: "Confidential Client Folders & signed receipts",
-    icon: <FolderLockIcon className="h-4 w-4 text-accent" />,
+    icon: <FolderLockIcon className="h-4 w-4 text-bronze-fg" />,
+    iconToneClass: "bg-bronze-soft",
   },
   {
     href: "/solutions/agencies",
     label: "Agencies & MSPs",
     description: "Safer password, API key & deliverable handoffs",
     icon: <CodeIcon className="h-4 w-4 text-accent" />,
+    iconToneClass: "bg-accent-soft",
   },
   {
     href: "/solutions/it-security",
     label: "IT & Security Teams",
     description: "Custom S3/R2 storage, Team Approval & API",
-    icon: <ShieldIcon className="h-4 w-4 text-accent" />,
+    icon: <ShieldIcon className="h-4 w-4 text-slate-accent" />,
+    iconToneClass: "bg-slate-soft",
   },
 ];
 
@@ -100,13 +109,15 @@ const SECURITY_ITEMS: readonly DropdownItem[] = [
     href: "/security",
     label: "Security Architecture",
     description: "Web Crypto specs, headers & threat model",
-    icon: <ShieldIcon className="h-4 w-4 text-accent" />,
+    icon: <ShieldIcon className="h-4 w-4 text-sage-fg" />,
+    iconToneClass: "bg-sage-soft",
   },
   {
     href: "/verify",
     label: "Live Verify Lab",
     description: "Test AES-256-GCM encryption & receipts locally",
-    icon: <FileCheckIcon className="h-4 w-4 text-accent" />,
+    icon: <FileCheckIcon className="h-4 w-4 text-bronze-fg" />,
+    iconToneClass: "bg-bronze-soft",
   },
   {
     href: "/status",
@@ -240,8 +251,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
     <>
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
+          <Link href="/" className="group flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs transition-transform duration-150 group-hover:scale-105">
               <ShieldIcon className="h-3.5 w-3.5" />
             </span>
             <span className="font-display text-base font-semibold tracking-tight text-fg">
@@ -276,7 +287,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               </button>
 
               {openDropdown === "product" && (
-                <div className="absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
+                <div className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
                   {PRODUCT_ITEMS.map((item) => {
                     const active = pathname === item.href;
                     return (
@@ -290,7 +301,9 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                             : "hover:bg-surface-subtle"
                         }`}
                       >
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
+                        <span
+                          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.iconToneClass ?? "bg-accent-soft"}`}
+                        >
                           {item.icon}
                         </span>
                         <span className="min-w-0">
@@ -330,7 +343,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               </button>
 
               {openDropdown === "solutions" && (
-                <div className="absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
+                <div className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
                   {SOLUTIONS_INDUSTRY_ITEMS.map((item) => {
                     const active = pathname === item.href;
                     return (
@@ -344,7 +357,9 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                             : "hover:bg-surface-subtle"
                         }`}
                       >
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
+                        <span
+                          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.iconToneClass ?? "bg-accent-soft"}`}
+                        >
                           {item.icon}
                         </span>
                         <span className="min-w-0">
@@ -428,7 +443,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               </button>
 
               {openDropdown === "security" && (
-                <div className="absolute top-full left-0 z-40 mt-2 w-72 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
+                <div className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-72 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
                   {SECURITY_ITEMS.map((item) => {
                     const active = pathname === item.href;
                     return (

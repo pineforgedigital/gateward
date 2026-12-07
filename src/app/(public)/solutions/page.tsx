@@ -107,15 +107,33 @@ const COMPARE_LINKS = [
   },
 ] as const;
 
-function renderIndustryIcon(icon: (typeof INDUSTRY_HUBS)[number]["icon"]) {
+function renderIndustryBadge(icon: (typeof INDUSTRY_HUBS)[number]["icon"]) {
   if (icon === "accounting") {
-    return <BuildingIcon className="h-5 w-5 text-accent" />;
+    return (
+      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+        <BuildingIcon className="h-5 w-5" />
+      </span>
+    );
   }
   if (icon === "legal") {
-    return <FolderLockIcon className="h-5 w-5 text-accent" />;
+    return (
+      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
+        <FolderLockIcon className="h-5 w-5" />
+      </span>
+    );
   }
-  if (icon === "agencies") return <CodeIcon className="h-5 w-5 text-accent" />;
-  return <ShieldIcon className="h-5 w-5 text-accent" />;
+  if (icon === "agencies") {
+    return (
+      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+        <CodeIcon className="h-5 w-5" />
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-soft text-slate-accent">
+      <ShieldIcon className="h-5 w-5" />
+    </span>
+  );
 }
 
 export default async function SolutionsPage() {
@@ -152,13 +170,11 @@ export default async function SolutionsPage() {
             <Link
               key={sol.href}
               href={sol.href}
-              className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+              className="gw-card-lift group flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
             >
               <div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft">
-                    {renderIndustryIcon(sol.icon)}
-                  </span>
+                  {renderIndustryBadge(sol.icon)}
                   <Badge variant="accent" size="sm">
                     {sol.segment}
                   </Badge>

@@ -228,7 +228,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
       return (
         <span className="inline-flex items-center gap-1.5 font-medium text-fg">
           <CheckIcon
-            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-success"}`}
+            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-sage"}`}
           />
           <span>Included</span>
         </span>
@@ -247,15 +247,19 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
         <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Pricing" }]}
-            className="mb-4"
+            className="gw-animate-in mb-4"
           />
 
           <div className="flex flex-wrap items-end justify-between gap-6">
-            <div className="max-w-2xl">
-              <p className="text-sm font-medium text-accent">
-                Transparent pricing
-              </p>
-              <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
+            <div className="gw-animate-in max-w-2xl">
+              <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent shadow-2xs">
+                <span
+                  aria-hidden="true"
+                  className="gw-status-dot h-2 w-2 rounded-full bg-accent text-accent"
+                />
+                <span>Transparent pricing</span>
+              </span>
+              <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
                 Pay for scale and team controls — never for encryption.
               </h1>
               <p className="mt-4 text-base leading-relaxed text-fg-secondary">
@@ -301,7 +305,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
             </div>
           </div>
 
-          <div className="mt-10 grid gap-6 lg:grid-cols-3">
+          <div className="gw-animate-in gw-animate-delay-1 mt-10 grid gap-6 lg:grid-cols-3">
             {PLAN_TIERS.map((tier) => {
               const plan = PLAN_CATALOG[tier];
               const price = annual
@@ -345,7 +349,9 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                   variant={highlighted ? "accent" : "default"}
                   padding="lg"
                   className={`flex flex-col justify-between ${
-                    highlighted ? "ring-1 ring-accent/30 gw-shadow-elevated" : ""
+                    highlighted
+                      ? "gw-border-top-accent relative overflow-hidden ring-1 ring-accent/30 gw-shadow-hero"
+                      : "gw-card-lift"
                   }`}
                 >
                   <div>
@@ -363,7 +369,10 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                       {TIER_SUMMARIES[tier]}
                     </p>
 
-                    <div className="mt-5 border-y border-border py-4">
+                    <div
+                      key={annual ? "yr" : "mo"}
+                      className="gw-animate-panel mt-5 border-y border-border py-4"
+                    >
                       <div className="flex items-baseline gap-1.5">
                         <span className="font-display text-3xl font-semibold tracking-tight tabular-nums text-fg sm:text-4xl">
                           ${price}
@@ -399,7 +408,15 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                     <ul className="mt-5 space-y-2.5 text-xs text-fg-secondary">
                       {bullets.map((bullet) => (
                         <li key={bullet} className="flex items-start gap-2">
-                          <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                          <CheckIcon
+                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                              tier === "free"
+                                ? "text-sage"
+                                : tier === "team"
+                                  ? "text-bronze"
+                                  : "text-accent"
+                            }`}
+                          />
                           <span>{bullet}</span>
                         </li>
                       ))}
@@ -505,7 +522,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
           {PRICING_FAQS.map((item) => (
             <details
               key={item.q}
-              className="group rounded-2xl border border-border bg-canvas"
+              className="group rounded-2xl border border-warm-border bg-warm-canvas transition-colors hover:border-border-strong"
             >
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
                 <span>{item.q}</span>

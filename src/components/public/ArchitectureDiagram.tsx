@@ -69,7 +69,7 @@ function StageConnector({
   return (
     <div
       aria-hidden="true"
-      className="hidden items-center justify-center px-1 text-border-strong md:flex"
+      className="hidden items-center justify-center px-1 text-accent/60 md:flex"
     >
       <svg
         viewBox="0 0 28 24"
@@ -89,25 +89,49 @@ function StageConnector({
 
 function renderStageIcon(kind: "key" | "shield" | "file") {
   if (kind === "key") return <KeyIcon className="h-4 w-4 text-accent" />;
-  if (kind === "shield") return <ShieldIcon className="h-4 w-4 text-accent" />;
-  return <FileCheckIcon className="h-4 w-4 text-accent" />;
+  if (kind === "shield") return <ShieldIcon className="h-4 w-4 text-sage-fg" />;
+  return <FileCheckIcon className="h-4 w-4 text-bronze-fg" />;
 }
+
+const STAGE_STYLES = [
+  {
+    stepBg: "bg-accent-soft text-accent",
+    iconBg: "border-accent/20 bg-accent-soft/60",
+    dot: "bg-accent/70",
+  },
+  {
+    stepBg: "bg-sage-soft text-sage-fg",
+    iconBg: "border-sage/20 bg-sage-soft/60",
+    dot: "bg-sage/70",
+  },
+  {
+    stepBg: "bg-bronze-soft text-bronze-fg",
+    iconBg: "border-bronze/20 bg-bronze-soft/60",
+    dot: "bg-bronze/70",
+  },
+] as const;
 
 export function ArchitectureDiagram() {
   return (
     <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-2">
-      {ARCHITECTURE_STAGES.map((stage, idx) => (
+      {ARCHITECTURE_STAGES.map((stage, idx) => {
+        const tone = STAGE_STYLES[idx % STAGE_STYLES.length]!;
+        return (
         <div
           key={stage.step}
           className="flex flex-1 flex-col md:flex-row md:items-stretch md:gap-2"
         >
-          <div className="flex flex-1 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+          <div className="gw-card-lift flex flex-1 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft font-mono text-xs font-semibold text-accent">
+                <span
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-semibold ${tone.stepBg}`}
+                >
                   {stage.step}
                 </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle">
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border ${tone.iconBg}`}
+                >
                   {renderStageIcon(stage.icon)}
                 </span>
               </div>
@@ -125,7 +149,7 @@ export function ArchitectureDiagram() {
                 <li key={spec} className="flex items-start gap-2">
                   <span
                     aria-hidden="true"
-                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70"
+                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`}
                   />
                   <span>{spec}</span>
                 </li>
@@ -140,7 +164,8 @@ export function ArchitectureDiagram() {
             </>
           )}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
