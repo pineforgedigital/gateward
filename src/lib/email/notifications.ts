@@ -23,7 +23,8 @@ export type SecurityCriticalEmailKind =
   | "split_key_otp"
   | "split_key_handoff"
   | "org_invite"
-  | "contact_drop";
+  | "contact_drop"
+  | "operator_totp_reset";
 
 export interface UserNotificationPreferences {
   readonly notify_on_transfer_viewed: boolean;
@@ -76,6 +77,7 @@ const SECURITY_CRITICAL_EMAIL_KINDS: ReadonlySet<SecurityCriticalEmailKind> =
     "split_key_handoff",
     "org_invite",
     "contact_drop",
+    "operator_totp_reset",
   ]);
 
 /**

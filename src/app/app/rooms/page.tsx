@@ -30,6 +30,7 @@ export interface InitialRoomSummary {
   readonly organization_name: string | null;
   readonly status: "active" | "burned" | "expired";
   readonly live_status: "active" | "burned" | "expired";
+  readonly guest_uploads_paused?: boolean;
   readonly encrypted_room_meta: string | null;
   readonly pin_required: boolean;
   readonly max_items: number;
@@ -134,6 +135,7 @@ async function loadRoomsPageContent(
       organization_name: string | null;
       status: "active" | "burned" | "expired";
       is_expired: boolean;
+      guest_uploads_paused: boolean;
       encrypted_room_meta: Buffer;
       pin_required: boolean;
       max_items: number;
@@ -153,6 +155,7 @@ async function loadRoomsPageContent(
          o.name AS organization_name,
          er.status,
          (er.expires_at <= NOW()) AS is_expired,
+         er.guest_uploads_paused,
          er.encrypted_room_meta,
          er.pin_required,
          er.max_items,
@@ -233,6 +236,7 @@ async function loadRoomsPageContent(
         : row.status === "expired" || row.is_expired
           ? "expired"
           : "active",
+    guest_uploads_paused: row.guest_uploads_paused,
     encrypted_room_meta:
       row.encrypted_room_meta.byteLength > 0
         ? encodeBase64Url(new Uint8Array(row.encrypted_room_meta))

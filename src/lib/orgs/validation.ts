@@ -18,6 +18,7 @@ export interface OrgMemberItem {
   email: string;
   role: OrgRole;
   status: OrgMemberStatus;
+  mfaCompliant?: boolean;
   createdAt: string;
   joinedAt: string | null;
 }
@@ -32,6 +33,7 @@ export interface OrganizationSummary {
   usedSeats: number;
   activeMemberCount: number;
   myRole: OrgRole;
+  requireMemberMfa?: boolean;
   brandLogoUrl: string | null;
   brandAccentHex: string | null;
   portalEnabled: boolean;

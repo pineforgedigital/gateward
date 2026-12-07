@@ -485,7 +485,7 @@ export async function getUserUsageSummary(
          SELECT COUNT(*)::int
          FROM dropboxes
          WHERE owner_id = $1
-           AND status = 'active'
+           AND status IN ('active', 'paused')
            AND expires_at > NOW()
        ) AS active_dropboxes,
        (

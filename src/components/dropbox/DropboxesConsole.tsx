@@ -101,7 +101,12 @@ export function DropboxesConsole({
           nowMs={ws.nowMs}
           reviewBusySlotId={ws.reviewBusySlotId}
           chaseBusyDropboxId={ws.chaseBusyDropboxId}
+          controlBusyDropboxId={ws.controlBusyDropboxId}
           onCloseDropbox={(id) => void ws.handleCloseDropbox(id)}
+          onToggleDropboxStatus={(id, status) =>
+            void ws.handleToggleDropboxStatus(id, status)
+          }
+          onCloneDropbox={(id) => void ws.handleCloneDropbox(id)}
           onTogglePortalListing={(id, listed) =>
             void ws.handleTogglePortalListing(id, listed)
           }

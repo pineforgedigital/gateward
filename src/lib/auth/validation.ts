@@ -31,6 +31,11 @@ function personNameSchema(label: string) {
 export const firstNameSchema = personNameSchema("First name");
 export const lastNameSchema = personNameSchema("Last name");
 
+export const updateProfileSchema = z.object({
+  first_name: firstNameSchema,
+  last_name: lastNameSchema,
+});
+
 export const signupOtpCodeSchema = z
   .string()
   .trim()

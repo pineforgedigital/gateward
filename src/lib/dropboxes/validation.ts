@@ -85,7 +85,7 @@ export const UNIFORM_DROPBOX_UNAVAILABLE_BODY = {
   error: "This dropbox is no longer accepting submissions.",
 } as const;
 
-export type LiveDropboxStatus = "active" | "closed" | "expired";
+export type LiveDropboxStatus = "active" | "paused" | "closed" | "expired";
 
 export interface DropboxSummaryItem {
   id: string;
@@ -152,8 +152,30 @@ export function computeLiveDropboxStatus(
   ) {
     return "expired";
   }
+  if (input.status === "paused") {
+    return "paused";
+  }
   return "active";
 }
+
+export const updateDropboxStatusSchema = z.object({
+  status: z.enum(["active", "paused"]),
+});
+
+export const cloneDropboxSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title cannot be empty.")
+    .max(120, "Title must be 120 characters or fewer.")
+    .optional(),
+  ttl_seconds: z
+    .number()
+    .int()
+    .min(3600, "Minimum expiration is 1 hour.")
+    .max(2_592_000, "Maximum expiration is 30 days.")
+    .optional(),
+});
 
 function exactBase64UrlBytesSchema(expectedBytes: number, label: string) {
   return z

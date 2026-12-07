@@ -11,6 +11,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { canManageMembers } from "@/lib/orgs/rbac";
 import {
   inviteOrgMemberSchema,
@@ -79,6 +80,8 @@ export async function POST(
   }
   const scopeDenied = assertApiKeyOrgAccess(session, orgId);
   if (scopeDenied) return scopeDenied;
+  const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId);
+  if (mfaDenied) return mfaDenied;
 
   let rawBody: unknown;
   try {

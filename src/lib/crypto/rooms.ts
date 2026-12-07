@@ -34,14 +34,18 @@ export const ROOM_WRAPPED_KEY_BYTES =
   AES_GCM_IV_BYTES + ROOM_KEY_BYTES + AES_GCM_TAG_BYTES; // 60 bytes
 export const ROOM_WRAPPED_KEY_PIN_BYTES =
   AES_GCM_IV_BYTES + ROOM_KEY_BYTES + PIN_KEY_BYTES + AES_GCM_TAG_BYTES; // 92 bytes
+export const ROOM_WRAPPED_PIN_KEY_BYTES =
+  AES_GCM_IV_BYTES + PIN_KEY_BYTES + AES_GCM_TAG_BYTES; // 60 bytes
 
 export const HKDF_INFO_ROOM_AUTH = "gateward-v1-room-auth";
 export const HKDF_INFO_ROOM_META = "gateward-v1-room-meta";
 export const HKDF_INFO_ROOM_KEY_WRAP = "gateward-v1-room-key-wrap";
+export const HKDF_INFO_ROOM_PIN_WRAP = "gateward-v1-room-pin-wrap";
 export const HKDF_INFO_ROOM_ITEM_META = "gateward-v1-room-item-meta";
 export const HKDF_INFO_ROOM_ITEM_PAYLOAD = "gateward-v1-room-item-payload";
 
 export const ROOM_META_AAD_PREFIX = "gateward-v1-room-meta:";
+export const ROOM_PIN_WRAP_AAD_PREFIX = "gateward-v1-room-pin-wrap:";
 export const ROOM_ITEM_META_AAD_PREFIX = "gateward-v1-room-item-meta:";
 export const ROOM_NOTE_AAD_PREFIX = "gateward-v1-room-note:";
 
@@ -690,4 +694,112 @@ export async function decryptRoomNote(
   } finally {
     plainBytes.fill(0);
   }
+}
+
+async function deriveRoomPinWrapKey(
+  roomKey: Uint8Array,
+  newPinKey: Uint8Array,
+  roomId: string,
+): Promise<CryptoKey> {
+  const ikm = concatRoomIkm(roomKey, newPinKey);
+  try {
+    const baseKey = await globalThis.crypto.subtle.importKey(
+      "raw",
+      ikm,
+      "HKDF",
+      false,
+      ["deriveKey"],
+    );
+    return await globalThis.crypto.subtle.deriveKey(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: textEncoder.encode(roomId),
+        info: textEncoder.encode(HKDF_INFO_ROOM_PIN_WRAP),
+      },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"],
+    );
+  } finally {
+    ikm.fill(0);
+  }
+}
+
+/**
+ * Wraps the original room content `contentPinKey` under `HKDF(roomKey || newPinKey)` so
+ * rotating a room PIN never requires re-encrypting existing notes or S3 file chunks.
+ */
+export async function wrapContentPinKey(
+  roomKey: Uint8Array,
+  newPinKey: Uint8Array,
+  contentPinKey: Uint8Array,
+  roomId: string,
+  deterministicIv?: Uint8Array,
+): Promise<Uint8Array<ArrayBuffer>> {
+  assertTransferUuid(roomId);
+  if (newPinKey.byteLength !== PIN_KEY_BYTES) {
+    throw new GatewardCryptoError(
+      "INVALID_KEY",
+      `newPinKey must be exactly ${PIN_KEY_BYTES} bytes.`,
+    );
+  }
+  if (contentPinKey.byteLength !== PIN_KEY_BYTES) {
+    throw new GatewardCryptoError(
+      "INVALID_KEY",
+      `contentPinKey must be exactly ${PIN_KEY_BYTES} bytes.`,
+    );
+  }
+
+  const wrapKey = await deriveRoomPinWrapKey(roomKey, newPinKey, roomId);
+  const aad = textEncoder.encode(`${ROOM_PIN_WRAP_AAD_PREFIX}${roomId}`);
+  return encryptWithOptionalDeterministicIv(
+    wrapKey,
+    contentPinKey,
+    aad,
+    deterministicIv,
+  );
+}
+
+/**
+ * Unwraps the original room content `contentPinKey` using `(roomKey, newPinKey)` after PIN rotation.
+ */
+export async function unwrapContentPinKey(
+  roomKey: Uint8Array,
+  newPinKey: Uint8Array,
+  wrappedBytes: Uint8Array,
+  roomId: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  assertTransferUuid(roomId);
+  if (newPinKey.byteLength !== PIN_KEY_BYTES) {
+    throw new GatewardCryptoError(
+      "INVALID_KEY",
+      `newPinKey must be exactly ${PIN_KEY_BYTES} bytes.`,
+    );
+  }
+  if (wrappedBytes.byteLength !== ROOM_WRAPPED_PIN_KEY_BYTES) {
+    throw new GatewardCryptoError(
+      "INVALID_KEY",
+      `wrappedContentPinKey must be ${ROOM_WRAPPED_PIN_KEY_BYTES} bytes.`,
+    );
+  }
+
+  const wrapKey = await deriveRoomPinWrapKey(roomKey, newPinKey, roomId);
+  const aad = textEncoder.encode(`${ROOM_PIN_WRAP_AAD_PREFIX}${roomId}`);
+  const plain = await decryptAesGcm(
+    wrapKey,
+    wrappedBytes,
+    aad,
+    "INVALID_KEY",
+    "Wrapped room PIN key",
+  );
+  if (plain.byteLength !== PIN_KEY_BYTES) {
+    plain.fill(0);
+    throw new GatewardCryptoError(
+      "INVALID_KEY",
+      `Unwrapped content PIN key must be ${PIN_KEY_BYTES} bytes.`,
+    );
+  }
+  return plain;
 }

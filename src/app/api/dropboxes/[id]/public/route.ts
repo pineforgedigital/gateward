@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 interface PublicDropboxRow {
   id: string;
   title: string;
+  status: string;
   organization_id: string | null;
   quorum_threshold: number | null;
   max_size_bytes: string;
@@ -73,6 +74,7 @@ export async function GET(
     `SELECT
        d.id,
        d.title,
+       d.status,
        d.organization_id,
        d.quorum_threshold,
        d.max_size_bytes,
@@ -100,7 +102,7 @@ export async function GET(
      JOIN users u ON u.id = d.owner_id
      LEFT JOIN organizations o ON o.id = d.organization_id
      WHERE d.id = $1
-       AND d.status = 'active'
+       AND d.status IN ('active', 'paused')
        AND d.expires_at > NOW()
        AND (
          d.submission_count < d.max_submissions
@@ -193,6 +195,7 @@ export async function GET(
     return jsonNoStore({
       id: row.id,
       title: row.title,
+      paused: row.status === "paused",
       is_team: true,
       organization_name: branding.orgName ?? row.team_org_name,
       quorum_threshold: row.quorum_threshold,
@@ -225,6 +228,7 @@ export async function GET(
   return jsonNoStore({
     id: row.id,
     title: row.title,
+    paused: row.status === "paused",
     is_team: false,
     organization_name: null,
     quorum_threshold: null,

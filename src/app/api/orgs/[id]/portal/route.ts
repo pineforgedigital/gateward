@@ -4,6 +4,7 @@ import {
 } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { updateOrgPortalSchema } from "@/lib/orgs/portal";
 import { canManageBranding } from "@/lib/orgs/rbac";
 import {
@@ -112,6 +113,9 @@ export async function PATCH(
   }
   const scopeDenied = assertApiKeyOrgAccess(session, orgId);
   if (scopeDenied) return scopeDenied;
+
+  const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId);
+  if (mfaDenied) return mfaDenied;
 
   let rawBody: unknown;
   try {

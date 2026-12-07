@@ -29,6 +29,25 @@ interface RoomInfoRow {
   team_brand_accent_hex: string | null;
 }
 
+interface RoomInfoRow {
+  id: string;
+  organization_id: string | null;
+  status: string;
+  guest_uploads_paused: boolean;
+  pin_required: boolean;
+  pin_salt: Buffer | null;
+  max_items: number;
+  max_total_bytes: string;
+  used_bytes: string;
+  expires_at: Date;
+  user_org_name: string | null;
+  user_brand_logo_url: string | null;
+  user_brand_accent_hex: string | null;
+  team_org_name: string | null;
+  team_brand_logo_url: string | null;
+  team_brand_accent_hex: string | null;
+}
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -47,6 +66,7 @@ export async function GET(
        er.id,
        er.organization_id,
        er.status,
+       er.guest_uploads_paused,
        er.pin_required,
        er.pin_salt,
        er.max_items,
@@ -92,6 +112,7 @@ export async function GET(
   return jsonNoStore({
     id: row.id,
     is_team: Boolean(row.organization_id),
+    guest_uploads_paused: row.guest_uploads_paused,
     pin_required: row.pin_required,
     pin_salt: row.pin_salt ? encodeBase64Url(new Uint8Array(row.pin_salt)) : null,
     max_items: row.max_items,

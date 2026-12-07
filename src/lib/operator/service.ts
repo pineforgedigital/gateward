@@ -1280,6 +1280,7 @@ export interface OperatorUserSummary {
   readonly active_transfer_count: number;
   readonly active_room_count: number;
   readonly active_storage_bytes: number;
+  readonly totp_enabled: boolean;
   readonly created_at: string;
 }
 
@@ -1306,6 +1307,7 @@ interface OperatorUserQueryRow {
   active_transfer_count: number;
   active_room_count: number;
   active_storage_bytes: string;
+  totp_enabled: boolean;
   created_at: Date;
   total_count: number;
 }
@@ -1438,6 +1440,12 @@ export async function listOperatorUsers(params: {
            0
          )
        )::text AS active_storage_bytes,
+       EXISTS (
+         SELECT 1
+         FROM user_totp_mfa tm
+         WHERE tm.user_id = p.id
+           AND tm.enabled_at IS NOT NULL
+       ) AS totp_enabled,
        p.created_at,
        p.total_count
      FROM page p
@@ -1475,6 +1483,7 @@ export async function listOperatorUsers(params: {
       active_transfer_count: row.active_transfer_count,
       active_room_count: row.active_room_count,
       active_storage_bytes: Number(row.active_storage_bytes ?? 0),
+      totp_enabled: Boolean(row.totp_enabled),
       created_at: row.created_at.toISOString(),
     })),
     total,
@@ -1717,6 +1726,104 @@ export async function suspendOperatorUser(params: {
       id: row.id,
       suspended_at: row.suspended_at.toISOString(),
       suspended_reason: row.suspended_reason,
+    };
+  });
+}
+
+export async function resetOperatorUserTotpMfa(params: {
+  targetUserId: string;
+  reason: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{
+  id: string;
+  verifiedEmail: string | null;
+  revokedSessions: number;
+  revokedApiKeys: number;
+}> {
+  const { targetUserId, reason, operatorUserId, ipHash } = params;
+
+  if (targetUserId === operatorUserId) {
+    throw new OperatorActionError(
+      400,
+      "Operators cannot reset MFA on their own account via this console.",
+    );
+  }
+
+  return withTransaction(async (client) => {
+    const userRes = await client.query<{
+      id: string;
+      email: string;
+      email_verified_at: Date | null;
+    }>(
+      `SELECT id, email, email_verified_at
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [targetUserId],
+    );
+    const user = userRes.rows[0];
+    if (!user) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+
+    const totpRes = await client.query<{ enabled_at: Date | null }>(
+      `SELECT enabled_at
+       FROM user_totp_mfa
+       WHERE user_id = $1
+       FOR UPDATE`,
+      [targetUserId],
+    );
+    if (!totpRes.rows[0]?.enabled_at) {
+      throw new OperatorActionError(
+        409,
+        "Authenticator app MFA is not active on this account.",
+      );
+    }
+
+    await client.query(`DELETE FROM user_totp_backup_codes WHERE user_id = $1`, [
+      targetUserId,
+    ]);
+    await client.query(`DELETE FROM mfa_login_challenges WHERE user_id = $1`, [
+      targetUserId,
+    ]);
+    await client.query(`DELETE FROM user_totp_mfa WHERE user_id = $1`, [
+      targetUserId,
+    ]);
+
+    const [sessDel, keyRevoke] = await Promise.all([
+      client.query(`DELETE FROM sessions WHERE user_id = $1`, [targetUserId]),
+      client.query(
+        `UPDATE api_keys
+         SET revoked_at = NOW()
+         WHERE user_id = $1
+           AND revoked_at IS NULL`,
+        [targetUserId],
+      ),
+    ]);
+
+    const revokedSessions = sessDel.rowCount ?? 0;
+    const revokedApiKeys = keyRevoke.rowCount ?? 0;
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.user_totp_reset",
+      targetId: targetUserId,
+      metadata: {
+        reason,
+        revoked_sessions: revokedSessions,
+        revoked_api_keys: revokedApiKeys,
+      },
+      ipHash,
+    });
+
+    return {
+      id: user.id,
+      verifiedEmail: user.email_verified_at ? user.email : null,
+      revokedSessions,
+      revokedApiKeys,
     };
   });
 }

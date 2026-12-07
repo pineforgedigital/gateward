@@ -19,6 +19,7 @@ import {
 } from "@/lib/entitlements/enforce";
 import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 import { validateMatterAttachment } from "@/lib/matters/server";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { computeLiveTransferStatus } from "@/lib/transfers/status";
@@ -248,6 +249,8 @@ export async function POST(request: Request): Promise<Response> {
   const targetOrgId = resolveScopedTargetOrgId(session, organization_id);
   const scopeDenied = assertApiKeyOrgAccess(session, targetOrgId);
   if (scopeDenied) return scopeDenied;
+  const mfaDenied = await assertOrgMemberMfa(session.user.id, targetOrgId);
+  if (mfaDenied) return mfaDenied;
   let effectivePlanTier: PlanTier = session.user.planTier;
   let organizationName: string | null = null;
 

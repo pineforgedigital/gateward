@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS passkeys (
   last_used_at TIMESTAMPTZ
 );
 
+CREATE INDEX IF NOT EXISTS idx_passkeys_user_id
+  ON passkeys(user_id);
+
 -- 3. Organizations & Zero-Knowledge Teams
 CREATE TABLE IF NOT EXISTS organizations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -124,7 +127,7 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   reminder_offset_hours INT CHECK (reminder_offset_hours IS NULL OR reminder_offset_hours IN (48, 24, 6, 4)),
   reminder_sent_at TIMESTAMPTZ,
   reminder_scrubbed_at TIMESTAMPTZ,
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed', 'expired')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'closed', 'expired')),
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -464,6 +467,7 @@ CREATE TABLE IF NOT EXISTS org_policies (
   require_split_key_email BOOLEAN NOT NULL DEFAULT FALSE,
   force_burn_after_view BOOLEAN NOT NULL DEFAULT FALSE,
   enforce_watermark_preview BOOLEAN NOT NULL DEFAULT FALSE,
+  require_member_mfa BOOLEAN NOT NULL DEFAULT FALSE,
   max_ttl_seconds INT CHECK (
     max_ttl_seconds IS NULL OR (max_ttl_seconds >= 300 AND max_ttl_seconds <= 2592000)
   ),
@@ -491,7 +495,11 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'apikey.revoked',
       'webhook.created',
       'webhook.deleted',
+      'transfer.settings_updated',
       'dropbox.closed',
+      'dropbox.paused',
+      'dropbox.resumed',
+      'dropbox.cloned',
       'dropbox.slot_reviewed',
       'dropbox.chase_updated',
       'session.revoked',
@@ -499,6 +507,8 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'password.reset_email',
       'recovery_key.rotated',
       'email.changed',
+      'account.profile_updated',
+      'account.metadata_exported',
       'org.ownership_transferred',
       'identity_key.rotated',
       'storage.updated',
@@ -510,6 +520,9 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'billing.plan_changed',
       'room.created',
       'room.burned',
+      'room.uploads_paused',
+      'room.uploads_resumed',
+      'room.pin_rotated',
       'matter.created',
       'matter.burned',
       'template.created',
@@ -526,6 +539,7 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'operator.user_suspended',
       'operator.user_unsuspended',
       'operator.user_sessions_revoked',
+      'operator.user_totp_reset',
       'operator.user_plan_overridden',
       'operator.user_deleted',
       'operator.settings_updated',
@@ -691,11 +705,15 @@ CREATE TABLE IF NOT EXISTS exchange_rooms (
   storage_org_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
   matter_id UUID,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'burned', 'expired')),
+  guest_uploads_paused BOOLEAN NOT NULL DEFAULT FALSE,
   encrypted_room_meta BYTEA NOT NULL,
   access_verifier_hash TEXT NOT NULL,
   pin_required BOOLEAN NOT NULL DEFAULT FALSE,
   pin_salt BYTEA,
   pin_verifier_hash TEXT,
+  pin_key_mode TEXT NOT NULL DEFAULT 'legacy_ikm' CHECK (pin_key_mode IN ('legacy_ikm', 'wrapped_ikm', 'gate_only')),
+  wrapped_content_pin_key BYTEA,
+  token_epoch INT NOT NULL DEFAULT 1 CHECK (token_epoch >= 1),
   pin_failed_attempts INT NOT NULL DEFAULT 0,
   max_items INT NOT NULL DEFAULT 50 CHECK (max_items >= 1 AND max_items <= 100),
   max_total_bytes BIGINT NOT NULL CHECK (max_total_bytes > 0),

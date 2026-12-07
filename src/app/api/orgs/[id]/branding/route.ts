@@ -8,6 +8,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { canManageBranding } from "@/lib/orgs/rbac";
 import {
   orgIdSchema,
@@ -96,6 +97,9 @@ export async function PATCH(
       403,
     );
   }
+
+  const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId);
+  if (mfaDenied) return mfaDenied;
 
   const violation = checkBrandingUpdateEntitlement(
     normalizePlanTier(row.owner_plan_tier),

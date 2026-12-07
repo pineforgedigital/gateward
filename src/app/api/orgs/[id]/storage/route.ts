@@ -9,6 +9,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -103,6 +104,11 @@ async function authorizeByosAdmin(
         403,
       ),
     };
+  }
+
+  const mfaDenied = await assertOrgMemberMfa(auth.user.id, orgId);
+  if (mfaDenied) {
+    return { ok: false, response: mfaDenied };
   }
 
   const teamViolation = checkOrgCreateEntitlement(

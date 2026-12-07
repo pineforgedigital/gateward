@@ -699,7 +699,7 @@ export async function runReaperSweep(options?: {
            FROM dropboxes d
            WHERE drs.dropbox_id = d.id
              AND drs.status = 'pending'
-             AND (d.status <> 'active' OR d.expires_at <= NOW() OR d.chase_cancelled_at IS NOT NULL)
+             AND (d.status NOT IN ('active', 'paused') OR d.expires_at <= NOW() OR d.chase_cancelled_at IS NOT NULL)
            RETURNING d.id AS dropbox_id
          )
          UPDATE dropboxes d
@@ -707,7 +707,7 @@ export async function runReaperSweep(options?: {
              reminder_scrubbed_at = COALESCE(d.reminder_scrubbed_at, NOW())
          WHERE d.reminder_email IS NOT NULL
            AND (
-             d.status <> 'active'
+             d.status NOT IN ('active', 'paused')
              OR d.expires_at <= NOW()
              OR d.chase_cancelled_at IS NOT NULL
              OR d.id IN (SELECT dropbox_id FROM cancelled_boxes)
@@ -897,7 +897,7 @@ export async function runReaperSweep(options?: {
          SET reminder_email = NULL,
              reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW())
          WHERE reminder_email IS NOT NULL
-           AND (status <> 'active' OR submission_count > 0 OR expires_at <= NOW())`,
+           AND (status NOT IN ('active', 'paused') OR submission_count > 0 OR expires_at <= NOW())`,
       ),
     undefined,
   );
@@ -1455,7 +1455,7 @@ export async function runReminderSendJob(payload: unknown): Promise<void> {
              AND status = 'pending'`,
           [row.schedule_id],
         );
-        if (row.other_pending_count === 0) {
+        if (row.other_pending_count === 0 && row.dropbox_status !== "paused") {
           await client.query(
             `UPDATE dropboxes
              SET reminder_email = NULL,

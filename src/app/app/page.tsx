@@ -2,6 +2,8 @@ import { TransfersDashboard } from "@/components/dashboard/TransfersDashboard";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import { loadEffectiveTransferPolicyForUser } from "@/lib/orgs/policies";
 import {
   computeLiveTransferStatus,
   type DashboardTransferItem,
@@ -15,6 +17,8 @@ interface TransferRow {
   recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   delivery_mode: "magic_link" | "split_key_email";
+  resolved_org_id: string | null;
+  matter_id: string | null;
   email_sent_at: Date | null;
   encrypted_sender_label: Buffer | null;
   chunk_count: number;
@@ -44,7 +48,7 @@ export default async function DashboardPage() {
     return null;
   }
 
-  const [result, countsRes] = await Promise.all([
+  const [result, countsRes, effectivePolicy] = await Promise.all([
     query<TransferRow>(
       `SELECT
          t.id,
@@ -52,6 +56,8 @@ export default async function DashboardPage() {
          t.recipient_id,
          t.direction,
          t.delivery_mode,
+         COALESCE(t.organization_id, d_scope.organization_id, m_scope.organization_id, b_scope.organization_id) AS resolved_org_id,
+         t.matter_id,
          t.email_sent_at,
          t.encrypted_sender_label,
          t.chunk_count,
@@ -74,6 +80,9 @@ export default async function DashboardPage() {
          tat.signer_label AS att_signer_label,
          tat.attested_at AS att_attested_at
        FROM transfers t
+       LEFT JOIN dropboxes d_scope ON d_scope.id = t.dropbox_id
+       LEFT JOIN matters m_scope ON m_scope.id = t.matter_id
+       LEFT JOIN dispatch_batches b_scope ON b_scope.id = t.batch_id
        LEFT JOIN transfer_acknowledgements ta ON ta.transfer_id = t.id
        LEFT JOIN LATERAL (
          SELECT
@@ -113,7 +122,16 @@ export default async function DashboardPage() {
          (SELECT COUNT(*)::int FROM matters m WHERE m.creator_user_id = $1) AS matter_count`,
       [session.user.id],
     ),
+    loadEffectiveTransferPolicyForUser(session.user.id),
   ]);
+
+  const planMaxTtlSeconds = getPlanLimits(
+    normalizePlanTier(session.user.planTier),
+  ).maxTtlSeconds;
+  const effectiveMaxTtlSeconds = Math.min(
+    planMaxTtlSeconds,
+    effectivePolicy.maxTtlSeconds ?? planMaxTtlSeconds,
+  );
 
   const now = new Date();
   const items: DashboardTransferItem[] = result.rows.map((row) => {
@@ -156,6 +174,9 @@ export default async function DashboardPage() {
         ? row.storage_purged_at.toISOString()
         : null,
       createdAt: row.created_at.toISOString(),
+      organizationId: row.resolved_org_id,
+      matterId: row.matter_id,
+      effectiveMaxTtlSeconds,
       acknowledgement: isAckOwner
         ? {
           ephemeralPublicKey: encodeBase64Url(

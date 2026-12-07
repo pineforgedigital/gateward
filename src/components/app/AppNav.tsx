@@ -8,6 +8,7 @@ import { SignOutButton } from "@/components/app/SignOutButton";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
 import {
+  AlertBanner,
   Badge,
   BuildingIcon,
   buttonStyles,
@@ -226,8 +227,10 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
 
 interface AppShellProps {
   userEmail: string;
+  userDisplayName?: string | null;
   planTier: PlanTier;
   isOperator?: boolean;
+  mfaRequiredOrgNames?: readonly string[];
   initialSidebar?: SidebarPreference;
   announcementBanner?: string | null;
   announcementLevel?: AnnouncementLevel;
@@ -236,8 +239,10 @@ interface AppShellProps {
 
 export function AppShell({
   userEmail,
+  userDisplayName = null,
   planTier,
   isOperator = false,
+  mfaRequiredOrgNames = [],
   initialSidebar = "expanded",
   announcementBanner = null,
   announcementLevel = "info",
@@ -412,7 +417,18 @@ export function AppShell({
                   </Badge>
                 </Link>
               </div>
-              <p className="mt-1 truncate text-xs font-medium text-fg">
+              {userDisplayName && (
+                <p className="mt-1 truncate text-xs font-semibold text-fg">
+                  {userDisplayName}
+                </p>
+              )}
+              <p
+                className={
+                  userDisplayName
+                    ? "truncate text-[11px] text-muted"
+                    : "mt-1 truncate text-xs font-medium text-fg"
+                }
+              >
                 {userEmail}
               </p>
             </div>
@@ -446,9 +462,16 @@ export function AppShell({
         footer={
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs font-medium text-fg">
-                {userEmail}
-              </span>
+              <div className="min-w-0">
+                {userDisplayName && (
+                  <p className="truncate text-xs font-semibold text-fg">
+                    {userDisplayName}
+                  </p>
+                )}
+                <span className="block truncate text-xs font-medium text-fg">
+                  {userEmail}
+                </span>
+              </div>
               <Badge
                 variant={planTier === "free" ? "neutral" : "accent"}
                 size="sm"
@@ -620,6 +643,31 @@ export function AppShell({
             tabIndex={-1}
             className="mx-auto w-full max-w-6xl px-4 py-6 focus:outline-none sm:px-8 sm:py-8"
           >
+            {mfaRequiredOrgNames.length > 0 && (
+              <div className="mb-6">
+                <AlertBanner
+                  variant="warning"
+                  title="Organization MFA enrollment required"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p>
+                      {mfaRequiredOrgNames.join(", ")} requires a Passkey or
+                      Authenticator App (TOTP) before accessing organization
+                      resources.
+                    </p>
+                    <Link
+                      href="/app/settings?tab=passkeys"
+                      className={buttonStyles({
+                        variant: "secondary",
+                        size: "sm",
+                      })}
+                    >
+                      Enroll MFA in Settings
+                    </Link>
+                  </div>
+                </AlertBanner>
+              </div>
+            )}
             {children}
           </main>
         </div>

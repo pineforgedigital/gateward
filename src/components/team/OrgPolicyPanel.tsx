@@ -16,6 +16,7 @@ export function OrgPolicyPanel({
   const [requireSplitKeyEmail, setRequireSplitKeyEmail] = useState(false);
   const [forceBurnAfterView, setForceBurnAfterView] = useState(false);
   const [enforceWatermarkPreview, setEnforceWatermarkPreview] = useState(false);
+  const [requireMemberMfa, setRequireMemberMfa] = useState(false);
   const [maxTtlHours, setMaxTtlHours] = useState<string>("");
   const [domainsInput, setDomainsInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -37,6 +38,7 @@ export function OrgPolicyPanel({
         setRequireSplitKeyEmail(data.policy.requireSplitKeyEmail);
         setForceBurnAfterView(data.policy.forceBurnAfterView);
         setEnforceWatermarkPreview(Boolean(data.policy.enforceWatermarkPreview));
+        setRequireMemberMfa(Boolean(data.policy.requireMemberMfa));
         setMaxTtlHours(
           data.policy.maxTtlSeconds !== null
             ? String(Math.round(data.policy.maxTtlSeconds / 3600))
@@ -80,6 +82,7 @@ export function OrgPolicyPanel({
           require_split_key_email: requireSplitKeyEmail,
           force_burn_after_view: forceBurnAfterView,
           enforce_watermark_preview: enforceWatermarkPreview,
+          require_member_mfa: requireMemberMfa,
           max_ttl_seconds: maxTtlSeconds,
           allowed_recipient_domains: allowedDomains,
         }),
@@ -178,6 +181,18 @@ export function OrgPolicyPanel({
           <HelpTip
             label="About enforcing watermarked previews"
             text="Adds a faint viewer watermark to every in-browser file preview created by your team."
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Checkbox
+            label="Require member MFA"
+            disabled={!canEdit}
+            checked={requireMemberMfa}
+            onChange={(e) => setRequireMemberMfa(e.target.checked)}
+          />
+          <HelpTip
+            label="About requiring member MFA"
+            text="Requires teammates to enroll a Passkey or Authenticator App (TOTP) before accessing organization transfers, dropboxes, rooms, or team settings."
           />
         </div>
       </div>

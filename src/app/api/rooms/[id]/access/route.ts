@@ -134,10 +134,12 @@ export async function POST(
           room: {
             id: room.id,
             organization_id: room.organization_id,
+            guest_uploads_paused: room.guest_uploads_paused,
             encrypted_room_meta: encodeBase64Url(
               new Uint8Array(room.encrypted_room_meta),
             ),
             pin_required: room.pin_required,
+            pin_key_mode: room.pin_key_mode,
             max_items: room.max_items,
             max_total_bytes: Number(room.max_total_bytes),
             used_bytes: Number(room.used_bytes),
@@ -338,7 +340,9 @@ export async function POST(
   }
 
   const [roomToken, items] = await Promise.all([
-    Promise.resolve(createRoomSessionToken(room.id)),
+    Promise.resolve(
+      createRoomSessionToken(room.id, { tokenEpoch: room.token_epoch }),
+    ),
     fetchSerializedActiveItems(room.id),
   ]);
 
@@ -349,10 +353,15 @@ export async function POST(
     room: {
       id: room.id,
       organization_id: room.organization_id,
+      guest_uploads_paused: room.guest_uploads_paused,
       encrypted_room_meta: encodeBase64Url(
         new Uint8Array(room.encrypted_room_meta),
       ),
       pin_required: room.pin_required,
+      pin_key_mode: room.pin_key_mode,
+      wrapped_content_pin_key: room.wrapped_content_pin_key
+        ? encodeBase64Url(new Uint8Array(room.wrapped_content_pin_key))
+        : null,
       max_items: room.max_items,
       max_total_bytes: Number(room.max_total_bytes),
       used_bytes: Number(room.used_bytes),

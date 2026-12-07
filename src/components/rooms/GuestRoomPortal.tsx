@@ -35,6 +35,7 @@ import {
   encryptRoomNote,
   fromBlob,
   sanitizeBundleFilename,
+  unwrapContentPinKey,
 } from "@/lib/crypto";
 import { buildPowHeaders } from "@/lib/security/pow-client";
 import { formatRecipientMessage } from "@/lib/i18n/recipient";
@@ -50,6 +51,7 @@ import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
 interface GuestRoomPortalProps {
   readonly roomId: string;
   readonly available: boolean;
+  readonly guestUploadsPaused?: boolean;
   readonly pinRequired: boolean;
   readonly pinSaltB64: string | null;
   readonly expiresAtIso: string;
@@ -88,6 +90,7 @@ interface TransferProgressState {
 export function GuestRoomPortal({
   roomId,
   available,
+  guestUploadsPaused: initialGuestUploadsPaused = false,
   pinRequired,
   pinSaltB64,
   expiresAtIso,
@@ -114,6 +117,9 @@ export function GuestRoomPortal({
   const [progress, setProgress] = useState<TransferProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [gone, setGone] = useState(!available);
+  const [guestUploadsPaused, setGuestUploadsPaused] = useState(
+    initialGuestUploadsPaused,
+  );
   const [showQrModal, setShowQrModal] = useState(false);
   const [showCaptureModal, setShowCaptureModal] = useState(false);
   const [qrUrl, setQrUrl] = useState("");
@@ -215,7 +221,12 @@ export function GuestRoomPortal({
           error?: string;
           attempts_remaining?: number;
           room_token?: string;
-          room?: { encrypted_room_meta: string };
+          room?: {
+            encrypted_room_meta: string;
+            guest_uploads_paused?: boolean;
+            pin_key_mode?: "legacy_ikm" | "wrapped_ikm" | "gate_only";
+            wrapped_content_pin_key?: string | null;
+          };
           items?: RawServerItem[];
         } | null;
         if (!res.ok || !data?.room_token || !data.room) {
@@ -228,11 +239,33 @@ export function GuestRoomPortal({
           );
         }
 
+        let effectiveContentPinKey: Uint8Array<ArrayBuffer> | undefined =
+          derivedPinKey;
+        const pinMode = data.room.pin_key_mode ?? "legacy_ikm";
+        if (pinMode === "wrapped_ikm") {
+          if (!derivedPinKey || !data.room.wrapped_content_pin_key) {
+            throw new Error("Missing wrapped content key for rotated PIN.");
+          }
+          const unwrapped = await unwrapContentPinKey(
+            keyBytes,
+            derivedPinKey,
+            decodeBase64Url(data.room.wrapped_content_pin_key),
+            roomId,
+          );
+          derivedPinKey.fill(0);
+          derivedPinKey = unwrapped;
+          effectiveContentPinKey = unwrapped;
+        } else if (pinMode === "gate_only") {
+          derivedPinKey?.fill(0);
+          derivedPinKey = undefined;
+          effectiveContentPinKey = undefined;
+        }
+
         const meta = await decryptRoomMetadata(
           decodeBase64Url(data.room.encrypted_room_meta),
           keyBytes,
           roomId,
-          derivedPinKey,
+          effectiveContentPinKey,
         );
 
         const decItems: GuestItemView[] = [];
@@ -241,7 +274,7 @@ export function GuestRoomPortal({
             keyBytes,
             roomId,
             item.id,
-            derivedPinKey,
+            effectiveContentPinKey,
           );
           const itemMeta = await decryptRoomItemMetadata(
             decodeBase64Url(item.encrypted_metadata),
@@ -274,7 +307,8 @@ export function GuestRoomPortal({
 
         unlockSucceeded = true;
         setPinInput("");
-        setPinKey(derivedPinKey);
+        setPinKey(effectiveContentPinKey);
+        setGuestUploadsPaused(Boolean(data.room.guest_uploads_paused));
         setRoomToken(data.room_token);
         setRoomTitle(meta.title);
         setRoomDescription(meta.description);
@@ -803,6 +837,11 @@ export function GuestRoomPortal({
                 {r.pinVerifiedBadge}
               </Badge>
             )}
+            {guestUploadsPaused && (
+              <Badge variant="warning" size="sm">
+                {r.uploadsPausedBadge}
+              </Badge>
+            )}
           </div>
           <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
             {roomTitle}
@@ -915,69 +954,77 @@ export function GuestRoomPortal({
         )}
       </div>
 
-      <form
-        onSubmit={handlePostNote}
-        className="flex flex-col gap-2 border-t border-border pt-5 sm:flex-row sm:items-end"
-      >
-        <div className="flex-1">
-          <Input
-            id="guest-room-note"
-            type="text"
-            label={r.sendNoteLabel}
-            value={noteInput}
-            onChange={(e) => setNoteInput(e.target.value)}
-            placeholder={r.sendNotePlaceholder}
-          />
-        </div>
-        <Button
-          type="submit"
-          variant="primary"
-          size="md"
-          className="w-full sm:w-auto"
-          disabled={isBusy || !noteInput.trim()}
-          leftIcon={<SendIcon className="h-3.5 w-3.5" />}
-        >
-          {r.sendNoteButton}
-        </Button>
-      </form>
+      {guestUploadsPaused ? (
+        <AlertBanner variant="warning" title={r.uploadsPausedBannerTitle}>
+          <p>{r.uploadsPausedBannerBody}</p>
+        </AlertBanner>
+      ) : (
+        <>
+          <form
+            onSubmit={handlePostNote}
+            className="flex flex-col gap-2 border-t border-border pt-5 sm:flex-row sm:items-end"
+          >
+            <div className="flex-1">
+              <Input
+                id="guest-room-note"
+                type="text"
+                label={r.sendNoteLabel}
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder={r.sendNotePlaceholder}
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              className="w-full sm:w-auto"
+              disabled={isBusy || !noteInput.trim()}
+              leftIcon={<SendIcon className="h-3.5 w-3.5" />}
+            >
+              {r.sendNoteButton}
+            </Button>
+          </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4">
-        <div className="space-y-1">
-          <label
-            htmlFor="guest-room-file-input"
-            className="block text-xs font-medium text-fg-secondary"
-          >
-            {r.shareFileLabel}
-          </label>
-          <input
-            id="guest-room-file-input"
-            type="file"
-            disabled={isBusy}
-            onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-            className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            disabled={isBusy}
-            onClick={() => setShowCaptureModal(true)}
-          >
-            {t.common.takePhotoScan}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            disabled={isBusy || !selectedFile}
-            onClick={() => void handleUploadFile()}
-          >
-            {r.uploadFileButton}
-          </Button>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4">
+            <div className="space-y-1">
+              <label
+                htmlFor="guest-room-file-input"
+                className="block text-xs font-medium text-fg-secondary"
+              >
+                {r.shareFileLabel}
+              </label>
+              <input
+                id="guest-room-file-input"
+                type="file"
+                disabled={isBusy}
+                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={isBusy}
+                onClick={() => setShowCaptureModal(true)}
+              >
+                {t.common.takePhotoScan}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={isBusy || !selectedFile}
+                onClick={() => void handleUploadFile()}
+              >
+                {r.uploadFileButton}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
 
       <SecurityDetailsDisclosure
         title={t.common.howProtected}

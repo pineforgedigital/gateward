@@ -11,12 +11,14 @@ import {
   Button,
   buttonStyles,
   Card,
+  Checkbox,
   EmptyState,
   HelpTip,
   InboxIcon,
   Input,
   LockIcon,
   MessageSquareLockIcon,
+  Modal,
   PlusIcon,
   SectionHeader,
   Select,
@@ -36,6 +38,8 @@ import {
 } from "@/lib/transfers/status";
 
 type DashboardTab = "all" | "active" | "expired" | "burned";
+type QuickFilter = "all" | "unviewed" | "expiring_24h" | "awaiting_attestation";
+type ScopeFilter = "all" | "personal" | "org";
 type ChannelFilter =
   | "all"
   | "magic_link"
@@ -112,6 +116,8 @@ export function TransfersDashboard({
   >({});
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("all");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [nowMs, setNowMs] = useState(initialNowMs);
@@ -119,6 +125,9 @@ export function TransfersDashboard({
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
     null,
   );
+  const [selectedBulkIds, setSelectedBulkIds] = useState<string[]>([]);
+  const [bulkBurnModalOpen, setBulkBurnModalOpen] = useState(false);
+  const [bulkBurning, setBulkBurning] = useState(false);
   const [confirmingBurnId, setConfirmingBurnId] = useState<string | null>(null);
   const [burningId, setBurningId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -189,11 +198,37 @@ export function TransfersDashboard({
     (t) => t.encryptedSenderLabel !== null && t.canEditLabel,
   );
 
+  const hasOrgTransfers = transfers.some((t) => Boolean(t.organizationId));
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredTransfers = transfers.filter((item) => {
     if (!matchesStatusFilter(item.liveStatus, activeTab)) return false;
     if (channelFilter !== "all" && getChannelKind(item) !== channelFilter) {
       return false;
+    }
+    if (scopeFilter === "personal" && item.organizationId) return false;
+    if (scopeFilter === "org" && !item.organizationId) return false;
+    if (quickFilter === "unviewed") {
+      if (item.liveStatus !== "active" || item.downloadCount > 0) return false;
+    } else if (quickFilter === "expiring_24h") {
+      const remMs = new Date(item.expiresAt).getTime() - nowMs;
+      if (
+        (item.liveStatus !== "active" && item.liveStatus !== "viewed") ||
+        remMs <= 0 ||
+        remMs > 86_400_000
+      ) {
+        return false;
+      }
+    } else if (quickFilter === "awaiting_attestation") {
+      const reqCount = item.requiredAttestationCount ?? 1;
+      const doneCount = item.attestationCount ?? 0;
+      if (
+        !item.requireAttestation ||
+        doneCount >= reqCount ||
+        item.liveStatus === "burned" ||
+        item.liveStatus === "expired"
+      ) {
+        return false;
+      }
     }
     if (!normalizedSearch) return true;
 
@@ -243,6 +278,7 @@ export function TransfersDashboard({
             : item,
         ),
       );
+      setSelectedBulkIds((prev) => prev.filter((id) => id !== transferId));
       setConfirmingBurnId(null);
     } catch (error) {
       setErrorMessage(
@@ -250,6 +286,58 @@ export function TransfersDashboard({
       );
     } finally {
       setBurningId(null);
+    }
+  }
+
+  function handleTransferUpdated(
+    transferId: string,
+    patch: Partial<DashboardTransferItem>,
+  ) {
+    setTransfers((prev) =>
+      prev.map((item) => (item.id === transferId ? { ...item, ...patch } : item)),
+    );
+  }
+
+  async function handleConfirmBulkBurn() {
+    if (selectedBulkIds.length === 0 || bulkBurning) return;
+    setBulkBurning(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch("/api/transfers/bulk-burn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transfer_ids: selectedBulkIds.slice(0, 25) }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        burned_ids?: string[];
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Bulk revoke failed.");
+      }
+      const burnedSet = new Set(payload.burned_ids ?? []);
+      const purgedAt = new Date().toISOString();
+      setTransfers((prev) =>
+        prev.map((item) =>
+          burnedSet.has(item.id)
+            ? {
+                ...item,
+                status: "burned",
+                liveStatus: "burned",
+                storagePurgedAt: item.storagePurgedAt ?? purgedAt,
+              }
+            : item,
+        ),
+      );
+      setSelectedBulkIds((prev) => prev.filter((id) => !burnedSet.has(id)));
+      setBulkBurnModalOpen(false);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Bulk revoke failed.",
+      );
+    } finally {
+      setBulkBurning(false);
     }
   }
 
@@ -458,6 +546,19 @@ export function TransfersDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {hasOrgTransfers && (
+              <Select
+                aria-label="Filter by workspace scope"
+                value={scopeFilter}
+                onChange={(e) => setScopeFilter(e.target.value as ScopeFilter)}
+                className="w-auto py-1.5 text-xs"
+              >
+                <option value="all">All scopes</option>
+                <option value="personal">Personal</option>
+                <option value="org">Team orgs</option>
+              </Select>
+            )}
+
             <Select
               aria-label="Filter by delivery channel"
               value={channelFilter}
@@ -494,6 +595,77 @@ export function TransfersDashboard({
           </div>
         </div>
 
+        {/* Cross-workspace quick filters + Bulk Burn selection bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-5 py-2.5 sm:px-6">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: "All views" },
+                { id: "unviewed", label: "Unviewed" },
+                { id: "expiring_24h", label: "Expiring < 24h" },
+                { id: "awaiting_attestation", label: "Awaiting attestation" },
+              ] as const
+            ).map((chip) => {
+              const active = quickFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setQuickFilter(chip.id)}
+                  className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    active
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(() => {
+              const revocableVisible = filteredTransfers.filter(
+                (t) =>
+                  t.liveStatus === "active" ||
+                  t.liveStatus === "viewed" ||
+                  t.liveStatus === "pending",
+              );
+              if (revocableVisible.length === 0) return null;
+              const visibleIds = revocableVisible.slice(0, 25).map((t) => t.id);
+              const allSelected =
+                visibleIds.length > 0 &&
+                visibleIds.every((id) => selectedBulkIds.includes(id));
+
+              return (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setSelectedBulkIds(allSelected ? [] : visibleIds)
+                    }
+                  >
+                    {allSelected ? "Clear selection" : `Select active (${visibleIds.length})`}
+                  </Button>
+                  {selectedBulkIds.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setBulkBurnModalOpen(true)}
+                    >
+                      Burn {selectedBulkIds.length} selected
+                    </Button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        </div>
+
         {errorMessage && (
           <div className="px-6 pt-4">
             <AlertBanner variant="danger">{errorMessage}</AlertBanner>
@@ -517,6 +689,8 @@ export function TransfersDashboard({
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {(activeTab !== "all" ||
+                    quickFilter !== "all" ||
+                    scopeFilter !== "all" ||
                     channelFilter !== "all" ||
                     searchQuery.trim() !== "") && (
                     <Button
@@ -525,6 +699,8 @@ export function TransfersDashboard({
                       size="sm"
                       onClick={() => {
                         setActiveTab("all");
+                        setQuickFilter("all");
+                        setScopeFilter("all");
                         setChannelFilter("all");
                         setSearchQuery("");
                       }}
@@ -578,7 +754,33 @@ export function TransfersDashboard({
                   }}
                   className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-surface-subtle sm:px-6 lg:flex-row lg:items-center lg:justify-between"
                 >
-                  <div className="min-w-0 space-y-1.5">
+                  <div className="flex min-w-0 items-start gap-3">
+                    {canRevoke && (
+                      <div
+                        className="pt-0.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Checkbox
+                          aria-label={`Select transfer ${item.id} for bulk burn`}
+                          checked={selectedBulkIds.includes(item.id)}
+                          disabled={
+                            !selectedBulkIds.includes(item.id) &&
+                            selectedBulkIds.length >= 25
+                          }
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setSelectedBulkIds((prev) =>
+                              checked
+                                ? prev.includes(item.id)
+                                  ? prev
+                                  : [...prev, item.id].slice(0, 25)
+                                : prev.filter((id) => id !== item.id),
+                            );
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2.5">
                       {dec ? (
                         <span className="font-display text-sm font-semibold text-fg">
@@ -641,6 +843,7 @@ export function TransfersDashboard({
                         </>
                       )}
                     </div>
+                  </div>
                   </div>
 
                   <div
@@ -718,7 +921,41 @@ export function TransfersDashboard({
         onClose={() => setSelectedTransferId(null)}
         onBurnTransfer={handleConfirmBurn}
         onLabelUpdated={handleLabelUpdated}
+        onTransferUpdated={handleTransferUpdated}
       />
+
+      <Modal
+        isOpen={bulkBurnModalOpen}
+        onClose={() => {
+          if (!bulkBurning) setBulkBurnModalOpen(false);
+        }}
+        eyebrow="Bulk Revocation"
+        title={`Permanently burn ${selectedBulkIds.length} transfers?`}
+        description="This immediately revokes every selected link, shreds any server key shares, and purges encrypted chunks from storage."
+        preventClose={bulkBurning}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={bulkBurning}
+            onClick={() => setBulkBurnModalOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            loading={bulkBurning}
+            loadingLabel="Burning selected..."
+            onClick={() => void handleConfirmBulkBurn()}
+          >
+            Confirm Burn All ({selectedBulkIds.length})
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

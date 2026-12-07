@@ -3,6 +3,7 @@
 import {
   AccountPreferencesPanel,
   type AccountPreferencesState,
+  type AccountProfileState,
   type SoleOwnedOrgSummary,
 } from "@/components/settings/AccountPreferencesPanel";
 import { AccountSecurityPanel } from "@/components/settings/AccountSecurityPanel";
@@ -28,6 +29,7 @@ export type SettingsTabId =
 
 interface SettingsConsoleProps {
   userEmail: string;
+  initialProfile: AccountProfileState;
   keyFingerprint: string;
   initialPasskeys: PasskeySummary[];
   initialTotpMfa: TotpMfaInitialState;
@@ -42,6 +44,7 @@ interface SettingsConsoleProps {
 
 export function SettingsConsole({
   userEmail,
+  initialProfile,
   keyFingerprint,
   initialPasskeys,
   initialTotpMfa,
@@ -62,6 +65,7 @@ export function SettingsConsole({
       content: (
         <AccountPreferencesPanel
           currentEmail={userEmail}
+          initialProfile={initialProfile}
           initialPreferences={initialPreferences}
           soleOwnedOrgs={soleOwnedOrgs}
         />

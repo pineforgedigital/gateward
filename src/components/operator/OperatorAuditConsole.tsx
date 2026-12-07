@@ -49,7 +49,8 @@ function badgeVariantForEvent(
   }
   if (
     eventType === "operator.settings_updated" ||
-    eventType === "operator.user_sessions_revoked"
+    eventType === "operator.user_sessions_revoked" ||
+    eventType === "operator.user_totp_reset"
   ) {
     return "warning";
   }

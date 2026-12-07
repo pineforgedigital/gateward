@@ -12,6 +12,7 @@ import {
   CopyButton,
   Drawer,
   HelpTip,
+  Select,
   StatusBadge,
 } from "@/components/ui";
 import type { TransferLabelPayload } from "@/lib/crypto";
@@ -32,6 +33,10 @@ interface TransferDetailDrawerProps {
     transferId: string,
     encryptedSenderLabel: string | null,
     decrypted: TransferLabelPayload | null,
+  ) => void;
+  onTransferUpdated?: (
+    transferId: string,
+    patch: Partial<DashboardTransferItem>,
   ) => void;
 }
 
@@ -55,13 +60,46 @@ export function TransferDetailDrawer({
   onClose,
   onBurnTransfer,
   onLabelUpdated,
+  onTransferUpdated,
 }: TransferDetailDrawerProps) {
   const detail = useTransferDetail({
     item,
     decryptedLabel,
     onBurnTransfer,
     onLabelUpdated,
+    onTransferUpdated,
   });
+
+  const canAdjustSettings =
+    item !== null &&
+    item.status === "active" &&
+    new Date(item.expiresAt).getTime() > nowMs &&
+    item.direction === "outbound_link";
+
+  const creationCeilingMs = item
+    ? Math.min(
+        new Date(item.createdAt).getTime() +
+          (item.effectiveMaxTtlSeconds ?? 2_592_000) * 1000,
+        nowMs + (item.effectiveMaxTtlSeconds ?? 2_592_000) * 1000,
+      )
+    : 0;
+  const currentExpiresMs = item ? new Date(item.expiresAt).getTime() : 0;
+  const canExtend24h =
+    canAdjustSettings && currentExpiresMs + 86_400_000 <= creationCeilingMs;
+  const canExtend3d =
+    canAdjustSettings && currentExpiresMs + 259_200_000 <= creationCeilingMs;
+  const canShorten1h =
+    canAdjustSettings &&
+    currentExpiresMs > nowMs + 3_900_000 &&
+    (!item?.availableAt ||
+      nowMs + 3_600_000 > new Date(item.availableAt).getTime());
+  const nextViewCap =
+    item && item.maxDownloads !== null
+      ? item.maxDownloads + 1
+      : item
+        ? Math.max(2, item.downloadCount + 2)
+        : 2;
+  const canAddView = canAdjustSettings && nextViewCap <= 25;
 
   return (
     <Drawer
@@ -215,6 +253,127 @@ export function TransferDetailDrawer({
               </dd>
             </div>
           </dl>
+
+          {canAdjustSettings && item && (
+            <details className="rounded-md border border-border bg-surface p-4">
+              <summary className="cursor-pointer select-none text-xs font-semibold text-fg">
+                Adjust expiration &amp; view limits
+              </summary>
+              <div className="mt-3 space-y-3">
+                <p className="text-xs text-muted">
+                  Maximum allowed expiration under your plan &amp; policy:{" "}
+                  <span className="font-medium text-fg">
+                    {new Date(creationCeilingMs).toLocaleString()}
+                  </span>
+                </p>
+
+                {detail.settingsError && (
+                  <AlertBanner
+                    variant="danger"
+                    onDismiss={() => detail.setSettingsError(null)}
+                  >
+                    {detail.settingsError}
+                  </AlertBanner>
+                )}
+                {detail.settingsStatus && (
+                  <AlertBanner
+                    variant="success"
+                    onDismiss={() => detail.setSettingsStatus(null)}
+                  >
+                    {detail.settingsStatus}
+                  </AlertBanner>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canExtend24h || detail.isSavingSettings}
+                    loading={detail.isSavingSettings}
+                    onClick={() =>
+                      void detail.handleUpdateSettings({ extendSeconds: 86_400 })
+                    }
+                  >
+                    +24 hours
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canExtend3d || detail.isSavingSettings}
+                    onClick={() =>
+                      void detail.handleUpdateSettings({ extendSeconds: 259_200 })
+                    }
+                  >
+                    +3 days
+                  </Button>
+                  {canShorten1h && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={detail.isSavingSettings}
+                      onClick={() =>
+                        void detail.handleUpdateSettings({
+                          expiresAt: new Date(nowMs + 3_600_000).toISOString(),
+                        })
+                      }
+                    >
+                      Shorten to 1h
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canAddView || detail.isSavingSettings}
+                    onClick={() =>
+                      void detail.handleUpdateSettings({
+                        maxDownloads: nextViewCap,
+                      })
+                    }
+                  >
+                    {item.maxDownloads !== null
+                      ? `+1 view (to ${nextViewCap})`
+                      : `Cap at ${nextViewCap} views`}
+                  </Button>
+                </div>
+
+                <div className="max-w-xs">
+                  <Select
+                    id={`drawer-max-views-${item.id}`}
+                    label="Maximum views"
+                    disabled={detail.isSavingSettings}
+                    value={
+                      item.maxDownloads === null
+                        ? "unlimited"
+                        : String(item.maxDownloads)
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      void detail.handleUpdateSettings({
+                        maxDownloads:
+                          val === "unlimited" ? null : Number.parseInt(val, 10),
+                      });
+                    }}
+                    className="py-1.5 text-xs"
+                  >
+                    <option value="unlimited">Unlimited until expiry</option>
+                    {[1, 2, 3, 5, 10, 25].map((cap) => (
+                      <option
+                        key={cap}
+                        value={String(cap)}
+                        disabled={cap <= item.downloadCount}
+                      >
+                        {cap} {cap === 1 ? "view (Burn after viewing)" : "views"}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            </details>
+          )}
 
           <TransferVerificationSections
             item={item}

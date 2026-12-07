@@ -11,6 +11,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { createMatterSchema, type MatterListItem } from "@/lib/matters/validation";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
@@ -168,6 +169,8 @@ export async function POST(request: Request): Promise<Response> {
   const organization_id = resolveScopedTargetOrgId(auth, requestedOrgId);
   const scopeDenied = assertApiKeyOrgAccess(auth, organization_id);
   if (scopeDenied) return scopeDenied;
+  const mfaDenied = await assertOrgMemberMfa(userId, organization_id);
+  if (mfaDenied) return mfaDenied;
 
   const activeCountRes = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count

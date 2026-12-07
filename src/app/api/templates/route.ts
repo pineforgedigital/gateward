@@ -14,6 +14,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   createTemplateSchema,
   type RequestTemplateItem,
@@ -183,6 +184,8 @@ export async function POST(request: Request): Promise<Response> {
   const organization_id = resolveScopedTargetOrgId(auth, requestedOrgId);
   const scopeDenied = assertApiKeyOrgAccess(auth, organization_id);
   if (scopeDenied) return scopeDenied;
+  const mfaDenied = await assertOrgMemberMfa(userId, organization_id);
+  if (mfaDenied) return mfaDenied;
 
   const countRes = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count

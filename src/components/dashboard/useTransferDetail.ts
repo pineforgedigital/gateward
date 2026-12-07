@@ -33,6 +33,10 @@ interface UseTransferDetailParams {
     encryptedSenderLabel: string | null,
     decrypted: TransferLabelPayload | null,
   ) => void;
+  onTransferUpdated?: (
+    transferId: string,
+    patch: Partial<DashboardTransferItem>,
+  ) => void;
 }
 
 export function useTransferDetail({
@@ -40,6 +44,7 @@ export function useTransferDetail({
   decryptedLabel,
   onBurnTransfer,
   onLabelUpdated,
+  onTransferUpdated,
 }: UseTransferDetailParams) {
   const {
     userId,
@@ -62,6 +67,9 @@ export function useTransferDetail({
   const [isSavingLabel, setIsSavingLabel] = useState(false);
   const [labelError, setLabelError] = useState<string | null>(null);
   const [confirmBurn, setConfirmBurn] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsStatus, setSettingsStatus] = useState<string | null>(null);
   const [decryptedAck, setDecryptedAck] = useState<{
     transferId: string;
     message: string;
@@ -475,6 +483,66 @@ export function useTransferDetail({
     }
   }
 
+  async function handleUpdateSettings(patch: {
+    extendSeconds?: number;
+    expiresAt?: string;
+    maxDownloads?: number | null;
+  }) {
+    if (!item || isSavingSettings) return;
+    setIsSavingSettings(true);
+    setSettingsError(null);
+    setSettingsStatus(null);
+    try {
+      const body: Record<string, unknown> = {};
+      if (patch.extendSeconds !== undefined) {
+        body.extend_seconds = patch.extendSeconds;
+      }
+      if (patch.expiresAt !== undefined) {
+        body.expires_at = patch.expiresAt;
+      }
+      if (patch.maxDownloads !== undefined) {
+        body.max_downloads = patch.maxDownloads;
+      }
+
+      const res = await fetch(`/api/transfers/${item.id}/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        expires_at?: string;
+        burn_after_view?: boolean;
+        max_downloads?: number | null;
+        live_status?: DashboardTransferItem["liveStatus"];
+      } | null;
+
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error ?? "Unable to update transfer settings.");
+      }
+
+      onTransferUpdated?.(item.id, {
+        expiresAt: json.expires_at ?? item.expiresAt,
+        burnAfterView: json.burn_after_view ?? item.burnAfterView,
+        maxDownloads:
+          json.max_downloads !== undefined
+            ? json.max_downloads
+            : item.maxDownloads,
+        liveStatus: json.live_status ?? item.liveStatus,
+      });
+      setSettingsStatus("Transfer expiration and view settings updated.");
+    } catch (error) {
+      setSettingsError(
+        error instanceof Error
+          ? error.message
+          : "Unable to update transfer settings.",
+      );
+    } finally {
+      setIsSavingSettings(false);
+    }
+  }
+
   async function handleDrawerBurn() {
     if (!item) {
       revokeAllSignatureUrls();
@@ -510,6 +578,12 @@ export function useTransferDetail({
     labelError,
     confirmBurn,
     setConfirmBurn,
+    isSavingSettings,
+    settingsError,
+    setSettingsError,
+    settingsStatus,
+    setSettingsStatus,
+    handleUpdateSettings,
     decryptedAck,
     ackDecryptError,
     attestationsList,

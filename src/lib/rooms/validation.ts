@@ -9,6 +9,7 @@ import {
   ROOM_NOTE_MAX_CHARS,
   ROOM_WRAPPED_KEY_BYTES,
   ROOM_WRAPPED_KEY_PIN_BYTES,
+  ROOM_WRAPPED_PIN_KEY_BYTES,
   X25519_PUBLIC_KEY_BYTES,
 } from "@/lib/crypto";
 import {
@@ -210,3 +211,53 @@ export const completeRoomFileItemSchema = z.object({
     MAX_ENCRYPTED_ITEM_META_BYTES,
   ),
 });
+
+export const rotateRoomPinPayloadSchema = z
+  .object({
+    pin_salt: base64UrlByteLengthSchema("pin_salt", PIN_SALT_BYTES, PIN_SALT_BYTES),
+    pin_auth_verifier: base64UrlByteLengthSchema(
+      "pin_auth_verifier",
+      PIN_AUTH_VERIFIER_BYTES,
+      PIN_AUTH_VERIFIER_BYTES,
+    ),
+    access_verifier: base64UrlByteLengthSchema(
+      "access_verifier",
+      ROOM_ACCESS_VERIFIER_BYTES,
+      ROOM_ACCESS_VERIFIER_BYTES,
+    ),
+    pin_key_mode: z.enum(["wrapped_ikm", "gate_only"]),
+    wrapped_content_pin_key: base64UrlByteLengthSchema(
+      "wrapped_content_pin_key",
+      ROOM_WRAPPED_PIN_KEY_BYTES,
+      ROOM_WRAPPED_PIN_KEY_BYTES,
+    )
+      .nullable()
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.pin_key_mode === "wrapped_ikm" && !data.wrapped_content_pin_key) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["wrapped_content_pin_key"],
+        message: "wrapped_content_pin_key is required when pin_key_mode is wrapped_ikm.",
+      });
+    }
+    if (data.pin_key_mode === "gate_only" && data.wrapped_content_pin_key) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["wrapped_content_pin_key"],
+        message: "wrapped_content_pin_key must be null when pin_key_mode is gate_only.",
+      });
+    }
+  });
+
+export const updateRoomControlsSchema = z
+  .object({
+    guest_uploads_paused: z.boolean().optional(),
+    rotate_pin: rotateRoomPinPayloadSchema.optional(),
+  })
+  .refine(
+    (data) =>
+      data.guest_uploads_paused !== undefined || data.rotate_pin !== undefined,
+    { message: "Specify guest_uploads_paused or rotate_pin." },
+  );

@@ -13,6 +13,7 @@ import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { isVerifiedOperatorSession } from "@/lib/operator/auth";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
+import { listUserMfaNonCompliantOrgs } from "@/lib/orgs/mfa-enforcement";
 import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,7 @@ export default async function AuthenticatedAppLayout({
     prfRes,
     keyVersionsRes,
     effectiveSettingsRes,
+    mfaRequiredOrgs,
   ] = await Promise.all([
     cookies(),
     query<UserVaultKeyRow>(
@@ -83,6 +85,7 @@ export default async function AuthenticatedAppLayout({
       [session.user.id],
     ),
     getEffectiveSystemSettingsForSession(session),
+    listUserMfaNonCompliantOrgs(session.user.id),
   ]);
 
   const { settings: systemSettings, sandbox } = effectiveSettingsRes;
@@ -153,8 +156,15 @@ export default async function AuthenticatedAppLayout({
       <MaintenanceWatcher />
       <AppShell
         userEmail={session.user.email}
+        userDisplayName={
+          [session.user.firstName, session.user.lastName]
+            .filter(Boolean)
+            .join(" ")
+            .trim() || null
+        }
         planTier={session.user.planTier}
         isOperator={isVerifiedOperatorSession(session)}
+        mfaRequiredOrgNames={mfaRequiredOrgs.map((o) => o.name)}
         initialSidebar={initialSidebar}
         announcementBanner={systemSettings.announcementBanner}
         announcementLevel={systemSettings.announcementLevel}

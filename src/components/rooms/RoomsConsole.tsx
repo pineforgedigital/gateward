@@ -36,6 +36,7 @@ import {
   generateRoomKey,
   sanitizeBundleFilename,
   unwrapRoomKeyForMember,
+  wrapContentPinKey,
   wrapRoomKeyForMembers,
 } from "@/lib/crypto";
 import type { PlanTier } from "@/lib/entitlements/plans";
@@ -397,7 +398,11 @@ export function RoomsConsole({
         throw new Error(err?.error ?? "Unable to open exchange room.");
       }
       const accessJson = (await accessRes.json()) as {
-        room: { encrypted_room_meta: string };
+        room: {
+          encrypted_room_meta: string;
+          guest_uploads_paused?: boolean;
+          pin_required?: boolean;
+        };
         items: RawServerRoomItem[];
       };
 
@@ -458,6 +463,10 @@ export function RoomsConsole({
         roomId: room.id,
         title: meta.title,
         description: meta.description,
+        guestUploadsPaused: Boolean(
+          accessJson.room.guest_uploads_paused ?? room.guest_uploads_paused,
+        ),
+        pinRequired: Boolean(accessJson.room.pin_required ?? room.pin_required),
         roomKey: unwrapped.roomKey,
         pinKey: unwrapped.pinKey,
         items: decryptedItems,
@@ -738,6 +747,111 @@ export function RoomsConsole({
     }
   }
 
+  async function handleToggleGuestUploadsPaused(
+    roomId: string,
+    paused: boolean,
+  ) {
+    setIsRoomBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/controls`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ guest_uploads_paused: paused }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        guest_uploads_paused?: boolean;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error ?? "Unable to update room upload state.");
+      }
+
+      const nextPaused = Boolean(json.guest_uploads_paused ?? paused);
+      setOpenedRoom((prev) =>
+        prev && prev.roomId === roomId
+          ? { ...prev, guestUploadsPaused: nextPaused }
+          : prev,
+      );
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === roomId ? { ...r, guest_uploads_paused: nextPaused } : r,
+        ),
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to update room controls.",
+      );
+    } finally {
+      setIsRoomBusy(false);
+    }
+  }
+
+  async function handleRotateRoomPin(roomId: string, newPin: string) {
+    if (!openedRoom || openedRoom.roomId !== roomId) return;
+    setErrorMsg(null);
+    const newSalt = generatePinSalt();
+    const split = await deriveSplitPinKeys(newPin, newSalt);
+    let accessVerifier: Uint8Array<ArrayBuffer> | null = null;
+    let wrappedPin: Uint8Array<ArrayBuffer> | null = null;
+
+    try {
+      const pinKeyMode = openedRoom.pinKey ? "wrapped_ikm" : "gate_only";
+      if (openedRoom.pinKey) {
+        wrappedPin = await wrapContentPinKey(
+          openedRoom.roomKey,
+          split.pinKey,
+          openedRoom.pinKey,
+          roomId,
+        );
+      }
+      accessVerifier = await deriveRoomAccessVerifier(
+        openedRoom.roomKey,
+        roomId,
+        split.pinKey,
+      );
+
+      const res = await fetch(`/api/rooms/${roomId}/controls`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rotate_pin: {
+            pin_salt: encodeBase64Url(newSalt),
+            pin_auth_verifier: encodeBase64Url(split.pinAuthVerifier),
+            access_verifier: encodeBase64Url(accessVerifier),
+            pin_key_mode: pinKeyMode,
+            wrapped_content_pin_key: wrappedPin
+              ? encodeBase64Url(wrappedPin)
+              : null,
+          },
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error ?? "Unable to rotate room passcode.");
+      }
+
+      setOpenedRoom((prev) =>
+        prev && prev.roomId === roomId ? { ...prev, pinRequired: true } : prev,
+      );
+      await refreshRooms();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to rotate room passcode.",
+      );
+      throw err;
+    } finally {
+      split.pinAuthVerifier.fill(0);
+      split.pinKey.fill(0);
+      accessVerifier?.fill(0);
+      wrappedPin?.fill(0);
+    }
+  }
+
   async function handleBurnRoom(roomId: string) {
     setErrorMsg(null);
     const res = await fetch(`/api/rooms/${roomId}/burn`, { method: "POST" });
@@ -865,6 +979,10 @@ export function RoomsConsole({
           onUploadFile={() => void handleUploadHostFile()}
           onUploadCapturedFiles={(files) => void handleUploadHostFiles(files)}
           onDownloadFile={(item) => void handleDownloadRoomFile(item)}
+          onToggleGuestUploadsPaused={(id, paused) =>
+            void handleToggleGuestUploadsPaused(id, paused)
+          }
+          onRotateRoomPin={handleRotateRoomPin}
           onCloseWorkspace={closeWorkspace}
           onBurnRoom={(id) => void handleBurnRoom(id)}
         />

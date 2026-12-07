@@ -28,6 +28,7 @@ export default async function PublicExchangeRoomPage({
   const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
 
   let available = false;
+  let guestUploadsPaused = false;
   let pinRequired = false;
   let pinSaltB64: string | null = null;
   let expiresAtIso = "";
@@ -40,6 +41,7 @@ export default async function PublicExchangeRoomPage({
       id: string;
       organization_id: string | null;
       is_active: boolean;
+      guest_uploads_paused: boolean;
       pin_required: boolean;
       pin_salt: Buffer | null;
       expires_at: Date;
@@ -54,6 +56,7 @@ export default async function PublicExchangeRoomPage({
          er.id,
          er.organization_id,
          (er.status = 'active' AND er.expires_at > NOW()) AS is_active,
+         er.guest_uploads_paused,
          er.pin_required,
          er.pin_salt,
          er.expires_at,
@@ -77,6 +80,7 @@ export default async function PublicExchangeRoomPage({
       (!customOrgId || row.organization_id === customOrgId)
     ) {
       available = true;
+      guestUploadsPaused = row.guest_uploads_paused;
       pinRequired = row.pin_required;
       pinSaltB64 = row.pin_salt
         ? encodeBase64Url(new Uint8Array(row.pin_salt))
@@ -113,6 +117,7 @@ export default async function PublicExchangeRoomPage({
       <GuestRoomPortal
         roomId={id}
         available={available}
+        guestUploadsPaused={guestUploadsPaused}
         pinRequired={pinRequired}
         pinSaltB64={pinSaltB64}
         expiresAtIso={expiresAtIso}

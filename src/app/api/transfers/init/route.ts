@@ -4,6 +4,7 @@ import {
   resolveAuthContext,
   resolveScopedTargetOrgId,
 } from "@/lib/auth/context";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
@@ -189,6 +190,9 @@ export async function POST(request: Request): Promise<Response> {
         403,
       );
     }
+
+    const mfaDenied = await assertOrgMemberMfa(session.user.id, targetOrgId);
+    if (mfaDenied) return mfaDenied;
   }
 
   let resolvedMatterId: string | null = null;

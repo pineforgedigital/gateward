@@ -1,6 +1,8 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import { loadEffectiveTransferPolicyForUser } from "@/lib/orgs/policies";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import {
   computeLiveTransferStatus,
@@ -16,6 +18,8 @@ interface TransferListRow {
   recipient_id: string | null;
   direction: "outbound_link" | "inbound_dropbox" | "contact_drop";
   delivery_mode: "magic_link" | "split_key_email";
+  resolved_org_id: string | null;
+  matter_id: string | null;
   email_sent_at: Date | null;
   encrypted_sender_label: Buffer | null;
   chunk_count: number;
@@ -65,6 +69,8 @@ export async function GET(request: Request): Promise<Response> {
        t.recipient_id,
        t.direction,
        t.delivery_mode,
+       COALESCE(t.organization_id, d_scope.organization_id, m_scope.organization_id, b_scope.organization_id) AS resolved_org_id,
+       t.matter_id,
        t.email_sent_at,
        t.encrypted_sender_label,
        t.chunk_count,
@@ -139,6 +145,18 @@ export async function GET(request: Request): Promise<Response> {
   );
 
   const now = new Date();
+  const effectivePolicy = await loadEffectiveTransferPolicyForUser(
+    session.user.id,
+    session.apiKeyOrganizationId,
+  );
+  const planMaxTtlSeconds = getPlanLimits(
+    normalizePlanTier(session.user.planTier),
+  ).maxTtlSeconds;
+  const effectiveMaxTtlSeconds = Math.min(
+    planMaxTtlSeconds,
+    effectivePolicy.maxTtlSeconds ?? planMaxTtlSeconds,
+  );
+
   const transfers = result.rows
     .map((row) => {
       const liveStatus = computeLiveTransferStatus(
@@ -163,6 +181,9 @@ export async function GET(request: Request): Promise<Response> {
         id: row.id,
         direction: row.direction,
         delivery_mode: row.delivery_mode,
+        organization_id: row.resolved_org_id,
+        matter_id: row.matter_id,
+        effective_max_ttl_seconds: effectiveMaxTtlSeconds,
         email_sent_at: row.email_sent_at
           ? row.email_sent_at.toISOString()
           : null,

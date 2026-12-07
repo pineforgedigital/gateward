@@ -92,6 +92,16 @@ export function OperatorUsersConsole({
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Reset TOTP MFA Modal state
+  const [resetMfaUser, setResetMfaUser] = useState<OperatorUserSummary | null>(
+    null,
+  );
+  const [resetMfaReason, setResetMfaReason] = useState("");
+  const [resetMfaBusy, setResetMfaBusy] = useState(false);
+  const [resetMfaError, setResetMfaError] = useState<string | null>(null);
+  const [pendingStepUpAction, setPendingStepUpAction] = useState<
+    "delete" | "reset-mfa" | null
+  >(null);
   const [stepUpOpen, setStepUpOpen] = useState(false);
 
   async function fetchUsers(params: {
@@ -414,6 +424,7 @@ export function OperatorUsersConsole({
         code?: string;
       } | null;
       if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction("delete");
         setStepUpOpen(true);
         return;
       }
@@ -447,6 +458,67 @@ export function OperatorUsersConsole({
   async function handleSubmitDelete(e: React.FormEvent) {
     e.preventDefault();
     await executeDeleteUser();
+  }
+
+  function openResetMfaModal(user: OperatorUserSummary) {
+    setResetMfaUser(user);
+    setResetMfaReason("");
+    setResetMfaError(null);
+  }
+
+  async function executeResetMfa() {
+    if (!resetMfaUser) return;
+    setResetMfaBusy(true);
+    setResetMfaError(null);
+    try {
+      const res = await fetch(
+        `/api/operator/users/${encodeURIComponent(resetMfaUser.id)}/reset-mfa`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: resetMfaReason.trim() }),
+        },
+      );
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        revoked_sessions?: number;
+        revoked_api_keys?: number;
+        email_notified?: boolean;
+        error?: string;
+        code?: string;
+      } | null;
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUpAction("reset-mfa");
+        setStepUpOpen(true);
+        return;
+      }
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Unable to reset TOTP MFA.");
+      }
+
+      toast.success(
+        "Authenticator MFA reset",
+        `Cleared TOTP for ${resetMfaUser.email} (${payload.revoked_sessions ?? 0} sessions & ${payload.revoked_api_keys ?? 0} API keys revoked).`,
+      );
+      setResetMfaUser(null);
+      await fetchUsers({
+        q: appliedSearch,
+        plan: planFilter,
+        status: statusFilter,
+        offset: data.offset,
+      });
+    } catch (err) {
+      setResetMfaError(
+        err instanceof Error ? err.message : "Failed to reset TOTP MFA.",
+      );
+    } finally {
+      setResetMfaBusy(false);
+    }
+  }
+
+  async function handleSubmitResetMfa(e: React.FormEvent) {
+    e.preventDefault();
+    await executeResetMfa();
   }
 
   const pageStart = data.total === 0 ? 0 : data.offset + 1;
@@ -623,6 +695,11 @@ export function OperatorUsersConsole({
                           ) : (
                             <Badge variant="success">Active</Badge>
                           )}
+                          {user.totp_enabled && (
+                            <div className="mt-1">
+                              <Badge variant="info">TOTP MFA</Badge>
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-4 py-3 text-fg-secondary">
@@ -682,6 +759,17 @@ export function OperatorUsersConsole({
                             >
                               Revoke Sessions
                             </Button>
+                            {user.totp_enabled && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy || isSelf}
+                                onClick={() => openResetMfaModal(user)}
+                              >
+                                Reset TOTP
+                              </Button>
+                            )}
                             {user.suspended_at ? (
                               <Button
                                 type="button"
@@ -960,13 +1048,80 @@ export function OperatorUsersConsole({
         </form>
       </Modal>
 
+      <Modal
+        isOpen={Boolean(resetMfaUser)}
+        onClose={() => {
+          if (!resetMfaBusy) setResetMfaUser(null);
+        }}
+        title="Reset user authenticator app MFA"
+        description={
+          resetMfaUser
+            ? `Disable TOTP authenticator MFA and backup codes for ${resetMfaUser.email}. All active sessions and API keys are immediately revoked, and a security notice email is sent. Passwords and client encryption keys remain untouched.`
+            : undefined
+        }
+        preventClose={resetMfaBusy}
+      >
+        <form
+          onSubmit={(e) => void handleSubmitResetMfa(e)}
+          className="space-y-4"
+        >
+          {resetMfaError && (
+            <AlertBanner variant="danger">{resetMfaError}</AlertBanner>
+          )}
+          <Textarea
+            id="reset-mfa-reason-input"
+            label="Support / verification reason"
+            required
+            minLength={3}
+            maxLength={300}
+            rows={2}
+            value={resetMfaReason}
+            onChange={(e) => setResetMfaReason(e.target.value)}
+            placeholder="e.g. Support-verified device loss without backup codes"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={resetMfaBusy}
+              onClick={() => setResetMfaUser(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              loading={resetMfaBusy}
+              disabled={!resetMfaUser || resetMfaReason.trim().length < 3}
+            >
+              Confirm Reset TOTP
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
       <OperatorStepUpModal
         isOpen={stepUpOpen}
-        onClose={() => setStepUpOpen(false)}
-        actionDescription="Confirm your operator identity before permanently deleting a user account and purging all associated ciphertext."
-        onVerified={async () => {
+        onClose={() => {
           setStepUpOpen(false);
-          await executeDeleteUser();
+          setPendingStepUpAction(null);
+        }}
+        actionDescription={
+          pendingStepUpAction === "reset-mfa"
+            ? "Confirm your operator Passkey identity before resetting a user's TOTP MFA and revoking their active sessions."
+            : "Confirm your operator identity before permanently deleting a user account and purging all associated ciphertext."
+        }
+        onVerified={async () => {
+          const action = pendingStepUpAction;
+          setStepUpOpen(false);
+          setPendingStepUpAction(null);
+          if (action === "reset-mfa") {
+            await executeResetMfa();
+          } else {
+            await executeDeleteUser();
+          }
         }}
       />
     </div>

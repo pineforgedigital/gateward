@@ -8,6 +8,7 @@ import { type AuthenticatedUser, getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   enforceApiKeyRateLimit,
   RATE_LIMITS,
@@ -112,6 +113,16 @@ export async function resolveAuthContext(
           403,
         ),
       };
+    }
+
+    if (row.organization_id) {
+      const mfaDenied = await assertOrgMemberMfa(
+        row.user_id,
+        row.organization_id,
+      );
+      if (mfaDenied) {
+        return { ok: false, response: mfaDenied };
+      }
     }
 
     const rateLimited = await enforceApiKeyRateLimit(

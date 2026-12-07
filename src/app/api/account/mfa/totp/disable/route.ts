@@ -8,6 +8,7 @@ import {
   verifyTotpCode,
 } from "@/lib/auth/totp";
 import { withTransaction } from "@/lib/db";
+import { assertCanDisableMfaFactor } from "@/lib/orgs/mfa-enforcement";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -17,6 +18,7 @@ type DisableOutcome =
   | { kind: "ok"; revokedApiKeys: number }
   | { kind: "not_enabled" }
   | { kind: "replayed" }
+  | { kind: "policy_locked"; response: Response }
   | { kind: "invalid" };
 
 export async function POST(request: Request): Promise<Response> {
@@ -112,6 +114,15 @@ export async function POST(request: Request): Promise<Response> {
       return { kind: "invalid" };
     }
 
+    const lockResponse = await assertCanDisableMfaFactor(
+      session.user.id,
+      "totp",
+      client,
+    );
+    if (lockResponse) {
+      return { kind: "policy_locked", response: lockResponse };
+    }
+
     await client.query(`DELETE FROM user_totp_backup_codes WHERE user_id = $1`, [
       session.user.id,
     ]);
@@ -141,6 +152,9 @@ export async function POST(request: Request): Promise<Response> {
       { error: "Authenticator app MFA is not enabled on this account." },
       400,
     );
+  }
+  if (outcome.kind === "policy_locked") {
+    return outcome.response;
   }
   if (outcome.kind === "replayed") {
     return jsonNoStore(

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { assertSafeWebhookTarget } from "@/lib/security/ssrf";
@@ -149,6 +150,8 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     organizationName = orgRow.name;
+    const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId);
+    if (mfaDenied) return mfaDenied;
   }
 
   const countRes = await query<{ count: number }>(

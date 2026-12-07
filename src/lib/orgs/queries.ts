@@ -23,6 +23,7 @@ interface OrgRow {
   owner_plan_override_tier: string | null;
   owner_plan_override_expires_at: Date | null;
   my_role: OrgRole;
+  require_member_mfa: boolean;
   brand_logo_url: string | null;
   brand_accent_hex: string | null;
   portal_enabled: boolean;
@@ -39,6 +40,7 @@ interface MemberRow {
   email: string;
   role: OrgRole;
   status: OrgMemberStatus;
+  mfa_compliant: boolean;
   created_at: Date;
   joined_at: Date | null;
 }
@@ -87,6 +89,7 @@ export async function loadUserOrganizationsWorkspace(
          owner_u.plan_override_tier AS owner_plan_override_tier,
          owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
          om.role AS my_role,
+         COALESCE(op.require_member_mfa, FALSE) AS require_member_mfa,
          o.brand_logo_url,
          o.brand_accent_hex,
          o.portal_enabled,
@@ -97,6 +100,7 @@ export async function loadUserOrganizationsWorkspace(
        FROM organization_members om
        JOIN organizations o ON o.id = om.organization_id
        JOIN users owner_u ON owner_u.id = o.owner_id
+       LEFT JOIN org_policies op ON op.organization_id = o.id
        WHERE om.user_id = $1
          AND om.status = 'active'
        ORDER BY o.created_at DESC`,
@@ -133,6 +137,19 @@ export async function loadUserOrganizationsWorkspace(
          u.email,
          om.role,
          om.status,
+         (
+           EXISTS (
+             SELECT 1
+             FROM user_totp_mfa tm
+             WHERE tm.user_id = om.user_id
+               AND tm.enabled_at IS NOT NULL
+           )
+           OR EXISTS (
+             SELECT 1
+             FROM passkeys pk
+             WHERE pk.user_id = om.user_id
+           )
+         ) AS mfa_compliant,
          om.created_at,
          om.joined_at
        FROM organization_members om
@@ -152,6 +169,7 @@ export async function loadUserOrganizationsWorkspace(
         email: row.email,
         role: row.role,
         status: row.status,
+        mfaCompliant: row.mfa_compliant,
         createdAt: row.created_at.toISOString(),
         joinedAt: row.joined_at ? row.joined_at.toISOString() : null,
       });
@@ -189,6 +207,7 @@ export async function loadUserOrganizationsWorkspace(
       usedSeats,
       activeMemberCount,
       myRole: row.my_role,
+      requireMemberMfa: row.require_member_mfa,
       brandLogoUrl: branding.brandLogoUrl,
       brandAccentHex: branding.brandAccentHex,
       portalEnabled: row.portal_enabled,

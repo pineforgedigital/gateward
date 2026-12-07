@@ -5,6 +5,7 @@ import {
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { getOrgPolicy, updateOrgPolicySchema } from "@/lib/orgs/policies";
+import { isUserMfaCompliant } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -14,10 +15,12 @@ export const dynamic = "force-dynamic";
 
 class PolicyRouteError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -102,6 +105,7 @@ export async function PATCH(
     require_split_key_email,
     force_burn_after_view,
     enforce_watermark_preview,
+    require_member_mfa,
     max_ttl_seconds,
     allowed_recipient_domains,
   } = parsed.data;
@@ -129,12 +133,27 @@ export async function PATCH(
         );
       }
 
+      if (require_member_mfa) {
+        const actorCompliant = await isUserMfaCompliant(
+          session.user.id,
+          client,
+        );
+        if (!actorCompliant) {
+          throw new PolicyRouteError(
+            409,
+            "Enroll a Passkey or Authenticator App (MFA) on your own account before enabling mandatory member MFA.",
+            "MFA_REQUIRED_TO_ENABLE",
+          );
+        }
+      }
+
       const upsertRes = await client.query<{
         organization_id: string;
         require_pin: boolean;
         require_split_key_email: boolean;
         force_burn_after_view: boolean;
         enforce_watermark_preview: boolean;
+        require_member_mfa: boolean;
         max_ttl_seconds: number | null;
         allowed_recipient_domains: string[];
         updated_by: string | null;
@@ -146,17 +165,19 @@ export async function PATCH(
            require_split_key_email,
            force_burn_after_view,
            enforce_watermark_preview,
+           require_member_mfa,
            max_ttl_seconds,
            allowed_recipient_domains,
            updated_by,
            updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7::text[], $8, NOW())
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9, NOW())
          ON CONFLICT (organization_id) DO UPDATE SET
            require_pin = EXCLUDED.require_pin,
            require_split_key_email = EXCLUDED.require_split_key_email,
            force_burn_after_view = EXCLUDED.force_burn_after_view,
            enforce_watermark_preview = EXCLUDED.enforce_watermark_preview,
+           require_member_mfa = EXCLUDED.require_member_mfa,
            max_ttl_seconds = EXCLUDED.max_ttl_seconds,
            allowed_recipient_domains = EXCLUDED.allowed_recipient_domains,
            updated_by = EXCLUDED.updated_by,
@@ -167,6 +188,7 @@ export async function PATCH(
            require_split_key_email,
            force_burn_after_view,
            enforce_watermark_preview,
+           require_member_mfa,
            max_ttl_seconds,
            allowed_recipient_domains,
            updated_by,
@@ -177,6 +199,7 @@ export async function PATCH(
           require_split_key_email,
           force_burn_after_view,
           enforce_watermark_preview,
+          require_member_mfa,
           max_ttl_seconds,
           allowed_recipient_domains,
           session.user.id,
@@ -195,6 +218,7 @@ export async function PATCH(
           require_split_key_email,
           force_burn_after_view,
           enforce_watermark_preview,
+          require_member_mfa,
           max_ttl_seconds,
           allowed_domain_count: allowed_recipient_domains.length,
         },
@@ -207,6 +231,7 @@ export async function PATCH(
         requireSplitKeyEmail: saved.require_split_key_email,
         forceBurnAfterView: saved.force_burn_after_view,
         enforceWatermarkPreview: saved.enforce_watermark_preview,
+        requireMemberMfa: saved.require_member_mfa,
         maxTtlSeconds: saved.max_ttl_seconds,
         allowedRecipientDomains: saved.allowed_recipient_domains ?? [],
         updatedBy: saved.updated_by,
@@ -217,7 +242,12 @@ export async function PATCH(
     return jsonNoStore({ policy });
   } catch (error) {
     if (error instanceof PolicyRouteError) {
-      return jsonNoStore({ error: error.message }, error.status);
+      return jsonNoStore(
+        error.code
+          ? { error: error.message, code: error.code }
+          : { error: error.message },
+        error.status,
+      );
     }
     throw error;
   }

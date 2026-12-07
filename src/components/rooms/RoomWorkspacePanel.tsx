@@ -15,6 +15,7 @@ import {
   Input,
   LockIcon,
   MessageSquareLockIcon,
+  Modal,
 } from "@/components/ui";
 import { formatBytes } from "@/lib/transfers/format";
 
@@ -34,6 +35,8 @@ export interface OpenedRoomState {
   readonly roomId: string;
   readonly title: string;
   readonly description?: string;
+  readonly guestUploadsPaused: boolean;
+  readonly pinRequired: boolean;
   readonly roomKey: Uint8Array<ArrayBuffer>;
   readonly pinKey?: Uint8Array<ArrayBuffer>;
   readonly items: readonly DecryptedRoomItemView[];
@@ -50,6 +53,8 @@ interface RoomWorkspacePanelProps {
   onUploadFile: () => void;
   onUploadCapturedFiles?: (files: File[]) => void;
   onDownloadFile: (item: DecryptedRoomItemView) => void;
+  onToggleGuestUploadsPaused?: (roomId: string, paused: boolean) => void;
+  onRotateRoomPin?: (roomId: string, newPin: string) => Promise<void>;
   onCloseWorkspace: () => void;
   onBurnRoom: (roomId: string) => void;
 }
@@ -65,23 +70,81 @@ export function RoomWorkspacePanel({
   onUploadFile,
   onUploadCapturedFiles,
   onDownloadFile,
+  onToggleGuestUploadsPaused,
+  onRotateRoomPin,
   onCloseWorkspace,
   onBurnRoom,
 }: RoomWorkspacePanelProps) {
   const [showCaptureModal, setShowCaptureModal] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [newPinDraft, setNewPinDraft] = useState("");
+  const [rotatingPin, setRotatingPin] = useState(false);
+
+  async function handleSubmitPinRotation(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!onRotateRoomPin || newPinDraft.trim().length < 4 || rotatingPin) return;
+    setRotatingPin(true);
+    try {
+      await onRotateRoomPin(openedRoom.roomId, newPinDraft.trim());
+      setNewPinDraft("");
+      setPinModalOpen(false);
+    } finally {
+      setRotatingPin(false);
+    }
+  }
+
   return (
     <Card className="border-accent/40">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="space-y-1">
-          <p className="text-xs font-medium text-accent">
-            Unlocked room · <span className="font-mono text-muted">{openedRoom.roomId}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-medium text-accent">
+              Unlocked room · <span className="font-mono text-muted">{openedRoom.roomId}</span>
+            </p>
+            {openedRoom.guestUploadsPaused && (
+              <Badge variant="warning" size="sm">
+                Guest uploads paused
+              </Badge>
+            )}
+          </div>
           <CardTitle>{openedRoom.title}</CardTitle>
           {openedRoom.description && (
             <p className="text-xs text-muted">{openedRoom.description}</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onToggleGuestUploadsPaused && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isRoomBusy}
+              onClick={() =>
+                onToggleGuestUploadsPaused(
+                  openedRoom.roomId,
+                  !openedRoom.guestUploadsPaused,
+                )
+              }
+            >
+              {openedRoom.guestUploadsPaused
+                ? "Resume guest uploads"
+                : "Pause guest uploads"}
+            </Button>
+          )}
+          {onRotateRoomPin && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRoomBusy}
+              onClick={() => {
+                setNewPinDraft("");
+                setPinModalOpen(true);
+              }}
+            >
+              {openedRoom.pinRequired ? "Rotate passcode" : "Require passcode"}
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -225,6 +288,61 @@ export function RoomWorkspacePanel({
           title="Scan pages directly into Client Room"
           onConfirmFiles={(files) => onUploadCapturedFiles(files)}
         />
+      )}
+
+      {onRotateRoomPin && (
+        <Modal
+          isOpen={pinModalOpen}
+          onClose={() => {
+            if (!rotatingPin) setPinModalOpen(false);
+          }}
+          eyebrow="Zero-Knowledge Room Passcode"
+          title={
+            openedRoom.pinRequired
+              ? "Rotate guest room passcode"
+              : "Set guest room passcode"
+          }
+          description="Immediately invalidates active guest tokens and replaces the room passcode without re-encrypting existing notes or files."
+          preventClose={rotatingPin}
+        >
+          <form
+            onSubmit={(e) => void handleSubmitPinRotation(e)}
+            className="space-y-4"
+          >
+            <Input
+              id={`rotate-room-pin-${openedRoom.roomId}`}
+              label="New passcode (4+ characters)"
+              type="password"
+              required
+              minLength={4}
+              maxLength={64}
+              value={newPinDraft}
+              onChange={(e) => setNewPinDraft(e.target.value)}
+              placeholder="Enter new room passcode"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={rotatingPin}
+                onClick={() => setPinModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={rotatingPin}
+                loadingLabel="Rotating passcode..."
+                disabled={rotatingPin || newPinDraft.trim().length < 4}
+              >
+                Save new passcode
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </Card>
   );

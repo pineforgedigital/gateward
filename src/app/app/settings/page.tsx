@@ -211,6 +211,11 @@ export default async function SettingsPage({
     ".brand-preview-scope",
   );
 
+  const displayName = [session.user.firstName, session.user.lastName]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
   return (
     <div className="space-y-8">
       {previewAccentCss && <style nonce={nonce}>{previewAccentCss}</style>}
@@ -225,6 +230,14 @@ export default async function SettingsPage({
       <Card>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2">
+            {displayName && (
+              <div>
+                <dt className="text-xs font-medium text-muted">Name</dt>
+                <dd className="mt-1 text-sm font-medium text-fg">
+                  {displayName}
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-xs font-medium text-muted">Email</dt>
               <dd className="mt-1 text-sm font-medium text-fg">
@@ -259,6 +272,10 @@ export default async function SettingsPage({
 
       <SettingsConsole
         userEmail={session.user.email}
+        initialProfile={{
+          firstName: session.user.firstName ?? "",
+          lastName: session.user.lastName ?? "",
+        }}
         keyFingerprint={fingerprint}
         initialPasskeys={initialPasskeys}
         initialTotpMfa={initialTotpMfa}

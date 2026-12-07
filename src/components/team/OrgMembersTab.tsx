@@ -157,6 +157,14 @@ export function OrgMembersTab({
                       label={member.status}
                       size="sm"
                     />
+                    {org.requireMemberMfa && member.status === "active" && (
+                      <Badge
+                        variant={member.mfaCompliant ? "success" : "warning"}
+                        size="sm"
+                      >
+                        {member.mfaCompliant ? "MFA active" : "MFA required"}
+                      </Badge>
+                    )}
                   </div>
                   <p className="font-mono text-[11px] text-muted">
                     Role: {member.role}

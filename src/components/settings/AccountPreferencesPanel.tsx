@@ -16,6 +16,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DownloadIcon,
   Input,
   MailIcon,
   Modal,
@@ -35,6 +36,11 @@ export interface AccountPreferencesState {
   readonly recoveryKeyRotatedAt: string | null;
 }
 
+export interface AccountProfileState {
+  readonly firstName: string;
+  readonly lastName: string;
+}
+
 export interface SoleOwnedOrgSummary {
   readonly id: string;
   readonly name: string;
@@ -42,17 +48,31 @@ export interface SoleOwnedOrgSummary {
 
 interface AccountPreferencesPanelProps {
   currentEmail: string;
+  initialProfile: AccountProfileState;
   initialPreferences: AccountPreferencesState;
   soleOwnedOrgs: readonly SoleOwnedOrgSummary[];
 }
 
 export function AccountPreferencesPanel({
   currentEmail,
+  initialProfile,
   initialPreferences,
   soleOwnedOrgs,
 }: AccountPreferencesPanelProps) {
   const router = useRouter();
   const { setAutoLockMinutes, lockKeys } = useVaultKey();
+
+  // Profile name state
+  const [firstName, setFirstName] = useState(initialProfile.firstName);
+  const [lastName, setLastName] = useState(initialProfile.lastName);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+
+  // Account metadata export state
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportSuccess, setExportSuccess] = useState<string | null>(null);
 
   // Email change state
   const [newEmail, setNewEmail] = useState("");
@@ -71,6 +91,80 @@ export function AccountPreferencesPanel({
   const [confirmDeleteEmail, setConfirmDeleteEmail] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleSaveProfile(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setProfileError(null);
+    setProfileSuccess(null);
+    setProfileBusy(true);
+    try {
+      const res = await fetch("/api/account/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        profile?: {
+          first_name: string | null;
+          last_name: string | null;
+        };
+      } | null;
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error ?? "Unable to update profile name.");
+      }
+      setFirstName(data.profile?.first_name ?? firstName.trim());
+      setLastName(data.profile?.last_name ?? lastName.trim());
+      setProfileSuccess("Profile name updated.");
+      router.refresh();
+    } catch (err) {
+      setProfileError(
+        err instanceof Error ? err.message : "Failed to update profile name.",
+      );
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function handleExportMetadata() {
+    setExportError(null);
+    setExportSuccess(null);
+    setExportBusy(true);
+    try {
+      const res = await fetch("/api/account/export", { cache: "no-store" });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          data?.error ?? "Unable to generate account metadata export.",
+        );
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `gateward-account-metadata-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      setExportSuccess("Account metadata JSON downloaded.");
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : "Account export failed.",
+      );
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   async function handleRequestEmailChange(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -202,6 +296,74 @@ export function AccountPreferencesPanel({
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <p className="text-xs font-semibold text-accent">Profile Name</p>
+          <CardTitle>Your workspace display name</CardTitle>
+          <CardDescription>
+            Used inside your authenticated workspace navigation and settings.
+            Never exposed on public guest download, dropbox, or room pages.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form
+            onSubmit={(e) => void handleSaveProfile(e)}
+            className="space-y-4"
+          >
+            {profileError && (
+              <AlertBanner
+                variant="danger"
+                onDismiss={() => setProfileError(null)}
+              >
+                {profileError}
+              </AlertBanner>
+            )}
+            {profileSuccess && (
+              <AlertBanner
+                variant="success"
+                onDismiss={() => setProfileSuccess(null)}
+              >
+                {profileSuccess}
+              </AlertBanner>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                id="profile-first-name"
+                label="First name"
+                type="text"
+                required
+                maxLength={80}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="Jane"
+              />
+              <Input
+                id="profile-last-name"
+                label="Last name"
+                type="text"
+                required
+                maxLength={80}
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder="Doe"
+              />
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={profileBusy}
+              loadingLabel="Saving profile..."
+            >
+              Save name
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <p className="text-xs font-semibold text-accent">Account Email</p>
@@ -410,6 +572,50 @@ export function AccountPreferencesPanel({
               </p>
             </AlertBanner>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <p className="text-xs font-semibold text-accent">Data Portability</p>
+          <CardTitle>Download account metadata (JSON)</CardTitle>
+          <CardDescription>
+            Export your profile, notification preferences, passkey/MFA status,
+            active sessions, org memberships, and non-secret workspace metadata.
+            Encrypted files, secrets, notes, private keys, and raw IPs are never
+            included.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {exportError && (
+            <AlertBanner
+              variant="danger"
+              onDismiss={() => setExportError(null)}
+            >
+              {exportError}
+            </AlertBanner>
+          )}
+          {exportSuccess && (
+            <AlertBanner
+              variant="success"
+              onDismiss={() => setExportSuccess(null)}
+            >
+              {exportSuccess}
+            </AlertBanner>
+          )}
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={exportBusy}
+            loadingLabel="Preparing export..."
+            leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+            onClick={() => void handleExportMetadata()}
+          >
+            Download my metadata (.json)
+          </Button>
         </CardContent>
       </Card>
 

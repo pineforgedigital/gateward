@@ -9,6 +9,8 @@ import {
   EmptyState,
   HelpTip,
   InboxIcon,
+  Input,
+  Select,
   StatusBadge,
 } from "@/components/ui";
 import type {
@@ -25,7 +27,13 @@ interface ActiveDropboxesTabProps {
   nowMs: number;
   reviewBusySlotId?: string | null;
   chaseBusyDropboxId?: string | null;
+  controlBusyDropboxId?: string | null;
   onCloseDropbox: (dropboxId: string) => void;
+  onToggleDropboxStatus?: (
+    dropboxId: string,
+    nextStatus: "active" | "paused",
+  ) => void;
+  onCloneDropbox?: (dropboxId: string) => void;
   onTogglePortalListing: (dropboxId: string, listed: boolean) => void;
   onApproveSlot?: (dropboxId: string, slotId: string) => void;
   onRequestReplacementSlot?: (dropboxId: string, slotId: string, slotLabel: string) => void;
@@ -51,7 +59,10 @@ export function ActiveDropboxesTab({
   nowMs,
   reviewBusySlotId = null,
   chaseBusyDropboxId = null,
+  controlBusyDropboxId = null,
   onCloseDropbox,
+  onToggleDropboxStatus,
+  onCloneDropbox,
   onTogglePortalListing,
   onApproveSlot,
   onRequestReplacementSlot,
@@ -61,6 +72,14 @@ export function ActiveDropboxesTab({
   onOpenTemplates,
 }: ActiveDropboxesTabProps) {
   const [expandedBoxId, setExpandedBoxId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "paused" | "expiring_24h" | "closed_expired"
+  >("all");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "personal" | "org">(
+    "all",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+
   if (dropboxes.length === 0) {
     return (
       <EmptyState
@@ -83,12 +102,128 @@ export function ActiveDropboxesTab({
     );
   }
 
+  const hasOrgDropboxes = dropboxes.some((d) => Boolean(d.organizationId));
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredDropboxes = dropboxes.filter((d) => {
+    if (statusFilter === "active" && d.liveStatus !== "active") return false;
+    if (statusFilter === "paused" && d.liveStatus !== "paused") return false;
+    if (statusFilter === "expiring_24h") {
+      const remMs = new Date(d.expiresAt).getTime() - nowMs;
+      if (
+        (d.liveStatus !== "active" && d.liveStatus !== "paused") ||
+        remMs <= 0 ||
+        remMs > 86_400_000
+      ) {
+        return false;
+      }
+    }
+    if (
+      statusFilter === "closed_expired" &&
+      d.liveStatus !== "closed" &&
+      d.liveStatus !== "expired"
+    ) {
+      return false;
+    }
+    if (scopeFilter === "personal" && d.organizationId) return false;
+    if (scopeFilter === "org" && !d.organizationId) return false;
+    if (!normalizedSearch) return true;
+    return (
+      d.title.toLowerCase().includes(normalizedSearch) ||
+      d.id.toLowerCase().includes(normalizedSearch) ||
+      Boolean(d.organizationName?.toLowerCase().includes(normalizedSearch))
+    );
+  });
+
   return (
     <Card padding="none">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "active", label: "Active" },
+              { id: "paused", label: "Paused" },
+              { id: "expiring_24h", label: "Expiring < 24h" },
+              { id: "closed_expired", label: "Closed / Expired" },
+            ] as const
+          ).map((chip) => {
+            const active = statusFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setStatusFilter(chip.id)}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {hasOrgDropboxes && (
+            <Select
+              aria-label="Filter file requests by scope"
+              value={scopeFilter}
+              onChange={(e) =>
+                setScopeFilter(e.target.value as "all" | "personal" | "org")
+              }
+              className="w-auto py-1.5 text-xs"
+            >
+              <option value="all">All scopes</option>
+              <option value="personal">Personal</option>
+              <option value="org">Team orgs</option>
+            </Select>
+          )}
+          <div className="w-56">
+            <Input
+              type="search"
+              aria-label="Search file requests"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search title or ID..."
+              className="py-1.5 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {filteredDropboxes.length === 0 ? (
+        <div className="p-6">
+          <EmptyState
+            icon={<InboxIcon className="h-5 w-5" />}
+            title="No file requests match these filters"
+            description="Reset your status, scope, or search filter to see all file requests."
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setScopeFilter("all");
+                  setSearchQuery("");
+                }}
+              >
+                Reset filters
+              </Button>
+            }
+          />
+        </div>
+      ) : (
       <div className="divide-y divide-border">
-        {dropboxes.map((d) => {
+        {filteredDropboxes.map((d) => {
           const isFull = d.submissionCount >= d.maxSubmissions;
+          const isPaused = d.liveStatus === "paused";
           const isOpen = d.liveStatus === "active" && !isFull;
+          const isToggleable =
+            d.liveStatus === "active" || d.liveStatus === "paused";
+          const isControlBusy = controlBusyDropboxId === d.id;
           const shareLink = origin ? `${origin}/u/${d.id}` : `/u/${d.id}`;
           const slots = d.checklistSlots ?? [];
           const approvedCount = slots.filter((s) => s.status === "approved").length;
@@ -113,6 +248,8 @@ export function ActiveDropboxesTab({
                       <Badge variant="danger">Closed</Badge>
                     ) : d.liveStatus === "expired" ? (
                       <StatusBadge status="expired" />
+                    ) : isPaused ? (
+                      <Badge variant="warning">Paused</Badge>
                     ) : isFull ? (
                       <Badge variant="warning">Full</Badge>
                     ) : (
@@ -176,7 +313,7 @@ export function ActiveDropboxesTab({
                     </span>
                     <span>Max: {formatBytes(d.maxSizeBytes)}</span>
                     <span>
-                      {d.liveStatus === "active"
+                      {d.liveStatus === "active" || d.liveStatus === "paused"
                         ? formatRemainingTime(d.expiresAt, nowMs)
                         : d.liveStatus}
                     </span>
@@ -281,7 +418,35 @@ export function ActiveDropboxesTab({
                         </Button>
                       </>
                     )}
-                  {isOpen &&
+                  {isToggleable && canManageSlots && onToggleDropboxStatus && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isControlBusy}
+                      loading={isControlBusy}
+                      onClick={() =>
+                        onToggleDropboxStatus(
+                          d.id,
+                          isPaused ? "active" : "paused",
+                        )
+                      }
+                    >
+                      {isPaused ? "Resume intake" : "Pause intake"}
+                    </Button>
+                  )}
+                  {onCloneDropbox && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isControlBusy}
+                      onClick={() => onCloneDropbox(d.id)}
+                    >
+                      Clone
+                    </Button>
+                  )}
+                  {isToggleable &&
                     (!d.organizationId ||
                       d.memberRole === "owner" ||
                       d.memberRole === "admin") && (
@@ -402,6 +567,7 @@ export function ActiveDropboxesTab({
           );
         })}
       </div>
+      )}
     </Card>
   );
 }

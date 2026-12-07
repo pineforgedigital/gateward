@@ -341,3 +341,228 @@ export function decodeEncryptedMetadataBase64Url(encoded: string): Buffer {
 export function decodeEncryptedLabelBase64Url(encoded: string): Buffer {
   return Buffer.from(decodeBase64Url(encoded));
 }
+
+export const updateTransferSettingsSchema = z
+  .object({
+    expires_at: z.string().trim().min(1).max(64).optional(),
+    extend_seconds: z
+      .number()
+      .int()
+      .min(60, "Extension must be at least 60 seconds.")
+      .max(MAX_TTL_SECONDS, "Extension cannot exceed 30 days.")
+      .optional(),
+    max_downloads: z
+      .number()
+      .int()
+      .min(1, "Maximum views must be at least 1.")
+      .max(MAX_DOWNLOADS_CAP, `Maximum views cannot exceed ${MAX_DOWNLOADS_CAP}.`)
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (data) => !(data.expires_at !== undefined && data.extend_seconds !== undefined),
+    {
+      message: "Specify either expires_at or extend_seconds, not both.",
+    },
+  )
+  .refine(
+    (data) =>
+      data.expires_at !== undefined ||
+      data.extend_seconds !== undefined ||
+      data.max_downloads !== undefined,
+    {
+      message: "Specify an updated expiration or maximum view count.",
+    },
+  );
+
+export const bulkBurnTransfersSchema = z.object({
+  transfer_ids: z
+    .array(transferIdSchema)
+    .min(1, "Select at least one transfer to burn.")
+    .max(25, "At most 25 transfers can be burned in a single batch.")
+    .transform((ids) => Array.from(new Set(ids))),
+});
+
+export interface TransferSettingsAdjustmentInput {
+  readonly status: string;
+  readonly createdAt: Date;
+  readonly currentExpiresAt: Date;
+  readonly availableAt: Date | null;
+  readonly currentBurnAfterView: boolean;
+  readonly currentMaxDownloads: number | null;
+  readonly downloadCount: number;
+  readonly requireAttestation: boolean;
+  readonly requiredAttestationCount: number;
+  readonly planMaxTtlSeconds: number;
+  readonly policyMaxTtlSeconds: number | null;
+  readonly forceBurnAfterView: boolean;
+  readonly nextExpiresAtIso?: string;
+  readonly extendSeconds?: number;
+  readonly nextMaxDownloads?: number | null;
+  readonly nowMs?: number;
+}
+
+export type TransferSettingsValidationResult =
+  | {
+      readonly ok: true;
+      readonly expiresAt: Date;
+      readonly burnAfterView: boolean;
+      readonly maxDownloads: number | null;
+      readonly maxAllowedExpiresAt: Date;
+    }
+  | {
+      readonly ok: false;
+      readonly status: 400 | 403 | 409;
+      readonly code?: string;
+      readonly error: string;
+    };
+
+export const MIN_POST_CREATION_EXPIRY_SECONDS = 300; // 5 minutes
+
+/**
+ * Validates post-creation expiration and view-count updates strictly against plan limits,
+ * organization policies, existing download counts, and creation-time TTL ceilings.
+ */
+export function validateTransferSettingsAdjustment(
+  input: TransferSettingsAdjustmentInput,
+): TransferSettingsValidationResult {
+  const nowMs = input.nowMs ?? Date.now();
+
+  if (
+    input.status !== "active" ||
+    input.currentExpiresAt.getTime() <= nowMs
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "TRANSFER_NOT_ACTIVE",
+      error: "Only active, unexpired transfers can be adjusted.",
+    };
+  }
+
+  const effectiveMaxTtlSeconds = Math.min(
+    input.planMaxTtlSeconds,
+    input.policyMaxTtlSeconds ?? input.planMaxTtlSeconds,
+  );
+  const creationCeilingMs =
+    input.createdAt.getTime() + effectiveMaxTtlSeconds * 1000;
+  const rollingCeilingMs = nowMs + effectiveMaxTtlSeconds * 1000;
+  const maxAllowedExpiresMs = Math.min(creationCeilingMs, rollingCeilingMs);
+  const minAllowedExpiresMs = nowMs + MIN_POST_CREATION_EXPIRY_SECONDS * 1000;
+
+  let nextExpiresMs = input.currentExpiresAt.getTime();
+  if (input.extendSeconds !== undefined) {
+    nextExpiresMs =
+      input.currentExpiresAt.getTime() + input.extendSeconds * 1000;
+  } else if (input.nextExpiresAtIso !== undefined) {
+    const parsedMs = Date.parse(input.nextExpiresAtIso);
+    if (!Number.isFinite(parsedMs)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "expires_at must be a valid ISO-8601 timestamp.",
+      };
+    }
+    nextExpiresMs = parsedMs;
+  }
+
+  if (input.extendSeconds !== undefined || input.nextExpiresAtIso !== undefined) {
+    if (nextExpiresMs < minAllowedExpiresMs) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "Updated expiration must be at least 5 minutes in the future. Use Burn now to revoke immediately.",
+      };
+    }
+
+    if (nextExpiresMs > maxAllowedExpiresMs) {
+      const capHours = Math.max(1, Math.round(effectiveMaxTtlSeconds / 3600));
+      return {
+        ok: false,
+        status: 403,
+        code: "TTL_CEILING_EXCEEDED",
+        error: `Expiration cannot exceed ${capHours}h from creation under your current plan and organization security policy.`,
+      };
+    }
+
+    if (
+      input.availableAt !== null &&
+      nextExpiresMs <= input.availableAt.getTime()
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "Expiration must stay strictly later than the scheduled release time.",
+      };
+    }
+  }
+
+  let nextBurnAfterView = input.currentBurnAfterView;
+  let nextMaxDownloads = input.currentMaxDownloads;
+
+  if (input.nextMaxDownloads !== undefined) {
+    if (
+      input.forceBurnAfterView &&
+      (input.nextMaxDownloads === null || input.nextMaxDownloads > 1)
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        code: "ORG_POLICY_VIOLATION",
+        error:
+          "Organization security policy requires links to delete immediately after the first view.",
+      };
+    }
+
+    if (input.nextMaxDownloads !== null) {
+      if (
+        !Number.isInteger(input.nextMaxDownloads) ||
+        input.nextMaxDownloads < 1 ||
+        input.nextMaxDownloads > MAX_DOWNLOADS_CAP
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Maximum views must be between 1 and ${MAX_DOWNLOADS_CAP}.`,
+        };
+      }
+
+      if (input.nextMaxDownloads <= input.downloadCount) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Maximum views must be greater than existing opens (${input.downloadCount}). Use Burn now to close this link.`,
+        };
+      }
+
+      if (
+        input.requireAttestation &&
+        input.requiredAttestationCount > 1 &&
+        input.nextMaxDownloads < input.requiredAttestationCount
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Maximum views cannot be lower than the required signer count (${input.requiredAttestationCount}).`,
+        };
+      }
+    }
+
+    const normalized = normalizeDownloadBudget(
+      input.nextMaxDownloads === 1,
+      input.nextMaxDownloads,
+    );
+    nextBurnAfterView = normalized.burnAfterView;
+    nextMaxDownloads = normalized.maxDownloads;
+  }
+
+  return {
+    ok: true,
+    expiresAt: new Date(nextExpiresMs),
+    burnAfterView: nextBurnAfterView,
+    maxDownloads: nextMaxDownloads,
+    maxAllowedExpiresAt: new Date(maxAllowedExpiresMs),
+  };
+}

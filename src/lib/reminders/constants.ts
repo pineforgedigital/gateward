@@ -275,7 +275,7 @@ export function evaluateChecklistChaseState(
   if (
     !input.reminderEmail ||
     input.chaseCancelledAt !== null ||
-    input.dropboxStatus !== "active" ||
+    (input.dropboxStatus !== "active" && input.dropboxStatus !== "paused") ||
     input.expiresAt.getTime() <= now.getTime()
   ) {
     return "cancel_inactive";
@@ -289,7 +289,7 @@ export function evaluateChecklistChaseState(
     return "suppress_fulfilled";
   }
 
-  if (input.chasePausedAt !== null) {
+  if (input.chasePausedAt !== null || input.dropboxStatus === "paused") {
     return "skip_paused";
   }
 

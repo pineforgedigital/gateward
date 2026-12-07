@@ -31,6 +31,7 @@ import { formatBytes } from "@/lib/transfers/format";
 export interface PublicDropboxInfo {
   id: string;
   title: string;
+  paused?: boolean;
   isTeam?: boolean;
   organizationName?: string | null;
   quorumThreshold?: number | null;
@@ -93,6 +94,25 @@ export function PublicDropboxUploader({
   }
 
   const activeDropbox = dropbox;
+
+  if (activeDropbox.paused) {
+    return (
+      <Card padding="lg" className="space-y-4">
+        <div>
+          <Badge variant="warning" size="sm">
+            {d.pausedBadge}
+          </Badge>
+          <h1 className="mt-3 text-xl font-semibold text-fg">
+            {activeDropbox.title}
+          </h1>
+          <p className="mt-2 text-sm font-medium text-fg">{d.pausedHeading}</p>
+          <p className="mt-1 text-sm leading-relaxed text-fg-secondary">
+            {d.pausedBody}
+          </p>
+        </div>
+      </Card>
+    );
+  }
 
   if (uploader.deliveredTransferId) {
     return (

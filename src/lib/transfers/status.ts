@@ -39,6 +39,9 @@ export interface DashboardTransferItem {
   expiresAt: string;
   storagePurgedAt: string | null;
   createdAt: string;
+  organizationId?: string | null;
+  matterId?: string | null;
+  effectiveMaxTtlSeconds?: number;
   acknowledgement: EncryptedAcknowledgementItem | null;
   requireAttestation?: boolean;
   requiredAttestationCount?: number;

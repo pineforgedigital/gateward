@@ -190,6 +190,9 @@ export function useDropboxesWorkspace({
   const [chaseBusyDropboxId, setChaseBusyDropboxId] = useState<string | null>(
     null,
   );
+  const [controlBusyDropboxId, setControlBusyDropboxId] = useState<
+    string | null
+  >(null);
   const [replacementModalTarget, setReplacementModalTarget] = useState<{
     dropboxId: string;
     slotId: string;
@@ -625,6 +628,88 @@ export function useDropboxesWorkspace({
     }
   }
 
+  async function handleToggleDropboxStatus(
+    dropboxId: string,
+    nextStatus: "active" | "paused",
+  ) {
+    setControlBusyDropboxId(dropboxId);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`/api/dropboxes/${dropboxId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        status?: string;
+        live_status?: DropboxSummaryItem["liveStatus"];
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        throw new Error(
+          payload?.error ?? "Failed to update file request status.",
+        );
+      }
+
+      setDropboxes((prev) =>
+        prev.map((d) =>
+          d.id === dropboxId
+            ? {
+                ...d,
+                status: payload.status ?? nextStatus,
+                liveStatus: payload.live_status ?? nextStatus,
+              }
+            : d,
+        ),
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to update file request status.",
+      );
+    } finally {
+      setControlBusyDropboxId(null);
+    }
+  }
+
+  async function handleCloneDropbox(dropboxId: string) {
+    setControlBusyDropboxId(dropboxId);
+    setErrorMessage(null);
+    setUpgradeNotice(null);
+    try {
+      const res = await fetch(`/api/dropboxes/${dropboxId}/clone`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+        code?: string;
+        dropbox?: DropboxSummaryItem;
+      } | null;
+      if (res.status === 402 && payload?.code === "PLAN_UPGRADE_REQUIRED") {
+        setUpgradeNotice(
+          payload.error ?? "Plan upgrade required to clone this File Request.",
+        );
+        return;
+      }
+      if (!res.ok || !payload?.dropbox) {
+        throw new Error(payload?.error ?? "Failed to clone file request.");
+      }
+
+      setDropboxes((prev) => [payload.dropbox!, ...prev]);
+      setLastCreatedDropbox(payload.dropbox);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to clone file request.",
+      );
+    } finally {
+      setControlBusyDropboxId(null);
+    }
+  }
+
   async function handleUpdateChase(
     dropboxId: string,
     action: "pause" | "resume" | "cancel",
@@ -897,6 +982,7 @@ export function useDropboxesWorkspace({
     setShowMoreOptions,
     reviewBusySlotId,
     chaseBusyDropboxId,
+    controlBusyDropboxId,
     replacementModalTarget,
     replacementNoteInput,
     setReplacementNoteInput,
@@ -926,6 +1012,8 @@ export function useDropboxesWorkspace({
     handleCreateDropbox,
     handleTogglePortalListing,
     handleCloseDropbox,
+    handleToggleDropboxStatus,
+    handleCloneDropbox,
     handleUpdateChase,
     handleUnlockPrivateKey,
     handleLockKeys,

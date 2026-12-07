@@ -247,6 +247,9 @@ export interface RecipientMessages {
     };
   };
   readonly dropbox: {
+    readonly pausedBadge: string;
+    readonly pausedHeading: string;
+    readonly pausedBody: string;
     readonly unavailableBadge: string;
     readonly unavailableHeading: string;
     readonly unavailableIntro: string;
@@ -340,6 +343,11 @@ export interface RecipientMessages {
     readonly qrTitle: string;
     readonly qrDescription: string;
     readonly captureTitle: string;
+    readonly uploadsPausedBadge: string;
+    readonly uploadsPausedBannerTitle: string;
+    readonly uploadsPausedBannerBody: string;
+    readonly downloadAllAsZip: string;
+    readonly zipBuildingLabel: string;
   };
   readonly abuse: {
     readonly triggerLabel: string;
@@ -618,6 +626,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
     },
     dropbox: {
+      pausedBadge: "Temporarily paused",
+      pausedHeading: "File request temporarily paused",
+      pausedBody:
+        "The sender has temporarily paused new uploads to this link. Please check back later or contact the sender.",
       unavailableBadge: "Upload portal unavailable",
       unavailableHeading: "No longer accepting files",
       unavailableIntro:
@@ -732,6 +744,12 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       qrDescription:
         "Scan to jump straight into this encrypted room on your phone camera and scan pages directly.",
       captureTitle: "Scan pages directly into Client Room",
+      uploadsPausedBadge: "Read-only",
+      uploadsPausedBannerTitle: "New guest uploads are temporarily paused",
+      uploadsPausedBannerBody:
+        "You can still read existing notes and download shared files, while new uploads and messages are paused by the host.",
+      downloadAllAsZip: "Download all files as ZIP",
+      zipBuildingLabel: "Building encrypted archive locally...",
     },
     abuse: {
       triggerLabel: "Report abuse",
@@ -1026,6 +1044,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
     },
     dropbox: {
+      pausedBadge: "En pausa temporal",
+      pausedHeading: "Solicitud de archivos en pausa",
+      pausedBody:
+        "El remitente ha pausado temporalmente nuevas cargas en este enlace. Vuelve a intentarlo más tarde o contáctalo.",
       unavailableBadge: "Portal de carga no disponible",
       unavailableHeading: "Ya no acepta archivos",
       unavailableIntro:
@@ -1144,6 +1166,12 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       qrDescription:
         "Escanea para abrir esta sala cifrada en tu teléfono y escanear páginas directamente.",
       captureTitle: "Escanear páginas directamente a la sala",
+      uploadsPausedBadge: "Solo lectura",
+      uploadsPausedBannerTitle: "Las cargas de invitados están en pausa",
+      uploadsPausedBannerBody:
+        "Aún puedes leer las notas existentes y descargar archivos compartidos, pero el anfitrión pausó los nuevos envíos.",
+      downloadAllAsZip: "Descargar todos los archivos (.zip)",
+      zipBuildingLabel: "Preparando archivo ZIP en tu navegador...",
     },
     abuse: {
       triggerLabel: "Reportar abuso",
@@ -1438,6 +1466,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
     },
     dropbox: {
+      pausedBadge: "En pause temporaire",
+      pausedHeading: "Demande de fichiers en pause",
+      pausedBody:
+        "L'expéditeur a temporairement mis en pause les nouveaux dépôts sur ce lien. Veuillez réessayer plus tard ou le contacter.",
       unavailableBadge: "Portail de dépôt indisponible",
       unavailableHeading: "N'accepte plus de fichiers",
       unavailableIntro:
@@ -1557,6 +1589,12 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       qrDescription:
         "Scannez pour accéder directement à cet espace chiffré sur votre téléphone et numériser des pages.",
       captureTitle: "Numériser des pages directement dans l'espace",
+      uploadsPausedBadge: "Lecture seule",
+      uploadsPausedBannerTitle: "Les nouveaux dépôts invités sont en pause",
+      uploadsPausedBannerBody:
+        "Vous pouvez toujours consulter les notes et télécharger les fichiers existants, mais l'hôte a mis les nouveaux envois en pause.",
+      downloadAllAsZip: "Tout télécharger en ZIP",
+      zipBuildingLabel: "Création de l'archive locale...",
     },
     abuse: {
       triggerLabel: "Signaler un abus",

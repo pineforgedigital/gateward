@@ -8,6 +8,7 @@ export interface OrgSecurityPolicy {
   readonly requireSplitKeyEmail: boolean;
   readonly forceBurnAfterView: boolean;
   readonly enforceWatermarkPreview?: boolean;
+  readonly requireMemberMfa?: boolean;
   readonly maxTtlSeconds: number | null;
   readonly allowedRecipientDomains: string[];
   readonly updatedBy: string | null;
@@ -20,6 +21,7 @@ export interface EffectiveOrgPolicy {
   readonly requireSplitKeyEmail: boolean;
   readonly forceBurnAfterView: boolean;
   readonly enforceWatermarkPreview?: boolean;
+  readonly requireMemberMfa?: boolean;
   readonly maxTtlSeconds: number | null;
   // `null` = unrestricted; `[]` = disjoint intersection blocking all domains.
   readonly allowedRecipientDomains: string[] | null;
@@ -30,6 +32,7 @@ export type PolicyRuleName =
   | "require_split_key_email"
   | "force_burn_after_view"
   | "enforce_watermark_preview"
+  | "require_member_mfa"
   | "max_ttl_seconds"
   | "allowed_recipient_domains";
 
@@ -52,6 +55,7 @@ export const updateOrgPolicySchema = z.object({
   require_split_key_email: z.boolean(),
   force_burn_after_view: z.boolean(),
   enforce_watermark_preview: z.boolean().optional().default(false),
+  require_member_mfa: z.boolean().optional().default(false),
   max_ttl_seconds: z
     .number()
     .int()
@@ -82,6 +86,7 @@ interface OrgPolicyDbRow {
   require_split_key_email: boolean;
   force_burn_after_view: boolean;
   enforce_watermark_preview: boolean;
+  require_member_mfa: boolean;
   max_ttl_seconds: number | null;
   allowed_recipient_domains: string[] | null;
   updated_by: string | null;
@@ -95,6 +100,7 @@ export function createDefaultOrgPolicy(organizationId: string): OrgSecurityPolic
     requireSplitKeyEmail: false,
     forceBurnAfterView: false,
     enforceWatermarkPreview: false,
+    requireMemberMfa: false,
     maxTtlSeconds: null,
     allowedRecipientDomains: [],
     updatedBy: null,
@@ -109,6 +115,7 @@ function mapPolicyRow(row: OrgPolicyDbRow): OrgSecurityPolicy {
     requireSplitKeyEmail: row.require_split_key_email,
     forceBurnAfterView: row.force_burn_after_view,
     enforceWatermarkPreview: row.enforce_watermark_preview,
+    requireMemberMfa: row.require_member_mfa,
     maxTtlSeconds: row.max_ttl_seconds,
     allowedRecipientDomains: row.allowed_recipient_domains ?? [],
     updatedBy: row.updated_by,
@@ -130,6 +137,7 @@ export function mergeEffectiveOrgPolicies(
       requireSplitKeyEmail: false,
       forceBurnAfterView: false,
       enforceWatermarkPreview: false,
+      requireMemberMfa: false,
       maxTtlSeconds: null,
       allowedRecipientDomains: null,
     };
@@ -139,6 +147,7 @@ export function mergeEffectiveOrgPolicies(
   let requireSplitKeyEmail = false;
   let forceBurnAfterView = false;
   let enforceWatermarkPreview = false;
+  let requireMemberMfa = false;
   let maxTtlSeconds: number | null = null;
   let allowedDomains: string[] | null = null;
 
@@ -147,6 +156,7 @@ export function mergeEffectiveOrgPolicies(
     if (policy.requireSplitKeyEmail) requireSplitKeyEmail = true;
     if (policy.forceBurnAfterView) forceBurnAfterView = true;
     if (policy.enforceWatermarkPreview) enforceWatermarkPreview = true;
+    if (policy.requireMemberMfa) requireMemberMfa = true;
 
     if (policy.maxTtlSeconds !== null) {
       maxTtlSeconds =
@@ -174,6 +184,7 @@ export function mergeEffectiveOrgPolicies(
     requireSplitKeyEmail,
     forceBurnAfterView,
     enforceWatermarkPreview,
+    requireMemberMfa,
     maxTtlSeconds,
     allowedRecipientDomains: allowedDomains,
   };
@@ -405,6 +416,7 @@ export async function getOrgPolicy(
        require_split_key_email,
        force_burn_after_view,
        enforce_watermark_preview,
+       require_member_mfa,
        max_ttl_seconds,
        allowed_recipient_domains,
        updated_by,
@@ -439,6 +451,7 @@ export async function loadEffectiveTransferPolicyForUser(
        op.require_split_key_email,
        op.force_burn_after_view,
        op.enforce_watermark_preview,
+       op.require_member_mfa,
        op.max_ttl_seconds,
        op.allowed_recipient_domains,
        op.updated_by,

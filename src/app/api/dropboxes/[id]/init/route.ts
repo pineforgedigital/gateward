@@ -177,10 +177,18 @@ export async function POST(
       const dropbox = dropboxRes.rows[0];
       if (
         !dropbox ||
-        dropbox.status !== "active" ||
-        dropbox.expires_at.getTime() <= Date.now() ||
-        (customOrgId && dropbox.organization_id !== customOrgId)
+        (customOrgId && dropbox.organization_id !== customOrgId) ||
+        dropbox.expires_at.getTime() <= Date.now()
       ) {
+        throw new DropboxInitRejectionError(410, UNIFORM_DROPBOX_UNAVAILABLE_BODY);
+      }
+      if (dropbox.status === "paused") {
+        throw new DropboxInitRejectionError(423, {
+          error: "This File Request is temporarily paused by the sender.",
+          code: "DROPBOX_PAUSED",
+        });
+      }
+      if (dropbox.status !== "active") {
         throw new DropboxInitRejectionError(410, UNIFORM_DROPBOX_UNAVAILABLE_BODY);
       }
 

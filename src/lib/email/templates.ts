@@ -1168,3 +1168,58 @@ export function renderSentinelAlertEmail(
     text,
   };
 }
+
+/**
+ * Always-on security notice sent to a verified user when an authorized Gateward
+ * operator resets their authenticator app (TOTP) MFA after Passkey step-up.
+ * Never embeds internal ticket notes, operator identity, or IP addresses.
+ */
+export function renderOperatorTotpResetEmail(params: {
+  to: string;
+  settingsUrl: string;
+}): RenderedEmail {
+  const safeSettingsUrl = assertSafeHttpUrl(params.settingsUrl);
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Security Notice",
+    heading: "Authenticator app MFA was reset",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        Two-factor authenticator app (TOTP) protection on your Gateward account was reset by authorized support.
+      </p>
+      <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:13px;line-height:1.5;color:#92400E;">
+        <strong>What changed:</strong> All active sign-in sessions and API keys were immediately signed out. Your account password, recovery keys, and client-side encryption keys were not modified.
+      </div>
+      <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#475569;">
+        Sign back in and re-enroll an Authenticator App or Passkey in Account Settings right away. If you did not request this reset, rotate your password and contact security@gateward.dev immediately.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeSettingsUrl,
+        label: "Open MFA Settings",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Always-on account security notification from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    "Gateward Account Security Notice: Authenticator app MFA was reset.",
+    "",
+    "Two-factor authenticator app (TOTP) protection on your Gateward account was reset by authorized support.",
+    "All active sign-in sessions and API keys were signed out. Your password, recovery keys, and encryption keys were untouched.",
+    "",
+    `Re-enroll MFA in Settings: ${safeSettingsUrl}`,
+    "If you did not request this reset, change your password and contact security@gateward.dev immediately.",
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject(
+      "Gateward security notice: Authenticator app MFA was reset",
+    ),
+    html,
+    text,
+  };
+}

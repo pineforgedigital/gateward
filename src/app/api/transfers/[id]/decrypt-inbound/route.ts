@@ -2,6 +2,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -139,6 +140,15 @@ export async function POST(
           error:
             "Active organization membership is required to decrypt this team dropbox submission.",
         };
+      }
+
+      const mfaDenied = await assertOrgMemberMfa(
+        session.user.id,
+        tx.organization_id,
+        client,
+      );
+      if (mfaDenied) {
+        return { kind: "mfa_required" as const, response: mfaDenied };
       }
 
       if (tx.quorum_threshold !== null && tx.quorum_threshold >= 2) {
@@ -288,6 +298,10 @@ export async function POST(
       },
     };
   });
+
+  if (outcome.kind === "mfa_required") {
+    return outcome.response;
+  }
 
   if (outcome.kind === "quorum_required") {
     return jsonNoStore(

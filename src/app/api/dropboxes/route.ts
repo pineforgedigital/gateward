@@ -3,6 +3,7 @@ import {
   resolveAuthContext,
   resolveScopedTargetOrgId,
 } from "@/lib/auth/context";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { query, withTransaction } from "@/lib/db";
 import { normalizeAcceptedExtensions } from "@/lib/dropboxes/format-hints";
 import { loadOwnerDropboxesWorkspace } from "@/lib/dropboxes/queries";
@@ -204,6 +205,9 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId);
+    if (mfaDenied) return mfaDenied;
+
     if (
       listed_on_portal &&
       orgRow.member_role !== "owner" &&
@@ -228,7 +232,7 @@ export async function POST(request: Request): Promise<Response> {
       `SELECT COUNT(*)::int AS count
        FROM dropboxes
        WHERE organization_id = $1
-         AND status = 'active'
+         AND status IN ('active', 'paused')
          AND expires_at > NOW()`,
       [orgId],
     );
@@ -279,7 +283,7 @@ export async function POST(request: Request): Promise<Response> {
        FROM dropboxes
        WHERE owner_id = $1
          AND organization_id IS NULL
-         AND status = 'active'
+         AND status IN ('active', 'paused')
          AND expires_at > NOW()`,
       [session.user.id],
     );

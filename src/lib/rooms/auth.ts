@@ -6,11 +6,14 @@ import type { ApiKeyScope } from "@/lib/auth/api-keys";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { ROOM_TOKEN_HEADER, verifyRoomSessionToken } from "@/lib/rooms/session-token";
 import { UNIFORM_ROOM_UNAVAILABLE_BODY } from "@/lib/rooms/validation";
 import { deleteRoomPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
+
+export type RoomPinKeyMode = "legacy_ikm" | "wrapped_ikm" | "gate_only";
 
 export interface ExchangeRoomRow {
   id: string;
@@ -18,11 +21,15 @@ export interface ExchangeRoomRow {
   organization_id: string | null;
   storage_org_id: string | null;
   status: "active" | "burned" | "expired";
+  guest_uploads_paused: boolean;
   encrypted_room_meta: Buffer;
   access_verifier_hash: string;
   pin_required: boolean;
   pin_salt: Buffer | null;
   pin_verifier_hash: string | null;
+  pin_key_mode: RoomPinKeyMode;
+  wrapped_content_pin_key: Buffer | null;
+  token_epoch: number;
   pin_failed_attempts: number;
   max_items: number;
   max_total_bytes: string;
@@ -55,11 +62,15 @@ export async function loadExchangeRoom(
        organization_id,
        storage_org_id,
        status,
+       guest_uploads_paused,
        encrypted_room_meta,
        access_verifier_hash,
        pin_required,
        pin_salt,
        pin_verifier_hash,
+       pin_key_mode,
+       wrapped_content_pin_key,
+       token_epoch,
        pin_failed_attempts,
        max_items,
        max_total_bytes,
@@ -165,7 +176,11 @@ export async function authorizeRoomActor(
 
   const roomToken = request.headers.get(ROOM_TOKEN_HEADER)?.trim();
   if (roomToken) {
-    if (!verifyRoomSessionToken(roomToken, room.id)) {
+    if (
+      !verifyRoomSessionToken(roomToken, room.id, {
+        expectedEpoch: room.token_epoch,
+      })
+    ) {
       return {
         ok: false,
         response: jsonNoStore(
@@ -199,6 +214,13 @@ export async function authorizeRoomActor(
       ok: false,
       response: jsonNoStore({ error: "Forbidden." }, 403),
     };
+  }
+  const mfaDenied = await assertOrgMemberMfa(
+    authResult.auth.user.id,
+    room.organization_id,
+  );
+  if (mfaDenied) {
+    return { ok: false, response: mfaDenied };
   }
 
   return {

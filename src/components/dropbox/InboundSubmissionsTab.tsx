@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Badge,
   Button,
@@ -7,6 +8,8 @@ import {
   EmptyState,
   HelpTip,
   InboxIcon,
+  Input,
+  Select,
   StatusBadge,
 } from "@/components/ui";
 import type { InboundTransferSummaryItem } from "@/lib/dropboxes/validation";
@@ -38,6 +41,14 @@ export function InboundSubmissionsTab({
   onApproveSlot,
   onRequestReplacementSlot,
 }: InboundSubmissionsTabProps) {
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "unviewed" | "expiring_24h" | "active" | "burned_expired"
+  >("all");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "personal" | "org">(
+    "all",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+
   if (inboundTransfers.length === 0) {
     return (
       <EmptyState
@@ -48,10 +59,120 @@ export function InboundSubmissionsTab({
     );
   }
 
+  const hasOrgItems = inboundTransfers.some((t) => Boolean(t.organizationId));
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredInbound = inboundTransfers.filter((item) => {
+    const isAvailable =
+      item.liveStatus === "active" || item.liveStatus === "viewed";
+    if (statusFilter === "unviewed" && (item.liveStatus !== "active" || item.downloadCount > 0)) {
+      return false;
+    }
+    if (statusFilter === "expiring_24h") {
+      const remMs = new Date(item.expiresAt).getTime() - nowMs;
+      if (!isAvailable || remMs <= 0 || remMs > 86_400_000) return false;
+    }
+    if (statusFilter === "active" && !isAvailable) return false;
+    if (
+      statusFilter === "burned_expired" &&
+      item.liveStatus !== "burned" &&
+      item.liveStatus !== "expired"
+    ) {
+      return false;
+    }
+    if (scopeFilter === "personal" && item.organizationId) return false;
+    if (scopeFilter === "org" && !item.organizationId) return false;
+    if (!normalizedSearch) return true;
+    return (
+      item.id.toLowerCase().includes(normalizedSearch) ||
+      Boolean(item.dropboxTitle?.toLowerCase().includes(normalizedSearch)) ||
+      Boolean(item.checklistSlotLabel?.toLowerCase().includes(normalizedSearch))
+    );
+  });
+
   return (
     <Card padding="none">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "unviewed", label: "Unopened" },
+              { id: "expiring_24h", label: "Expiring < 24h" },
+              { id: "active", label: "Available" },
+              { id: "burned_expired", label: "Burned / Expired" },
+            ] as const
+          ).map((chip) => {
+            const active = statusFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setStatusFilter(chip.id)}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {hasOrgItems && (
+            <Select
+              aria-label="Filter received submissions by scope"
+              value={scopeFilter}
+              onChange={(e) =>
+                setScopeFilter(e.target.value as "all" | "personal" | "org")
+              }
+              className="w-auto py-1.5 text-xs"
+            >
+              <option value="all">All scopes</option>
+              <option value="personal">Personal</option>
+              <option value="org">Team orgs</option>
+            </Select>
+          )}
+          <div className="w-56">
+            <Input
+              type="search"
+              aria-label="Search received submissions"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search request or ID..."
+              className="py-1.5 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {filteredInbound.length === 0 ? (
+        <div className="p-6">
+          <EmptyState
+            icon={<InboxIcon className="h-5 w-5" />}
+            title="No submissions match these filters"
+            description="Reset your filter chips or search term to view received files."
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setScopeFilter("all");
+                  setSearchQuery("");
+                }}
+              >
+                Reset filters
+              </Button>
+            }
+          />
+        </div>
+      ) : (
       <div className="divide-y divide-border">
-        {inboundTransfers.map((item) => {
+        {filteredInbound.map((item) => {
           const isAvailable =
             item.liveStatus === "active" || item.liveStatus === "viewed";
           const isDecrypting = decryptingId === item.id;
@@ -215,6 +336,7 @@ export function InboundSubmissionsTab({
           );
         })}
       </div>
+      )}
     </Card>
   );
 }

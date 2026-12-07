@@ -12,6 +12,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   evaluateRoomAgainstPolicy,
   loadEffectiveTransferPolicyForUser,
@@ -36,6 +37,7 @@ interface RoomListRow {
   matter_id: string | null;
   organization_name: string | null;
   status: "active" | "burned" | "expired";
+  guest_uploads_paused: boolean;
   encrypted_room_meta: Buffer;
   pin_required: boolean;
   pin_salt: Buffer | null;
@@ -78,6 +80,7 @@ export async function GET(request: Request): Promise<Response> {
        er.matter_id,
        o.name AS organization_name,
        er.status,
+       er.guest_uploads_paused,
        er.encrypted_room_meta,
        er.pin_required,
        er.pin_salt,
@@ -138,6 +141,7 @@ export async function GET(request: Request): Promise<Response> {
       organization_name: row.organization_name,
       status: row.status,
       live_status: liveStatus,
+      guest_uploads_paused: row.guest_uploads_paused,
       encrypted_room_meta:
         row.encrypted_room_meta.byteLength > 0
           ? encodeBase64Url(new Uint8Array(row.encrypted_room_meta))
@@ -217,6 +221,8 @@ export async function POST(request: Request): Promise<Response> {
   const organization_id = resolveScopedTargetOrgId(auth, requestedOrgId);
   const scopeDenied = assertApiKeyOrgAccess(auth, organization_id);
   if (scopeDenied) return scopeDenied;
+  const mfaDenied = await assertOrgMemberMfa(userId, organization_id);
+  if (mfaDenied) return mfaDenied;
 
   const planTier = normalizePlanTier(auth.user.planTier);
   const limits = getPlanLimits(planTier);

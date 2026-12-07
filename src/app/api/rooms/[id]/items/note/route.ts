@@ -94,6 +94,7 @@ export async function POST(
         creator_user_id: string;
         organization_id: string | null;
         status: string;
+        guest_uploads_paused: boolean;
         max_items: number;
         max_total_bytes: string;
         used_bytes: string;
@@ -104,6 +105,7 @@ export async function POST(
            creator_user_id,
            organization_id,
            status,
+           guest_uploads_paused,
            max_items,
            max_total_bytes,
            used_bytes,
@@ -120,6 +122,12 @@ export async function POST(
         lockedRoom.expires_at.getTime() <= Date.now()
       ) {
         throw new RoomQuotaError(410, UNIFORM_ROOM_UNAVAILABLE_BODY.error);
+      }
+      if (actor.role === "guest" && lockedRoom.guest_uploads_paused) {
+        throw new RoomQuotaError(
+          423,
+          "New guest messages are temporarily paused by the room host.",
+        );
       }
 
       const itemCountRes = await client.query<{ count: number }>(
