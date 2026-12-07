@@ -16,7 +16,11 @@ import {
   checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import {
+  getPlanLimits,
+  normalizePlanTier,
+  resolveEffectivePlanTier,
+} from "@/lib/entitlements/plans";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   evaluateDropboxAgainstPolicy,
@@ -46,6 +50,8 @@ interface SourceDropboxRow {
   created_at: Date;
   org_name: string | null;
   owner_plan_tier: string | null;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   member_role: string | null;
   active_recipient_count: number | null;
 }
@@ -120,6 +126,8 @@ export async function POST(
        d.created_at,
        o.name AS org_name,
        owner_u.plan_tier AS owner_plan_tier,
+       owner_u.plan_override_tier AS owner_plan_override_tier,
+       owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
        om.role AS member_role,
        CASE
          WHEN d.organization_id IS NULL THEN NULL
@@ -178,7 +186,11 @@ export async function POST(
   let effectiveTier = normalizePlanTier(session.user.planTier);
   let policyMaxTtlSeconds: number | null = null;
   if (orgId) {
-    effectiveTier = normalizePlanTier(src.owner_plan_tier ?? "free");
+    effectiveTier = resolveEffectivePlanTier(
+      src.owner_plan_tier,
+      src.owner_plan_override_tier,
+      src.owner_plan_override_expires_at,
+    );
     const teamViolation = checkOrgCreateEntitlement(effectiveTier);
     if (teamViolation) return planUpgradeRequiredResponse(teamViolation);
 

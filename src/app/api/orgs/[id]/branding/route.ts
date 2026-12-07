@@ -7,7 +7,7 @@ import {
   checkBrandingUpdateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { canManageBranding } from "@/lib/orgs/rbac";
 import {
@@ -27,6 +27,8 @@ interface OrgAccessRow {
   brand_logo_url: string | null;
   brand_accent_hex: string | null;
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   my_role: OrgRole;
   my_status: OrgMemberStatus;
 }
@@ -74,6 +76,8 @@ export async function PATCH(
        o.brand_logo_url,
        o.brand_accent_hex,
        owner_u.plan_tier AS owner_plan_tier,
+       owner_u.plan_override_tier AS owner_plan_override_tier,
+       owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
        om.role AS my_role,
        om.status AS my_status
      FROM organizations o
@@ -102,7 +106,11 @@ export async function PATCH(
   if (mfaDenied) return mfaDenied;
 
   const violation = checkBrandingUpdateEntitlement(
-    normalizePlanTier(row.owner_plan_tier),
+    resolveEffectivePlanTier(
+      row.owner_plan_tier,
+      row.owner_plan_override_tier,
+      row.owner_plan_override_expires_at,
+    ),
     {
       brand_logo_url: parsed.data.brand_logo_url,
       brand_accent_hex: parsed.data.brand_accent_hex,

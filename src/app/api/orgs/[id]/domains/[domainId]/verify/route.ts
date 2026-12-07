@@ -9,7 +9,7 @@ import {
   checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
   buildDomainVerificationTxtName,
   invalidateCustomDomainCache,
@@ -30,6 +30,8 @@ const verifyBodySchema = z
 
 interface OrgAccessRow {
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   member_role: OrgRole | null;
 }
 
@@ -94,6 +96,8 @@ export async function POST(
   const orgRes = await query<OrgAccessRow>(
     `SELECT
        owner_u.plan_tier AS owner_plan_tier,
+       owner_u.plan_override_tier AS owner_plan_override_tier,
+       owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
        om.role AS member_role
      FROM organizations o
      JOIN users owner_u ON owner_u.id = o.owner_id
@@ -117,7 +121,11 @@ export async function POST(
   }
 
   const teamViolation = checkOrgCreateEntitlement(
-    normalizePlanTier(org.owner_plan_tier),
+    resolveEffectivePlanTier(
+      org.owner_plan_tier,
+      org.owner_plan_override_tier,
+      org.owner_plan_override_expires_at,
+    ),
   );
   if (teamViolation) {
     return planUpgradeRequiredResponse(teamViolation);

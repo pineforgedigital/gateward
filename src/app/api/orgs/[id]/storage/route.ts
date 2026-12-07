@@ -8,7 +8,7 @@ import {
   checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -26,6 +26,8 @@ export const dynamic = "force-dynamic";
 
 interface OrgAccessRow {
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   member_role: OrgRole | null;
 }
 
@@ -77,6 +79,8 @@ async function authorizeByosAdmin(
   const orgRes = await query<OrgAccessRow>(
     `SELECT
        owner_u.plan_tier AS owner_plan_tier,
+       owner_u.plan_override_tier AS owner_plan_override_tier,
+       owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
        om.role AS member_role
      FROM organizations o
      JOIN users owner_u ON owner_u.id = o.owner_id
@@ -112,7 +116,11 @@ async function authorizeByosAdmin(
   }
 
   const teamViolation = checkOrgCreateEntitlement(
-    normalizePlanTier(row.owner_plan_tier),
+    resolveEffectivePlanTier(
+      row.owner_plan_tier,
+      row.owner_plan_override_tier,
+      row.owner_plan_override_expires_at,
+    ),
   );
   if (teamViolation) {
     return { ok: false, response: planUpgradeRequiredResponse(teamViolation) };

@@ -17,7 +17,10 @@ import {
   checkBatchCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+import {
+  resolveEffectivePlanTier,
+  type PlanTier,
+} from "@/lib/entitlements/plans";
 import { validateMatterAttachment } from "@/lib/matters/server";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -258,8 +261,14 @@ export async function POST(request: Request): Promise<Response> {
     const orgRes = await query<{
       name: string;
       owner_plan_tier: string;
+      owner_plan_override_tier: string | null;
+      owner_plan_override_expires_at: Date | null;
     }>(
-      `SELECT o.name, owner_u.plan_tier AS owner_plan_tier
+      `SELECT
+         o.name,
+         owner_u.plan_tier AS owner_plan_tier,
+         owner_u.plan_override_tier AS owner_plan_override_tier,
+         owner_u.plan_override_expires_at AS owner_plan_override_expires_at
        FROM organizations o
        JOIN users owner_u ON owner_u.id = o.owner_id
        JOIN organization_members om ON om.organization_id = o.id
@@ -277,7 +286,11 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     organizationName = orgRow.name;
-    effectivePlanTier = normalizePlanTier(orgRow.owner_plan_tier);
+    effectivePlanTier = resolveEffectivePlanTier(
+      orgRow.owner_plan_tier,
+      orgRow.owner_plan_override_tier,
+      orgRow.owner_plan_override_expires_at,
+    );
   }
 
   let resolvedMatterId: string | null = null;

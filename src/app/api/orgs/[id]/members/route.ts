@@ -10,7 +10,7 @@ import {
   checkOrgSeatEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { canManageMembers } from "@/lib/orgs/rbac";
 import {
@@ -30,6 +30,8 @@ interface OrgLockRow {
   name: string;
   brand_accent_hex: string | null;
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
 }
 
 class InviteRouteError extends Error {
@@ -110,7 +112,9 @@ export async function POST(
            o.id,
            o.name,
            o.brand_accent_hex,
-           owner_u.plan_tier AS owner_plan_tier
+           owner_u.plan_tier AS owner_plan_tier,
+           owner_u.plan_override_tier AS owner_plan_override_tier,
+           owner_u.plan_override_expires_at AS owner_plan_override_expires_at
          FROM organizations o
          JOIN users owner_u ON owner_u.id = o.owner_id
          WHERE o.id = $1
@@ -147,7 +151,11 @@ export async function POST(
       );
       const seatCount = seatsRes.rows[0]?.count ?? 0;
       const violation = checkOrgSeatEntitlement(
-        normalizePlanTier(org.owner_plan_tier),
+        resolveEffectivePlanTier(
+          org.owner_plan_tier,
+          org.owner_plan_override_tier,
+          org.owner_plan_override_expires_at,
+        ),
         seatCount,
       );
       if (violation) {

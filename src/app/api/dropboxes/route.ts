@@ -20,7 +20,7 @@ import {
   checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { normalizePlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
   evaluateDropboxAgainstPolicy,
   getOrgPolicy,
@@ -71,6 +71,8 @@ interface TeamOrgLookupRow {
   id: string;
   name: string;
   owner_plan_tier: string;
+  owner_plan_override_tier: string | null;
+  owner_plan_override_expires_at: Date | null;
   member_role: OrgRole | null;
   active_recipient_count: number;
 }
@@ -180,6 +182,8 @@ export async function POST(request: Request): Promise<Response> {
          o.id,
          o.name,
          owner_u.plan_tier AS owner_plan_tier,
+         owner_u.plan_override_tier AS owner_plan_override_tier,
+         owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
          om.role AS member_role,
          (
            SELECT COUNT(*)::int
@@ -222,7 +226,11 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    const ownerTier = normalizePlanTier(orgRow.owner_plan_tier);
+    const ownerTier = resolveEffectivePlanTier(
+      orgRow.owner_plan_tier,
+      orgRow.owner_plan_override_tier,
+      orgRow.owner_plan_override_expires_at,
+    );
     const teamViolation = checkOrgCreateEntitlement(ownerTier);
     if (teamViolation) {
       return planUpgradeRequiredResponse(teamViolation);
