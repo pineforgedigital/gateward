@@ -4,16 +4,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PortalShell } from "@/components/branding/PortalShell";
 import { FirmPortalHome } from "@/components/portal/FirmPortalHome";
+import { LiveZeroKnowledgeDemo } from "@/components/public/marketing/LiveZeroKnowledgeDemo";
 import {
   MarketingCtaBand,
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
 import { HomepageHandoffMockup } from "@/components/public/marketing/ProductMockups";
+import { WorkflowShowcaseTabs } from "@/components/public/marketing/WorkflowShowcaseTabs";
 import {
   ArrowRightIcon,
   buttonStyles,
-  CheckIcon,
   CodeIcon,
   FolderLockIcon,
   InboxIcon,
@@ -146,7 +147,11 @@ export default async function HomePage() {
           href: "/how-it-works",
           label: "See how it works",
         }}
-        visual={<HomepageHandoffMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <HomepageHandoffMockup />
+          </div>
+        }
         trustBar={[
           {
             label: "Where encryption runs",
@@ -158,7 +163,7 @@ export default async function HomePage() {
           },
           {
             label: "Auto-delete lifecycle",
-            value: "1 open or 1 hour to 7 days max",
+            value: "1 open, or 1h–7d (Free) / 30d (Pro)",
           },
           {
             label: "Audit & retention proof",
@@ -167,63 +172,62 @@ export default async function HomePage() {
         ]}
       />
 
-      {/* Band 2: 4-Pillar Product Showcase */}
+      {/* Band 2: Interactive 4-Pillar Workflow Showcase */}
       <MarketingSection
         tone="canvas"
         eyebrow="The Gateward workspace"
         title="Four focused workflows for client-facing teams"
-        description="Use only what you need for each client handoff — outbound links, inbound document checklists, two-way exchange rooms, or organized matter folders."
+        description="Use only what you need for each client handoff — outbound links, inbound document checklists, two-way exchange rooms, or organized Client Folders."
       >
-        <div className="grid gap-6 md:grid-cols-2">
+        <WorkflowShowcaseTabs />
+
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PRODUCT_PILLARS.map((pillar) => (
             <Link
               key={pillar.href}
               href={pillar.href}
-              className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card transition-all hover:border-accent/50 hover:gw-shadow-elevated"
+              className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 gw-shadow-card transition-all hover:border-accent/50"
             >
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft">
-                    {renderPillarIcon(pillar.icon)}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-accent transition-transform group-hover:translate-x-0.5">
-                    <span>Explore</span>
-                    <ArrowRightIcon className="h-3.5 w-3.5" />
-                  </span>
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
+                  {renderPillarIcon(pillar.icon)}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="truncate font-display text-sm font-semibold text-fg">
+                    {pillar.title}
+                  </h3>
+                  <p className="truncate text-[11px] text-muted">
+                    {pillar.highlights[0]}
+                  </p>
                 </div>
-
-                <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-fg">
-                  {pillar.title}
-                </h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
-                  {pillar.description}
-                </p>
               </div>
-
-              <ul className="mt-6 space-y-2 border-t border-border pt-5 text-xs text-fg-secondary">
-                {pillar.highlights.map((item) => (
-                  <li key={item} className="flex items-start gap-2">
-                    <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
+              <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-accent transition-transform group-hover:translate-x-0.5" />
             </Link>
           ))}
         </div>
       </MarketingSection>
 
-      {/* Band 3: Dual-Audience Trust Section */}
+      {/* Band 3: Live Browser-Only Zero-Knowledge Demo */}
       <MarketingSection
         tone="white"
+        eyebrow="Interactive proof"
+        title="See what our servers actually receive — live in your browser"
+        description="Edit the sample filename or secret note below. Your browser encrypts it locally with native Web Crypto AES-256-GCM while keeping the unlock key strictly inside the #fragment."
+      >
+        <LiveZeroKnowledgeDemo />
+      </MarketingSection>
+
+      {/* Band 4: Dual-Audience Trust Section */}
+      <MarketingSection
+        tone="canvas"
         eyebrow="Radical honesty & verifiable proof"
         title="Simple enough for every client. Verifiable by any auditor."
         description="Gateward removes security theater for non-technical clients while letting security and compliance reviewers verify every cryptographic guarantee."
       >
         <div className="grid gap-6 lg:grid-cols-2">
-          <div className="flex flex-col justify-between rounded-2xl border border-border bg-canvas p-7">
+          <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
             <div>
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-accent gw-shadow-card">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
                 <ShieldIcon className="h-5 w-5" />
               </span>
               <p className="mt-5 text-xs font-medium text-accent">
@@ -249,10 +253,10 @@ export default async function HomePage() {
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </Link>
               <Link
-                href="/solutions"
+                href="/compare"
                 className={buttonStyles({ variant: "secondary", size: "md" })}
               >
-                Browse team solutions
+                Compare alternatives
               </Link>
             </div>
           </div>
@@ -293,7 +297,7 @@ export default async function HomePage() {
         </div>
       </MarketingSection>
 
-      {/* Band 4: Closing CTA Band */}
+      {/* Band 5: Closing CTA Band */}
       <MarketingCtaBand
         title="Start sending client files safely in under a minute"
         description="Core zero-knowledge protection — including passkey unlock, 6-digit email verification, Client Rooms, and signed deletion certificates — is built into every account."

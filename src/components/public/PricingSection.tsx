@@ -2,7 +2,19 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlertBanner, Badge, buttonStyles, Card } from "@/components/ui";
+import {
+  MarketingBreadcrumbs,
+  MarketingCtaBand,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import {
+  AlertBanner,
+  Badge,
+  buttonStyles,
+  Card,
+  CheckIcon,
+  ChevronRightIcon,
+} from "@/components/ui";
 import {
   PLAN_CATALOG,
   PLAN_TIERS,
@@ -18,6 +30,33 @@ const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
   pro: "Unlimited File Requests & Client Rooms, Sign-Off Receipts, Redaction, Custom Branding & API.",
   team: "Team Approval, Audit Log exports, Custom Storage, Custom Domains & 3 team seats.",
 };
+
+const PRICING_FAQS = [
+  {
+    q: "Is core encryption really free with no trial countdown?",
+    a: "Yes. Every Free account receives browser-side AES-256-GCM encryption, Passkey unlock, Delete after viewing, 6-digit email verification, passcode protection, Privacy Curtain, and Signed Deletion Certificates with no credit card required.",
+  },
+  {
+    q: "What happens to active transfers if I downgrade from Pro or Team?",
+    a: "Existing encrypted transfers, File Requests, and Client Rooms keep running until their scheduled expiration or manual burn. You simply create future items under Free limits until active counts fall back within plan quotas.",
+  },
+  {
+    q: "How do Team seats and Organization MFA Enforcement work?",
+    a: "The Team plan includes 3 seats ($29/mo) plus $9/mo per additional seat. Organization owners can require every team member to enroll a Passkey or Authenticator App (TOTP) before accessing shared folders, policies, or team drops.",
+  },
+  {
+    q: "Can we store encrypted payloads in our own Cloudflare R2 or AWS S3 bucket?",
+    a: "Yes. On the Team plan, you can connect your own S3-compatible bucket (Custom Storage) and even map your own verified custom hostname (such as docs.yourfirm.com) to your firm portal.",
+  },
+  {
+    q: "Why doesn't Gateward charge per recipient or client guest?",
+    a: "Recipients and clients never create accounts or need seats to download handoffs, complete File Request checklists, or join a Client Room. Only senders in your firm count toward seats.",
+  },
+  {
+    q: "How do cancellations and billing cycles work?",
+    a: "You can switch between plans or cancel anytime directly inside Billing Settings. Cancellations take effect at the end of the current billing period with zero lock-in.",
+  },
+] as const;
 
 function formatPlanSize(bytes: number): string {
   const gb = 1024 * 1024 * 1024;
@@ -43,33 +82,39 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
 
   const comparisonRows: readonly {
     feature: string;
-    free: string;
-    pro: string;
-    team: string;
+    free: string | boolean;
+    pro: string | boolean;
+    team: string | boolean;
   }[] = [
     {
-      feature: "Browser-Side Encryption",
-      free: "Included",
-      pro: "Included",
-      team: "Included",
+      feature: "Browser-Side Encryption (AES-256-GCM)",
+      free: true,
+      pro: true,
+      team: true,
     },
     {
-      feature: "Delete after viewing & Passcode Lock",
-      free: "Included",
-      pro: "Included",
-      team: "Included",
+      feature: "Delete after viewing & 5-strike Passcode Lock",
+      free: true,
+      pro: true,
+      team: true,
     },
     {
       feature: "Passkey Unlock & 6-Digit Email Verification",
-      free: "Included",
-      pro: "Included",
-      team: "Included",
+      free: true,
+      pro: true,
+      team: true,
     },
     {
       feature: "Privacy Curtain & Watermarked Previews",
-      free: "Included",
-      pro: "Included",
-      team: "Included",
+      free: true,
+      pro: true,
+      team: true,
+    },
+    {
+      feature: "Client-Side Multi-File ZIP Packaging",
+      free: true,
+      pro: true,
+      team: true,
     },
     {
       feature: "Max File & Payload Size",
@@ -84,6 +129,18 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
       team: formatTtlLimit(teamPlan.maxTtlSeconds),
     },
     {
+      feature: "Max Files per Bundle",
+      free: `${freePlan.maxFilesPerBundle} files`,
+      pro: `${proPlan.maxFilesPerBundle} files`,
+      team: `${teamPlan.maxFilesPerBundle} files`,
+    },
+    {
+      feature: "Active Outbound Links",
+      free: `${freePlan.maxActiveTransfers} active`,
+      pro: "Unlimited",
+      team: "Unlimited",
+    },
+    {
       feature: "Active File Requests (/u/[id])",
       free: `${freePlan.maxActiveDropboxes} active`,
       pro: "Unlimited",
@@ -96,52 +153,64 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
       team: "Unlimited",
     },
     {
-      feature: "Active Outbound Links",
-      free: `${freePlan.maxActiveTransfers} active`,
+      feature: "Private Client Folders",
+      free: `${freePlan.maxActiveMatters} active`,
       pro: "Unlimited",
       team: "Unlimited",
     },
     {
-      feature: "Sign-Off Receipts",
-      free: "—",
-      pro: "Included",
-      team: "Included",
+      feature: "Reusable Request Templates",
+      free: `${freePlan.maxTemplates} saved`,
+      pro: "Unlimited",
+      team: "Unlimited",
+    },
+    {
+      feature: "Bulk Client Dispatch (CSV)",
+      free: `${freePlan.maxBatchRecipients} recipients`,
+      pro: `${proPlan.maxBatchRecipients} recipients`,
+      team: `${teamPlan.maxBatchRecipients} recipients`,
+    },
+    {
+      feature: "Sign-Off Receipts (1–5 Signers)",
+      free: false,
+      pro: true,
+      team: true,
     },
     {
       feature: "In-Browser Document Redaction",
-      free: "—",
-      pro: "Included",
-      team: "Included",
+      free: false,
+      pro: true,
+      team: true,
     },
     {
-      feature: "Custom Branding",
+      feature: "Custom Firm Branding",
       free: "Gateward default",
-      pro: "Included",
-      team: "Included",
-    },
-    {
-      feature: "Webhooks & Developer API",
-      free: "—",
-      pro: "Included",
-      team: "Included",
-    },
-    {
-      feature: "Team Approval (Multi-Member Unlock)",
-      free: "—",
-      pro: "—",
-      team: "Included",
+      pro: true,
+      team: true,
     },
     {
       feature: "Audit Log & Compliance Pack Exports",
-      free: "—",
-      pro: "Included",
-      team: "Included",
+      free: false,
+      pro: true,
+      team: true,
     },
     {
-      feature: "Custom Storage & Custom Domains",
-      free: "—",
-      pro: "—",
-      team: "Included",
+      feature: "Webhooks & Developer API",
+      free: false,
+      pro: true,
+      team: true,
+    },
+    {
+      feature: "Team Approval (Multi-Member Unlock) & Org MFA",
+      free: false,
+      pro: false,
+      team: true,
+    },
+    {
+      feature: "Custom Storage (S3/R2) & Custom Domains",
+      free: false,
+      pro: false,
+      team: true,
     },
     {
       feature: "Team Seats",
@@ -151,178 +220,308 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
     },
   ];
 
+  function renderComparisonCell(
+    value: string | boolean,
+    highlight = false,
+  ) {
+    if (value === true) {
+      return (
+        <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+          <CheckIcon
+            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-success"}`}
+          />
+          <span>Included</span>
+        </span>
+      );
+    }
+    if (value === false) {
+      return <span className="text-muted">—</span>;
+    }
+    return <span>{value}</span>;
+  }
+
   return (
-    <div className="space-y-8">
-      <Card padding="lg" className="sm:p-10">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <Badge variant="accent" size="sm" dot>
-              Transparent Pricing
-            </Badge>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-              Pay for scale and team controls — never for encryption.
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-fg-secondary">
-              Every Gateward plan locks your files and messages strictly inside
-              your browser before upload. Paid plans unlock larger files, longer
-              retention, custom branding, Sign-Off Receipts, and team governance.
-            </p>
+    <div>
+      {/* Hero & Plan Cards Band */}
+      <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
+        <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+          <MarketingBreadcrumbs
+            items={[{ label: "Home", href: "/" }, { label: "Pricing" }]}
+            className="mb-4"
+          />
+
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <div className="max-w-2xl">
+              <p className="text-sm font-medium text-accent">
+                Transparent pricing
+              </p>
+              <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
+                Pay for scale and team controls — never for encryption.
+              </h1>
+              <p className="mt-4 text-base leading-relaxed text-fg-secondary">
+                Every Gateward plan locks your files and messages strictly
+                inside your browser before upload. Paid plans unlock larger
+                files, 30-day retention, custom branding, Sign-Off Receipts, and
+                team governance.
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Billing interval"
+              className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface-subtle p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={!annual}
+                onClick={() => setAnnual(false)}
+                className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-medium transition-all ${
+                  !annual
+                    ? "bg-surface text-fg shadow-xs ring-1 ring-border-strong"
+                    : "text-muted hover:text-fg"
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                aria-pressed={annual}
+                onClick={() => setAnnual(true)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-all ${
+                  annual
+                    ? "bg-surface text-accent shadow-xs ring-1 ring-accent/30"
+                    : "text-muted hover:text-fg"
+                }`}
+              >
+                <span>Yearly</span>
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                  Save 17% on Pro
+                </span>
+              </button>
+            </div>
           </div>
 
-          <div
-            role="group"
-            aria-label="Billing interval"
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle p-1"
-          >
-            <button
-              type="button"
-              onClick={() => setAnnual(false)}
-              className={`cursor-pointer rounded px-3 py-1.5 text-xs font-medium transition-colors ${
-                !annual
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
-                  : "text-muted hover:text-fg"
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnnual(true)}
-              className={`cursor-pointer rounded px-3 py-1.5 text-xs font-medium transition-colors ${
-                annual
-                  ? "bg-accent/15 text-accent ring-1 ring-accent/30"
-                  : "text-muted hover:text-fg"
-              }`}
-            >
-              Yearly (Save on Pro)
-            </button>
-          </div>
-        </div>
+          <div className="mt-10 grid gap-6 lg:grid-cols-3">
+            {PLAN_TIERS.map((tier) => {
+              const plan = PLAN_CATALOG[tier];
+              const price = annual
+                ? plan.annualMonthlyPriceUsd
+                : plan.monthlyPriceUsd;
+              const highlighted = tier === "pro";
 
-        <div className="mt-8 grid gap-5 lg:grid-cols-3">
-          {PLAN_TIERS.map((tier) => {
-            const plan = PLAN_CATALOG[tier];
-            const price = annual
-              ? plan.annualMonthlyPriceUsd
-              : plan.monthlyPriceUsd;
-            const highlighted = tier === "pro";
-
-            const bullets: string[] =
-              tier === "free"
-                ? [
-                    `${formatPlanSize(plan.maxTransferSizeBytes)} max file size`,
-                    `${formatTtlLimit(plan.maxTtlSeconds)} retention`,
-                    `${plan.maxActiveDropboxes} active File Requests & ${plan.maxActiveRooms} active Client Rooms`,
-                    `${plan.maxActiveTransfers} active outbound links`,
-                    "Browser encryption, Delete after viewing & passcode lock",
-                  ]
-                : tier === "pro"
+              const bullets: string[] =
+                tier === "free"
                   ? [
                       `${formatPlanSize(plan.maxTransferSizeBytes)} max file size`,
                       `${formatTtlLimit(plan.maxTtlSeconds)} retention`,
-                      "Unlimited File Requests & Client Rooms",
-                      "Sign-Off Receipts & in-browser Redaction",
-                      "Custom Branding, Webhooks & Developer API",
+                      `${plan.maxActiveDropboxes} active File Requests & ${plan.maxActiveRooms} active Client Rooms`,
+                      `${plan.maxActiveTransfers} active outbound links`,
+                      "Browser encryption, Delete after viewing & passcode lock",
                     ]
-                  : [
-                      `${formatPlanSize(plan.maxTransferSizeBytes)} max file size`,
-                      `${formatTtlLimit(plan.maxTtlSeconds)} retention`,
-                      `${plan.teamSeatAllowance} seats included (+$${plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat)`,
-                      "Team Approval & Audit Log exports",
-                      "Custom Storage & Custom Domains",
-                    ];
+                  : tier === "pro"
+                    ? [
+                        `${formatPlanSize(plan.maxTransferSizeBytes)} max file size`,
+                        `${formatTtlLimit(plan.maxTtlSeconds)} retention`,
+                        "Unlimited File Requests, Client Rooms & Folders",
+                        "Sign-Off Receipts & in-browser Redaction",
+                        "Custom Branding, Webhooks & Developer API",
+                      ]
+                    : [
+                        `${formatPlanSize(plan.maxTransferSizeBytes)} max file size`,
+                        `${formatTtlLimit(plan.maxTtlSeconds)} retention`,
+                        `${plan.teamSeatAllowance} seats included (+$${plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat)`,
+                        "Team Approval & Organization MFA Enforcement",
+                        "Custom Storage (S3/R2) & Custom Domains",
+                      ];
 
-            return (
-              <Card
-                key={tier}
-                variant={highlighted ? "accent" : "subtle"}
-                padding="md"
-                className="flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-lg font-semibold text-fg">
-                      {plan.displayName}
-                    </h2>
-                    {highlighted && (
-                      <Badge variant="accent" size="sm">
-                        Recommended
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                    {TIER_SUMMARIES[tier]}
-                  </p>
+              const signupHref =
+                tier === "free"
+                  ? "/signup"
+                  : `/signup?plan=${tier}&interval=${annual ? "yearly" : "monthly"}`;
 
-                  <div className="mt-5 border-y border-border py-4">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="font-mono text-3xl font-semibold text-fg">
-                        ${price}
-                      </span>
-                      <span className="text-xs text-muted">
-                        /mo
-                        {tier === "team"
-                          ? ` for ${plan.teamSeatAllowance} seats`
-                          : ""}
-                      </span>
+              return (
+                <Card
+                  key={tier}
+                  variant={highlighted ? "accent" : "default"}
+                  padding="lg"
+                  className={`flex flex-col justify-between ${
+                    highlighted ? "ring-1 ring-accent/30 gw-shadow-elevated" : ""
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-display text-lg font-semibold text-fg">
+                        {plan.displayName}
+                      </h2>
+                      {highlighted && (
+                        <Badge variant="accent" size="sm">
+                          Recommended
+                        </Badge>
+                      )}
                     </div>
-                    {tier === "pro" && (
-                      <p className="mt-1 text-xs text-muted">
-                        {annual
-                          ? "Billed yearly ($12/mo billed monthly)"
-                          : "or $10/mo billed yearly"}
-                      </p>
-                    )}
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      {TIER_SUMMARIES[tier]}
+                    </p>
+
+                    <div className="mt-5 border-y border-border py-4">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-display text-3xl font-semibold tracking-tight tabular-nums text-fg sm:text-4xl">
+                          ${price}
+                        </span>
+                        <span className="text-xs text-muted">
+                          /mo
+                          {tier === "team"
+                            ? ` for ${plan.teamSeatAllowance} seats`
+                            : ""}
+                        </span>
+                      </div>
+                      {tier === "pro" && (
+                        <p className="mt-1 text-xs text-muted">
+                          {annual
+                            ? "Billed yearly at $120/yr ($12/mo billed monthly)"
+                            : "or $10/mo when billed yearly"}
+                        </p>
+                      )}
+                      {tier === "team" && (
+                        <p className="mt-1 text-xs text-muted">
+                          Flat rate monthly or yearly · +$
+                          {plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat per
+                          month
+                        </p>
+                      )}
+                      {tier === "free" && (
+                        <p className="mt-1 text-xs text-muted">
+                          Free forever · No credit card required
+                        </p>
+                      )}
+                    </div>
+
+                    <ul className="mt-5 space-y-2.5 text-xs text-fg-secondary">
+                      {bullets.map((bullet) => (
+                        <li key={bullet} className="flex items-start gap-2">
+                          <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-7 space-y-2">
+                    <Link
+                      href={isAuthenticated ? "/app/billing" : signupHref}
+                      className={buttonStyles({
+                        variant: highlighted ? "primary" : "secondary",
+                        size: "md",
+                        fullWidth: true,
+                      })}
+                    >
+                      {isAuthenticated
+                        ? "Manage Plan in App"
+                        : tier === "free"
+                          ? "Create Free Account"
+                          : `Start with ${plan.displayName}`}
+                    </Link>
                     {tier === "team" && (
-                      <p className="mt-1 text-xs text-muted">
-                        + ${plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat per
-                        month
+                      <p className="text-center text-[11px] text-muted">
+                        Includes B2B{" "}
+                        <Link
+                          href="/legal/dpa"
+                          className="text-accent underline hover:text-accent-hover"
+                        >
+                          Data Processing Addendum (DPA)
+                        </Link>
+                        .
                       </p>
                     )}
                   </div>
+                </Card>
+              );
+            })}
+          </div>
 
-                  <ul className="mt-5 space-y-2 text-xs text-fg-secondary">
-                    {bullets.map((bullet) => (
-                      <li key={bullet}>• {bullet}</li>
-                    ))}
-                  </ul>
-                </div>
+          <AlertBanner
+            variant="success"
+            title="Security Guarantee: Core Privacy Is Never Paywalled"
+            className="mt-8"
+          >
+            Browser-side encryption, Passkey unlock, passcode protection,
+            6-digit email verification, Delete after viewing, Client-Side ZIP
+            packaging, and Client Rooms are included on every Free account. Paid
+            plans only scale file size, retention length, Sign-Off Receipts,
+            branding, and team governance.
+          </AlertBanner>
+        </div>
+      </section>
 
-                <div className="mt-6 space-y-2">
-                  <Link
-                    href={isAuthenticated ? "/app/billing" : "/signup"}
-                    className={buttonStyles({
-                      variant: highlighted ? "primary" : "secondary",
-                      size: "md",
-                      fullWidth: true,
-                    })}
-                  >
-                    {isAuthenticated
-                      ? "Manage Plan in App"
-                      : tier === "free"
-                        ? "Create Free Account"
-                        : `Start with ${plan.displayName}`}
-                  </Link>
-                  {tier === "team" && (
-                    <p className="text-center text-[11px] text-muted">
-                      Includes B2B{" "}
-                      <Link
-                        href="/legal/dpa"
-                        className="text-accent underline hover:text-accent-hover"
-                      >
-                        Data Processing Addendum (DPA)
-                      </Link>
-                      .
-                    </p>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
+      {/* Plan Comparison Matrix Band */}
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Full breakdown"
+        title="Plan & feature comparison"
+        description="Every plan includes identical zero-knowledge cryptography and bot-proof recipient screens."
+      >
+        <div className="overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-subtle text-xs font-semibold text-fg">
+                <th className="px-5 py-4">Capability</th>
+                <th className="px-5 py-4">Free</th>
+                <th className="bg-accent-soft/50 px-5 py-4 text-accent">
+                  Pro (Recommended)
+                </th>
+                <th className="px-5 py-4">Team</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border bg-surface">
+              {comparisonRows.map((row) => (
+                <tr key={row.feature} className="hover:bg-surface-subtle/60">
+                  <td className="px-5 py-3.5 font-medium text-fg">
+                    {row.feature}
+                  </td>
+                  <td className="px-5 py-3.5 text-fg-secondary">
+                    {renderComparisonCell(row.free)}
+                  </td>
+                  <td className="bg-accent-soft/25 px-5 py-3.5 font-medium text-fg">
+                    {renderComparisonCell(row.pro, true)}
+                  </td>
+                  <td className="px-5 py-3.5 text-fg-secondary">
+                    {renderComparisonCell(row.team)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </MarketingSection>
+
+      {/* Pricing & Billing FAQ Band */}
+      <MarketingSection
+        tone="white"
+        eyebrow="Questions"
+        title="Pricing & billing FAQ"
+        description="Straightforward answers on free allowances, team seats, custom storage, and cancellations."
+      >
+        <div className="space-y-3">
+          {PRICING_FAQS.map((item) => (
+            <details
+              key={item.q}
+              className="group rounded-2xl border border-border bg-canvas"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
+                <span>{item.q}</span>
+                <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
+                {item.a}
+              </div>
+            </details>
+          ))}
         </div>
 
-        <p className="mt-6 border-t border-border pt-4 text-xs leading-relaxed text-muted">
-          Paid subscriptions automatically renew until canceled in Account Billing Settings and are non-refundable once billed, except as described in our{" "}
+        <p className="mt-8 border-t border-border pt-6 text-xs leading-relaxed text-muted">
+          Paid subscriptions automatically renew until canceled in Account
+          Billing Settings and are non-refundable once billed, except as
+          described in our{" "}
           <Link
             href="/legal/refunds"
             className="text-accent underline hover:text-accent-hover"
@@ -343,51 +542,26 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
           >
             Data Processing Addendum
           </Link>
+          . Need custom volume or a question answered before signing up?{" "}
+          <Link href="/contact" className="text-accent underline">
+            Contact our team
+          </Link>
           .
         </p>
-      </Card>
+      </MarketingSection>
 
-      <AlertBanner
-        variant="success"
-        title="Security Guarantee: Core Privacy Is Never Paywalled"
-      >
-        Browser-side encryption, Passkey unlock, passcode protection, 6-digit
-        email verification, Delete after viewing, and Client Rooms are included
-        on every Free account. Paid plans only scale file size, retention length,
-        Sign-Off Receipts, branding, and team governance.
-      </AlertBanner>
-
-      <Card padding="lg">
-        <h2 className="text-lg font-semibold text-fg">
-          Plan &amp; Feature Comparison
-        </h2>
-        <div className="mt-4 overflow-x-auto rounded-md border border-border">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
-                <th className="px-4 py-3 font-medium">Capability</th>
-                <th className="px-4 py-3 font-medium">Free</th>
-                <th className="px-4 py-3 font-medium">Pro</th>
-                <th className="px-4 py-3 font-medium">Team</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border bg-surface">
-              {comparisonRows.map((row) => (
-                <tr key={row.feature} className="hover:bg-elevated/50">
-                  <td className="px-4 py-3 font-medium text-fg">
-                    {row.feature}
-                  </td>
-                  <td className="px-4 py-3 text-muted">{row.free}</td>
-                  <td className="px-4 py-3 text-fg-secondary">{row.pro}</td>
-                  <td className="px-4 py-3 font-medium text-accent">
-                    {row.team}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <MarketingCtaBand
+        title="Start free and upgrade only when your workflow grows"
+        description="Launch your first browser-encrypted link, checklist, or Client Room in under a minute."
+        primaryCta={{
+          href: isAuthenticated ? "/app/billing" : "/signup",
+          label: isAuthenticated ? "Open Billing Settings" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/compare",
+          label: "Compare Gateward",
+        }}
+      />
     </div>
   );
 }

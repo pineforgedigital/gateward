@@ -61,6 +61,11 @@ export default async function CompareCloudDrivesPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Compare", href: "/compare" },
+          { label: "Gateward vs. Cloud Drives" },
+        ]}
         eyebrow="Comparison · Gateward vs. Cloud Drives"
         title="Cloud drives are file cabinets. Gateward is an armored truck."
         description="Google Drive, OneDrive, and Dropbox are unbeatable when teams collaborate on working drafts for months. Gateward handles the risky moment files cross company boundaries."

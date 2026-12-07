@@ -52,6 +52,11 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/compare" className="hover:text-fg">
+                  Compare Gateward
+                </Link>
+              </li>
+              <li>
                 <Link href="/solutions/accounting" className="hover:text-fg">
                   Accounting &amp; CPA firms
                 </Link>
@@ -143,6 +148,11 @@ export function PublicFooter() {
               <li>
                 <Link href="/changelog" className="hover:text-fg">
                   Changelog
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="hover:text-fg">
+                  Contact us
                 </Link>
               </li>
               <li>

@@ -122,7 +122,7 @@ export function SendMockup() {
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
+      <div className="mt-4 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
         <div className="rounded-lg border border-border bg-surface-subtle px-2.5 py-2">
           <p className="font-medium text-fg-secondary">Quick send</p>
           <p className="text-[11px] text-muted">24h link</p>
@@ -354,6 +354,245 @@ export function MattersMockup() {
         </span>
         <span className="rounded-md border border-danger/30 bg-danger-soft px-2.5 py-1 font-medium text-danger-fg">
           Close &amp; burn all
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Secondary mockup showing Verified Deletion Certificates & Undo-Send safeguards.
+ */
+export function DeletionCertificateMockup() {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success-fg">
+            <FileCheckIcon className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="font-display text-sm font-semibold text-fg">
+              Verified Deletion Certificate
+            </p>
+            <p className="text-[11px] text-muted">
+              Signed receipt issued immediately after purge
+            </p>
+          </div>
+        </div>
+        <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+          Signature valid
+        </span>
+      </div>
+
+      <div className="mt-4 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <span className="text-fg-secondary">15-second Undo-Send buffer</span>
+          <span className="font-medium text-fg">Cancel before dispatch</span>
+        </div>
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <span className="text-fg-secondary">Storage chunks &amp; key share</span>
+          <span className="font-medium text-success-fg">Permanently purged</span>
+        </div>
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <span className="text-fg-secondary">Tamper-evident hash chain</span>
+          <span className="font-mono text-[11px] text-fg-secondary">
+            sha256:4d8e…f91a
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldIcon className="h-3.5 w-3.5 text-accent" />
+          <span>Verify offline in Live Verify Lab or CLI</span>
+        </span>
+        <span className="rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-fg">
+          Download JSON proof
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Secondary mockup showing checklist slot approval & replacement request workflow.
+ */
+export function ChecklistReviewMockup() {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <CheckCircleIcon className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="font-display text-sm font-semibold text-fg">
+              Slot Review &amp; Replacement Request
+            </p>
+            <p className="text-[11px] text-muted">
+              Re-open one slot without forcing a new portal link
+            </p>
+          </div>
+        </div>
+        <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning-fg">
+          1 replacement open
+        </span>
+      </div>
+
+      <div className="mt-4 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between rounded-xl border border-border bg-canvas px-3.5 py-2.5">
+          <div>
+            <p className="font-medium text-fg">1. Signed W-9 Form</p>
+            <p className="text-[11px] text-muted">Approved · Locked to folder</p>
+          </div>
+          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+            Approved
+          </span>
+        </div>
+
+        <div className="rounded-xl border border-warning/40 bg-warning-soft/50 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-medium text-fg">2. Passport / Driver&apos;s ID</p>
+            <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-warning-fg">
+              Replacement requested
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-fg-secondary">
+            &ldquo;Edges are slightly cropped — please re-capture with all four
+            corners visible using Scan with phone QR.&rdquo;
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+        <span>Doesn&apos;t burn upload quota for clean replacements</span>
+        <span className="font-medium text-accent">Download all as ZIP</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Secondary mockup showing host room controls: PIN rotation, guest pause, and ZIP bundling.
+ */
+export function RoomControlsMockup() {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <KeyIcon className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="font-display text-sm font-semibold text-fg">
+              Live Host Room Controls
+            </p>
+            <p className="text-[11px] text-muted">
+              Update access rules without losing existing messages
+            </p>
+          </div>
+        </div>
+        <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+          Guest uploads open
+        </span>
+      </div>
+
+      <div className="mt-4 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <div>
+            <p className="font-medium text-fg">Rotate Room Access PIN</p>
+            <p className="text-[11px] text-muted">
+              Invalidates prior guest sessions cleanly
+            </p>
+          </div>
+          <span className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg">
+            Rotate PIN
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <div>
+            <p className="font-medium text-fg">Pause new guest uploads</p>
+            <p className="text-[11px] text-muted">
+              Keep existing files downloadable until closing
+            </p>
+          </div>
+          <span className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg-secondary">
+            Pause
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <div>
+            <p className="font-medium text-fg">Bundle all room files locally</p>
+            <p className="text-[11px] text-muted">
+              Decrypts and packages ZIP strictly inside browser RAM
+            </p>
+          </div>
+          <span className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg">
+            Download ZIP
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+        <span>Zero plaintext exposed to server during ZIP export</span>
+        <span className="font-medium text-fg">Ed25519 receipt ready</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Secondary mockup showing Organization Policies & Auditor Compliance Pack readiness.
+ */
+export function CompliancePackMockup() {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-elevated">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <ShieldIcon className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="font-display text-sm font-semibold text-fg">
+              Organization Policy &amp; Compliance Pack
+            </p>
+            <p className="text-[11px] text-muted">
+              Applied across every staff transfer and folder
+            </p>
+          </div>
+        </div>
+        <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
+          Policy active
+        </span>
+      </div>
+
+      <div className="mt-4 space-y-2 text-xs">
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <span className="text-fg-secondary">Member Passkey / TOTP MFA</span>
+          <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
+            Required
+          </span>
+        </div>
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <span className="text-fg-secondary">Maximum link retention</span>
+          <span className="font-medium text-fg">Capped at 7 days</span>
+        </div>
+        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+          <span className="text-fg-secondary">Storage destination</span>
+          <span className="font-medium text-fg">Firm Custom S3 / R2</span>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
+        <span className="inline-flex items-center gap-1.5 text-fg-secondary">
+          <CheckIcon className="h-3.5 w-3.5 text-success" />
+          <span>Hash-chained audit + governance export</span>
+        </span>
+        <span className="font-mono text-fg-secondary">
+          compliance-pack-v1.json
         </span>
       </div>
     </div>

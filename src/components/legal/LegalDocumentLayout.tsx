@@ -1,10 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LegalSidebarNav, type LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
+import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
 import { Badge, Card } from "@/components/ui";
-import {
-  LegalSidebarNav,
-  type LegalSectionAnchor,
-} from "@/components/legal/LegalSidebarNav";
 import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_DOCUMENTS,
@@ -34,7 +32,14 @@ export function LegalDocumentLayout({
   const otherDocs = LEGAL_DOCUMENTS.filter((doc) => doc.slug !== currentSlug);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-10 sm:px-6 sm:py-12">
+      <MarketingBreadcrumbs
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Legal" },
+          { label: title },
+        ]}
+      />
       <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
         <LegalSidebarNav sections={sections} />
 
@@ -49,7 +54,7 @@ export function LegalDocumentLayout({
                   Last Updated: {LEGAL_LAST_UPDATED_DISPLAY}
                 </Badge>
               </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
                 {title}
               </h1>
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">

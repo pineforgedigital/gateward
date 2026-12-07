@@ -6,7 +6,18 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { DropboxMockup } from "@/components/public/marketing/ProductMockups";
+import {
+  ChecklistReviewMockup,
+  DropboxMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  BuildingIcon,
+  CheckCircleIcon,
+  EyeIcon,
+  FileCheckIcon,
+  InboxIcon,
+  SendIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -25,31 +36,37 @@ export const metadata: Metadata = {
 
 const ACCOUNTING_WORKFLOWS = [
   {
+    icon: InboxIcon,
     title: "Checklist document slots",
     description:
       "Spell out W-2s, 1099s, K-1s, and photo IDs as named slots. Clients upload into the exact bucket and see live Approve or Replacement guidance.",
   },
   {
+    icon: FileCheckIcon,
     title: "Phone QR paper scanning",
     description:
       "Older or non-technical clients don't need a flatbed scanner — they click Scan with phone, snap paper forms, crop edges cleanly, and submit.",
   },
   {
+    icon: SendIcon,
     title: "Tax-season bulk dispatch",
     description:
       "Import a client list via CSV to generate independent, private encrypted delivery or intake invite links in one bounded batch.",
   },
   {
+    icon: EyeIcon,
     title: "Watermarked draft review",
     description:
       "Share draft returns with safe watermarked in-browser previews and require signed delivery confirmation when sending final returns.",
   },
   {
+    icon: BuildingIcon,
     title: "Branded firm portals",
     description:
       "Host a neutral directory of open intake links on your firm's own domain (such as docs.yourfirm.com) with your logo and brand color.",
   },
   {
+    icon: CheckCircleIcon,
     title: "Automatic seasonal cleanup",
     description:
       "Every transfer expires automatically in 1 hour up to 7 days on Free (or 30 days on Pro & Team) — reducing stale liability across thousands of client tax documents.",
@@ -62,6 +79,11 @@ export default async function AccountingSolutionsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Solutions", href: "/solutions" },
+          { label: "CPA & Tax Firms" },
+        ]}
         eyebrow="Solutions · CPA, Tax & Bookkeeping"
         title="Collect tax documents in seconds — without client portal passwords."
         description="Stop resetting portal logins all March and April. Give clients a branded upload checklist that works on any browser or phone, locked directly to your firm's keys."
@@ -73,7 +95,11 @@ export default async function AccountingSolutionsPage() {
           href: "/compare/client-portals",
           label: "Compare with client portals",
         }}
-        visual={<DropboxMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <DropboxMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -83,19 +109,25 @@ export default async function AccountingSolutionsPage() {
         description="Save reusable tax-intake templates once, clamp team retention policies across staff, and collect everything in plain view."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {ACCOUNTING_WORKFLOWS.map((item) => (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {item.description}
-              </p>
-            </div>
-          ))}
+          {ACCOUNTING_WORKFLOWS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {item.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -110,7 +142,11 @@ export default async function AccountingSolutionsPage() {
             "Revoking a seasonal contractor immediately prevents decryption on new client drops",
             "Safe in-browser preview lets preparers check PDFs without cluttering Downloads",
           ]}
-          visual={<DropboxMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <ChecklistReviewMockup />
+            </div>
+          }
           cta={{
             href: "/product/dropboxes",
             label: "Explore File Requests in detail",

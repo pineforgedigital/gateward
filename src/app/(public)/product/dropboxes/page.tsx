@@ -5,7 +5,18 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { DropboxMockup } from "@/components/public/marketing/ProductMockups";
+import {
+  ChecklistReviewMockup,
+  DropboxMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  BuildingIcon,
+  CheckCircleIcon,
+  FileCheckIcon,
+  InboxIcon,
+  LockIcon,
+  UsersIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -24,31 +35,37 @@ export const metadata: Metadata = {
 
 const DROPBOX_FEATURES = [
   {
+    icon: InboxIcon,
     title: "Checklist-style named file slots",
     description:
       "Spell out exactly what you need — W-2s, Photo ID, Operating Agreement — so clients drop each file into the right slot and watch live status.",
   },
   {
+    icon: CheckCircleIcon,
     title: "Review & request replacements cleanly",
     description:
       "Approve crisp documents in one click or ask for a clearer scan with a short guidance note. Clients can re-upload a fixed scan without hitting submission caps.",
   },
   {
+    icon: FileCheckIcon,
     title: "Local QR phone-to-browser scanning",
     description:
       "Clients on a desktop click Scan with phone, point their phone camera at a locally rendered QR code, snap pages, straighten crops, and upload directly.",
   },
   {
+    icon: UsersIcon,
     title: "Multi-person Team Approval",
     description:
       "For sensitive financial or legal submissions, require 2-of-N or M-of-N team members to approve an unlock request before any single person can decrypt.",
   },
   {
+    icon: BuildingIcon,
     title: "Branded firm portals & custom domains",
     description:
       "Put your firm name, logo, and accent color on public upload pages, host a clean directory at /p/your-firm, or bind your own verified custom hostname.",
   },
   {
+    icon: LockIcon,
     title: "Zero-knowledge intake questions",
     description:
       "Pair file uploads with custom intake questions encrypted end-to-end inside your browser so answers stay unreadable to Gateward.",
@@ -61,6 +78,11 @@ export default async function ProductDropboxesPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Product" },
+          { label: "File Requests" },
+        ]}
         eyebrow="Product · File Requests"
         title="Collect exact client documents without asking anyone to log in."
         description="Send a guided upload checklist branded for your firm. Clients attach files or scan paper pages with their phone camera — locked directly to your account keys."
@@ -72,7 +94,11 @@ export default async function ProductDropboxesPage() {
           href: "/how-it-works",
           label: "How Gateward works",
         }}
-        visual={<DropboxMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <DropboxMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -82,19 +108,25 @@ export default async function ProductDropboxesPage() {
         description="Replace vague 'please send everything back' emails with clear document slots, instant phone scanning, and real-time completion tracking."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {DROPBOX_FEATURES.map((feat) => (
-            <div
-              key={feat.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {feat.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {feat.description}
-              </p>
-            </div>
-          ))}
+          {DROPBOX_FEATURES.map((feat) => {
+            const Icon = feat.icon;
+            return (
+              <div
+                key={feat.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {feat.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {feat.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -106,10 +138,14 @@ export default async function ProductDropboxesPage() {
           bullets={[
             "No external QR image APIs — phone QR codes render 100% locally in the browser",
             "Reused request templates stamp out standard tax, onboarding, or diligence checklists",
-            "Invite individual clients cleanly from Bulk Dispatch when collecting dozens of packets",
+            "Pause or clone intake requests anytime without breaking completed submissions",
             "Automatic expiration timers ensure old uploads never linger past 7 days (Free) or 30 days (Pro & Team)",
           ]}
-          visual={<DropboxMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <ChecklistReviewMockup />
+            </div>
+          }
           cta={{ href: "/solutions", label: "See CPA, agency & legal workflows" }}
         />
       </MarketingSection>

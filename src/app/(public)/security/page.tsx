@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
+import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
 import { AlertBanner, Badge, buttonStyles, Card } from "@/components/ui";
 
 export const metadata: Metadata = {
@@ -115,12 +117,16 @@ const OUT_OF_SCOPE_RISKS = [
 
 export default function SecurityPage() {
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
+    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
+      <MarketingBreadcrumbs
+        items={[{ label: "Home", href: "/" }, { label: "Security Architecture" }]}
+      />
+
       <Card padding="lg" className="sm:p-10">
         <Badge variant="accent" size="sm" dot>
           Threat Model &amp; Cryptography
         </Badge>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+        <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
           How Gateward protects ephemeral handoffs
         </h1>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-fg-secondary">
@@ -131,7 +137,11 @@ export default function SecurityPage() {
           and decryption keys never cross our trust boundary.
         </p>
 
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8">
+          <ArchitectureDiagram />
+        </div>
+
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CRYPTO_LAYERS.map((layer) => (
             <div
               key={layer.label}
@@ -155,7 +165,7 @@ export default function SecurityPage() {
         <p className="font-mono text-xs tracking-widest text-accent uppercase">
           In-Scope Defenses
         </p>
-        <h2 className="mt-1 text-xl font-semibold text-fg">
+        <h2 className="mt-1 font-display text-xl font-semibold text-fg">
           What Gateward protects against
         </h2>
 
@@ -187,7 +197,7 @@ export default function SecurityPage() {
         <p className="font-mono text-xs tracking-widest text-warning-fg uppercase">
           Explicit Trust Boundaries
         </p>
-        <h2 className="mt-1 text-xl font-semibold text-fg">
+        <h2 className="mt-1 font-display text-xl font-semibold text-fg">
           What Gateward does not protect against
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-fg-secondary">

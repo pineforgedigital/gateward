@@ -61,6 +61,11 @@ export default async function CompareClientPortalsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Compare", href: "/compare" },
+          { label: "Gateward vs. Client Portals" },
+        ]}
         eyebrow="Comparison · Gateward vs. Client Portals"
         title="Your clients don't want another portal login."
         description="Traditional client portals work well for multi-year tax archives, yet half of clients still email attachments because they forgot their portal password. Gateward removes the login wall."

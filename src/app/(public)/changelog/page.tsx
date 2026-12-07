@@ -24,6 +24,17 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    category: "Workspace controls & security",
+    title: "Post-send controls, Client-Side ZIP, Org MFA & 30-day Pro/Team retention",
+    summary:
+      "Adjust expiration or add views on active links, bulk-burn transfers, pause or clone File Requests, rotate Client Room PINs without losing history, package multi-file downloads into a local ZIP in browser RAM, and enforce member MFA across teams.",
+    highlights: [
+      "Client-side STORE ZIP bundling across reveals, File Requests & Client Rooms",
+      "Organization MFA Enforcement requiring Passkey or Authenticator App access",
+      "Up to 30-day configurable retention for Pro and Team workspaces",
+    ],
+  },
+  {
     category: "Experience & public guide",
     title: "Plain-English UX, Crisp Light emails & expanded public site",
     summary:
@@ -108,6 +119,7 @@ export default async function ChangelogPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Changelog" }]}
         eyebrow="Changelog"
         title="What we've shipped in Gateward."
         description="Every release keeps core browser encryption untouched while making client handoffs simpler to run and easier to verify."

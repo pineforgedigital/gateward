@@ -1,26 +1,5 @@
 import type { MetadataRoute } from "next";
-
-const DEFAULT_CANONICAL_ORIGIN = "https://gateward.dev";
-
-function resolveCanonicalOrigin(): string {
-  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (!raw) return DEFAULT_CANONICAL_ORIGIN;
-  try {
-    const parsed = new URL(raw);
-    const hostname = parsed.hostname.toLowerCase();
-    if (
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname === "0.0.0.0" ||
-      hostname === "::1"
-    ) {
-      return DEFAULT_CANONICAL_ORIGIN;
-    }
-    return parsed.origin.replace(/\/+$/, "");
-  } catch {
-    return DEFAULT_CANONICAL_ORIGIN;
-  }
-}
+import { resolveCanonicalOrigin } from "@/lib/seo/origin";
 
 const PUBLIC_SITEMAP_ROUTES: readonly {
   readonly path: string;
@@ -38,12 +17,14 @@ const PUBLIC_SITEMAP_ROUTES: readonly {
   { path: "/solutions/legal", changeFrequency: "monthly", priority: 0.8 },
   { path: "/solutions/agencies", changeFrequency: "monthly", priority: 0.8 },
   { path: "/solutions/it-security", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/compare", changeFrequency: "monthly", priority: 0.8 },
   { path: "/compare/email", changeFrequency: "monthly", priority: 0.7 },
   { path: "/compare/cloud-drives", changeFrequency: "monthly", priority: 0.7 },
   { path: "/compare/client-portals", changeFrequency: "monthly", priority: 0.7 },
   { path: "/help", changeFrequency: "monthly", priority: 0.8 },
   { path: "/docs", changeFrequency: "monthly", priority: 0.8 },
   { path: "/about", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/contact", changeFrequency: "monthly", priority: 0.6 },
   { path: "/changelog", changeFrequency: "weekly", priority: 0.6 },
   { path: "/pricing", changeFrequency: "weekly", priority: 0.8 },
   { path: "/security", changeFrequency: "monthly", priority: 0.8 },

@@ -61,6 +61,11 @@ export default async function CompareEmailPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Compare", href: "/compare" },
+          { label: "Gateward vs. Email" },
+        ]}
         eyebrow="Comparison · Gateward vs. Email"
         title="Keep email for conversations. Move sensitive files out of the inbox."
         description="Email is unbeatable for quick scheduling and updates. But attaching tax returns, passports, or passwords creates permanent plaintext copies on multiple mail servers."

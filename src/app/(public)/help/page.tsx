@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import {
+  HelpCenterClient,
+  type HelpTopic,
+} from "@/components/public/HelpCenterClient";
 import {
   MarketingCtaBand,
   MarketingHero,
-  MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { ChevronRightIcon } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
   },
 };
 
-const CLIENT_TOPICS = [
+const CLIENT_TOPICS: readonly HelpTopic[] = [
   {
     q: "How do I open a private link someone sent me?",
     a: "Click the link and tap Reveal / Open on the confirmation screen. You do not need to create a Gateward account. Your browser downloads the encrypted pieces and unlocks them right on your screen. If the sender set Delete after viewing, make sure you save the file before closing the tab.",
@@ -40,6 +41,10 @@ const CLIENT_TOPICS = [
     a: "Open the upload link (/u/...) your advisor or firm sent you — no login needed. Each requested document has its own slot (such as W-2 Statements or Photo ID). Drop your file directly onto the matching slot, fill out any optional intake questions, and click Encrypt & Upload.",
   },
   {
+    q: "How do I download multiple files at once as a ZIP?",
+    a: "When a transfer, File Request submission, or Client Room contains two or more files, click Download all as ZIP. Your browser decrypts each file and packages the ZIP archive strictly inside your own browser memory — Gateward never unpacks or compresses your files on a server.",
+  },
+  {
     q: "Can I scan paper forms with my phone instead of using a desktop scanner?",
     a: "Yes. On desktop upload pages and inside Client Rooms, click Scan with phone QR. Point your phone camera at the QR code shown on screen, capture and crop your pages cleanly inside your phone browser, and send them straight into your upload slot — without saving unencrypted photos to Gateward.",
   },
@@ -47,12 +52,20 @@ const CLIENT_TOPICS = [
     q: "Why did a link stop working or say Deleted / Expired?",
     a: "Gateward automatically deletes every delivery and File Request once its timer runs out (up to 7 days on Free or 30 days on Pro & Team), once a Delete-after-viewing link has been opened, or immediately if the sender hits Burn now. Ask the sender for a fresh link if you still need the file.",
   },
-] as const;
+];
 
-const OWNER_TOPICS = [
+const OWNER_TOPICS: readonly HelpTopic[] = [
   {
     q: "How does 3-tier password recovery work if I forget my password?",
     a: "Because Gateward never stores a copy of your unlock keys, losing your password affects encrypted account keys unless you recover properly. Gateward supports three paths: (1) Passkey Reset — if you enrolled a biometric/hardware passkey, reset in one tap while preserving all encrypted Client Folder/transfer labels and inbox keys; (2) Recovery Key Reset — enter the Recovery Key you saved at sign-up to preserve everything; (3) Email Reset (last resort) — proves inbox ownership but rotates into fresh encryption keys, which means previously encrypted contact inbox drops and private dashboard labels cannot be recovered.",
+  },
+  {
+    q: "Can I pause a File Request, adjust expiration, or rotate a Client Room PIN?",
+    a: "Yes. On active transfers you can extend or shorten expiration (within your plan and organization ceiling) or add views directly in the transfer drawer, or bulk-burn multiple links at once. On File Requests you can pause or resume new intake anytime and clone checklists in one click. Inside Client Rooms you can pause new guest uploads or rotate the access PIN without destroying already-shared files.",
+  },
+  {
+    q: "How does Organization MFA Enforcement work?",
+    a: "Organization owners and admins can turn on Require member MFA in Team policy settings. Any team member without an enrolled Passkey or active Authenticator App (TOTP) will see a clear Settings prompt and cannot access shared team folders or team drops until they enroll a factor. Gateward also prevents disabling your last qualifying MFA factor while an org requirement applies.",
   },
   {
     q: "How do Verified Deletion & Sign-Off Receipts work?",
@@ -60,7 +73,7 @@ const OWNER_TOPICS = [
   },
   {
     q: "What do Organization Security Rules enforce?",
-    a: "Organization owners and admins can require passcodes on every transfer, enforce Delete after viewing, force safe watermark previews, require 6-digit email verification, cap maximum expiration lifetimes (for example 24 hours instead of 7 days), and restrict email deliveries to approved recipient domains.",
+    a: "Organization owners and admins can require member MFA, require passcodes on every transfer, enforce Delete after viewing, force safe watermark previews, require 6-digit email verification, cap maximum expiration lifetimes (for example 24 hours instead of 7 or 30 days), and restrict email deliveries to approved recipient domains.",
   },
   {
     q: "How do Branded Firm Portals and custom domains work?",
@@ -70,7 +83,7 @@ const OWNER_TOPICS = [
     q: "What happens when I click Close & burn on a Client Folder?",
     a: "Closing and burning a Client Folder immediately closes the folder and permanently purges every active transfer, open File Request, and Client Room attached to it in one safe, repeatable sweep — while keeping tamper-evident audit records and deletion receipts available for verification.",
   },
-] as const;
+];
 
 export default async function HelpPage() {
   const session = await getCurrentSession();
@@ -78,6 +91,7 @@ export default async function HelpPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Help Center" }]}
         eyebrow="Help center"
         title="Clear answers in plain English."
         description="Whether a client just sent you a private link or you manage security rules for an entire firm, find step-by-step help without technical jargon."
@@ -91,100 +105,10 @@ export default async function HelpPage() {
         }}
       />
 
-      {/* Guardrail #2: Pure-HTML sticky jump index bar */}
-      <div className="border-b border-border bg-surface-subtle">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 py-3.5 text-xs sm:px-6">
-          <span className="font-medium text-muted">Jump to section:</span>
-          <a
-            href="#for-clients"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary transition-colors hover:border-accent/50 hover:text-accent"
-          >
-            For clients receiving or uploading files
-          </a>
-          <a
-            href="#for-teams"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary transition-colors hover:border-accent/50 hover:text-accent"
-          >
-            For account &amp; team owners
-          </a>
-          <Link
-            href="/docs"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-accent transition-colors hover:border-accent/50"
-          >
-            Developer &amp; IT reference →
-          </Link>
-        </div>
-      </div>
-
-      {/* For Clients */}
-      <MarketingSection
-        id="for-clients"
-        tone="canvas"
-        eyebrow="For clients & recipients"
-        title="Opening links, verifying codes, and uploading documents"
-        description="You never need a Gateward login to open files someone sent you or submit documents into a checklist."
-      >
-        <div className="scroll-mt-24 space-y-3">
-          {CLIENT_TOPICS.map((item) => (
-            <details
-              key={item.q}
-              className="group rounded-2xl border border-border bg-surface gw-shadow-card"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
-                <span>{item.q}</span>
-                <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
-              </summary>
-              <div className="border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
-                {item.a}
-              </div>
-            </details>
-          ))}
-        </div>
-      </MarketingSection>
-
-      {/* For Account & Team Owners */}
-      <MarketingSection
-        id="for-teams"
-        tone="white"
-        eyebrow="For account & team owners"
-        title="Account recovery, deletion certificates, team rules & domains"
-        description="Guides for managing your Gateward workspace, protecting account keys, and configuring firm portals."
-      >
-        <div className="scroll-mt-24 space-y-3">
-          {OWNER_TOPICS.map((item) => (
-            <details
-              key={item.q}
-              className="group rounded-2xl border border-border bg-canvas"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
-                <span>{item.q}</span>
-                <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
-              </summary>
-              <div className="border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
-                {item.a}
-              </div>
-            </details>
-          ))}
-        </div>
-        <p className="mt-6 text-xs text-fg-secondary">
-          Still need help with an account, billing question, or abuse report?
-          Email{" "}
-          <a
-            href="mailto:support@gateward.dev"
-            className="text-accent underline"
-          >
-            support@gateward.dev
-          </a>{" "}
-          or report security concerns to{" "}
-          <a
-            href="mailto:security@gateward.dev"
-            className="text-accent underline"
-          >
-            security@gateward.dev
-          </a>
-          .
-        </p>
-      </MarketingSection>
+      <HelpCenterClient
+        clientTopics={CLIENT_TOPICS}
+        ownerTopics={OWNER_TOPICS}
+      />
 
       <MarketingCtaBand
         title="Need API, webhook, CLI, or Custom Storage technical documentation?"
@@ -194,8 +118,8 @@ export default async function HelpPage() {
           label: "Read Developer Docs",
         }}
         secondaryCta={{
-          href: "/how-it-works",
-          label: "How Gateward works",
+          href: "/contact",
+          label: "Contact support",
         }}
         tertiaryCta={{
           href: session ? "/app" : "/signup",

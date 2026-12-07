@@ -5,7 +5,18 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { MattersMockup } from "@/components/public/marketing/ProductMockups";
+import {
+  CompliancePackMockup,
+  MattersMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  CodeIcon,
+  FileCheckIcon,
+  FingerprintIcon,
+  FolderLockIcon,
+  ShieldIcon,
+  UsersIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -24,31 +35,37 @@ export const metadata: Metadata = {
 
 const SECURITY_CONTROLS = [
   {
+    icon: FolderLockIcon,
     title: "Custom Storage (S3 & Cloudflare R2)",
     description:
       "Connect your organization's own S3-compatible bucket. Access credentials stay encrypted at rest, and encrypted data purges directly on expiration or deletion.",
   },
   {
-    title: "Organization policy enforcement",
+    icon: ShieldIcon,
+    title: "Organization policy & MFA enforcement",
     description:
-      "Lock down mandatory passcodes, forced Delete after viewing, watermarked previews, 6-digit email verification, max retention ceilings, and allowed recipient domains.",
+      "Require team Passkey/TOTP MFA, mandatory passcodes, forced Delete after viewing, watermarked previews, 6-digit email verification, and max retention ceilings.",
   },
   {
+    icon: UsersIcon,
     title: "Multi-member Team Approval",
     description:
       "Prevent single-administrator unilateral decryption on sensitive File Requests by requiring a chosen threshold of team member approvals before opening.",
   },
   {
+    icon: CodeIcon,
     title: "Scoped API keys & HMAC webhooks",
     description:
       "Issue scoped bearer tokens and subscribe to real-time lifecycle events signed with HMAC webhooks.",
   },
   {
+    icon: FingerprintIcon,
     title: "Passkey unlock & invisible bot checks",
     description:
       "Unlock account vaults via hardware biometrics and block automated abuse silently using background browser checks instead of frustrating CAPTCHAs.",
   },
   {
+    icon: FileCheckIcon,
     title: "Offline Auditor Compliance Packs",
     description:
       "Export gateward-compliance-pack-v1 JSON bundles pairing tamper-evident transfer and governance logs with policy snapshots and signed receipts.",
@@ -61,6 +78,11 @@ export default async function ItSecuritySolutionsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Solutions", href: "/solutions" },
+          { label: "IT & Security Teams" },
+        ]}
         eyebrow="Solutions · IT & Security Teams"
         title="Eliminate shadow file sharing without slowing the business down."
         description="Give employees an effortless, policy-enforced transfer channel with Custom Storage bucket control, Team Approval, and verifiable audit evidence."
@@ -72,7 +94,11 @@ export default async function ItSecuritySolutionsPage() {
           href: "/security",
           label: "Read Security Architecture",
         }}
-        visual={<MattersMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <MattersMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -82,19 +108,25 @@ export default async function ItSecuritySolutionsPage() {
         description="Gateward enforces strict nonce CSP (`default-src 'none'`), native Web Crypto encryption, and verifiable telemetry without taking custody of plaintext files or keys."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {SECURITY_CONTROLS.map((ctrl) => (
-            <div
-              key={ctrl.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {ctrl.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {ctrl.description}
-              </p>
-            </div>
-          ))}
+          {SECURITY_CONTROLS.map((ctrl) => {
+            const Icon = ctrl.icon;
+            return (
+              <div
+                key={ctrl.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {ctrl.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {ctrl.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -109,7 +141,11 @@ export default async function ItSecuritySolutionsPage() {
             "Outgoing webhook targets pass strict SSRF private-IP and redirect defenses",
             "gateward audit verify & gateward receipt verify validate evidence completely offline",
           ]}
-          visual={<MattersMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <CompliancePackMockup />
+            </div>
+          }
           cta={{ href: "/docs", label: "Explore API, Webhooks, CLI & Custom Storage Docs" }}
         />
       </MarketingSection>

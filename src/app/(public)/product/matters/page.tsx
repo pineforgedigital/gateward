@@ -5,7 +5,18 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { MattersMockup } from "@/components/public/marketing/ProductMockups";
+import {
+  CompliancePackMockup,
+  MattersMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  AlertTriangleIcon,
+  FileCheckIcon,
+  FolderLockIcon,
+  InboxIcon,
+  LayoutDashboardIcon,
+  ShieldIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -24,32 +35,38 @@ export const metadata: Metadata = {
 
 const MATTER_CAPABILITIES = [
   {
+    icon: FolderLockIcon,
     title: "Private encrypted Client Folders",
     description:
       "Give every tax return, M&A deal, or legal engagement a clean folder. Client names and reference codes stay encrypted under your account and team keys.",
   },
   {
+    icon: InboxIcon,
     title: "Reusable request templates",
     description:
       "Save standardized presets — retention windows, passcode rules, intake questions, and document checklist slots — so staff launch consistent requests in one click.",
   },
   {
+    icon: ShieldIcon,
     title: "Organization security policy guardrails",
     description:
-      "Enforce mandatory passcodes, Delete after viewing mode, watermark previews, email verification codes, and maximum retention limits across your entire team.",
+      "Require team Passkey/TOTP MFA, mandatory passcodes, Delete after viewing mode, watermark previews, email verification codes, and max retention limits.",
   },
   {
+    icon: AlertTriangleIcon,
     title: "One-click Close & burn",
     description:
       "When an engagement wraps up, close the Client Folder and permanently purge every linked transfer, active File Request, and Client Room in a single verified step.",
   },
   {
+    icon: FileCheckIcon,
     title: "Offline Auditor Compliance Packs",
     description:
       "Export a self-contained JSON bundle combining tamper-evident activity logs, governance policy snapshots, deletion receipts, and multi-signer Sign-Off Receipts.",
   },
   {
-    title: "Cmd+K workspace command palette",
+    icon: LayoutDashboardIcon,
+    title: "Ctrl+K workspace command palette",
     description:
       "Jump straight into any unlocked Client Folder, template, or workspace view from anywhere in the app without hunting through menus.",
   },
@@ -61,6 +78,11 @@ export default async function ProductMattersPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Product" },
+          { label: "Client Folders" },
+        ]}
         eyebrow="Product · Governance & Organization"
         title="Organize every client engagement — without exposing client names."
         description="Group deliveries, File Requests, and Client Rooms under private encrypted Client Folders, enforce team-wide security policies, and prove cleanup with offline compliance packs."
@@ -72,7 +94,11 @@ export default async function ProductMattersPage() {
           href: "/how-it-works",
           label: "How Gateward works",
         }}
-        visual={<MattersMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <MattersMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -82,19 +108,25 @@ export default async function ProductMattersPage() {
         description="Organization admins set firm-wide rules and export verifiable compliance records while every folder title, filename, and secret stays unreadable to Gateward."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {MATTER_CAPABILITIES.map((cap) => (
-            <div
-              key={cap.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {cap.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {cap.description}
-              </p>
-            </div>
-          ))}
+          {MATTER_CAPABILITIES.map((cap) => {
+            const Icon = cap.icon;
+            return (
+              <div
+                key={cap.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {cap.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {cap.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -109,7 +141,11 @@ export default async function ProductMattersPage() {
             "Close & burn cleanly purges every linked transfer, File Request, and Client Room",
             "Auditor Compliance Packs verify tamper-evident event chains and signed receipts",
           ]}
-          visual={<MattersMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <CompliancePackMockup />
+            </div>
+          }
           cta={{ href: "/verify", label: "Try Compliance Pack verification" }}
         />
       </MarketingSection>

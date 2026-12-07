@@ -1,0 +1,209 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  DropboxMockup,
+  MattersMockup,
+  RoomsMockup,
+  SendMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  ArrowRightIcon,
+  buttonStyles,
+  CheckIcon,
+  FolderLockIcon,
+  InboxIcon,
+  MessageSquareLockIcon,
+  SendIcon,
+} from "@/components/ui";
+
+type WorkflowId = "send" | "dropboxes" | "rooms" | "matters";
+
+interface WorkflowItem {
+  readonly id: WorkflowId;
+  readonly tabLabel: string;
+  readonly bestWhen: string;
+  readonly title: string;
+  readonly description: string;
+  readonly highlights: readonly string[];
+  readonly href: string;
+  readonly ctaLabel: string;
+  readonly icon: (cls: string) => ReactNode;
+}
+
+const WORKFLOW_ITEMS: readonly WorkflowItem[] = [
+  {
+    id: "send",
+    tabLabel: "Send files & secrets",
+    bestWhen: "Best when sending files, tax packages, or passwords out to a client",
+    title: "One-click encrypted handoffs with zero client signup",
+    description:
+      "Share a private link or let Gateward email your client a 6-digit verification link. Strip camera metadata, redact sensitive areas on scans, watermark previews, and require Sign-Off Receipts.",
+    highlights: [
+      "Delete after viewing or set a 1-hour to 30-day timer",
+      "15-second Undo-Send before emails leave our relay",
+      "5-strike passcode lock and bot-proof opening screen",
+    ],
+    href: "/product/send",
+    ctaLabel: "Explore Send",
+    icon: (cls) => <SendIcon className={cls} />,
+  },
+  {
+    id: "dropboxes",
+    tabLabel: "File Requests",
+    bestWhen: "Best when collecting checklists, IDs, or W-9s from external clients",
+    title: "Guided upload checklists clients actually finish",
+    description:
+      "Give clients a clean, branded upload link without portal logins. Name each document slot, review submissions individually, request blurry-scan replacements, and let clients snap forms straight from their phone QR camera.",
+    highlights: [
+      "Named checklist slots with Approved & Replacement states",
+      "Pure-SVG QR phone camera scan directly into any slot",
+      "Pause intake or clone checklists anytime · Custom domains supported",
+    ],
+    href: "/product/dropboxes",
+    ctaLabel: "Explore File Requests",
+    icon: (cls) => <InboxIcon className={cls} />,
+  },
+  {
+    id: "rooms",
+    tabLabel: "Client Rooms",
+    bestWhen: "Best when two parties need to trade notes and revisions back and forth",
+    title: "Temporary two-way workspaces that burn cleanly when closed",
+    description:
+      "Replace endless email threads and stale shared drives with a focused temporary room. Both sides post encrypted notes and files, pause guest uploads or rotate PINs without losing history, and download everything as a local ZIP.",
+    highlights: [
+      "Bi-directional encrypted notes and large file uploads",
+      "Rotate access PINs or pause guest uploads anytime",
+      "Signed deletion certificate issued when closed or expired",
+    ],
+    href: "/product/rooms",
+    ctaLabel: "Explore Client Rooms",
+    icon: (cls) => <MessageSquareLockIcon className={cls} />,
+  },
+  {
+    id: "matters",
+    tabLabel: "Client Folders",
+    bestWhen: "Best when organizing multiple handoffs across an entire client engagement",
+    title: "Keep client names private and close engagements in one click",
+    description:
+      "Group outbound transfers, File Requests, and Client Rooms under an encrypted Client Folder whose title Gateward never reads. Enforce org security rules, apply templates, and export offline-verifiable compliance packs.",
+    highlights: [
+      "Folder titles and client notes stay encrypted to your team",
+      "Org-wide MFA, passcode, watermark, and retention rules",
+      "One-click Close & burn sweeps every linked item together",
+    ],
+    href: "/product/matters",
+    ctaLabel: "Explore Client Folders",
+    icon: (cls) => <FolderLockIcon className={cls} />,
+  },
+];
+
+function renderMockup(id: WorkflowId) {
+  if (id === "send") return <SendMockup />;
+  if (id === "dropboxes") return <DropboxMockup />;
+  if (id === "rooms") return <RoomsMockup />;
+  return <MattersMockup />;
+}
+
+export function WorkflowShowcaseTabs() {
+  const [activeId, setActiveId] = useState<WorkflowId>("send");
+  const activeItem =
+    WORKFLOW_ITEMS.find((item) => item.id === activeId) ?? WORKFLOW_ITEMS[0]!;
+
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const nextIdx =
+      event.key === "ArrowRight"
+        ? (index + 1) % WORKFLOW_ITEMS.length
+        : (index - 1 + WORKFLOW_ITEMS.length) % WORKFLOW_ITEMS.length;
+    setActiveId(WORKFLOW_ITEMS[nextIdx]!.id);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div
+        role="tablist"
+        aria-label="Explore Gateward workflows"
+        className="flex flex-wrap gap-2"
+      >
+        {WORKFLOW_ITEMS.map((item, idx) => {
+          const selected = item.id === activeId;
+          return (
+            <button
+              key={item.id}
+              id={`workflow-tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`workflow-panel-${item.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveId(item.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all sm:text-sm ${
+                selected
+                  ? "border-accent bg-surface text-accent gw-shadow-card"
+                  : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:bg-surface hover:text-fg"
+              }`}
+            >
+              {item.icon(
+                `h-4 w-4 shrink-0 ${selected ? "text-accent" : "text-muted"}`,
+              )}
+              <span>{item.tabLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        id={`workflow-panel-${activeItem.id}`}
+        role="tabpanel"
+        aria-labelledby={`workflow-tab-${activeItem.id}`}
+        className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8"
+      >
+        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="space-y-4 lg:col-span-5">
+            <p className="text-xs font-medium text-accent">
+              {activeItem.bestWhen}
+            </p>
+            <h3 className="font-display text-2xl font-semibold tracking-tight text-fg">
+              {activeItem.title}
+            </h3>
+            <p className="text-sm leading-relaxed text-fg-secondary">
+              {activeItem.description}
+            </p>
+
+            <ul className="space-y-2.5 pt-2 text-sm text-fg-secondary">
+              {activeItem.highlights.map((bullet) => (
+                <li key={bullet} className="flex items-start gap-2.5">
+                  <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
+                  <span>{bullet}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="pt-3">
+              <Link
+                href={activeItem.href}
+                className={buttonStyles({ variant: "secondary", size: "md" })}
+              >
+                <span>{activeItem.ctaLabel}</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <div className="gw-dot-grid rounded-2xl border border-border/80 bg-canvas p-4 sm:p-6">
+              {renderMockup(activeItem.id)}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

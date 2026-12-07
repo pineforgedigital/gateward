@@ -124,6 +124,10 @@ export default async function SolutionsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Solutions" },
+        ]}
         eyebrow="Industry workflows"
         title="Zero-knowledge handoffs built for client-facing teams."
         description="Gateward removes sign-up friction for your external clients while keeping files, filenames, and Client Folder titles unreadable to our servers."

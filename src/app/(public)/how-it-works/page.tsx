@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
 import {
   MarketingCtaBand,
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { HomepageHandoffMockup } from "@/components/public/marketing/ProductMockups";
+import { DeletionCertificateMockup } from "@/components/public/marketing/ProductMockups";
 import {
   AlertBanner,
   buttonStyles,
@@ -140,6 +141,7 @@ export default async function HowItWorksPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "How it works" }]}
         eyebrow="How Gateward works"
         title="An ephemeral armored truck for sensitive client work."
         description="Password managers and permanent cloud folders are built to keep files forever. Gateward is built to move sensitive documents from A to B safely — then delete every trace on schedule."
@@ -151,7 +153,11 @@ export default async function HowItWorksPage() {
           href: "/verify",
           label: "Test encryption live",
         }}
-        visual={<HomepageHandoffMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <DeletionCertificateMockup />
+          </div>
+        }
       />
 
       {/* Visual 3-Step Lifecycle */}
@@ -161,7 +167,9 @@ export default async function HowItWorksPage() {
         title="Zero friction for your client. Zero plaintext for Gateward."
         description="Whether you are sending tax returns, collecting W-2s, or running a closing room, every handoff follows the same clean lifecycle."
       >
-        <div className="grid gap-6 lg:grid-cols-3">
+        <ArchitectureDiagram />
+
+        <div className="mt-8 grid gap-6 lg:grid-cols-3">
           {LIFECYCLE_STEPS.map((item) => (
             <div
               key={item.step}
@@ -266,8 +274,9 @@ export default async function HowItWorksPage() {
           title="Honest product boundaries"
           className="mt-6"
         >
-          Gateward is built for active, short-lived transfers (7 days max). It
-          is intentionally not a permanent password manager and is{" "}
+          Gateward is built for active, short-lived transfers (up to 7 days on
+          Free, or 30 days on Pro &amp; Team). It is intentionally not a
+          permanent password manager and is{" "}
           <strong>not HIPAA-compliant</strong>; Protected Health Information
           (PHI) is prohibited.
         </AlertBanner>

@@ -5,7 +5,18 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { SendMockup } from "@/components/public/marketing/ProductMockups";
+import {
+  DeletionCertificateMockup,
+  SendMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  AlertTriangleIcon,
+  BuildingIcon,
+  CodeIcon,
+  EyeOffIcon,
+  KeyIcon,
+  SendIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -24,31 +35,37 @@ export const metadata: Metadata = {
 
 const AGENCY_FEATURES = [
   {
+    icon: KeyIcon,
     title: "Keep .env & API keys out of chat history",
     description:
       "Send database URLs, Stripe secrets, and SSH keys using Delete after viewing links or Split-Key Email requiring a 6-digit verification code.",
   },
   {
+    icon: AlertTriangleIcon,
     title: "Local PII & secret pre-flight warnings",
     description:
       "Before sending a text block or config file, Gateward scans inside your browser for private keys, tokens, SSNs, and cards — offering one-click masking.",
   },
   {
+    icon: SendIcon,
     title: "15-second Undo-Send buffer",
     description:
       "Picked the wrong recipient email? Cancel and permanently destroy the transfer during the 15-second countdown before notification leaves.",
   },
   {
+    icon: EyeOffIcon,
     title: "Redaction & EXIF scrub before handoff",
     description:
       "Mask tokens or customer rows on architecture screenshots locally on an HTML canvas before encrypting.",
   },
   {
+    icon: BuildingIcon,
     title: "Branded client experience",
     description:
       "Look polished at handoff: put your agency name, accent color, logo, and verified custom domain on every client delivery and intake link.",
   },
   {
+    icon: CodeIcon,
     title: "Automate builds with CLI & webhooks",
     description:
       "Provision client secrets via the zero-knowledge gateward CLI in CI pipelines and receive HMAC-signed webhooks when files are opened or burned.",
@@ -61,6 +78,11 @@ export default async function AgenciesSolutionsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Solutions", href: "/solutions" },
+          { label: "Agencies & MSPs" },
+        ]}
         eyebrow="Solutions · Dev Agencies, MSPs & Consultants"
         title="Stop pasting production secrets into Slack and email threads."
         description="Deliver .env bundles, admin credentials, and staging handoffs cleanly in seconds — automatically deleted after viewing and safe from chat link preview bots."
@@ -72,7 +94,11 @@ export default async function AgenciesSolutionsPage() {
           href: "/docs",
           label: "Read CLI & API docs",
         }}
-        visual={<SendMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <SendMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -82,19 +108,25 @@ export default async function AgenciesSolutionsPage() {
         description="Replace ad-hoc screenshots and lingering Notion docs with self-destructing handoffs your clients can open on the first click."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {AGENCY_FEATURES.map((item) => (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {item.description}
-              </p>
-            </div>
-          ))}
+          {AGENCY_FEATURES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {item.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -109,7 +141,11 @@ export default async function AgenciesSolutionsPage() {
             "gateward send --stdin --burn works directly in terminal workflows",
             "Webhook alerts notify Ops channels the moment a credential handoff is opened",
           ]}
-          visual={<SendMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <DeletionCertificateMockup />
+            </div>
+          }
           cta={{ href: "/compare/cloud-drives", label: "Compare vs. cloud drives" }}
         />
       </MarketingSection>

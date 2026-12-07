@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { headers } from "next/headers";
 import { ToastProvider } from "@/components/ui";
+import { resolveCanonicalOrigin } from "@/lib/seo/origin";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -24,9 +25,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(resolveCanonicalOrigin()),
   title: "Gateward — Zero-Knowledge Encrypted Transfer",
   description:
     "Self-destructing, browser-encrypted file transfers, client File Requests, and Client Rooms.",
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default async function RootLayout({

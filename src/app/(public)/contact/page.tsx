@@ -1,0 +1,186 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  MarketingCtaBand,
+  MarketingHero,
+  MarketingSection,
+} from "@/components/public/marketing/MarketingPrimitives";
+import {
+  AlertBanner,
+  AlertTriangleIcon,
+  BuildingIcon,
+  buttonStyles,
+  CopyButton,
+  HelpCircleIcon,
+  ShieldIcon,
+} from "@/components/ui";
+import { getCurrentSession } from "@/lib/auth/session";
+import {
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_ENTITY_NAME,
+  LEGAL_REPORT_ABUSE_MAILTO,
+} from "@/lib/legal/config";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Contact Us — Gateward",
+  description:
+    "Reach Gateward and Pineforge Digital LLC for team & custom domain inquiries, account support, security disclosures, or urgent abuse reports.",
+  openGraph: {
+    title: "Contact Us — Gateward",
+    description:
+      "Clear routing for team inquiries, product support, security reports, and abuse notices.",
+    type: "website",
+  },
+};
+
+const CONTACT_CHANNELS = [
+  {
+    icon: BuildingIcon,
+    title: "General & team inquiries",
+    email: LEGAL_CONTACT_EMAIL,
+    href: `mailto:${LEGAL_CONTACT_EMAIL}?subject=Gateward%20Team%20Inquiry`,
+    description:
+      "Questions about Team plans, extra seats, Custom Storage (S3/R2), custom portal hostnames, or B2B Data Processing Addendums.",
+    secondaryLink: { href: "/pricing", label: "View pricing & DPA" },
+  },
+  {
+    icon: HelpCircleIcon,
+    title: "Account & technical support",
+    email: "support@gateward.dev",
+    href: "mailto:support@gateward.dev?subject=Gateward%20Support%20Request",
+    description:
+      "Help with workspace recovery options, Passkey or TOTP MFA lockouts, billing settings, or File Request / Client Room questions.",
+    secondaryLink: { href: "/help", label: "Browse Help Center" },
+  },
+  {
+    icon: ShieldIcon,
+    title: "Security & vulnerability disclosures",
+    email: "security@gateward.dev",
+    href: "mailto:security@gateward.dev?subject=Gateward%20Security%20Report",
+    description:
+      "Report a security vulnerability or inspect our published contact metadata. Remember never to include plaintext user secrets or passwords.",
+    secondaryLink: {
+      href: "/.well-known/security.txt",
+      label: "View security.txt",
+    },
+  },
+  {
+    icon: AlertTriangleIcon,
+    title: "Abuse & urgent takedowns",
+    email: LEGAL_CONTACT_EMAIL,
+    href: LEGAL_REPORT_ABUSE_MAILTO,
+    description:
+      "Flag phishing, malware, DMCA notices, or prohibited material immediately via our public abuse reporting portal.",
+    secondaryLink: { href: "/report", label: "Open /report portal" },
+  },
+] as const;
+
+export default async function ContactPage() {
+  const session = await getCurrentSession();
+
+  return (
+    <div>
+      <MarketingHero
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Contact" }]}
+        eyebrow="Contact"
+        title="Reach the right Gateward team directly."
+        description="Whether you are rolling out Custom Storage for an organization, recovering access to an account, or reporting abuse, use the direct channel below."
+        primaryCta={{
+          href: "/help",
+          label: "Search Help Center",
+        }}
+        secondaryCta={{
+          href: "/status",
+          label: "Check System Status",
+        }}
+      />
+
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Direct channels"
+        title="How to get in touch"
+        description="Because Gateward is zero-knowledge, our team can never inspect or recover your unencrypted files or URL #fragment keys."
+      >
+        <div className="grid gap-6 md:grid-cols-2">
+          {CONTACT_CHANNELS.map((channel) => {
+            const Icon = channel.icon;
+            return (
+              <div
+                key={channel.title}
+                className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <CopyButton
+                      value={channel.email}
+                      label="Copy email"
+                      copiedLabel="Copied"
+                      variant="outline"
+                      size="sm"
+                    />
+                  </div>
+                  <h2 className="mt-4 font-display text-lg font-semibold text-fg">
+                    {channel.title}
+                  </h2>
+                  <p className="mt-1 font-mono text-xs text-accent">
+                    {channel.email}
+                  </p>
+                  <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
+                    {channel.description}
+                  </p>
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
+                  <a
+                    href={channel.href}
+                    className={buttonStyles({ variant: "primary", size: "sm" })}
+                  >
+                    Send email
+                  </a>
+                  <Link
+                    href={channel.secondaryLink.href}
+                    className={buttonStyles({
+                      variant: "secondary",
+                      size: "sm",
+                    })}
+                  >
+                    {channel.secondaryLink.label}
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <AlertBanner
+          variant="info"
+          title={`Published by ${LEGAL_ENTITY_NAME}`}
+          className="mt-8"
+        >
+          Gateward is an ephemeral encrypted file exchange built for active
+          short-lived handoffs. Please do not email confidential client payloads,
+          passwords, or URL <span className="font-mono">#fragment</span> unlock
+          keys to support channels.
+        </AlertBanner>
+      </MarketingSection>
+
+      <MarketingCtaBand
+        title="Ready to send or collect files safely?"
+        description="Start free in under a minute — zero client account registration required."
+        primaryCta={{
+          href: session ? "/app" : "/signup",
+          label: session ? "Open workspace" : "Get started free",
+        }}
+        secondaryCta={{
+          href: "/about",
+          label: "About Gateward",
+        }}
+      />
+    </div>
+  );
+}

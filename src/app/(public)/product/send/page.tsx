@@ -5,7 +5,18 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { SendMockup } from "@/components/public/marketing/ProductMockups";
+import {
+  DeletionCertificateMockup,
+  SendMockup,
+} from "@/components/public/marketing/ProductMockups";
+import {
+  AlertTriangleIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileCheckIcon,
+  KeyIcon,
+  SendIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -24,31 +35,37 @@ export const metadata: Metadata = {
 
 const SEND_CAPABILITIES = [
   {
+    icon: KeyIcon,
     title: "Private links & email verification codes",
     description:
       "Generate a private URL with the unlock key kept strictly in the browser fragment, or let Gateward send an email whose link requires a 6-digit verification code.",
   },
   {
+    icon: SendIcon,
     title: "Bulk client dispatch from CSV",
     description:
       "Send a unique encrypted delivery link to dozens of recipients at once with per-recipient tracking and instant revoke-and-burn for remaining unopened links.",
   },
   {
+    icon: EyeOffIcon,
     title: "In-browser image redaction & EXIF stripping",
     description:
       "Black out account numbers, SSNs, or signatures on PNG, JPEG, and WebP scans before encryption. Camera GPS coordinates and EXIF tags are wiped automatically.",
   },
   {
+    icon: EyeIcon,
     title: "Watermarked safe previews",
     description:
       "Let clients review text, images, and PDFs inside browser memory with a faint viewer watermark instead of downloading unwatermarked copies right away.",
   },
   {
+    icon: AlertTriangleIcon,
     title: "Local PII pre-flight warnings",
     description:
       "Gateward scans drafts strictly inside your browser for tax IDs, credit cards, API keys, and private keys — offering one-click masking or stronger passcode locks.",
   },
   {
+    icon: FileCheckIcon,
     title: "Signed delivery confirmations",
     description:
       "Require 1 to 5 recipients to sign a tamper-proof confirmation receipt after opening files, tied cryptographically to the exact unlocked documents.",
@@ -61,6 +78,11 @@ export default async function ProductSendPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Product" },
+          { label: "Send files & secrets" },
+        ]}
         eyebrow="Product · Outbound Handoffs"
         title="Send sensitive files and passwords without inbox risk."
         description="Start with one-click protection presets, strip camera metadata or redact scans in your browser, and deliver via private link or email with a 6-digit verification code."
@@ -72,7 +94,11 @@ export default async function ProductSendPage() {
           href: "/how-it-works",
           label: "How Gateward works",
         }}
-        visual={<SendMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <SendMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -82,19 +108,25 @@ export default async function ProductSendPage() {
         description="Pick Quick send, High security, or Formal handoff — or customize download caps, scheduled embargoes, unviewed reminders, and multi-signer confirmations."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {SEND_CAPABILITIES.map((cap) => (
-            <div
-              key={cap.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {cap.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {cap.description}
-              </p>
-            </div>
-          ))}
+          {SEND_CAPABILITIES.map((cap) => {
+            const Icon = cap.icon;
+            return (
+              <div
+                key={cap.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {cap.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {cap.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -109,7 +141,11 @@ export default async function ProductSendPage() {
             "Resumable 5 MiB chunked streaming supports large multi-file client bundles",
             "Instant Kill Switch deletion issues a signed Verified Deletion Certificate",
           ]}
-          visual={<SendMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <DeletionCertificateMockup />
+            </div>
+          }
           cta={{ href: "/pricing", label: "Compare Free, Pro & Team limits" }}
         />
       </MarketingSection>

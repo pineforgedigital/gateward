@@ -202,3 +202,19 @@ textarea:focus-visible,
     color: #0a2540 !important;
   }
 }
+
+.gw-hero-backdrop {
+  background-image: radial-gradient(
+    58% 68% at 82% 8%,
+    rgba(79, 70, 229, 0.065),
+    transparent 72%
+  );
+}
+
+.gw-dot-grid {
+  background-image: radial-gradient(
+    rgba(10, 37, 64, 0.085) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}

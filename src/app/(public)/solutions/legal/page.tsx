@@ -7,8 +7,16 @@ import {
 } from "@/components/public/marketing/MarketingPrimitives";
 import {
   MattersMockup,
-  RoomsMockup,
+  RoomControlsMockup,
 } from "@/components/public/marketing/ProductMockups";
+import {
+  AlertTriangleIcon,
+  FileCheckIcon,
+  FolderLockIcon,
+  LockIcon,
+  MessageSquareLockIcon,
+  ShieldIcon,
+} from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -27,34 +35,40 @@ export const metadata: Metadata = {
 
 const LEGAL_BENEFITS = [
   {
+    icon: LockIcon,
     title: "Client names stay private",
     description:
       "Client Folder titles, counterparty reference numbers, and private notes encrypt inside your browser so Gateward's database never stores readable client names.",
   },
   {
+    icon: FileCheckIcon,
     title: "Multi-party Sign-Off Receipts",
     description:
       "Require 2 to 5 recipients to sign a sequential confirmation receipt verifying exact document integrity before marking a closing package complete.",
   },
   {
+    icon: MessageSquareLockIcon,
     title: "Temporary closing Client Rooms",
     description:
       "Coordinate redlines, wire instructions, and final signature pages inside a temporary two-way room with optional separate passcodes.",
   },
   {
+    icon: AlertTriangleIcon,
     title: "One-click Close & burn",
     description:
       "Once a deal closes, close the Client Folder and permanently purge every linked transfer, File Request, and Client Room in one action.",
   },
   {
+    icon: FolderLockIcon,
     title: "Signed deletion & Sign-Off Receipts",
     description:
       "Export signed receipts and tamper-evident event logs proving when items were delivered, acknowledged, and permanently erased.",
   },
   {
+    icon: ShieldIcon,
     title: "Firm-wide policy guardrails",
     description:
-      "Mandate passcodes, watermarked previews, 6-digit email verification, and tight expiration caps across every transfer attached to an organization Client Folder.",
+      "Mandate member MFA, passcodes, watermarked previews, 6-digit email verification, and tight expiration caps across every transfer attached to an organization Client Folder.",
   },
 ] as const;
 
@@ -64,6 +78,11 @@ export default async function LegalSolutionsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Solutions", href: "/solutions" },
+          { label: "Law Firms & Legal" },
+        ]}
         eyebrow="Solutions · Law Firms & Legal Ops"
         title="Confidential closing rooms and Client Folder handoffs with provable cleanup."
         description="Exchange diligence packages, settlement instructions, and signed documents with multi-party Sign-Off Receipts — then Close & burn the entire engagement when done."
@@ -75,7 +94,11 @@ export default async function LegalSolutionsPage() {
           href: "/compare/email",
           label: "Why replace email attachments",
         }}
-        visual={<MattersMockup />}
+        visual={
+          <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+            <MattersMockup />
+          </div>
+        }
       />
 
       <MarketingSection
@@ -85,19 +108,25 @@ export default async function LegalSolutionsPage() {
         description="Gateward keeps sensitive files off permanent email servers while giving general counsel and managing partners verifiable audit records."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {LEGAL_BENEFITS.map((item) => (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <h3 className="font-display text-base font-semibold text-fg">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {item.description}
-              </p>
-            </div>
-          ))}
+          {LEGAL_BENEFITS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card transition-all hover:border-border-strong hover:gw-shadow-elevated"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {item.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </MarketingSection>
 
@@ -109,10 +138,14 @@ export default async function LegalSolutionsPage() {
           bullets={[
             "Delete after viewing automatically paused when 2–5 sequential signers are required",
             "In-browser image redaction & EXIF removal before uploading scanned exhibits",
-            "Export offline Auditor Compliance Packs verifiable in browser or CLI",
+            "Rotate access PINs or pause guest uploads anytime without closing early",
             "Up to 7d (Free) or 30d (Pro/Team) retention prevents forgotten closing liability",
           ]}
-          visual={<RoomsMockup />}
+          visual={
+            <div className="gw-dot-grid rounded-3xl border border-border/70 bg-canvas/70 p-4 sm:p-5">
+              <RoomControlsMockup />
+            </div>
+          }
           cta={{
             href: "/product/matters",
             label: "Explore Client Folders & Compliance Packs",

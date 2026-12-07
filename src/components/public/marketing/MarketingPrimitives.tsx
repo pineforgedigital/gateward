@@ -1,6 +1,59 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRightIcon, buttonStyles, CheckIcon } from "@/components/ui";
+import {
+  ArrowRightIcon,
+  buttonStyles,
+  CheckIcon,
+  ChevronRightIcon,
+} from "@/components/ui";
+
+export interface BreadcrumbItem {
+  readonly label: string;
+  readonly href?: string;
+}
+
+export function MarketingBreadcrumbs({
+  items,
+  className = "",
+}: {
+  readonly items: readonly BreadcrumbItem[];
+  readonly className?: string;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <nav
+      aria-label="Breadcrumb"
+      className={`flex flex-wrap items-center gap-1.5 text-xs text-muted ${className}`}
+    >
+      {items.map((item, idx) => {
+        const isLast = idx === items.length - 1;
+        return (
+          <span key={`${item.label}-${idx}`} className="inline-flex items-center gap-1.5">
+            {idx > 0 && (
+              <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-border-strong" />
+            )}
+            {item.href && !isLast ? (
+              <Link
+                href={item.href}
+                className="transition-colors hover:text-fg"
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <span
+                aria-current={isLast ? "page" : undefined}
+                className={isLast ? "font-medium text-fg-secondary" : undefined}
+              >
+                {item.label}
+              </span>
+            )}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
 
 export interface HeroCta {
   readonly href: string;
@@ -13,6 +66,7 @@ export interface TrustBarItem {
 }
 
 interface MarketingHeroProps {
+  readonly breadcrumbs?: readonly BreadcrumbItem[];
   readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
@@ -23,6 +77,7 @@ interface MarketingHeroProps {
 }
 
 export function MarketingHero({
+  breadcrumbs,
   eyebrow,
   title,
   description,
@@ -32,7 +87,7 @@ export function MarketingHero({
   trustBar,
 }: MarketingHeroProps) {
   return (
-    <section className="border-b border-border/80 bg-surface">
+    <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
       <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
         <div
           className={
@@ -42,6 +97,9 @@ export function MarketingHero({
           }
         >
           <div className={visual ? "lg:col-span-6" : undefined}>
+            {breadcrumbs && breadcrumbs.length > 0 && (
+              <MarketingBreadcrumbs items={breadcrumbs} className="mb-4" />
+            )}
             <p className="text-sm font-medium text-accent">{eyebrow}</p>
             <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
               {title}
@@ -73,16 +131,16 @@ export function MarketingHero({
         </div>
 
         {trustBar && trustBar.length > 0 && (
-          <dl className="mt-14 grid gap-6 border-t border-border pt-8 sm:grid-cols-2 lg:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-border">
+          <dl className="mt-14 grid gap-6 border-t border-border pt-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
             {trustBar.map((item, idx) => (
               <div
                 key={item.label}
                 className={
                   idx === 0
-                    ? "sm:pr-6"
+                    ? "lg:pr-6"
                     : idx === trustBar.length - 1
-                      ? "sm:pl-6"
-                      : "sm:px-6"
+                      ? "lg:pl-6"
+                      : "lg:px-6"
                 }
               >
                 <dt className="text-xs font-medium text-muted">{item.label}</dt>

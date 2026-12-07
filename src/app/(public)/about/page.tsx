@@ -51,6 +51,7 @@ export default async function AboutPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "About" }]}
         eyebrow="About Gateward"
         title="Security people only use if it feels effortless."
         description="When file portals force clients to create passwords, clients reply to plain email instead. Gateward eliminates client onboarding friction while keeping every file locked strictly inside the browser."
@@ -96,10 +97,15 @@ export default async function AboutPage() {
       >
         <AlertBanner variant="info" title="Clear compliance scope">
           Gateward is an ephemeral encrypted transfer platform built for active
-          short-lived handoffs (7 days maximum). It is intentionally not a
+          short-lived handoffs (up to 7 days on Free, or 30 days on Pro &amp;
+          Team). It is intentionally not a
           long-term password manager and is{" "}
           <strong>not HIPAA-compliant</strong>; Protected Health Information
-          (PHI) is prohibited. Reach the team at{" "}
+          (PHI) is prohibited. Visit our{" "}
+          <Link href="/contact" className="text-accent underline">
+            Contact page
+          </Link>{" "}
+          or reach the team at{" "}
           <a
             href="mailto:contact@gateward.dev"
             className="text-accent underline"
