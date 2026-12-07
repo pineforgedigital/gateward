@@ -20,6 +20,7 @@ export default async function BillingPage() {
   return (
     <BillingConsole
       initialPlanTier={status.planTier}
+      initialExtraTeamSeats={status.extraTeamSeats}
       initialPlanUpdatedAt={status.planUpdatedAt}
       initialUsage={usage}
       devSimulatorEnabled={status.devSimulatorEnabled}

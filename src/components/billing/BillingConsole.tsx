@@ -14,9 +14,11 @@ import {
   CardTitle,
   ProgressBar,
   SectionHeader,
+  Select,
 } from "@/components/ui";
 import type { UserUsageSummary } from "@/lib/entitlements/enforce";
 import {
+  getEffectiveOrgSeatAllowance,
   getPlanLimits,
   PLAN_CATALOG,
   PLAN_TIERS,
@@ -27,12 +29,15 @@ import { formatBytes } from "@/lib/transfers/format";
 
 interface BillingConsoleProps {
   initialPlanTier: PlanTier;
+  initialExtraTeamSeats?: number;
   initialPlanUpdatedAt: string;
   initialUsage: UserUsageSummary;
   devSimulatorEnabled: boolean;
   billingProviderName: string;
   hasBillingCustomer?: boolean;
 }
+
+const EXTRA_SEAT_OPTIONS = [0, 1, 2, 3, 5, 10, 15, 25] as const;
 
 function formatLimitCount(limit: number | null): string {
   return limit === null ? "Unlimited" : String(limit);
@@ -72,6 +77,7 @@ function MeterCard({
 
 export function BillingConsole({
   initialPlanTier,
+  initialExtraTeamSeats = 0,
   initialPlanUpdatedAt,
   initialUsage,
   devSimulatorEnabled,
@@ -80,6 +86,15 @@ export function BillingConsole({
 }: BillingConsoleProps) {
   const router = useRouter();
   const [planTier, setPlanTier] = useState<PlanTier>(initialPlanTier);
+  const [extraTeamSeats, setExtraTeamSeats] = useState<number>(
+    initialExtraTeamSeats,
+  );
+  const [selectedExtraSeats, setSelectedExtraSeats] = useState<number>(
+    initialExtraTeamSeats,
+  );
+  const [billingInterval, setBillingInterval] = useState<"monthly" | "annual">(
+    "monthly",
+  );
   const [planUpdatedAt, setPlanUpdatedAt] = useState(initialPlanUpdatedAt);
   const [usage, setUsage] = useState<UserUsageSummary>(initialUsage);
   const [switchingTier, setSwitchingTier] = useState<PlanTier | null>(null);
@@ -88,9 +103,22 @@ export function BillingConsole({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const limits: PlanLimits = getPlanLimits(planTier);
+  const effectiveSeatAllowance = getEffectiveOrgSeatAllowance(
+    planTier,
+    extraTeamSeats,
+  );
 
-  async function handleDevSwitch(targetTier: PlanTier) {
-    if (switchingTier || targetTier === planTier) return;
+  async function handleDevSwitch(
+    targetTier: PlanTier,
+    nextExtraSeats: number = targetTier === "team" ? selectedExtraSeats : 0,
+  ) {
+    const isUnchangedTeamSeats =
+      targetTier === "team" &&
+      planTier === "team" &&
+      nextExtraSeats === extraTeamSeats;
+    if (switchingTier || (targetTier === planTier && targetTier !== "team") || isUnchangedTeamSeats) {
+      return;
+    }
     setSwitchingTier(targetTier);
     setErrorMessage(null);
     setStatusMessage(null);
@@ -99,11 +127,15 @@ export function BillingConsole({
       const res = await fetch("/api/billing/dev-switch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tier: targetTier }),
+        body: JSON.stringify({
+          tier: targetTier,
+          extra_seats: targetTier === "team" ? nextExtraSeats : 0,
+        }),
       });
       const json = (await res.json().catch(() => null)) as {
         error?: string;
         plan_tier?: PlanTier;
+        extra_team_seats?: number;
         plan_updated_at?: string;
         usage?: UserUsageSummary;
       } | null;
@@ -112,11 +144,17 @@ export function BillingConsole({
         throw new Error(json?.error ?? "Failed to switch plan tier.");
       }
 
+      const resolvedExtra =
+        json.plan_tier === "team" ? (json.extra_team_seats ?? nextExtraSeats) : 0;
       setPlanTier(json.plan_tier);
+      setExtraTeamSeats(resolvedExtra);
+      setSelectedExtraSeats(resolvedExtra);
       if (json.plan_updated_at) setPlanUpdatedAt(json.plan_updated_at);
       if (json.usage) setUsage(json.usage);
       setStatusMessage(
-        `Switched workspace plan to ${getPlanLimits(json.plan_tier).displayName}.`,
+        json.plan_tier === "team"
+          ? `Switched workspace plan to Team (${getEffectiveOrgSeatAllowance("team", resolvedExtra)} seats total).`
+          : `Switched workspace plan to ${getPlanLimits(json.plan_tier).displayName}.`,
       );
       router.refresh();
     } catch (error) {
@@ -137,7 +175,11 @@ export function BillingConsole({
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tier: targetTier }),
+        body: JSON.stringify({
+          tier: targetTier,
+          interval: billingInterval,
+          extra_seats: targetTier === "team" ? selectedExtraSeats : 0,
+        }),
       });
       const json = (await res.json().catch(() => null)) as {
         error?: string;
@@ -197,7 +239,10 @@ export function BillingConsole({
         description="Core browser encryption, Delete after viewing, passkeys, passcode locks, and 6-digit email verification are included on every plan."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="accent">Current Plan: {limits.displayName}</Badge>
+            <Badge variant="accent">
+              Current Plan: {limits.displayName}
+              {planTier === "team" ? ` · ${effectiveSeatAllowance} seats` : ""}
+            </Badge>
             <Link
               href="/pricing"
               className={buttonStyles({ variant: "secondary", size: "sm" })}
@@ -210,7 +255,7 @@ export function BillingConsole({
 
       <Card>
         <CardContent className="space-y-6">
-          <dl className="grid gap-4 sm:grid-cols-4">
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Max transfer size
@@ -233,6 +278,17 @@ export function BillingConsole({
               </dt>
               <dd className="mt-1 font-mono text-lg font-semibold text-fg">
                 {limits.customBranding ? "Enabled" : "Pro / Team"}
+              </dd>
+            </div>
+            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+              <dt className="text-xs font-medium text-muted">
+                Team seat allowance
+              </dt>
+              <dd className="mt-1 font-mono text-lg font-semibold text-fg">
+                {effectiveSeatAllowance}
+                {planTier === "team" && extraTeamSeats > 0
+                  ? ` (3 + ${extraTeamSeats})`
+                  : ""}
               </dd>
             </div>
             <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
@@ -288,6 +344,40 @@ export function BillingConsole({
               Automatically disabled in production unless explicitly opted in.
             </AlertBanner>
 
+            <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-warm-border bg-warm-canvas p-4">
+              <div>
+                <p className="text-xs font-semibold text-fg">
+                  Team extra seats add-on (+$9/mo per seat)
+                </p>
+                <p className="mt-0.5 text-xs text-fg-secondary">
+                  Team includes 3 seats by default. Choose additional seats
+                  below (total {3 + selectedExtraSeats} seats · $
+                  {PLAN_CATALOG.team.monthlyPriceUsd +
+                    selectedExtraSeats *
+                      (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ?? 9)}
+                  /mo).
+                </p>
+              </div>
+              <div className="w-full sm:w-48">
+                <Select
+                  id="dev-extra-team-seats"
+                  label="Extra Team seats"
+                  value={String(selectedExtraSeats)}
+                  onChange={(e) =>
+                    setSelectedExtraSeats(Number.parseInt(e.target.value, 10) || 0)
+                  }
+                >
+                  {EXTRA_SEAT_OPTIONS.map((count) => (
+                    <option key={count} value={String(count)}>
+                      {count === 0
+                        ? "0 extra (3 seats)"
+                        : `+${count} (${3 + count} seats)`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
             {errorMessage && (
               <AlertBanner
                 variant="danger"
@@ -308,13 +398,26 @@ export function BillingConsole({
             <div className="grid gap-4 md:grid-cols-3">
               {PLAN_TIERS.map((tier) => {
                 const info = PLAN_CATALOG[tier];
-                const isCurrent = planTier === tier;
+                const isTeamSeatsUpdate =
+                  tier === "team" &&
+                  planTier === "team" &&
+                  selectedExtraSeats !== extraTeamSeats;
+                const isCurrent = planTier === tier && !isTeamSeatsUpdate;
                 const isPending = switchingTier === tier;
+                const totalSeatsForCard =
+                  tier === "team"
+                    ? info.teamSeatAllowance + selectedExtraSeats
+                    : info.teamSeatAllowance;
+                const priceForCard =
+                  tier === "team"
+                    ? info.monthlyPriceUsd +
+                      selectedExtraSeats * (info.extraSeatMonthlyPriceUsd ?? 9)
+                    : info.monthlyPriceUsd;
                 return (
                   <div
                     key={tier}
                     className={`flex flex-col justify-between rounded-lg border p-4 ${
-                      isCurrent
+                      planTier === tier
                         ? "border-accent bg-accent/10"
                         : "border-warm-border bg-warm-canvas"
                     }`}
@@ -325,7 +428,7 @@ export function BillingConsole({
                           {info.displayName}
                         </span>
                         <span className="font-mono text-xs text-accent">
-                          ${info.monthlyPriceUsd}/mo
+                          ${priceForCard}/mo
                         </span>
                       </div>
                       <ul className="mt-3 space-y-1 text-xs text-muted">
@@ -342,7 +445,7 @@ export function BillingConsole({
                         </li>
                         <li>
                           Bundle cap: {info.maxFilesPerBundle} files · Seats:{" "}
-                          {info.teamSeatAllowance}
+                          {totalSeatsForCard}
                           {info.extraSeatMonthlyPriceUsd
                             ? ` (+$${info.extraSeatMonthlyPriceUsd}/extra)`
                             : ""}
@@ -361,14 +464,21 @@ export function BillingConsole({
                       fullWidth
                       disabled={isCurrent || switchingTier !== null}
                       loading={isPending}
-                      onClick={() => void handleDevSwitch(tier)}
+                      onClick={() =>
+                        void handleDevSwitch(
+                          tier,
+                          tier === "team" ? selectedExtraSeats : 0,
+                        )
+                      }
                       className="mt-4"
                     >
                       {isCurrent
                         ? "Active Tier"
                         : isPending
                           ? "Switching..."
-                          : `Switch to ${info.displayName}`}
+                          : isTeamSeatsUpdate
+                            ? `Update Team (${totalSeatsForCard} seats)`
+                            : `Switch to ${info.displayName}`}
                     </Button>
                   </div>
                 );
@@ -413,6 +523,55 @@ export function BillingConsole({
               </AlertBanner>
             )}
 
+            <div className="grid gap-4 rounded-lg border border-warm-border bg-warm-canvas p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-fg">Billing interval</p>
+                <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setBillingInterval("monthly")}
+                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
+                      billingInterval === "monthly"
+                        ? "bg-accent text-white"
+                        : "text-fg-secondary hover:text-fg"
+                    }`}
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingInterval("annual")}
+                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
+                      billingInterval === "annual"
+                        ? "bg-accent text-white"
+                        : "text-fg-secondary hover:text-fg"
+                    }`}
+                  >
+                    Annual (save on Pro)
+                  </button>
+                </div>
+              </div>
+
+              <div className="w-full sm:justify-self-end sm:w-60">
+                <Select
+                  id="stripe-extra-team-seats"
+                  label="Extra Team seats (+$9/mo each)"
+                  value={String(selectedExtraSeats)}
+                  onChange={(e) =>
+                    setSelectedExtraSeats(Number.parseInt(e.target.value, 10) || 0)
+                  }
+                >
+                  {EXTRA_SEAT_OPTIONS.map((count) => (
+                    <option key={count} value={String(count)}>
+                      {count === 0
+                        ? "0 extra seats (3 included)"
+                        : `+${count} extra (${3 + count} seats)`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-3">
               {planTier === "free" && (
                 <Button
@@ -425,7 +584,9 @@ export function BillingConsole({
                 >
                   {stripeBusy === "checkout-pro"
                     ? "Redirecting..."
-                    : "Upgrade to Pro ($12/mo)"}
+                    : billingInterval === "annual"
+                      ? "Upgrade to Pro ($10/mo billed annually)"
+                      : "Upgrade to Pro ($12/mo)"}
                 </Button>
               )}
               {planTier !== "team" && (
@@ -439,8 +600,15 @@ export function BillingConsole({
                 >
                   {stripeBusy === "checkout-team"
                     ? "Redirecting..."
-                    : "Upgrade to Team ($29/mo)"}
+                    : `Upgrade to Team ($${PLAN_CATALOG.team.monthlyPriceUsd + selectedExtraSeats * (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ?? 9)}/mo · ${3 + selectedExtraSeats} seats)`}
                 </Button>
+              )}
+              {planTier === "team" && hasBillingCustomer && (
+                <p className="text-xs text-fg-secondary">
+                  Need more than {effectiveSeatAllowance} seats? Click Manage
+                  Billing Portal above to adjust your active Team seat
+                  quantity anytime.
+                </p>
               )}
             </div>
           </CardContent>

@@ -19,6 +19,8 @@ import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_ENTITY_NAME,
   LEGAL_REPORT_ABUSE_MAILTO,
+  LEGAL_SECURITY_EMAIL,
+  LEGAL_SUPPORT_EMAIL,
 } from "@/lib/legal/config";
 
 export const dynamic = "force-dynamic";
@@ -43,15 +45,15 @@ const CONTACT_CHANNELS = [
     email: LEGAL_CONTACT_EMAIL,
     href: `mailto:${LEGAL_CONTACT_EMAIL}?subject=Gateward%20Team%20Inquiry`,
     description:
-      "Questions about Team plans, extra seats, Custom Storage (S3/R2), custom portal hostnames, or B2B Data Processing Addendums.",
+      "Questions about Team plans, Custom Storage (S3/R2), custom portal hostnames, or B2B Data Processing Addendums. Extra Team seats can also be added directly in Billing.",
     secondaryLink: { href: "/pricing", label: "View pricing & DPA" },
   },
   {
     icon: HelpCircleIcon,
     iconToneClass: "bg-slate-soft text-slate-accent",
     title: "Account & technical support",
-    email: "support@gateward.dev",
-    href: "mailto:support@gateward.dev?subject=Gateward%20Support%20Request",
+    email: LEGAL_SUPPORT_EMAIL,
+    href: `mailto:${LEGAL_SUPPORT_EMAIL}?subject=Gateward%20Support%20Request`,
     description:
       "Help with workspace recovery options, Passkey or TOTP MFA lockouts, billing settings, or File Request / Client Room questions.",
     secondaryLink: { href: "/help", label: "Browse Help Center" },
@@ -60,8 +62,8 @@ const CONTACT_CHANNELS = [
     icon: ShieldIcon,
     iconToneClass: "bg-sage-soft text-sage-fg",
     title: "Security & vulnerability disclosures",
-    email: "security@gateward.dev",
-    href: "mailto:security@gateward.dev?subject=Gateward%20Security%20Report",
+    email: LEGAL_SECURITY_EMAIL,
+    href: `mailto:${LEGAL_SECURITY_EMAIL}?subject=Gateward%20Security%20Report`,
     description:
       "Report a security vulnerability or inspect our published contact metadata. Remember never to include plaintext user secrets or passwords.",
     secondaryLink: {
@@ -73,7 +75,7 @@ const CONTACT_CHANNELS = [
     icon: AlertTriangleIcon,
     iconToneClass: "bg-bronze-soft text-bronze-fg",
     title: "Abuse & urgent takedowns",
-    email: LEGAL_CONTACT_EMAIL,
+    email: LEGAL_SECURITY_EMAIL,
     href: LEGAL_REPORT_ABUSE_MAILTO,
     description:
       "Flag phishing, malware, DMCA notices, or prohibited material immediately via our public abuse reporting portal.",

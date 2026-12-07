@@ -23,15 +23,27 @@ export interface OrgMemberItem {
   joinedAt: string | null;
 }
 
+export interface OrgPendingEmailInviteItem {
+  id: string;
+  email: string;
+  role: "admin" | "member";
+  status: "pending";
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface OrganizationSummary {
   id: string;
   name: string;
   slug: string;
   ownerId: string;
   ownerPlanTier: PlanTier;
+  extraSeats?: number;
   seatAllowance: number;
   usedSeats: number;
   activeMemberCount: number;
+  activeTeamDropboxCount?: number;
+  quorumDropboxMaxThreshold?: number | null;
   myRole: OrgRole;
   requireMemberMfa?: boolean;
   brandLogoUrl: string | null;
@@ -42,6 +54,7 @@ export interface OrganizationSummary {
   portalDescription: string | null;
   createdAt: string;
   members: OrgMemberItem[];
+  pendingEmailInvites?: OrgPendingEmailInviteItem[];
 }
 
 export interface PendingOrgInviteItem {

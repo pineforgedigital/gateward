@@ -110,6 +110,7 @@ export const signupOtpVerifySchema = z.object({
 export const signupSchema = z.object({
   email: emailSchema,
   signup_verification_token: signupVerificationTokenSchema,
+  org_invite_token: signupVerificationTokenSchema.optional(),
   auth_verifier: authVerifierSchema,
   kdf_salt: kdfSaltSchema,
   public_key: x25519PublicKeySchema,

@@ -170,6 +170,12 @@ export function TeamConsole({
                     onUpdateMember={(member, payload) =>
                       void team.handleUpdateMember(org, member, payload)
                     }
+                    onRequestRevokeMember={(member) =>
+                      team.setConfirmRevokeModal({ org, member })
+                    }
+                    onRevokeEmailInvite={(invite) =>
+                      void team.handleRevokeEmailInvite(org, invite)
+                    }
                     onLogoUpload={(e) => void team.handleLogoUpload(org, e)}
                     onSaveBranding={(e) =>
                       void team.handleSaveOrgBranding(org, e)
@@ -326,6 +332,84 @@ export function TeamConsole({
             . Your encrypted Team File Requests and key access remain active, and
             you will be able to delete your own account afterward if desired.
           </p>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={team.confirmRevokeModal !== null}
+        onClose={() => {
+          if (!team.busyActionId) team.setConfirmRevokeModal(null);
+        }}
+        eyebrow="Member Offboarding"
+        title={
+          team.confirmRevokeModal
+            ? `Revoke access for ${team.confirmRevokeModal.member.email}`
+            : "Revoke member access"
+        }
+        description="This immediately removes the teammate from this organization and excludes their key from all future uploads."
+        preventClose={team.busyActionId !== null}
+        footer={
+          team.confirmRevokeModal ? (
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={team.busyActionId !== null}
+                onClick={() => team.setConfirmRevokeModal(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                loading={
+                  team.busyActionId === team.confirmRevokeModal.member.id
+                }
+                onClick={() => {
+                  if (!team.confirmRevokeModal) return;
+                  void team.handleUpdateMember(
+                    team.confirmRevokeModal.org,
+                    team.confirmRevokeModal.member,
+                    { status: "revoked" },
+                  );
+                }}
+              >
+                Confirm revocation
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {team.confirmRevokeModal && (
+          <div className="space-y-3">
+            <p className="text-sm leading-relaxed text-fg-secondary">
+              <strong className="text-fg">
+                {team.confirmRevokeModal.member.email}
+              </strong>{" "}
+              ({team.confirmRevokeModal.member.role}) will lose team access right
+              away. Any new submissions on your{" "}
+              {team.confirmRevokeModal.org.activeTeamDropboxCount ?? 0} active
+              Team File Requests will no longer be wrapped to their X25519 key.
+            </p>
+            {team.confirmRevokeModal.org.quorumDropboxMaxThreshold != null &&
+              team.confirmRevokeModal.member.status === "active" &&
+              team.confirmRevokeModal.org.activeMemberCount - 1 <
+                team.confirmRevokeModal.org.quorumDropboxMaxThreshold && (
+                <AlertBanner variant="warning" title="Quorum File Request impact">
+                  Revoking this member reduces active members to{" "}
+                  {Math.max(
+                    0,
+                    team.confirmRevokeModal.org.activeMemberCount - 1,
+                  )}
+                  , which is below your quorum File Request requirement of{" "}
+                  {team.confirmRevokeModal.org.quorumDropboxMaxThreshold}.
+                  Quorum File Requests will pause external uploads until another
+                  active member joins.
+                </AlertBanner>
+              )}
+          </div>
         )}
       </Modal>
     </div>

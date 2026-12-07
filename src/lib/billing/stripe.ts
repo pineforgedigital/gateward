@@ -1,6 +1,7 @@
 import type { BillingProvider, BillingSubscriptionStatus } from "@/lib/billing/provider";
 import { query } from "@/lib/db";
 import {
+  MAX_EXTRA_TEAM_SEATS,
   resolveEffectivePlanTier,
   type PlanTier,
 } from "@/lib/entitlements/plans";
@@ -16,6 +17,7 @@ interface UserStripeRow {
   plan_tier: string;
   plan_override_tier: string | null;
   plan_override_expires_at: Date | null;
+  extra_team_seats: number;
   plan_updated_at: Date;
   billing_customer_id: string | null;
   billing_subscription_id: string | null;
@@ -76,6 +78,30 @@ export function getStripePriceIdForTier(
   return null;
 }
 
+export function getStripeExtraSeatPriceId(
+  env: Record<string, string | undefined> = process.env,
+  interval: "monthly" | "annual" = "monthly",
+): string | null {
+  return interval === "annual"
+    ? env.STRIPE_PRICE_TEAM_EXTRA_SEAT_ANNUAL?.trim() ||
+        env.STRIPE_PRICE_TEAM_EXTRA_SEAT?.trim() ||
+        null
+    : env.STRIPE_PRICE_TEAM_EXTRA_SEAT?.trim() || null;
+}
+
+export function isStripeExtraSeatPriceId(
+  priceId: string | null | undefined,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!priceId) return false;
+  const trimmed = priceId.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed === env.STRIPE_PRICE_TEAM_EXTRA_SEAT?.trim() ||
+    trimmed === env.STRIPE_PRICE_TEAM_EXTRA_SEAT_ANNUAL?.trim()
+  );
+}
+
 export function mapStripePriceIdToPlanTier(
   priceId: string | null | undefined,
   env: Record<string, string | undefined> = process.env,
@@ -106,17 +132,31 @@ export function buildStripeCheckoutFormParams(params: {
   origin: string;
   billingCustomerId: string | null;
   customerEmail: string;
+  extraSeats?: number;
+  extraSeatPriceId?: string | null;
 }): URLSearchParams {
   const form = new URLSearchParams();
   form.set("mode", "subscription");
   form.set("line_items[0][price]", params.priceId);
   form.set("line_items[0][quantity]", "1");
+  const normalizedExtraSeats =
+    params.targetTier === "team" &&
+    typeof params.extraSeats === "number" &&
+    Number.isFinite(params.extraSeats)
+      ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, Math.floor(params.extraSeats)))
+      : 0;
+  if (normalizedExtraSeats > 0 && params.extraSeatPriceId) {
+    form.set("line_items[1][price]", params.extraSeatPriceId);
+    form.set("line_items[1][quantity]", String(normalizedExtraSeats));
+  }
   form.set("client_reference_id", params.userId);
   form.set("metadata[gateward_user_id]", params.userId);
   form.set("metadata[target_tier]", params.targetTier);
+  form.set("metadata[extra_seats]", String(normalizedExtraSeats));
   form.set("metadata[terms_version]", LEGAL_TERMS_VERSION);
   form.set("subscription_data[metadata][gateward_user_id]", params.userId);
   form.set("subscription_data[metadata][target_tier]", params.targetTier);
+  form.set("subscription_data[metadata][extra_seats]", String(normalizedExtraSeats));
   form.set("custom_text[submit][message]", STRIPE_CHECKOUT_LEGAL_NOTICE);
   form.set("success_url", `${params.origin}/app/billing?checkout=success`);
   form.set("cancel_url", `${params.origin}/app/billing?checkout=cancel`);
@@ -172,7 +212,7 @@ export class StripeBillingProvider implements BillingProvider {
     userId: string,
   ): Promise<BillingSubscriptionStatus> {
     const res = await query<UserStripeRow>(
-      `SELECT email, plan_tier, plan_override_tier, plan_override_expires_at, plan_updated_at, billing_customer_id, billing_subscription_id
+      `SELECT email, plan_tier, plan_override_tier, plan_override_expires_at, extra_team_seats, plan_updated_at, billing_customer_id, billing_subscription_id
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -183,12 +223,18 @@ export class StripeBillingProvider implements BillingProvider {
       throw new Error("Account not found for Stripe billing status lookup.");
     }
 
+    const planTier = resolveEffectivePlanTier(
+      row.plan_tier,
+      row.plan_override_tier,
+      row.plan_override_expires_at,
+    );
+
     return {
-      planTier: resolveEffectivePlanTier(
-        row.plan_tier,
-        row.plan_override_tier,
-        row.plan_override_expires_at,
-      ),
+      planTier,
+      extraTeamSeats:
+        planTier === "team"
+          ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, row.extra_team_seats ?? 0))
+          : 0,
       planUpdatedAt: row.plan_updated_at.toISOString(),
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,
@@ -201,11 +247,26 @@ export class StripeBillingProvider implements BillingProvider {
     userId: string,
     targetTier: PlanTier,
     interval: "monthly" | "annual" = "monthly",
+    extraSeats: number = 0,
   ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }> {
     const priceId = getStripePriceIdForTier(targetTier, process.env, interval);
     if (!priceId) {
       throw new Error(
         `Stripe price ID is not configured for tier '${targetTier}' (${interval}).`,
+      );
+    }
+
+    const normalizedExtraSeats =
+      targetTier === "team" && Number.isFinite(extraSeats)
+        ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, Math.floor(extraSeats)))
+        : 0;
+    const extraSeatPriceId =
+      normalizedExtraSeats > 0
+        ? getStripeExtraSeatPriceId(process.env, interval)
+        : null;
+    if (normalizedExtraSeats > 0 && !extraSeatPriceId) {
+      throw new Error(
+        "Stripe extra Team seat price ID (STRIPE_PRICE_TEAM_EXTRA_SEAT) is not configured.",
       );
     }
 
@@ -232,6 +293,8 @@ export class StripeBillingProvider implements BillingProvider {
       origin,
       billingCustomerId: user.billing_customer_id,
       customerEmail: user.email,
+      extraSeats: normalizedExtraSeats,
+      extraSeatPriceId,
     });
 
     const session = await this.postStripeForm<{ url?: string }>(

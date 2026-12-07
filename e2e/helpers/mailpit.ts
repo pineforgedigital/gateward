@@ -91,3 +91,17 @@ export function extractSixDigitOtp(message: MailpitMessageDetail): string {
   }
   return match[1];
 }
+
+export function extractOrgInviteUrl(message: MailpitMessageDetail): string {
+  const haystack = `${message.Text ?? ""}\n${message.HTML ?? ""}`;
+  const match =
+    /https?:\/\/[^\s"'<>]+\/signup\?orgInvite=[A-Za-z0-9_-]+(?:&(?:amp;)?email=[^\s"'<>]+)?/.exec(
+      haystack,
+    );
+  if (!match?.[0]) {
+    throw new Error(
+      "Could not find /signup?orgInvite=<token> link in Mailpit email body.",
+    );
+  }
+  return match[0].replace(/&amp;/g, "&");
+}

@@ -12,8 +12,10 @@ export const LEGAL_ENTITY_JURISDICTION =
 export const LEGAL_PLATFORM_NAME = "Gateward";
 export const LEGAL_PLATFORM_URL = "https://gateward.dev";
 export const LEGAL_CONTACT_EMAIL = "contact@gateward.dev";
+export const LEGAL_SUPPORT_EMAIL = "support@gateward.dev";
+export const LEGAL_SECURITY_EMAIL = "security@gateward.dev";
 export const LEGAL_REPORT_ABUSE_MAILTO =
-  "mailto:contact@gateward.dev?subject=Gateward%20Abuse%20Report";
+  "mailto:security@gateward.dev?subject=Gateward%20Abuse%20Report";
 export const LEGAL_LAST_UPDATED_DISPLAY = "December 2, 2026";
 export const LEGAL_TERMS_VERSION = "2026-12-02";
 

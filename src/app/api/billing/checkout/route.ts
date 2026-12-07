@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 const checkoutSchema = z.object({
   tier: z.enum(["pro", "team"]),
   interval: z.enum(["monthly", "annual"]).default("monthly"),
+  extra_seats: z.number().int().min(0).max(250).default(0),
 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -61,6 +62,7 @@ export async function POST(request: Request): Promise<Response> {
       session.user.id,
       parsed.data.tier,
       parsed.data.interval,
+      parsed.data.extra_seats,
     );
     return jsonNoStore({
       mode: result.mode,

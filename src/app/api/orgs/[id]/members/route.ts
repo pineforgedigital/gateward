@@ -2,6 +2,7 @@ import {
   assertApiKeyOrgAccess,
   resolveAuthContext,
 } from "@/lib/auth/context";
+import { generateOpaqueToken, hashOpaqueToken } from "@/lib/auth/tokens";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
@@ -32,6 +33,7 @@ interface OrgLockRow {
   owner_plan_tier: string;
   owner_plan_override_tier: string | null;
   owner_plan_override_expires_at: Date | null;
+  owner_extra_team_seats?: number;
 }
 
 class InviteRouteError extends Error {
@@ -114,7 +116,8 @@ export async function POST(
            o.brand_accent_hex,
            owner_u.plan_tier AS owner_plan_tier,
            owner_u.plan_override_tier AS owner_plan_override_tier,
-           owner_u.plan_override_expires_at AS owner_plan_override_expires_at
+           owner_u.plan_override_expires_at AS owner_plan_override_expires_at,
+           owner_u.extra_team_seats AS owner_extra_team_seats
          FROM organizations o
          JOIN users owner_u ON owner_u.id = o.owner_id
          WHERE o.id = $1
@@ -143,10 +146,20 @@ export async function POST(
       }
 
       const seatsRes = await client.query<{ count: number }>(
-        `SELECT COUNT(*)::int AS count
-         FROM organization_members
-         WHERE organization_id = $1
-           AND status IN ('active', 'pending')`,
+        `SELECT (
+           (
+             SELECT COUNT(*)::int
+             FROM organization_members
+             WHERE organization_id = $1
+               AND status IN ('active', 'pending')
+           ) + (
+             SELECT COUNT(*)::int
+             FROM organization_email_invites
+             WHERE organization_id = $1
+               AND status = 'pending'
+               AND expires_at > NOW()
+           )
+         )::int AS count`,
         [orgId],
       );
       const seatCount = seatsRes.rows[0]?.count ?? 0;
@@ -157,6 +170,7 @@ export async function POST(
           org.owner_plan_override_expires_at,
         ),
         seatCount,
+        org.owner_extra_team_seats ?? 0,
       );
       if (violation) {
         throw new EntitlementError(planUpgradeRequiredResponse(violation));
@@ -171,10 +185,84 @@ export async function POST(
       );
       const targetUser = targetUserRes.rows[0];
       if (!targetUser) {
-        throw new InviteRouteError(
-          404,
-          "No registered Gateward account matches that email address.",
+        const existingPendingEmailRes = await client.query<{ id: string }>(
+          `SELECT id
+           FROM organization_email_invites
+           WHERE organization_id = $1
+             AND email = $2
+             AND status = 'pending'
+             AND expires_at > NOW()
+           LIMIT 1`,
+          [orgId, targetEmail],
         );
+        if (existingPendingEmailRes.rows[0]) {
+          throw new InviteRouteError(
+            409,
+            "An active email invitation is already pending for this address.",
+          );
+        }
+
+        await client.query(
+          `UPDATE organization_email_invites
+           SET status = 'expired'
+           WHERE organization_id = $1
+             AND email = $2
+             AND status = 'pending'
+             AND expires_at <= NOW()`,
+          [orgId, targetEmail],
+        );
+
+        const rawToken = generateOpaqueToken();
+        const tokenHash = hashOpaqueToken(rawToken);
+        const insertedEmailInvite = await client.query<{
+          id: string;
+          email: string;
+          role: "admin" | "member";
+          expires_at: Date;
+          created_at: Date;
+        }>(
+          `INSERT INTO organization_email_invites (
+             organization_id,
+             email,
+             role,
+             token_hash,
+             invited_by,
+             status,
+             expires_at
+           )
+           VALUES ($1, $2, $3, $4, $5, 'pending', NOW() + INTERVAL '14 days')
+           RETURNING id, email, role, expires_at, created_at`,
+          [orgId, targetEmail, invitedRole, tokenHash, session.user.id],
+        );
+        const savedEmailInvite = insertedEmailInvite.rows[0]!;
+
+        await insertGovernanceAuditEvent(client, {
+          scopeType: "org",
+          scopeId: orgId,
+          actorUserId: session.user.id,
+          eventType: "member.invited",
+          targetId: savedEmailInvite.id,
+          metadata: {
+            role: invitedRole,
+            pending_signup: true,
+          },
+          ipHash: hashClientIp(request),
+        });
+
+        return {
+          kind: "email_signup" as const,
+          orgName: org.name,
+          brandAccentHex: org.brand_accent_hex,
+          rawToken,
+          emailInvite: {
+            id: savedEmailInvite.id,
+            email: savedEmailInvite.email,
+            role: savedEmailInvite.role,
+            status: "pending" as const,
+            expiresAt: savedEmailInvite.expires_at.toISOString(),
+            createdAt: savedEmailInvite.created_at.toISOString(),
+          },
+        };
       }
 
       const existingRes = await client.query<{
@@ -245,6 +333,7 @@ export async function POST(
       });
 
       return {
+        kind: "existing_user" as const,
         orgName: org.name,
         brandAccentHex: org.brand_accent_hex,
         member: {
@@ -259,6 +348,30 @@ export async function POST(
       };
     });
 
+    if (result.kind === "email_signup") {
+      const origin = resolveAppOrigin(request);
+      const signupInviteUrl = `${origin}/signup?orgInvite=${encodeURIComponent(result.rawToken)}&email=${encodeURIComponent(result.emailInvite.email)}`;
+      await sendEmailWithRetryFallback(
+        renderOrgInviteEmail({
+          to: result.emailInvite.email,
+          organizationName: result.orgName,
+          inviterEmail: session.user.email,
+          role: result.emailInvite.role,
+          teamUrl: signupInviteUrl,
+          brandAccentHex: result.brandAccentHex,
+          isNewUserInvite: true,
+        }),
+      ).catch(() => undefined);
+
+      return jsonNoStore(
+        {
+          invite_kind: "email_signup",
+          email_invite: result.emailInvite,
+        },
+        201,
+      );
+    }
+
     const teamUrl = `${resolveAppOrigin(request)}/app/team`;
     await sendEmailWithRetryFallback(
       renderOrgInviteEmail({
@@ -271,7 +384,13 @@ export async function POST(
       }),
     ).catch(() => undefined);
 
-    return jsonNoStore({ member: result.member }, 201);
+    return jsonNoStore(
+      {
+        invite_kind: "existing_user",
+        member: result.member,
+      },
+      201,
+    );
   } catch (error) {
     if (error instanceof EntitlementError) {
       return error.response;

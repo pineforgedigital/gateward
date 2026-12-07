@@ -140,6 +140,12 @@ export async function cleanupTestUsersByEmail(
         normalized,
       ])
       .catch(() => undefined);
+    await pool
+      .query(
+        `DELETE FROM organization_email_invites WHERE email = ANY($1::text[])`,
+        [normalized],
+      )
+      .catch(() => undefined);
     await pool.query(`DELETE FROM rate_limits`).catch(() => undefined);
     await pool.query(`DELETE FROM pow_consumed_nonces`).catch(() => undefined);
   } finally {

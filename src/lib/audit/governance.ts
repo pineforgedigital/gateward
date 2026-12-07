@@ -11,6 +11,8 @@ export const GOVERNANCE_AUDIT_VERSION = "gateward-gov-audit-v1";
 export const GOVERNANCE_EVENT_TYPES = [
   "member.invited",
   "member.accepted",
+  "member.joined",
+  "member.invite_revoked",
   "member.revoked",
   "member.role_changed",
   "policy.updated",

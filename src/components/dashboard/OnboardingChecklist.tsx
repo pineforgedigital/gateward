@@ -18,6 +18,7 @@ import {
 export interface OnboardingChecklistStatus {
   readonly emergencyKitSaved: boolean;
   readonly passkeyEnrolled: boolean;
+  readonly totpEnabled?: boolean;
   readonly firstTransferSent: boolean;
   readonly dismissed: boolean;
 }
@@ -30,9 +31,11 @@ export function OnboardingChecklist({
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
 
+  const mfaEnrolled = status.passkeyEnrolled || Boolean(status.totpEnabled);
+
   const allComplete =
     status.emergencyKitSaved &&
-    status.passkeyEnrolled &&
+    mfaEnrolled &&
     status.firstTransferSent;
 
   if (status.dismissed || allComplete) {
@@ -41,13 +44,13 @@ export function OnboardingChecklist({
 
   const completedCount = [
     status.emergencyKitSaved,
-    status.passkeyEnrolled,
+    mfaEnrolled,
     status.firstTransferSent,
   ].filter(Boolean).length;
 
   const nextStepKey = !status.emergencyKitSaved
     ? "kit"
-    : !status.passkeyEnrolled
+    : !mfaEnrolled
       ? "passkey"
       : "transfer";
 
@@ -157,10 +160,10 @@ export function OnboardingChecklist({
                 <div className="flex items-center gap-2 text-sm font-semibold text-fg">
                   <CheckCircleIcon
                     className={`h-4 w-4 shrink-0 ${
-                      status.passkeyEnrolled ? "text-success" : "text-muted"
+                      mfaEnrolled ? "text-success" : "text-muted"
                     }`}
                   />
-                  <span>Enable Passkey / Touch ID</span>
+                  <span>Enable Passkey or Authenticator</span>
                 </div>
                 {nextStepKey === "passkey" && (
                   <Badge variant="accent" size="sm">
@@ -169,16 +172,22 @@ export function OnboardingChecklist({
                 )}
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                Sign in and unlock your vault keys with biometrics or hardware
-                keys.
+                Protect sign-in and unlock your vault quickly with biometrics,
+                hardware keys, or an authenticator app.
               </p>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap gap-2">
               <Link
                 href="/app/settings?tab=passkeys"
                 className={buttonStyles({ variant: "secondary", size: "sm" })}
               >
                 {status.passkeyEnrolled ? "Manage Passkeys" : "Add Passkey"}
+              </Link>
+              <Link
+                href="/app/settings?tab=security"
+                className={buttonStyles({ variant: "ghost", size: "sm" })}
+              >
+                {status.totpEnabled ? "MFA active" : "Set up Authenticator"}
               </Link>
             </div>
           </div>
@@ -196,7 +205,7 @@ export function OnboardingChecklist({
                       status.firstTransferSent ? "text-success" : "text-muted"
                     }`}
                   />
-                  <span>Send First Encrypted Transfer</span>
+                  <span>Send or collect your first file</span>
                 </div>
                 {nextStepKey === "transfer" && (
                   <Badge variant="accent" size="sm">
@@ -205,10 +214,11 @@ export function OnboardingChecklist({
                 )}
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                Encrypt a file or note in your browser with auto-shredding rules.
+                Share an encrypted link, open a File Request, or launch a
+                Client Room with auto-shredding rules.
               </p>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap gap-2">
               <Link
                 href="/app/send"
                 className={buttonStyles({
@@ -217,6 +227,12 @@ export function OnboardingChecklist({
                 })}
               >
                 {status.firstTransferSent ? "Send another" : "New Transfer"}
+              </Link>
+              <Link
+                href="/app/dropboxes"
+                className={buttonStyles({ variant: "ghost", size: "sm" })}
+              >
+                File Requests
               </Link>
             </div>
           </div>

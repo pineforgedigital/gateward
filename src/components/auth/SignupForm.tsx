@@ -51,18 +51,28 @@ type SignupStep = 1 | 2 | 3;
 export interface SignupFormProps {
   readonly selectedPlan?: "pro" | "team" | null;
   readonly selectedInterval?: "monthly" | "yearly" | null;
+  readonly orgInviteToken?: string | null;
+  readonly invitedOrg?: {
+    readonly organizationName: string;
+    readonly role: string;
+    readonly email: string;
+  } | null;
+  readonly inviteExpiredOrInvalid?: boolean;
 }
 
 export function SignupForm({
   selectedPlan = null,
   selectedInterval = null,
+  orgInviteToken = null,
+  invitedOrg = null,
+  inviteExpiredOrInvalid = false,
 }: SignupFormProps = {}) {
   const router = useRouter();
 
   // Step 1: Name & Email
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => invitedOrg?.email ?? "");
   const [alreadyRegisteredEmail, setAlreadyRegisteredEmail] = useState<
     string | null
   >(null);
@@ -427,6 +437,7 @@ export function SignupForm({
         body: JSON.stringify({
           email: prepared.email,
           signup_verification_token: signupVerificationToken,
+          ...(orgInviteToken ? { org_invite_token: orgInviteToken } : {}),
           auth_verifier: prepared.authVerifierB64,
           kdf_salt: prepared.kdfSaltB64,
           public_key: prepared.publicKeyB64,
@@ -453,8 +464,13 @@ export function SignupForm({
         throw new Error(err?.error ?? "Signup failed.");
       }
 
+      const signupJson = (await res.json().catch(() => null)) as {
+        joined_organizations?: Array<{ id: string; name: string; role: string }>;
+      } | null;
+
       setSignupVerificationToken(null);
-      router.push("/app");
+      const joinedTeam = (signupJson?.joined_organizations?.length ?? 0) > 0;
+      router.push(joinedTeam ? "/app/team" : "/app");
       router.refresh();
     } catch (error) {
       setErrorMessage(
@@ -540,6 +556,25 @@ export function SignupForm({
           </CardHeader>
 
           <CardContent className="space-y-4">
+            {invitedOrg && (
+              <AlertBanner
+                variant="info"
+                title={`Invited to join ${invitedOrg.organizationName}`}
+              >
+                Finish creating your account with{" "}
+                <strong className="font-semibold text-fg">
+                  {invitedOrg.email}
+                </strong>{" "}
+                to join as <strong className="font-semibold text-fg">{invitedOrg.role}</strong>{" "}
+                with your own zero-knowledge encryption keys.
+              </AlertBanner>
+            )}
+            {inviteExpiredOrInvalid && !invitedOrg && (
+              <AlertBanner variant="warning" title="Team invitation unavailable">
+                This invitation link has expired or been revoked. You can still
+                create a Gateward account below and request a fresh team invite.
+              </AlertBanner>
+            )}
             {selectedPlan && (
               <AlertBanner variant="info" title="Selected plan">
                 Starting with{" "}

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
   suspended_reason TEXT,
   billing_customer_id TEXT,
   billing_subscription_id TEXT,
+  extra_team_seats INT NOT NULL DEFAULT 0 CHECK (extra_team_seats >= 0 AND extra_team_seats <= 250),
   vault_auto_lock_minutes INT NOT NULL DEFAULT 60 CHECK (vault_auto_lock_minutes IN (0, 15, 60)),
   email_verified_at TIMESTAMPTZ,
   notify_on_transfer_viewed BOOLEAN NOT NULL DEFAULT TRUE,
@@ -104,6 +105,27 @@ CREATE TABLE IF NOT EXISTS organization_members (
 
 CREATE INDEX IF NOT EXISTS idx_org_members_user ON organization_members(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_org_members_org ON organization_members(organization_id, status);
+
+CREATE TABLE IF NOT EXISTS organization_email_invites (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+  token_hash TEXT NOT NULL UNIQUE,
+  invited_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'revoked', 'expired')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  accepted_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_org_email_invites_org_email_pending
+  ON organization_email_invites(organization_id, email)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_org_email_invites_email_pending
+  ON organization_email_invites(email)
+  WHERE status = 'pending';
 
 -- 4. Inbound Encrypted Dropboxes ("Request a File")
 CREATE TABLE IF NOT EXISTS dropboxes (
@@ -488,6 +510,8 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
     event_type IN (
       'member.invited',
       'member.accepted',
+      'member.joined',
+      'member.invite_revoked',
       'member.revoked',
       'member.role_changed',
       'policy.updated',

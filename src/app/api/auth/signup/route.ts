@@ -1,5 +1,6 @@
 import { encodeBase64Url, decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { hashOpaqueToken } from "@/lib/auth/tokens";
@@ -16,6 +17,20 @@ import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
+
+interface SignupOutcome {
+  user: InsertedUserRow;
+  joinedOrganizations: Array<{ id: string; name: string; role: string }>;
+}
+
+interface PendingOrgEmailInviteRow {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  role: "admin" | "member";
+  token_hash: string;
+  invited_by: string | null;
+}
 
 class SignupTokenInvalidError extends Error {}
 
@@ -89,6 +104,7 @@ export async function POST(request: Request): Promise<Response> {
   const {
     email,
     signup_verification_token,
+    org_invite_token,
     auth_verifier,
     kdf_salt,
     public_key,
@@ -107,11 +123,15 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const tokenHash = hashOpaqueToken(signup_verification_token);
+  const matchedOrgInviteHash = org_invite_token
+    ? hashOpaqueToken(org_invite_token)
+    : null;
   const passwordVerifierHash = await hashAuthVerifier(auth_verifier);
+  const ipHash = hashClientIp(request);
 
-  let createdUser: InsertedUserRow | undefined;
+  let signupOutcome: SignupOutcome | undefined;
   try {
-    createdUser = await withTransaction(async (client) => {
+    signupOutcome = await withTransaction(async (client) => {
       // Atomically consume the single-use verified email token inside the user creation transaction.
       const consumedRes = await client.query<ConsumedOtpRow>(
         `UPDATE signup_email_otps
@@ -183,7 +203,88 @@ export async function POST(request: Request): Promise<Response> {
         ],
       );
 
-      return created;
+      const pendingInvitesRes = await client.query<PendingOrgEmailInviteRow>(
+        `SELECT
+           oei.id,
+           oei.organization_id,
+           o.name AS organization_name,
+           oei.role,
+           oei.token_hash,
+           oei.invited_by
+         FROM organization_email_invites oei
+         JOIN organizations o ON o.id = oei.organization_id
+         WHERE oei.email = $1
+           AND oei.status = 'pending'
+           AND oei.expires_at > NOW()
+         FOR UPDATE OF oei`,
+        [consumed.email],
+      );
+
+      const joinedOrganizations: Array<{
+        id: string;
+        name: string;
+        role: string;
+      }> = [];
+
+      for (const invite of pendingInvitesRes?.rows ?? []) {
+        const autoAccept =
+          matchedOrgInviteHash !== null &&
+          invite.token_hash === matchedOrgInviteHash;
+        const memberStatus = autoAccept ? "active" : "pending";
+        await client.query(
+          `INSERT INTO organization_members (
+             organization_id,
+             user_id,
+             role,
+             status,
+             invited_by,
+             joined_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (organization_id, user_id) DO NOTHING`,
+          [
+            invite.organization_id,
+            created.id,
+            invite.role,
+            memberStatus,
+            invite.invited_by,
+            autoAccept ? new Date() : null,
+          ],
+        );
+
+        await client.query(
+          `UPDATE organization_email_invites
+           SET status = 'accepted',
+               accepted_at = NOW()
+           WHERE id = $1`,
+          [invite.id],
+        );
+
+        if (autoAccept) {
+          await insertGovernanceAuditEvent(client, {
+            scopeType: "org",
+            scopeId: invite.organization_id,
+            actorUserId: created.id,
+            eventType: "member.joined",
+            targetId: created.id,
+            metadata: {
+              role: invite.role,
+              invite_id: invite.id,
+            },
+            ipHash,
+          });
+          joinedOrganizations.push({
+            id: invite.organization_id,
+            name: invite.organization_name,
+            role: invite.role,
+          });
+        }
+      }
+
+      return {
+        user: created,
+        joinedOrganizations,
+      };
     });
   } catch (error) {
     if (error instanceof SignupTokenInvalidError) {
@@ -210,7 +311,8 @@ export async function POST(request: Request): Promise<Response> {
     throw error;
   }
 
-  if (!createdUser) {
+  const createdUser = signupOutcome?.user;
+  if (!createdUser || !signupOutcome) {
     return jsonNoStore({ error: "Failed to create account." }, 500);
   }
 
@@ -230,6 +332,7 @@ export async function POST(request: Request): Promise<Response> {
         ),
         createdAt: createdUser.created_at.toISOString(),
       },
+      joined_organizations: signupOutcome.joinedOrganizations,
     },
     201,
   );

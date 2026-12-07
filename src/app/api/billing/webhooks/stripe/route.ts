@@ -1,12 +1,18 @@
 import type { PoolClient } from "pg";
 import {
+  getStripeExtraSeatPriceId,
   getStripeWebhookSecret,
+  isStripeExtraSeatPriceId,
   mapStripePriceIdToPlanTier,
 } from "@/lib/billing/stripe";
 import { verifyStripeWebhookSignature } from "@/lib/billing/stripe-signature";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
-import { type PlanTier, PLAN_TIERS } from "@/lib/entitlements/plans";
+import {
+  MAX_EXTRA_TEAM_SEATS,
+  type PlanTier,
+  PLAN_TIERS,
+} from "@/lib/entitlements/plans";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -112,8 +118,53 @@ function extractStripeSubscriptionPriceId(
   if (!Array.isArray(items?.data) || items.data.length === 0) {
     return null;
   }
+  for (const rawItem of items.data) {
+    const item = rawItem as { price?: { id?: unknown } } | undefined;
+    const id = asNonEmptyString(item?.price?.id);
+    if (id && mapStripePriceIdToPlanTier(id)) {
+      return id;
+    }
+  }
   const first = items.data[0] as { price?: { id?: unknown } } | undefined;
   return asNonEmptyString(first?.price?.id);
+}
+
+function parseExtraSeatsMetadata(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, Math.floor(value)));
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, parsed));
+  }
+  return 0;
+}
+
+function extractStripeExtraSeats(obj: Record<string, unknown>): number | null {
+  const items = obj.items as { data?: unknown[] } | undefined;
+  if (!Array.isArray(items?.data) || items.data.length === 0) {
+    return null;
+  }
+  let extraSeatsTotal = 0;
+  let foundExtraItem = false;
+  for (const rawItem of items.data) {
+    const item = rawItem as
+      | { price?: { id?: unknown }; quantity?: unknown }
+      | undefined;
+    const priceId = asNonEmptyString(item?.price?.id);
+    if (isStripeExtraSeatPriceId(priceId)) {
+      foundExtraItem = true;
+      const qty =
+        typeof item?.quantity === "number" && Number.isFinite(item.quantity)
+          ? Math.max(0, Math.floor(item.quantity))
+          : 0;
+      extraSeatsTotal += qty;
+    }
+  }
+  if (!foundExtraItem) {
+    return 0;
+  }
+  return Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, extraSeatsTotal));
 }
 
 async function findAndLockTargetUser(
@@ -260,16 +311,19 @@ export async function POST(request: Request): Promise<Response> {
 
       const nextTier: PlanTier =
         metaTier && metaTier !== "free" ? metaTier : "pro";
+      const nextExtraSeats =
+        nextTier === "team" ? parseExtraSeatsMetadata(metadata.extra_seats) : 0;
 
       await client.query(
         `UPDATE users
          SET plan_tier = $2,
+             extra_team_seats = $5,
              billing_customer_id = COALESCE($3, billing_customer_id),
              billing_subscription_id = COALESCE($4, billing_subscription_id),
              plan_updated_at = NOW(),
              updated_at = NOW()
          WHERE id = $1`,
-        [targetUser.id, nextTier, customerId, subscriptionId],
+        [targetUser.id, nextTier, customerId, subscriptionId, nextExtraSeats],
       );
 
       await insertGovernanceAuditEvent(client, {
@@ -283,6 +337,7 @@ export async function POST(request: Request): Promise<Response> {
           event_type: eventType,
           previous_tier: targetUser.plan_tier,
           next_tier: nextTier,
+          extra_seats: nextExtraSeats,
         },
         ipHash,
       });
@@ -329,10 +384,22 @@ export async function POST(request: Request): Promise<Response> {
         : isPendingActivation
           ? currentTier
           : (priceTier ?? metaTier ?? currentTier);
+      const itemExtraSeats = extractStripeExtraSeats(obj);
+      const hasExtraSeatPriceConfigured = Boolean(
+        getStripeExtraSeatPriceId(process.env, "monthly") ||
+          getStripeExtraSeatPriceId(process.env, "annual"),
+      );
+      const nextExtraSeats =
+        nextTier === "team"
+          ? itemExtraSeats !== null && hasExtraSeatPriceConfigured
+            ? itemExtraSeats
+            : parseExtraSeatsMetadata(metadata.extra_seats)
+          : 0;
 
       await client.query(
         `UPDATE users
          SET plan_tier = $2,
+             extra_team_seats = $5,
              billing_customer_id = COALESCE($3, billing_customer_id),
              billing_subscription_id = $4,
              plan_updated_at = NOW(),
@@ -343,6 +410,7 @@ export async function POST(request: Request): Promise<Response> {
           nextTier,
           customerId,
           isInactive ? null : subscriptionId,
+          nextExtraSeats,
         ],
       );
 
@@ -357,6 +425,7 @@ export async function POST(request: Request): Promise<Response> {
           event_type: eventType,
           previous_tier: targetUser.plan_tier,
           next_tier: nextTier,
+          extra_seats: nextExtraSeats,
         },
         ipHash,
       });
@@ -387,6 +456,7 @@ export async function POST(request: Request): Promise<Response> {
       await client.query(
         `UPDATE users
          SET plan_tier = 'free',
+             extra_team_seats = 0,
              billing_customer_id = COALESCE($2, billing_customer_id),
              billing_subscription_id = NULL,
              plan_updated_at = NOW(),

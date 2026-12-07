@@ -1,12 +1,14 @@
 import { isStripeConfigured, StripeBillingProvider } from "@/lib/billing/stripe";
 import { query } from "@/lib/db";
 import {
+  MAX_EXTRA_TEAM_SEATS,
   resolveEffectivePlanTier,
   type PlanTier,
 } from "@/lib/entitlements/plans";
 
 export interface BillingSubscriptionStatus {
   readonly planTier: PlanTier;
+  readonly extraTeamSeats: number;
   readonly planUpdatedAt: string;
   readonly billingCustomerId: string | null;
   readonly billingSubscriptionId: string | null;
@@ -22,6 +24,7 @@ export interface BillingProvider {
     userId: string,
     targetTier: PlanTier,
     interval: "monthly" | "annual",
+    extraSeats?: number,
   ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }>;
   createPortalSession?(
     userId: string,
@@ -30,6 +33,7 @@ export interface BillingProvider {
   switchPlanDev?(
     userId: string,
     targetTier: PlanTier,
+    extraSeats?: number,
   ): Promise<BillingSubscriptionStatus>;
 }
 
@@ -54,9 +58,15 @@ interface UserBillingRow {
   plan_tier: string;
   plan_override_tier: string | null;
   plan_override_expires_at: Date | null;
+  extra_team_seats: number;
   plan_updated_at: Date;
   billing_customer_id: string | null;
   billing_subscription_id: string | null;
+}
+
+function clampExtraSeats(extraSeats: number): number {
+  if (!Number.isFinite(extraSeats)) return 0;
+  return Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, Math.floor(extraSeats)));
 }
 
 class LocalDevBillingProvider implements BillingProvider {
@@ -72,7 +82,7 @@ class LocalDevBillingProvider implements BillingProvider {
     userId: string,
   ): Promise<BillingSubscriptionStatus> {
     const res = await query<UserBillingRow>(
-      `SELECT plan_tier, plan_override_tier, plan_override_expires_at, plan_updated_at, billing_customer_id, billing_subscription_id
+      `SELECT plan_tier, plan_override_tier, plan_override_expires_at, extra_team_seats, plan_updated_at, billing_customer_id, billing_subscription_id
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -84,12 +94,15 @@ class LocalDevBillingProvider implements BillingProvider {
       throw new Error("Account not found for billing status lookup.");
     }
 
+    const planTier = resolveEffectivePlanTier(
+      row.plan_tier,
+      row.plan_override_tier,
+      row.plan_override_expires_at,
+    );
+
     return {
-      planTier: resolveEffectivePlanTier(
-        row.plan_tier,
-        row.plan_override_tier,
-        row.plan_override_expires_at,
-      ),
+      planTier,
+      extraTeamSeats: planTier === "team" ? clampExtraSeats(row.extra_team_seats ?? 0) : 0,
       planUpdatedAt: row.plan_updated_at.toISOString(),
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,
@@ -101,13 +114,16 @@ class LocalDevBillingProvider implements BillingProvider {
   async createCheckoutSession(
     userId: string,
     targetTier: PlanTier,
+    interval: "monthly" | "annual" = "monthly",
+    extraSeats: number = 0,
   ): Promise<{ checkoutUrl: string | null; mode: "dev_simulator" | "external" }> {
+    void interval;
     if (!isDevBillingSimulatorEnabled()) {
       throw new BillingNotConfiguredError(
         "Billing provider is not configured in this environment.",
       );
     }
-    await this.switchPlanDev(userId, targetTier);
+    await this.switchPlanDev(userId, targetTier, extraSeats);
     return {
       checkoutUrl: null,
       mode: "dev_simulator",
@@ -117,20 +133,23 @@ class LocalDevBillingProvider implements BillingProvider {
   async switchPlanDev(
     userId: string,
     targetTier: PlanTier,
+    extraSeats: number = 0,
   ): Promise<BillingSubscriptionStatus> {
     if (!isDevBillingSimulatorEnabled()) {
       throw new BillingNotConfiguredError(
         "Billing provider is not configured in this environment.",
       );
     }
+    const normalizedExtra = targetTier === "team" ? clampExtraSeats(extraSeats) : 0;
     const res = await query<UserBillingRow>(
       `UPDATE users
        SET plan_tier = $2,
+           extra_team_seats = $3,
            plan_updated_at = NOW(),
            updated_at = NOW()
        WHERE id = $1
-       RETURNING plan_tier, plan_override_tier, plan_override_expires_at, plan_updated_at, billing_customer_id, billing_subscription_id`,
-      [userId, targetTier],
+       RETURNING plan_tier, plan_override_tier, plan_override_expires_at, extra_team_seats, plan_updated_at, billing_customer_id, billing_subscription_id`,
+      [userId, targetTier, normalizedExtra],
     );
 
     const row = res.rows[0];
@@ -138,12 +157,15 @@ class LocalDevBillingProvider implements BillingProvider {
       throw new Error("Account not found while updating plan tier.");
     }
 
+    const planTier = resolveEffectivePlanTier(
+      row.plan_tier,
+      row.plan_override_tier,
+      row.plan_override_expires_at,
+    );
+
     return {
-      planTier: resolveEffectivePlanTier(
-        row.plan_tier,
-        row.plan_override_tier,
-        row.plan_override_expires_at,
-      ),
+      planTier,
+      extraTeamSeats: planTier === "team" ? clampExtraSeats(row.extra_team_seats ?? 0) : 0,
       planUpdatedAt: row.plan_updated_at.toISOString(),
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,

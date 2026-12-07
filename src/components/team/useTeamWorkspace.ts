@@ -4,6 +4,7 @@ import { useState } from "react";
 import type {
   OrganizationSummary,
   OrgMemberItem,
+  OrgPendingEmailInviteItem,
   OrgRole,
   PendingOrgInviteItem,
 } from "@/lib/orgs/validation";
@@ -53,6 +54,8 @@ export function useTeamWorkspace(
     Record<string, string>
   >({});
   const [confirmTransferModal, setConfirmTransferModal] =
+    useState<ConfirmTransferTarget | null>(null);
+  const [confirmRevokeModal, setConfirmRevokeModal] =
     useState<ConfirmTransferTarget | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -166,16 +169,23 @@ export function useTeamWorkspace(
         error?: string;
         message?: string;
         member?: OrgMemberItem;
+        email_invite?: OrgPendingEmailInviteItem;
       } | null;
-      if (!res.ok || !data?.member) {
+      if (!res.ok || (!data?.member && !data?.email_invite)) {
         throw new Error(
           data?.message ?? data?.error ?? "Failed to invite teammate.",
         );
       }
 
+      const invitedAddress =
+        data.member?.email ?? data.email_invite?.email ?? email;
       setInviteEmailByOrg((prev) => ({ ...prev, [org.id]: "" }));
       await refreshWorkspace();
-      setStatusMessage(`Invitation sent to ${data.member.email}.`);
+      setStatusMessage(
+        data.email_invite
+          ? `Signup invitation sent to ${invitedAddress}. They will join automatically after creating their account.`
+          : `Invitation sent to ${invitedAddress}.`,
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to invite teammate.",
@@ -207,6 +217,7 @@ export function useTeamWorkspace(
         throw new Error(data?.error ?? "Failed to update member.");
       }
       await refreshWorkspace();
+      setConfirmRevokeModal(null);
       setStatusMessage(
         payload.status === "revoked"
           ? `Revoked access for ${member.email}.`
@@ -215,6 +226,34 @@ export function useTeamWorkspace(
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to update member.",
+      );
+    } finally {
+      setBusyActionId(null);
+    }
+  }
+
+  async function handleRevokeEmailInvite(
+    org: OrganizationSummary,
+    invite: OrgPendingEmailInviteItem,
+  ) {
+    setBusyActionId(`revoke-invite-${invite.id}`);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/orgs/${org.id}/invites/${invite.id}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? "Failed to revoke invitation.");
+      }
+      await refreshWorkspace();
+      setStatusMessage(`Revoked signup invitation for ${invite.email}.`);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to revoke invitation.",
       );
     } finally {
       setBusyActionId(null);
@@ -394,6 +433,8 @@ export function useTeamWorkspace(
     setTransferTargetByOrg,
     confirmTransferModal,
     setConfirmTransferModal,
+    confirmRevokeModal,
+    setConfirmRevokeModal,
     errorMessage,
     setErrorMessage,
     statusMessage,
@@ -402,6 +443,7 @@ export function useTeamWorkspace(
     handleRespondInvite,
     handleInviteMember,
     handleUpdateMember,
+    handleRevokeEmailInvite,
     handleTransferOwnership,
     getBrandingDraft,
     updateBrandingDraft,

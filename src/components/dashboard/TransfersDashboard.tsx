@@ -106,6 +106,7 @@ interface TransfersDashboardProps {
   initialNowMs: number;
   totalWorkspaceItems?: number;
   workspaceCounts?: WorkspaceAreaCounts;
+  pendingOrgInviteCount?: number;
   onboardingStatus?: OnboardingChecklistStatus;
 }
 
@@ -114,6 +115,7 @@ export function TransfersDashboard({
   initialNowMs,
   totalWorkspaceItems = initialTransfers.length,
   workspaceCounts = { dropboxes: 0, rooms: 0, folders: 0 },
+  pendingOrgInviteCount = 0,
   onboardingStatus,
 }: TransfersDashboardProps) {
   const toast = useToast();
@@ -430,82 +432,110 @@ export function TransfersDashboard({
         }
       />
 
-      {showFirstRunPicker ? (
-        <section aria-labelledby="first-run-heading" className="space-y-4">
-          <h2
-            id="first-run-heading"
-            className="font-display text-lg font-semibold text-fg"
-          >
-            What do you want to do first?
-          </h2>
-          <div className="grid gap-4 md:grid-cols-3">
+      {pendingOrgInviteCount > 0 && (
+        <AlertBanner
+          variant="info"
+          title={`You have ${pendingOrgInviteCount} pending team ${
+            pendingOrgInviteCount === 1 ? "invitation" : "invitations"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Accept your invitation so external Team File Requests can lock new
+              submissions to your encryption key.
+            </span>
             <Link
-              href="/app/send"
-              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
+              href="/app/team"
+              className={buttonStyles({ variant: "secondary", size: "sm" })}
             >
-              <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                  <SendIcon className="h-5 w-5" />
-                </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-fg">
-                  Send a private link
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                  Encrypt files or a secret message in your browser and share an
-                  auto-expiring link.
-                </p>
-              </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
-                <span>Start sending</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              href="/app/dropboxes"
-              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
-                  <InboxIcon className="h-5 w-5" />
-                </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-fg">
-                  Request files from a client
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                  Create a no-login upload link with optional document
-                  checklists so clients can send files safely.
-                </p>
-              </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-fg transition-transform group-hover:translate-x-0.5">
-                <span>Create File Request</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              href="/app/rooms"
-              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
-            >
-              <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
-                  <MessageSquareLockIcon className="h-5 w-5" />
-                </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-fg">
-                  Open a Client Room
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                  Start a temporary two-way encrypted room to exchange files and
-                  notes back and forth.
-                </p>
-              </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-bronze-fg transition-transform group-hover:translate-x-0.5">
-                <span>Open Client Room</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </span>
+              Review &amp; join team
             </Link>
           </div>
-        </section>
+        </AlertBanner>
+      )}
+
+      {showFirstRunPicker ? (
+        <div className="space-y-6">
+          <section aria-labelledby="first-run-heading" className="space-y-4">
+            <h2
+              id="first-run-heading"
+              className="font-display text-lg font-semibold text-fg"
+            >
+              What do you want to do first?
+            </h2>
+            <div className="grid gap-4 md:grid-cols-3">
+              <Link
+                href="/app/send"
+                className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
+              >
+                <div>
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <SendIcon className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                    Send a private link
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                    Encrypt files or a secret message in your browser and share an
+                    auto-expiring link.
+                  </p>
+                </div>
+                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+                  <span>Start sending</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+
+              <Link
+                href="/app/dropboxes"
+                className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
+              >
+                <div>
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                    <InboxIcon className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                    Request files from a client
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                    Create a no-login upload link with optional document
+                    checklists so clients can send files safely.
+                  </p>
+                </div>
+                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-fg transition-transform group-hover:translate-x-0.5">
+                  <span>Create File Request</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+
+              <Link
+                href="/app/rooms"
+                className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
+              >
+                <div>
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
+                    <MessageSquareLockIcon className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                    Open a Client Room
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                    Start a temporary two-way encrypted room to exchange files and
+                    notes back and forth.
+                  </p>
+                </div>
+                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-bronze-fg transition-transform group-hover:translate-x-0.5">
+                  <span>Open Client Room</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            </div>
+          </section>
+
+          {onboardingStatus && (
+            <OnboardingChecklist initialStatus={onboardingStatus} />
+          )}
+        </div>
       ) : (
         <>
           {onboardingStatus && (

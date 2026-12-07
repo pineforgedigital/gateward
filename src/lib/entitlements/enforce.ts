@@ -1,5 +1,9 @@
 import { query } from "@/lib/db";
-import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
+import {
+  getEffectiveOrgSeatAllowance,
+  getPlanLimits,
+  type PlanTier,
+} from "@/lib/entitlements/plans";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export type EntitlementDenialCode =
@@ -415,6 +419,7 @@ export function checkOrgCreateEntitlement(
 export function checkOrgSeatEntitlement(
   ownerTier: PlanTier,
   currentSeatCount: number,
+  extraTeamSeats: number = 0,
 ): EntitlementViolation | null {
   const limits = getPlanLimits(ownerTier);
   if (limits.teamSeatAllowance <= 1) {
@@ -429,13 +434,17 @@ export function checkOrgSeatEntitlement(
     };
   }
 
-  if (currentSeatCount >= limits.teamSeatAllowance) {
+  const effectiveAllowance = getEffectiveOrgSeatAllowance(
+    ownerTier,
+    extraTeamSeats,
+  );
+  if (currentSeatCount >= effectiveAllowance) {
     return {
       code: "TEAM_SEAT_LIMIT_EXCEEDED",
-      message: `This organization has reached the ${limits.teamSeatAllowance}-seat Team allowance.`,
+      message: `This organization has reached its ${effectiveAllowance}-seat Team allowance.`,
       requiredTier: "team",
       currentTier: ownerTier,
-      limit: limits.teamSeatAllowance,
+      limit: effectiveAllowance,
       currentUsage: currentSeatCount,
     };
   }

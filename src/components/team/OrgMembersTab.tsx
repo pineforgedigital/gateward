@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
+import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import type { BrandingDraft } from "@/components/team/useTeamWorkspace";
 import { Badge, Button, HelpTip, Input, Select, StatusBadge } from "@/components/ui";
 import type {
   OrganizationSummary,
   OrgMemberItem,
+  OrgPendingEmailInviteItem,
   OrgRole,
 } from "@/lib/orgs/validation";
 import { MAX_ORG_NAME_LENGTH } from "@/lib/settings/branding";
@@ -27,6 +30,8 @@ interface OrgMembersTabProps {
     member: OrgMemberItem,
     payload: { role?: OrgRole; status?: "revoked" },
   ) => void;
+  onRequestRevokeMember: (member: OrgMemberItem) => void;
+  onRevokeEmailInvite: (invite: OrgPendingEmailInviteItem) => void;
   onLogoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSaveBranding: (e: React.FormEvent<HTMLFormElement>) => void;
   onRequestTransferOwnership: (member: OrgMemberItem) => void;
@@ -47,6 +52,8 @@ export function OrgMembersTab({
   onTransferTargetChange,
   onInviteMember,
   onUpdateMember,
+  onRequestRevokeMember,
+  onRevokeEmailInvite,
   onLogoUpload,
   onSaveBranding,
   onRequestTransferOwnership,
@@ -73,44 +80,60 @@ export function OrgMembersTab({
       {canManage && (
         <form
           onSubmit={onInviteMember}
-          className="grid gap-3 rounded-lg border border-warm-border bg-warm-canvas p-4 sm:grid-cols-4"
+          className="space-y-3 rounded-lg border border-warm-border bg-warm-canvas p-4"
         >
-          <Input
-            id={`invite-email-${org.id}`}
-            label="Invite Gateward User by Email"
-            type="email"
-            required
-            value={inviteEmail}
-            onChange={(e) => onInviteEmailChange(e.target.value)}
-            placeholder="teammate@company.com"
-            wrapperClassName="sm:col-span-2"
-            className="py-1.5 text-xs"
-          />
-          <Select
-            id={`invite-role-${org.id}`}
-            label="Role"
-            value={inviteRole}
-            onChange={(e) =>
-              onInviteRoleChange(
-                e.target.value === "admin" ? "admin" : "member",
-              )
-            }
-            className="py-1.5 text-xs"
-          >
-            <option value="member">Member (Decrypt drops)</option>
-            <option value="admin">Admin (Manage team &amp; brand)</option>
-          </Select>
-          <div className="flex items-end">
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              fullWidth
-              loading={busyActionId === `invite-${org.id}`}
-              disabled={org.usedSeats >= org.seatAllowance}
+          <div className="grid gap-3 sm:grid-cols-4">
+            <Input
+              id={`invite-email-${org.id}`}
+              label="Invite teammate by email"
+              type="email"
+              required
+              value={inviteEmail}
+              onChange={(e) => onInviteEmailChange(e.target.value)}
+              placeholder="teammate@company.com"
+              wrapperClassName="sm:col-span-2"
+              className="py-1.5 text-xs"
+            />
+            <Select
+              id={`invite-role-${org.id}`}
+              label="Role"
+              value={inviteRole}
+              onChange={(e) =>
+                onInviteRoleChange(
+                  e.target.value === "admin" ? "admin" : "member",
+                )
+              }
+              className="py-1.5 text-xs"
             >
-              {busyActionId === `invite-${org.id}` ? "Inviting..." : "Send Invite"}
-            </Button>
+              <option value="member">Member (Decrypt drops)</option>
+              <option value="admin">Admin (Manage team &amp; brand)</option>
+            </Select>
+            <div className="flex items-end">
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                fullWidth
+                loading={busyActionId === `invite-${org.id}`}
+                disabled={org.usedSeats >= org.seatAllowance}
+              >
+                {busyActionId === `invite-${org.id}` ? "Inviting..." : "Send Invite"}
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-secondary">
+            <span>
+              Works for existing Gateward users or new teammates — new users
+              receive a 14-day signup link.
+            </span>
+            {org.usedSeats >= org.seatAllowance && (
+              <Link
+                href="/app/billing"
+                className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+              >
+                Add seats in Billing
+              </Link>
+            )}
           </div>
         </form>
       )}
@@ -195,23 +218,67 @@ export function OrgMembersTab({
                       variant="danger"
                       size="sm"
                       disabled={busyActionId === member.id}
-                      onClick={() =>
-                        onUpdateMember(member, { status: "revoked" })
-                      }
+                      onClick={() => onRequestRevokeMember(member)}
                     >
                       Revoke
                     </Button>
                     <HelpTip
                       align="end"
                       label="About revoking member access"
-                      text="Immediately removes this teammate from the organization and blocks them from opening future Team File Requests and Client Rooms."
+                      text="Immediately removes this teammate from the organization and excludes their key from future Team File Requests and Client Rooms."
                     />
                   </div>
                 )}
               </div>
             );
           })}
+          {(org.pendingEmailInvites ?? []).map((invite) => (
+            <div
+              key={invite.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+            >
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-fg">{invite.email}</span>
+                  <Badge variant="warning" size="sm">
+                    Pending signup
+                  </Badge>
+                </div>
+                <p className="font-mono text-[11px] text-muted">
+                  Role: {invite.role} · Expires{" "}
+                  {new Date(invite.expiresAt).toLocaleDateString()}
+                </p>
+              </div>
+              {canManage && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={busyActionId === `revoke-invite-${invite.id}`}
+                  disabled={busyActionId !== null}
+                  onClick={() => onRevokeEmailInvite(invite)}
+                >
+                  Revoke
+                </Button>
+              )}
+            </div>
+          ))}
         </div>
+
+        <SecurityDetailsDisclosure
+          title="How key roster updates & offboarding work"
+          summaryHint="Team File Requests"
+          className="mt-3"
+        >
+          <p className="leading-relaxed">
+            External uploaders fetch the active member key roster each time a
+            Team File Request page loads. Adding or approving a new member
+            includes their public key on all future uploads automatically.
+            Revoking a member excludes their key from every future submission
+            immediately while preserving existing upload-time envelopes until
+            they expire or are burned.
+          </p>
+        </SecurityDetailsDisclosure>
       </div>
 
       {canManage && (

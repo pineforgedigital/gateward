@@ -424,6 +424,7 @@ export interface OrgInviteEmailParams {
   role: string;
   teamUrl: string;
   brandAccentHex: string | null;
+  isNewUserInvite?: boolean;
 }
 
 /**
@@ -438,6 +439,14 @@ export function renderOrgInviteEmail(
   const safeOrg = escapeHtml(params.organizationName);
   const safeInviter = escapeHtml(params.inviterEmail);
   const safeRole = escapeHtml(params.role);
+  const isNewUser = Boolean(params.isNewUserInvite);
+  const ctaLabel = isNewUser ? "Create account & join team" : "Review invitation";
+  const detailCopy = isNewUser
+    ? `Create a free Gateward account using this email address to generate your browser encryption keys and join ${safeOrg} automatically.`
+    : "Once you accept, you can receive and open encrypted files sent to your team workspace.";
+  const footerNote = isNewUser
+    ? "This invitation link expires in 14 days."
+    : "Sign in to your Gateward account to accept or decline this invitation.";
 
   const html = wrapLightEmailLayout({
     orgName: params.organizationName,
@@ -449,15 +458,14 @@ export function renderOrgInviteEmail(
         <strong style="color:#0A2540;">${safeInviter}</strong> invited you to join <strong style="color:#0A2540;">${safeOrg}</strong> as <strong style="color:#0A2540;">${safeRole}</strong>.
       </p>
       <p style="margin:0 0 20px 0;font-size:13px;line-height:1.5;color:#64748B;">
-        Once you accept, you can receive and open encrypted files sent to your team workspace.
+        ${detailCopy}
       </p>
       ${renderPrimaryCtaButton({
       href: safeTeamUrl,
-      label: "Review invitation",
+      label: ctaLabel,
       accentHex: safeAccent,
     })}`,
-    footerNote:
-      "Sign in to your Gateward account to accept or decline this invitation.",
+    footerNote,
   });
 
   const text = [
@@ -465,7 +473,7 @@ export function renderOrgInviteEmail(
     "",
     `${params.inviterEmail} invited you to join ${params.organizationName} as ${params.role}.`,
     "No encryption keys or secrets are included in this email.",
-    `Review invitation: ${safeTeamUrl}`,
+    `${ctaLabel}: ${safeTeamUrl}`,
   ].join("\n");
 
   return {

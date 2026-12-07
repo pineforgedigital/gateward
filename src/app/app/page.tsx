@@ -126,11 +126,25 @@ export default async function DashboardPage() {
       emergency_kit_saved_at: Date | null;
       onboarding_dismissed_at: Date | null;
       passkey_count: number;
+      totp_enabled: boolean;
+      pending_org_invite_count: number;
     }>(
       `SELECT
          u.emergency_kit_saved_at,
          u.onboarding_dismissed_at,
-         (SELECT COUNT(*)::int FROM passkeys p WHERE p.user_id = $1) AS passkey_count
+         (SELECT COUNT(*)::int FROM passkeys p WHERE p.user_id = $1) AS passkey_count,
+         EXISTS (
+           SELECT 1
+           FROM user_totp_mfa tm
+           WHERE tm.user_id = $1
+             AND tm.enabled_at IS NOT NULL
+         ) AS totp_enabled,
+         (
+           SELECT COUNT(*)::int
+           FROM organization_members om
+           WHERE om.user_id = $1
+             AND om.status = 'pending'
+         ) AS pending_org_invite_count
        FROM users u
        WHERE u.id = $1
        LIMIT 1`,
@@ -224,6 +238,12 @@ export default async function DashboardPage() {
     (countsRow?.room_count ?? 0) +
     (countsRow?.matter_count ?? 0);
 
+  const firstActionCompleted =
+    (countsRow?.transfer_count ?? 0) +
+      (countsRow?.dropbox_count ?? 0) +
+      (countsRow?.room_count ?? 0) >
+    0;
+
   return (
     <TransfersDashboard
       initialTransfers={items}
@@ -234,10 +254,12 @@ export default async function DashboardPage() {
         rooms: countsRow?.room_count ?? 0,
         folders: countsRow?.matter_count ?? 0,
       }}
+      pendingOrgInviteCount={onboardingRow?.pending_org_invite_count ?? 0}
       onboardingStatus={{
         emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
         passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,
-        firstTransferSent: (countsRow?.transfer_count ?? 0) > 0,
+        totpEnabled: Boolean(onboardingRow?.totp_enabled),
+        firstTransferSent: firstActionCompleted,
         dismissed: Boolean(onboardingRow?.onboarding_dismissed_at),
       }}
     />

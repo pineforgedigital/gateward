@@ -219,4 +219,46 @@ describe("Gateward static security & threat-model audit", () => {
       ).not.toMatch(/\bhistory\.replaceState\s*\(/);
     }
   });
+
+  it("ensures every API route querying plan_tier in SQL also resolves plan_override_tier", () => {
+    const apiDir = path.resolve(srcDir, "app", "api");
+    const routeFiles = collectFiles(apiDir, (file) =>
+      file.endsWith(`${path.sep}route.ts`),
+    );
+    expect(routeFiles.length).toBeGreaterThanOrEqual(50);
+
+    // Narrow allowlist of routes that intentionally read/write raw billing or operator plan_tier columns directly.
+    const rawPlanTierSqlAllowlist = new Set([
+      "billing/webhooks/stripe/route.ts",
+      "operator/users/route.ts",
+      "operator/users/[id]/route.ts",
+      "operator/users/[id]/plan-override/route.ts",
+      "operator/orgs/route.ts",
+      "operator/overview/route.ts",
+    ]);
+
+    for (const file of routeFiles) {
+      const rel = path.relative(apiDir, file).split(path.sep).join("/");
+      if (rawPlanTierSqlAllowlist.has(rel)) {
+        continue;
+      }
+      const content = fs.readFileSync(file, "utf8");
+      const sqlBlocks = content.match(/`[^`]*`/g) ?? [];
+      const sqlTouchesPlanTier = sqlBlocks.some(
+        (block) =>
+          /\b(?:SELECT|UPDATE|SET|RETURNING|FROM)\b/i.test(block) &&
+          /\b(?:[a-z_]+\.)?plan_tier\b/.test(block),
+      );
+      if (sqlTouchesPlanTier) {
+        expect(
+          content,
+          `${rel} references plan_tier in SQL without selecting plan_override_tier`,
+        ).toContain("plan_override_tier");
+        expect(
+          content,
+          `${rel} references plan_tier in SQL without calling resolveEffectivePlanTier`,
+        ).toContain("resolveEffectivePlanTier");
+      }
+    }
+  });
 });

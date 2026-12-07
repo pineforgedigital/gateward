@@ -127,6 +127,22 @@ export function resolveEffectivePlanTier(
   return normalizePlanTier(planTier);
 }
 
+export const MAX_EXTRA_TEAM_SEATS = 250;
+
+export function getEffectiveOrgSeatAllowance(
+  ownerTier: PlanTier,
+  extraTeamSeats: number = 0,
+): number {
+  const baseAllowance = getPlanLimits(ownerTier).teamSeatAllowance;
+  if (ownerTier !== "team") {
+    return baseAllowance;
+  }
+  const normalizedExtra = Number.isFinite(extraTeamSeats)
+    ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, Math.floor(extraTeamSeats)))
+    : 0;
+  return baseAllowance + normalizedExtra;
+}
+
 export function getPlanLimits(tier: PlanTier): PlanLimits {
   return PLAN_CATALOG[tier];
 }
