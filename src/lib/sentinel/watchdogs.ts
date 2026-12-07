@@ -9,6 +9,7 @@ import {
 } from "@/lib/email/mailer";
 import {
   dispatchPendingSentinelAlerts,
+  isSentinelWebhookConfigured,
   type SentinelAlertDispatchSummary,
 } from "@/lib/sentinel/alerts";
 import {
@@ -469,6 +470,7 @@ export async function runSentinelWatchdogs(
   const emailCheck = snapshot.checks.find((c) => c.id === "email_quota");
   const emailImpaired =
     emailCheck?.status === "degraded" || emailCheck?.status === "critical";
+  const webhookConfigured = isSentinelWebhookConfigured(env);
 
   let alertsEnqueued = 0;
 
@@ -510,6 +512,25 @@ export async function runSentinelWatchdogs(
         },
       });
       if (emailRes.enqueued) alertsEnqueued += 1;
+    }
+
+    // Out-of-band webhook paging remains active even when email_quota is impaired
+    if (webhookConfigured) {
+      const webhookRes = await enqueueSentinelAlert({
+        dedupeKey: `watchdog:webhook:${check.id}:${check.status}`,
+        channel: "webhook",
+        severity,
+        ruleKey: null,
+        cooldownMinutes: 60,
+        payload: {
+          summary: `[${check.name}] ${check.summary}`,
+          extra: {
+            watchdog_id: check.id,
+            status: check.status,
+          },
+        },
+      });
+      if (webhookRes.enqueued) alertsEnqueued += 1;
     }
   }
 

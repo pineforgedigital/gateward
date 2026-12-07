@@ -9,12 +9,14 @@ import { query, withTransaction } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderPasswordResetEmail } from "@/lib/email/templates";
 import { isOperatorEmail } from "@/lib/operator/allowlist";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import {
   checkRateLimit,
   enforceIpRateLimit,
   RATE_LIMITS,
 } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -32,14 +34,40 @@ function resolveAppOrigin(request: Request): string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const clientIpHash = hashClientIp(request);
   const powFailure = await enforcePow(request, "password_reset");
-  if (powFailure) return powFailure;
+  if (powFailure) {
+    void emitSentinelSignal({
+      signalType: "pow.failed",
+      severity: "low",
+      routeKey: "POST /api/auth/password-reset/request",
+      statusCode: powFailure.status,
+      ruleKey: "network.pow_bypass_burst",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+    }).catch(() => undefined);
+    return powFailure;
+  }
 
   const ipLimited = await enforceIpRateLimit(
     request,
     RATE_LIMITS.passwordResetRequestIp,
   );
-  if (ipLimited) return ipLimited;
+  if (ipLimited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/password-reset/request",
+      statusCode: 429,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { scope: "ip" },
+    }).catch(() => undefined);
+    return ipLimited;
+  }
 
   let rawBody: unknown;
   try {
@@ -67,6 +95,17 @@ export async function POST(request: Request): Promise<Response> {
     windowSeconds: RATE_LIMITS.passwordResetRequestEmail.windowSeconds,
   });
   if (!emailDecision.allowed) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/password-reset/request",
+      statusCode: 200,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { scope: "email" },
+    }).catch(() => undefined);
     return jsonNoStore({
       ok: true,
       message:

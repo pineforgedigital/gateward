@@ -507,6 +507,11 @@ export function OperatorOverviewConsole({
               ) : undefined,
           },
           {
+            id: "history",
+            label: "Activity & History",
+            panelId: "sentinel-panel-command",
+          },
+          {
             id: "rules",
             label: "Weights & Rules",
             panelId: "sentinel-panel-command",

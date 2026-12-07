@@ -5,6 +5,8 @@ import {
   describeContainment,
   describeRuleConsequence,
   formatWatchdogMetricValue,
+  getSignalTypeLabel,
+  getTriageStatusMeta,
   getWatchdogPresentation,
   isRuleDraftDirty,
   requiresEnforceStepUp,
@@ -309,5 +311,38 @@ describe("Gateward Sentinel UI presentation helpers (Batch F)", () => {
     expect(requiresEnforceStepUp("enforce", "enforce")).toBe(true);
     expect(requiresEnforceStepUp("enforce", "shadow")).toBe(true);
     expect(requiresEnforceStepUp("shadow", "off")).toBe(false);
+  });
+
+  it("maps Sentinel signal types and triage statuses to plain-English copy", () => {
+    expect(getSignalTypeLabel("auth.login_failed")).toBe("Failed sign-in");
+    expect(getSignalTypeLabel("auth.recovery_failed")).toBe(
+      "Failed account recovery",
+    );
+    expect(getSignalTypeLabel("pow.failed")).toBe(
+      "Proof-of-Work challenge failed",
+    );
+    expect(getSignalTypeLabel("quota.exceeded")).toBe(
+      "Plan or storage quota hit",
+    );
+    expect(getSignalTypeLabel("custom.unknown_signal")).toBe(
+      "custom.unknown_signal",
+    );
+
+    expect(getTriageStatusMeta("unreviewed")).toEqual({
+      label: "Unreviewed",
+      badgeVariant: "neutral",
+    });
+    expect(getTriageStatusMeta("confirmed")).toEqual({
+      label: "Confirmed threat",
+      badgeVariant: "danger",
+    });
+    expect(getTriageStatusMeta("false_positive")).toEqual({
+      label: "False positive",
+      badgeVariant: "neutral",
+    });
+    expect(getTriageStatusMeta(undefined)).toEqual({
+      label: "Unreviewed",
+      badgeVariant: "neutral",
+    });
   });
 });

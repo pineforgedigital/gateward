@@ -18,6 +18,7 @@ import {
   RATE_LIMITS,
   rateLimitExceededResponse,
 } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -54,10 +55,35 @@ export async function POST(request: Request): Promise<Response> {
     request,
     RATE_LIMITS.signupOtpRequestIp,
   );
-  if (ipLimited) return ipLimited;
+  if (ipLimited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/signup/otp/request",
+      statusCode: 429,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { scope: "ip" },
+    }).catch(() => undefined);
+    return ipLimited;
+  }
 
   const powBlocked = await enforcePow(request, "auth_signup");
-  if (powBlocked) return powBlocked;
+  if (powBlocked) {
+    void emitSentinelSignal({
+      signalType: "pow.failed",
+      severity: "low",
+      routeKey: "POST /api/auth/signup/otp/request",
+      statusCode: powBlocked.status,
+      ruleKey: "network.pow_bypass_burst",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+    }).catch(() => undefined);
+    return powBlocked;
+  }
 
   let rawBody: unknown;
   try {
@@ -95,6 +121,17 @@ export async function POST(request: Request): Promise<Response> {
     windowSeconds: RATE_LIMITS.signupOtpRequestEmail.windowSeconds,
   });
   if (!emailLimit.allowed) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/signup/otp/request",
+      statusCode: 429,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { scope: "email" },
+    }).catch(() => undefined);
     return rateLimitExceededResponse(emailLimit.retryAfterSeconds);
   }
 

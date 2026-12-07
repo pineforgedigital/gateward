@@ -174,6 +174,14 @@ export async function POST(
   if (guestThrottleHit) {
     return sentinelContainmentResponse(guestThrottleHit);
   }
+  const roomResourceHit = await checkActiveSentinelContainment({
+    targetType: "resource",
+    targetId: id,
+    actions: ["upload_cooldown", "guest_access_throttle"],
+  });
+  if (roomResourceHit) {
+    return sentinelContainmentResponse(roomResourceHit);
+  }
 
   const ipLimited = await enforceIpRateLimit(request, RATE_LIMITS.roomAccess);
   if (ipLimited) return ipLimited;

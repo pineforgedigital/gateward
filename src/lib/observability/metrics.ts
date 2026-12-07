@@ -5,6 +5,7 @@ export interface GatewardMetricsSnapshot {
   readonly customDomainsByStatus: Readonly<Record<string, number>>;
   readonly organizationsTotal: number;
   readonly processUptimeSeconds: number;
+  readonly sentinelTelemetryDroppedTotal?: number;
 }
 
 const TRANSFER_STATUSES = ["pending", "active", "expired", "burned"] as const;
@@ -95,6 +96,14 @@ export function formatPrometheusMetrics(snapshot: GatewardMetricsSnapshot): stri
   lines.push("# HELP gateward_process_uptime_seconds Node.js process uptime in seconds.");
   lines.push("# TYPE gateward_process_uptime_seconds gauge");
   lines.push(`gateward_process_uptime_seconds ${snapshot.processUptimeSeconds}`);
+
+  lines.push(
+    "# HELP gateward_sentinel_telemetry_dropped_total Total Sentinel telemetry signals shed due to concurrency backpressure.",
+  );
+  lines.push("# TYPE gateward_sentinel_telemetry_dropped_total counter");
+  lines.push(
+    `gateward_sentinel_telemetry_dropped_total ${Math.max(0, Math.floor(snapshot.sentinelTelemetryDroppedTotal ?? 0))}`,
+  );
 
   return `${lines.join("\n")}\n`;
 }

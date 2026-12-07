@@ -1455,6 +1455,11 @@ CREATE TABLE IF NOT EXISTS sentinel_containments (
   lifted_at TIMESTAMPTZ,
   lifted_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   lift_reason TEXT,
+  triage_status TEXT NOT NULL DEFAULT 'unreviewed' CHECK (triage_status IN ('unreviewed', 'confirmed', 'false_positive')),
+  triaged_at TIMESTAMPTZ,
+  triaged_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  triage_note TEXT,
+  suppress_until TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (expires_at > starts_at AND expires_at <= starts_at + INTERVAL '24 hours'),
@@ -1471,6 +1476,10 @@ CREATE INDEX IF NOT EXISTS idx_sentinel_containments_active_expires
 
 CREATE INDEX IF NOT EXISTS idx_sentinel_containments_rule_created
   ON sentinel_containments(rule_key, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sentinel_containments_fp_suppression
+  ON sentinel_containments(target_type, target_id, rule_key, suppress_until DESC)
+  WHERE triage_status = 'false_positive' AND suppress_until IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS sentinel_alert_outbox (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

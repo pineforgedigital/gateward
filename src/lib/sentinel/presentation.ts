@@ -13,6 +13,7 @@ import type {
   SentinelRuleDomain,
   SentinelRuleMode,
   SentinelSeverity,
+  SentinelTriageStatus,
   SentinelWindowMinutes,
 } from "@/lib/sentinel/types";
 import type {
@@ -755,4 +756,42 @@ export function requiresEnforceStepUp(
   draftMode: SentinelRuleMode,
 ): boolean {
   return savedMode === "enforce" || draftMode === "enforce";
+}
+
+const SIGNAL_TYPE_LABELS: Readonly<Record<string, string>> = {
+  "auth.login_failed": "Failed sign-in",
+  "auth.mfa_failed": "Failed verification code / MFA",
+  "auth.recovery_failed": "Failed account recovery",
+  "transfer.created": "Transfer or room item created",
+  "transfer.pin_failed": "Wrong recipient PIN",
+  "transfer.otp_failed": "Wrong recipient email code",
+  "abuse.report_submitted": "Safety report submitted",
+  "pow.failed": "Proof-of-Work challenge failed",
+  "rate_limit.hit": "Rate limit triggered",
+  "quota.exceeded": "Plan or storage quota hit",
+};
+
+/**
+ * Returns a plain-English label for a Sentinel telemetry signal type.
+ */
+export function getSignalTypeLabel(signalType: string): string {
+  return SIGNAL_TYPE_LABELS[signalType] ?? signalType;
+}
+
+/**
+ * Maps containment triage status to plain-English badge copy and tone.
+ */
+export function getTriageStatusMeta(status?: SentinelTriageStatus): {
+  readonly label: string;
+  readonly badgeVariant: BadgeVariant;
+} {
+  switch (status) {
+    case "confirmed":
+      return { label: "Confirmed threat", badgeVariant: "danger" };
+    case "false_positive":
+      return { label: "False positive", badgeVariant: "neutral" };
+    case "unreviewed":
+    default:
+      return { label: "Unreviewed", badgeVariant: "neutral" };
+  }
 }

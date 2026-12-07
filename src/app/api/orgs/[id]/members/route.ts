@@ -22,6 +22,7 @@ import {
 } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { emitSentinelSignal } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -72,11 +73,31 @@ export async function POST(
   }
   const session = authResult.auth;
 
+  const ipHash = hashClientIp(request);
+  const actorCtx = {
+    userId: session.user.id,
+    email: session.user.email,
+    emailVerifiedAt: session.user.emailVerifiedAt,
+  };
+
   const limited = await enforceUserRateLimit(
     session.user.id,
     RATE_LIMITS.orgMemberInvite,
   );
-  if (limited) return limited;
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/orgs/[id]/members",
+      statusCode: 429,
+      ruleKey: "transfer.velocity_spike",
+      ipHash,
+      actor: actorCtx,
+      targetType: "user",
+      targetId: session.user.id,
+    }).catch(() => undefined);
+    return limited;
+  }
 
   const { id: orgId } = await context.params;
   if (!orgIdSchema.safeParse(orgId).success) {
@@ -393,6 +414,18 @@ export async function POST(
     );
   } catch (error) {
     if (error instanceof EntitlementError) {
+      void emitSentinelSignal({
+        signalType: "quota.exceeded",
+        severity: "low",
+        routeKey: "POST /api/orgs/[id]/members",
+        statusCode: error.response.status,
+        ruleKey: "quota.storage_burst",
+        ipHash,
+        orgId,
+        actor: actorCtx,
+        targetType: "user",
+        targetId: session.user.id,
+      }).catch(() => undefined);
       return error.response;
     }
     if (error instanceof InviteRouteError) {

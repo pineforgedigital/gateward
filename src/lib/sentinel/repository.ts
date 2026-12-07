@@ -32,6 +32,7 @@ import {
   type SentinelRuleMode,
   type SentinelSeverity,
   type SentinelSignalType,
+  type SentinelTriageStatus,
   type SentinelWindowMinutes,
 } from "@/lib/sentinel/types";
 
@@ -85,6 +86,11 @@ interface ContainmentRow {
   lifted_at: Date | string | null;
   lifted_by_user_id: string | null;
   lift_reason: string | null;
+  triage_status?: SentinelTriageStatus;
+  triaged_at?: Date | string | null;
+  triaged_by_user_id?: string | null;
+  triage_note?: string | null;
+  suppress_until?: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -167,6 +173,11 @@ function mapContainmentRow(row: ContainmentRow): SentinelContainment {
     liftedAt: row.lifted_at ? toIso(row.lifted_at) : null,
     liftedByUserId: row.lifted_by_user_id,
     liftReason: row.lift_reason,
+    triageStatus: row.triage_status ?? "unreviewed",
+    triagedAt: row.triaged_at ? toIso(row.triaged_at) : null,
+    triagedByUserId: row.triaged_by_user_id ?? null,
+    triageNote: row.triage_note ?? null,
+    suppressUntil: row.suppress_until ? toIso(row.suppress_until) : null,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
@@ -684,6 +695,10 @@ export async function createTimeBoxedContainment(
 export type ApplyContainmentAtomicResult =
   | { readonly outcome: "operator_excluded" }
   | { readonly outcome: "reused"; readonly containment: SentinelContainment }
+  | {
+      readonly outcome: "suppressed_false_positive";
+      readonly suppressUntil: string;
+    }
   | { readonly outcome: "circuit_breaker_open"; readonly activeContainments: number }
   | { readonly outcome: "created"; readonly containment: SentinelContainment };
 
@@ -731,18 +746,31 @@ export async function applyTimeBoxedContainmentAtomic(
        FROM sentinel_containments
        WHERE target_type = $1
          AND target_id = $2
-         AND action_type = $3
          AND rule_key = $4
-         AND state = 'active'
-         AND expires_at > NOW()
-       ORDER BY created_at DESC
+         AND (
+           (action_type = $3 AND state = 'active' AND expires_at > NOW())
+           OR (triage_status = 'false_positive' AND suppress_until > NOW())
+         )
+       ORDER BY (state = 'active') DESC, created_at DESC
        LIMIT 1`,
       [parsed.targetType, parsed.targetId, parsed.actionType, parsed.ruleKey],
     );
-    if (existingRes.rows[0]) {
+    const existing = existingRes.rows[0];
+    if (existing) {
+      if (
+        existing.triage_status === "false_positive" &&
+        existing.suppress_until &&
+        new Date(existing.suppress_until).getTime() > Date.now() &&
+        existing.state !== "active"
+      ) {
+        return {
+          outcome: "suppressed_false_positive",
+          suppressUntil: toIso(existing.suppress_until),
+        };
+      }
       return {
         outcome: "reused",
-        containment: mapContainmentRow(existingRes.rows[0]),
+        containment: mapContainmentRow(existing),
       };
     }
 
@@ -912,6 +940,87 @@ export async function liftSentinelContainment(params: {
   return row ? mapContainmentRow(row) : null;
 }
 
+/**
+ * Persists operator containment triage decisions ('lift', 'confirm_threat', or 'false_positive'),
+ * lifting any active restriction and setting a bounded suppression window for false positives.
+ */
+export async function triageSentinelContainment(params: {
+  readonly containmentId: string;
+  readonly triagedByUserId: string;
+  readonly action: "lift" | "confirm_threat" | "false_positive";
+  readonly note?: string | null;
+  readonly suppressionMinutes?: number;
+}): Promise<SentinelContainment | null> {
+  const cleanNote = params.note?.trim().slice(0, 200) || null;
+
+  if (params.action === "lift") {
+    const lifted = await liftSentinelContainment({
+      containmentId: params.containmentId,
+      liftedByUserId: params.triagedByUserId,
+      liftReason: cleanNote ?? "Lifted by operator",
+    });
+    if (lifted) return lifted;
+    return getSentinelContainmentById(params.containmentId);
+  }
+
+  if (params.action === "confirm_threat") {
+    const res = await query<ContainmentRow>(
+      `UPDATE sentinel_containments
+       SET triage_status = 'confirmed',
+           triaged_at = NOW(),
+           triaged_by_user_id = $2,
+           triage_note = COALESCE($3, triage_note),
+           suppress_until = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [params.containmentId, params.triagedByUserId, cleanNote],
+    );
+    const row = res.rows[0];
+    return row ? mapContainmentRow(row) : null;
+  }
+
+  const clampedSuppression = Math.max(
+    15,
+    Math.min(1440, Math.round(params.suppressionMinutes ?? 60)),
+  );
+  const fpLiftReason = cleanNote ?? "Marked false positive by operator";
+  const res = await query<ContainmentRow>(
+    `UPDATE sentinel_containments
+     SET state = CASE WHEN state = 'active' THEN 'lifted' ELSE state END,
+         lifted_at = CASE WHEN state = 'active' THEN NOW() ELSE lifted_at END,
+         lifted_by_user_id = CASE WHEN state = 'active' THEN $2 ELSE lifted_by_user_id END,
+         lift_reason = CASE WHEN state = 'active' THEN $5 ELSE lift_reason END,
+         triage_status = 'false_positive',
+         triaged_at = NOW(),
+         triaged_by_user_id = $2,
+         triage_note = COALESCE($3, triage_note),
+         suppress_until = NOW() + make_interval(
+           mins => COALESCE(
+             (
+               SELECT LEAST(1440, GREATEST(COALESCE(window_minutes, 60), COALESCE(cooldown_minutes, 60), $4))
+               FROM sentinel_rule_configs
+               WHERE rule_key = sentinel_containments.rule_key
+               LIMIT 1
+             ),
+             $4
+           )
+         ),
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [
+      params.containmentId,
+      params.triagedByUserId,
+      cleanNote,
+      clampedSuppression,
+      fpLiftReason,
+    ],
+  );
+  const row = res.rows[0];
+  return row ? mapContainmentRow(row) : null;
+}
+
 export async function countActiveGlobalContainments(): Promise<number> {
   const res = await query<{ count: number }>(
     `SELECT COUNT(*)::int AS count
@@ -932,6 +1041,257 @@ export async function listRecentContainments(
      ORDER BY created_at DESC
      LIMIT $1`,
     [safeLimit],
+  );
+  return res.rows.map(mapContainmentRow);
+}
+
+export interface SentinelSignalActivityRow {
+  readonly signalType: string;
+  readonly eventCount: number;
+  readonly highSeverityCount: number;
+  readonly totalBytes: number;
+}
+
+export interface SentinelRouteActivityRow {
+  readonly routeKey: string;
+  readonly eventCount: number;
+  readonly lastSeenAt: string;
+}
+
+export interface SentinelActivitySummary {
+  readonly signalBreakdown: readonly SentinelSignalActivityRow[];
+  readonly topRoutes: readonly SentinelRouteActivityRow[];
+  readonly containmentTotals: {
+    readonly total: number;
+    readonly active: number;
+    readonly expired: number;
+    readonly lifted: number;
+    readonly unreviewed: number;
+    readonly confirmed: number;
+    readonly falsePositive: number;
+  };
+  readonly alertTotals: {
+    readonly total: number;
+    readonly sent: number;
+    readonly pending: number;
+    readonly failed: number;
+    readonly suppressed: number;
+    readonly consoleCount: number;
+    readonly emailCount: number;
+    readonly webhookCount: number;
+  };
+  readonly baselineHealth: {
+    readonly cohortBaselines: number;
+    readonly userBaselines: number;
+    readonly lastComputedAt: string | null;
+  };
+}
+
+/**
+ * Returns metadata-only Sentinel telemetry, containment, alert outbox, and baseline
+ * aggregate summaries for a bounded historical lookback window (`1` to `720` hours).
+ */
+export async function getSentinelActivitySummary(
+  windowHours: number,
+): Promise<SentinelActivitySummary> {
+  const safeHours = Math.min(720, Math.max(1, Math.round(windowHours)));
+
+  const [signalRes, routeRes, containmentRes, alertRes, baselineRes] =
+    await Promise.all([
+      query<{
+        signal_type: string;
+        event_count: number;
+        high_severity_count: number;
+        total_bytes: string | number;
+      }>(
+        `SELECT
+           signal_type,
+           COUNT(*)::int AS event_count,
+           COUNT(*) FILTER (WHERE severity IN ('high', 'critical'))::int AS high_severity_count,
+           COALESCE(
+             SUM(
+               CASE
+                 WHEN (metadata_json->>'byte_count') ~ '^\\d+$'
+                 THEN (metadata_json->>'byte_count')::bigint
+                 ELSE 0
+               END
+             ),
+             0
+           )::bigint AS total_bytes
+         FROM sentinel_telemetry_events
+         WHERE created_at >= NOW() - make_interval(hours => $1)
+         GROUP BY signal_type
+         ORDER BY event_count DESC, signal_type ASC
+         LIMIT 12`,
+        [safeHours],
+      ),
+      query<{
+        route_key: string;
+        event_count: number;
+        last_seen_at: Date | string;
+      }>(
+        `SELECT
+           route_key,
+           COUNT(*)::int AS event_count,
+           MAX(created_at) AS last_seen_at
+         FROM sentinel_telemetry_events
+         WHERE created_at >= NOW() - make_interval(hours => $1)
+         GROUP BY route_key
+         ORDER BY event_count DESC, last_seen_at DESC
+         LIMIT 10`,
+        [safeHours],
+      ),
+      query<{
+        total: number;
+        active: number;
+        expired: number;
+        lifted: number;
+        unreviewed: number;
+        confirmed: number;
+        false_positive: number;
+      }>(
+        `SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE state = 'active')::int AS active,
+           COUNT(*) FILTER (WHERE state = 'expired')::int AS expired,
+           COUNT(*) FILTER (WHERE state = 'lifted')::int AS lifted,
+           COUNT(*) FILTER (WHERE triage_status = 'unreviewed')::int AS unreviewed,
+           COUNT(*) FILTER (WHERE triage_status = 'confirmed')::int AS confirmed,
+           COUNT(*) FILTER (WHERE triage_status = 'false_positive')::int AS false_positive
+         FROM sentinel_containments
+         WHERE created_at >= NOW() - make_interval(hours => $1)`,
+        [safeHours],
+      ),
+      query<{
+        total: number;
+        sent: number;
+        pending: number;
+        failed: number;
+        suppressed: number;
+        console_count: number;
+        email_count: number;
+        webhook_count: number;
+      }>(
+        `SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE status = 'sent')::int AS sent,
+           COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
+           COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
+           COUNT(*) FILTER (WHERE status = 'suppressed')::int AS suppressed,
+           COUNT(*) FILTER (WHERE channel = 'console')::int AS console_count,
+           COUNT(*) FILTER (WHERE channel = 'email')::int AS email_count,
+           COUNT(*) FILTER (WHERE channel = 'webhook')::int AS webhook_count
+         FROM sentinel_alert_outbox
+         WHERE created_at >= NOW() - make_interval(hours => $1)`,
+        [safeHours],
+      ),
+      query<{
+        cohort_baselines: number;
+        user_baselines: number;
+        last_computed_at: Date | string | null;
+      }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE scope_type = 'cohort')::int AS cohort_baselines,
+           COUNT(*) FILTER (WHERE scope_type = 'user')::int AS user_baselines,
+           MAX(last_computed_at) AS last_computed_at
+         FROM sentinel_baselines`,
+      ),
+    ]);
+
+  const cRow = containmentRes.rows[0];
+  const aRow = alertRes.rows[0];
+  const bRow = baselineRes.rows[0];
+
+  return {
+    signalBreakdown: signalRes.rows.map((r) => ({
+      signalType: r.signal_type,
+      eventCount: Number(r.event_count ?? 0),
+      highSeverityCount: Number(r.high_severity_count ?? 0),
+      totalBytes: Number(r.total_bytes ?? 0),
+    })),
+    topRoutes: routeRes.rows.map((r) => ({
+      routeKey: r.route_key,
+      eventCount: Number(r.event_count ?? 0),
+      lastSeenAt: toIso(r.last_seen_at),
+    })),
+    containmentTotals: {
+      total: Number(cRow?.total ?? 0),
+      active: Number(cRow?.active ?? 0),
+      expired: Number(cRow?.expired ?? 0),
+      lifted: Number(cRow?.lifted ?? 0),
+      unreviewed: Number(cRow?.unreviewed ?? 0),
+      confirmed: Number(cRow?.confirmed ?? 0),
+      falsePositive: Number(cRow?.false_positive ?? 0),
+    },
+    alertTotals: {
+      total: Number(aRow?.total ?? 0),
+      sent: Number(aRow?.sent ?? 0),
+      pending: Number(aRow?.pending ?? 0),
+      failed: Number(aRow?.failed ?? 0),
+      suppressed: Number(aRow?.suppressed ?? 0),
+      consoleCount: Number(aRow?.console_count ?? 0),
+      emailCount: Number(aRow?.email_count ?? 0),
+      webhookCount: Number(aRow?.webhook_count ?? 0),
+    },
+    baselineHealth: {
+      cohortBaselines: Number(bRow?.cohort_baselines ?? 0),
+      userBaselines: Number(bRow?.user_baselines ?? 0),
+      lastComputedAt: bRow?.last_computed_at
+        ? toIso(bRow.last_computed_at)
+        : null,
+    },
+  };
+}
+
+/**
+ * Queries historical `sentinel_containments` with bounded lookback, state, triage, and rule filters.
+ */
+export async function listFilteredContainments(params?: {
+  readonly windowHours?: number;
+  readonly state?: SentinelContainmentState | "all";
+  readonly triageStatus?: SentinelTriageStatus | "all";
+  readonly ruleKey?: string | "all";
+  readonly limit?: number;
+}): Promise<readonly SentinelContainment[]> {
+  const safeLimit = Math.min(100, Math.max(1, Math.round(params?.limit ?? 50)));
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+
+  if (
+    typeof params?.windowHours === "number" &&
+    Number.isFinite(params.windowHours)
+  ) {
+    const safeHours = Math.min(720, Math.max(1, Math.round(params.windowHours)));
+    values.push(safeHours);
+    conditions.push(`created_at >= NOW() - make_interval(hours => $${values.length})`);
+  }
+
+  if (params?.state && params.state !== "all") {
+    values.push(params.state);
+    conditions.push(`state = $${values.length}`);
+  }
+
+  if (params?.triageStatus && params.triageStatus !== "all") {
+    values.push(params.triageStatus);
+    conditions.push(`triage_status = $${values.length}`);
+  }
+
+  if (params?.ruleKey && params.ruleKey !== "all") {
+    values.push(params.ruleKey);
+    conditions.push(`rule_key = $${values.length}`);
+  }
+
+  values.push(safeLimit);
+  const whereClause =
+    conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  const res = await query<ContainmentRow>(
+    `SELECT *
+     FROM sentinel_containments
+     ${whereClause}
+     ORDER BY created_at DESC
+     LIMIT $${values.length}`,
+    values,
   );
   return res.rows.map(mapContainmentRow);
 }
@@ -974,20 +1334,22 @@ export async function readBucketSummary(params: {
   readonly eventCount: number;
   readonly totalBytes: number;
   readonly riskPoints: number;
+  readonly correlatedSignalsCount: number;
 }> {
   const res = await query<{
     event_count: number;
     total_bytes: string | number;
     risk_points: number;
+    correlated_signals_count?: number;
   }>(
     `SELECT
-       COALESCE(SUM(event_count), 0)::int AS event_count,
-       COALESCE(SUM(total_bytes), 0)::bigint AS total_bytes,
-       COALESCE(SUM(risk_points), 0)::int AS risk_points
+       COALESCE(SUM(event_count) FILTER (WHERE signal_type = $3), 0)::int AS event_count,
+       COALESCE(SUM(total_bytes) FILTER (WHERE signal_type = $3), 0)::bigint AS total_bytes,
+       COALESCE(SUM(risk_points) FILTER (WHERE signal_type = $3), 0)::int AS risk_points,
+       COUNT(DISTINCT signal_type) FILTER (WHERE event_count > 0)::int AS correlated_signals_count
      FROM sentinel_telemetry_buckets
      WHERE scope_type = $1
        AND scope_key = $2
-       AND signal_type = $3
        AND window_minutes = $4
        AND bucket_start >= $5::timestamptz`,
     [
@@ -1003,6 +1365,10 @@ export async function readBucketSummary(params: {
     eventCount: row?.event_count ?? 0,
     totalBytes: Number(row?.total_bytes ?? 0),
     riskPoints: row?.risk_points ?? 0,
+    correlatedSignalsCount: Math.max(
+      1,
+      Number(row?.correlated_signals_count ?? 1),
+    ),
   };
 }
 

@@ -10,6 +10,7 @@ describe("Zero-PII Prometheus metrics formatter", () => {
       customDomainsByStatus: { verified: 3 },
       organizationsTotal: 5,
       processUptimeSeconds: 420,
+      sentinelTelemetryDroppedTotal: 4,
     });
 
     expect(text).toContain("# HELP gateward_transfers_total");
@@ -21,5 +22,6 @@ describe("Zero-PII Prometheus metrics formatter", () => {
     expect(text).toContain('gateward_custom_domains_total{status="verified"} 3');
     expect(text).toContain("gateward_organizations_total 5");
     expect(text).toContain("gateward_process_uptime_seconds 420");
+    expect(text).toContain("gateward_sentinel_telemetry_dropped_total 4");
   });
 });

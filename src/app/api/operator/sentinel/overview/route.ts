@@ -1,4 +1,5 @@
 import { requireOperatorApiSession } from "@/lib/operator/auth";
+import { resolveSentinelWebhookConfig } from "@/lib/sentinel/alerts";
 import {
   countActiveGlobalContainments,
   listRecentContainments,
@@ -6,8 +7,10 @@ import {
   listSentinelRuleConfigs,
 } from "@/lib/sentinel/repository";
 import { resolveMaxActiveContainments } from "@/lib/sentinel/scoring";
+import { getSentinelRuntimeStats } from "@/lib/sentinel/runtime";
 import { collectSentinelHealthSnapshot } from "@/lib/sentinel/watchdogs";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { isEmailDeliveryConfigured } from "@/lib/status/public-status";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +34,7 @@ export async function GET(request: Request): Promise<Response> {
   ]);
 
   const maxActive = resolveMaxActiveContainments();
+  const webhookConfig = resolveSentinelWebhookConfig();
 
   return jsonNoStore({
     ok: true,
@@ -42,6 +46,12 @@ export async function GET(request: Request): Promise<Response> {
       active_count: activeCount,
       max_active: maxActive,
       open: activeCount >= maxActive,
+    },
+    runtime: getSentinelRuntimeStats(),
+    channels: {
+      emailConfigured: isEmailDeliveryConfigured(),
+      webhookConfigured: webhookConfig !== null,
+      webhookSigned: Boolean(webhookConfig?.secret),
     },
   });
 }

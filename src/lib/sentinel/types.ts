@@ -53,6 +53,13 @@ export const SENTINEL_CONTAINMENT_STATES = [
 export type SentinelContainmentState =
   (typeof SENTINEL_CONTAINMENT_STATES)[number];
 
+export const SENTINEL_TRIAGE_STATUSES = [
+  "unreviewed",
+  "confirmed",
+  "false_positive",
+] as const;
+export type SentinelTriageStatus = (typeof SENTINEL_TRIAGE_STATUSES)[number];
+
 export const SENTINEL_BUCKET_SCOPES = [
   "user",
   "org",
@@ -268,6 +275,11 @@ export interface SentinelContainment {
   readonly liftedAt: string | null;
   readonly liftedByUserId: string | null;
   readonly liftReason: string | null;
+  readonly triageStatus?: SentinelTriageStatus;
+  readonly triagedAt?: string | null;
+  readonly triagedByUserId?: string | null;
+  readonly triageNote?: string | null;
+  readonly suppressUntil?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

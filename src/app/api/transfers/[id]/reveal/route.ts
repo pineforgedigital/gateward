@@ -130,6 +130,15 @@ export async function POST(
     return unavailableResponse();
   }
 
+  const resourceThrottleHit = await checkActiveSentinelContainment({
+    targetType: "resource",
+    targetId: id,
+    actions: ["upload_cooldown", "guest_access_throttle"],
+  });
+  if (resourceThrottleHit) {
+    return sentinelContainmentResponse(resourceThrottleHit);
+  }
+
   let rawBody: unknown = {};
   const bodyText = await request.text();
   if (bodyText.trim().length > 0) {

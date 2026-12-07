@@ -3,7 +3,13 @@ import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { recoveryCompleteSchema } from "@/lib/auth/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  resolveTightenedRateLimit,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +20,29 @@ interface ChallengeRow {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
-  if (limited) return limited;
+  const clientIpHash = hashClientIp(request);
+  const tightenedHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: clientIpHash,
+    actions: ["rate_limit_tighten"],
+  });
+  const limited = await enforceIpRateLimit(
+    request,
+    resolveTightenedRateLimit(RATE_LIMITS.auth, tightenedHit),
+  );
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/recovery/complete",
+      statusCode: 429,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+    }).catch(() => undefined);
+    return limited;
+  }
 
   let rawBody: unknown;
   try {
@@ -70,6 +97,7 @@ export async function POST(request: Request): Promise<Response> {
         ok: false as const,
         status: 401,
         error: "Zero-knowledge recovery proof verification failed.",
+        userId: challenge.user_id,
       };
     }
 
@@ -120,6 +148,21 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   if (!outcome.ok) {
+    void emitSentinelSignal({
+      signalType: "auth.recovery_failed",
+      severity: "medium",
+      routeKey: "POST /api/auth/recovery/complete",
+      statusCode: outcome.status,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      actor:
+        "userId" in outcome && outcome.userId
+          ? { userId: outcome.userId }
+          : undefined,
+      metadata: { status_code: outcome.status },
+    }).catch(() => undefined);
     return jsonNoStore({ error: outcome.error }, outcome.status);
   }
 

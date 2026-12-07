@@ -29,12 +29,15 @@ import {
   getContainmentActionMeta,
   getRuleDomainLabel,
   getRuleModeMeta,
+  getSignalTypeLabel,
+  getTriageStatusMeta,
   getWatchdogPresentation,
   getWatchdogStatusMeta,
   isRuleDraftDirty,
   requiresEnforceStepUp,
   type SentinelRuleDraft,
 } from "@/lib/sentinel/presentation";
+import type { SentinelActivitySummary } from "@/lib/sentinel/repository";
 import type {
   SentinelAlertOutboxRecord,
   SentinelContainment,
@@ -62,11 +65,38 @@ export interface SentinelOverviewResponse {
     readonly max_active: number;
     readonly open: boolean;
   };
+  readonly runtime?: {
+    readonly activeTelemetryWrites: number;
+    readonly droppedTelemetryWrites: number;
+    readonly maxConcurrentTelemetryWrites: number;
+  };
+  readonly channels?: {
+    readonly emailConfigured: boolean;
+    readonly webhookConfigured: boolean;
+    readonly webhookSigned: boolean;
+  };
   readonly code?: string;
   readonly error?: string;
 }
 
-export type SentinelOverviewTab = "health" | "threats" | "rules";
+export type SentinelHistoryWindow = "24h" | "7d" | "30d";
+
+interface SentinelHistoryResponse {
+  readonly ok: boolean;
+  readonly window: SentinelHistoryWindow;
+  readonly windowHours: number;
+  readonly summary: SentinelActivitySummary;
+  readonly containments: readonly SentinelContainment[];
+  readonly channels?: {
+    readonly emailConfigured: boolean;
+    readonly webhookConfigured: boolean;
+    readonly webhookSigned: boolean;
+  };
+  readonly code?: string;
+  readonly error?: string;
+}
+
+export type SentinelOverviewTab = "health" | "threats" | "history" | "rules";
 
 type TriageAction = "lift" | "confirm_threat" | "false_positive";
 
@@ -122,7 +152,26 @@ function buildContainmentTechnicalItems(
       value: formatShortTimestamp(c.liftedAt),
       mono: true,
     },
+    {
+      label: "Triage status",
+      key: "triage_status",
+      value: c.triageStatus ?? "unreviewed",
+      mono: true,
+    },
+    {
+      label: "Suppressed until",
+      key: "suppress_until",
+      value: c.suppressUntil ? formatShortTimestamp(c.suppressUntil) : "none",
+      mono: true,
+    },
   ];
+  if (c.triageNote) {
+    items.push({
+      label: "Triage note",
+      key: "triage_note",
+      value: c.triageNote,
+    });
+  }
   if (c.liftReason) {
     items.push({
       label: "Lift note",
@@ -227,6 +276,37 @@ export function SentinelCommandPanels({
     id: string;
     action: TriageAction;
   } | null>(null);
+  const [expandedNoteIds, setExpandedNoteIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [triageNotes, setTriageNotes] = useState<Record<string, string>>({});
+
+  const [containmentStateFilter, setContainmentStateFilter] = useState("all");
+  const [containmentTriageFilter, setContainmentTriageFilter] = useState("all");
+  const [containmentRuleFilter, setContainmentRuleFilter] = useState("all");
+  const [alertChannelFilter, setAlertChannelFilter] = useState("all");
+  const [alertStatusFilter, setAlertStatusFilter] = useState("all");
+
+  const [historyWindow, setHistoryWindow] =
+    useState<SentinelHistoryWindow>("24h");
+  const [historyStateFilter, setHistoryStateFilter] = useState("all");
+  const [historyTriageFilter, setHistoryTriageFilter] = useState("all");
+  const [historyRuleFilter, setHistoryRuleFilter] = useState("all");
+  const [historyResult, setHistoryResult] = useState<{
+    readonly key: string;
+    readonly payload: SentinelHistoryResponse;
+  } | null>(null);
+  const [manualHistoryLoading, setManualHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  const historyQueryKey = `${historyWindow}:${historyStateFilter}:${historyTriageFilter}:${historyRuleFilter}`;
+  const historyData = historyResult?.payload ?? null;
+  const historyLoading =
+    manualHistoryLoading ||
+    (activeTab === "history" &&
+      historyError === null &&
+      historyResult?.key !== historyQueryKey);
+
   const [savingRuleKey, setSavingRuleKey] = useState<string | null>(null);
   const [draftOverrides, setDraftOverrides] = useState<
     Record<string, SentinelRuleDraft>
@@ -312,6 +392,105 @@ export function SentinelCommandPanels({
 
   const refreshOverview = onRefresh ?? standaloneLoadOverview;
 
+  const loadHistory = useCallback(async () => {
+    setManualHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const params = new URLSearchParams({
+        window: historyWindow,
+        state: historyStateFilter,
+        triage: historyTriageFilter,
+        rule: historyRuleFilter,
+      });
+      const res = await fetch(
+        `/api/operator/sentinel/history?${params.toString()}`,
+        { cache: "no-store" },
+      );
+      const payload = (await res
+        .json()
+        .catch(() => null)) as SentinelHistoryResponse | null;
+      if (res.status === 403 && payload?.code === "OPERATOR_UNLOCK_REQUIRED") {
+        router.push("/operator/unlock?next=%2Foperator");
+        return;
+      }
+      if (!res.ok || !payload?.ok) {
+        throw new Error(
+          payload?.error ?? "Unable to load Sentinel activity history.",
+        );
+      }
+      setHistoryResult({ key: historyQueryKey, payload });
+    } catch (err) {
+      setHistoryError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load Sentinel activity history.",
+      );
+    } finally {
+      setManualHistoryLoading(false);
+    }
+  }, [
+    historyQueryKey,
+    historyRuleFilter,
+    historyStateFilter,
+    historyTriageFilter,
+    historyWindow,
+    router,
+  ]);
+
+  useEffect(() => {
+    if (activeTab !== "history") {
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams({
+      window: historyWindow,
+      state: historyStateFilter,
+      triage: historyTriageFilter,
+      rule: historyRuleFilter,
+    });
+    void fetch(`/api/operator/sentinel/history?${params.toString()}`, {
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const payload = (await res
+          .json()
+          .catch(() => null)) as SentinelHistoryResponse | null;
+        if (cancelled) return;
+        if (res.status === 403 && payload?.code === "OPERATOR_UNLOCK_REQUIRED") {
+          router.push("/operator/unlock?next=%2Foperator");
+          return;
+        }
+        if (!res.ok || !payload?.ok) {
+          throw new Error(
+            payload?.error ?? "Unable to load Sentinel activity history.",
+          );
+        }
+        setHistoryError(null);
+        setHistoryResult({ key: historyQueryKey, payload });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setHistoryError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load Sentinel activity history.",
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTab,
+    historyQueryKey,
+    historyRuleFilter,
+    historyStateFilter,
+    historyTriageFilter,
+    historyWindow,
+    router,
+  ]);
+
   async function standaloneHandleRunSweep() {
     setInternalSweeping(true);
     try {
@@ -359,13 +538,16 @@ export function SentinelCommandPanels({
 
   async function handleTriage(containmentId: string, action: TriageAction) {
     setTriagingAction({ id: containmentId, action });
+    const rawNote = triageNotes[containmentId]?.trim() ?? "";
     try {
       const res = await fetch(
         `/api/operator/sentinel/containments/${encodeURIComponent(containmentId)}/triage`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action }),
+          body: JSON.stringify(
+            rawNote.length > 0 ? { action, note: rawNote } : { action },
+          ),
         },
       );
       const payload = (await res.json().catch(() => null)) as {
@@ -382,6 +564,19 @@ export function SentinelCommandPanels({
         throw new Error(payload?.error ?? "Unable to triage containment.");
       }
 
+      setTriageNotes((prev) => {
+        if (!(containmentId in prev)) return prev;
+        const next = { ...prev };
+        delete next[containmentId];
+        return next;
+      });
+      setExpandedNoteIds((prev) => {
+        if (!(containmentId in prev)) return prev;
+        const next = { ...prev };
+        delete next[containmentId];
+        return next;
+      });
+
       const actionNotice =
         action === "lift"
           ? "Temporary containment lifted."
@@ -391,6 +586,9 @@ export function SentinelCommandPanels({
 
       toast.success("Containment updated", actionNotice);
       await refreshOverview();
+      if (activeTab === "history") {
+        await loadHistory();
+      }
     } catch (err) {
       toast.error(
         "Triage failed",
@@ -548,6 +746,44 @@ export function SentinelCommandPanels({
     ? data.rules.find((r) => r.ruleKey === pendingEnforceRuleKey) ?? null
     : null;
 
+  const filteredContainments = data.containments.filter((c) => {
+    if (
+      containmentStateFilter !== "all" &&
+      c.state !== containmentStateFilter
+    ) {
+      return false;
+    }
+    if (
+      containmentTriageFilter !== "all" &&
+      (c.triageStatus ?? "unreviewed") !== containmentTriageFilter
+    ) {
+      return false;
+    }
+    if (
+      containmentRuleFilter !== "all" &&
+      c.ruleKey !== containmentRuleFilter
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const filteredAlerts = data.alerts.filter((a) => {
+    if (alertChannelFilter !== "all" && a.channel !== alertChannelFilter) {
+      return false;
+    }
+    if (alertStatusFilter !== "all" && a.status !== alertStatusFilter) {
+      return false;
+    }
+    return true;
+  });
+
+  const channelStatus = data.channels ?? historyData?.channels ?? null;
+  const maxSignalCount = Math.max(
+    1,
+    ...(historyData?.summary.signalBreakdown.map((s) => s.eventCount) ?? [1]),
+  );
+
   return (
     <div className="space-y-6">
       {activeTab === "health" && (
@@ -593,6 +829,18 @@ export function SentinelCommandPanels({
               </div>
             </CardHeader>
           </Card>
+
+          {(data.runtime?.droppedTelemetryWrites ?? 0) > 0 && (
+            <AlertBanner
+              variant="warning"
+              title="Sentinel backpressure active"
+            >
+              {data.runtime?.droppedTelemetryWrites} telemetry signal(s) were
+              shed in this process to protect API latency under concurrency
+              saturation (limit {data.runtime?.maxConcurrentTelemetryWrites} concurrent
+              writes).
+            </AlertBanner>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             {data.health.checks.map((check) => {
@@ -726,33 +974,724 @@ export function SentinelCommandPanels({
                   safeguards appear here for triage.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {data.containments.map((c) => {
-                    const desc = describeContainment(c, data.rules);
-                    const isTriagingThis = triagingAction?.id === c.id;
+                <>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <Select
+                      id="sentinel-containment-state-filter"
+                      label="State"
+                      value={containmentStateFilter}
+                      onChange={(e) =>
+                        setContainmentStateFilter(e.target.value)
+                      }
+                    >
+                      <option value="all">All states</option>
+                      <option value="active">Active</option>
+                      <option value="expired">Expired</option>
+                      <option value="lifted">Lifted</option>
+                    </Select>
+                    <Select
+                      id="sentinel-containment-triage-filter"
+                      label="Triage status"
+                      value={containmentTriageFilter}
+                      onChange={(e) =>
+                        setContainmentTriageFilter(e.target.value)
+                      }
+                    >
+                      <option value="all">All reviews</option>
+                      <option value="unreviewed">Unreviewed</option>
+                      <option value="confirmed">Confirmed threat</option>
+                      <option value="false_positive">False positive</option>
+                    </Select>
+                    <Select
+                      id="sentinel-containment-rule-filter"
+                      label="Rule"
+                      value={containmentRuleFilter}
+                      onChange={(e) => setContainmentRuleFilter(e.target.value)}
+                    >
+                      <option value="all">All rules</option>
+                      {data.rules.map((r) => (
+                        <option key={r.ruleKey} value={r.ruleKey}>
+                          {r.displayName}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
 
-                    return (
-                      <div
-                        key={c.id}
-                        className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4"
-                      >
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge variant={desc.stateMeta.badgeVariant} dot>
-                                {desc.stateMeta.label}
-                              </Badge>
-                              <span className="text-sm font-semibold text-fg">
-                                {desc.title}
-                              </span>
-                              <Badge
-                                size="sm"
-                                variant={
-                                  c.riskScore >= 85 ? "danger" : "warning"
+                  <p className="text-xs text-muted">
+                    Showing {filteredContainments.length} of{" "}
+                    {data.containments.length} containment record(s).
+                  </p>
+
+                  {filteredContainments.length === 0 ? (
+                    <div className="rounded-xl border border-border bg-surface-subtle/60 px-4 py-3 text-xs text-fg-secondary">
+                      No containment records match the selected filters.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredContainments.map((c) => {
+                        const desc = describeContainment(c, data.rules);
+                        const isTriagingThis = triagingAction?.id === c.id;
+                        const noteOpen = Boolean(expandedNoteIds[c.id]);
+
+                        return (
+                          <div
+                            key={c.id}
+                            className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4"
+                          >
+                            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                              <div className="min-w-0 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Badge
+                                    variant={desc.stateMeta.badgeVariant}
+                                    dot
+                                  >
+                                    {desc.stateMeta.label}
+                                  </Badge>
+                                  <span className="text-sm font-semibold text-fg">
+                                    {desc.title}
+                                  </span>
+                                  <Badge
+                                    size="sm"
+                                    variant={
+                                      c.riskScore >= 85 ? "danger" : "warning"
+                                    }
+                                  >
+                                    Risk {c.riskScore}/100
+                                  </Badge>
+                                  {c.triageStatus === "confirmed" && (
+                                    <Badge size="sm" variant="danger">
+                                      Confirmed threat
+                                    </Badge>
+                                  )}
+                                  {c.triageStatus === "false_positive" && (
+                                    <Badge size="sm" variant="neutral">
+                                      False positive
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <p className="text-xs leading-relaxed text-fg-secondary">
+                                  {desc.summary}
+                                </p>
+
+                                <p className="text-xs text-muted">
+                                  Target: {desc.targetLabel} (
+                                  <span className="font-mono">
+                                    {desc.targetPrefix}
+                                  </span>
+                                  ) · Expires {formatShortTimestamp(c.expiresAt)}
+                                  {c.triageStatus === "false_positive" &&
+                                  c.suppressUntil
+                                    ? ` · Suppressed until ${formatShortTimestamp(c.suppressUntil)}`
+                                    : ""}
+                                </p>
+
+                                {c.triageNote ? (
+                                  <p className="text-xs text-fg-secondary">
+                                    Operator note: {c.triageNote}
+                                  </p>
+                                ) : null}
+                              </div>
+
+                              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={triagingAction !== null}
+                                  onClick={() =>
+                                    setExpandedNoteIds((prev) => ({
+                                      ...prev,
+                                      [c.id]: !prev[c.id],
+                                    }))
+                                  }
+                                >
+                                  {noteOpen ? "Hide note" : "Add note"}
+                                </Button>
+                                {c.state === "active" && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    title="End this temporary restriction immediately"
+                                    loading={
+                                      isTriagingThis &&
+                                      triagingAction?.action === "lift"
+                                    }
+                                    loadingLabel="Lifting..."
+                                    disabled={triagingAction !== null}
+                                    onClick={() =>
+                                      void handleTriage(c.id, "lift")
+                                    }
+                                  >
+                                    Lift
+                                  </Button>
+                                )}
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  title="Record in audit log that this containment was an accurate threat"
+                                  loading={
+                                    isTriagingThis &&
+                                    triagingAction?.action === "confirm_threat"
+                                  }
+                                  loadingLabel="Confirming..."
+                                  disabled={
+                                    triagingAction !== null ||
+                                    c.triageStatus === "confirmed"
+                                  }
+                                  onClick={() =>
+                                    void handleTriage(c.id, "confirm_threat")
+                                  }
+                                >
+                                  {c.triageStatus === "confirmed"
+                                    ? "Confirmed"
+                                    : "Confirm Threat"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  title="Lift if active, mark false positive, and suppress immediate re-triggers"
+                                  loading={
+                                    isTriagingThis &&
+                                    triagingAction?.action === "false_positive"
+                                  }
+                                  loadingLabel="Updating..."
+                                  disabled={
+                                    triagingAction !== null ||
+                                    c.triageStatus === "false_positive"
+                                  }
+                                  onClick={() =>
+                                    void handleTriage(c.id, "false_positive")
+                                  }
+                                >
+                                  {c.triageStatus === "false_positive"
+                                    ? "Marked False Positive"
+                                    : "Mark False Positive"}
+                                </Button>
+                              </div>
+                            </div>
+
+                            {noteOpen ? (
+                              <Input
+                                id={`containment-note-${c.id}`}
+                                label="Optional operator triage note"
+                                placeholder="Short explanation saved to audit log (no secrets or links)"
+                                maxLength={200}
+                                value={triageNotes[c.id] ?? ""}
+                                onChange={(e) =>
+                                  setTriageNotes((prev) => ({
+                                    ...prev,
+                                    [c.id]: e.target.value,
+                                  }))
                                 }
-                              >
-                                Risk {c.riskScore}/100
+                              />
+                            ) : null}
+
+                            <SentinelTechnicalDisclosure
+                              title="Technical details"
+                              summaryHint="Containment metadata"
+                              defaultOpen={false}
+                              items={buildContainmentTechnicalItems(c)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1">
+                  <CardTitle>Sentinel Alert Outbox</CardTitle>
+                  <CardDescription>
+                    Masked, metadata-only alerts deduplicated by rule cooldown
+                    window. Zero plaintext filenames, secrets, or raw IPs are
+                    included.
+                  </CardDescription>
+                </div>
+                {channelStatus ? (
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <Badge size="sm" variant="success">
+                      Console active
+                    </Badge>
+                    <Badge
+                      size="sm"
+                      variant={
+                        channelStatus.emailConfigured ? "success" : "warning"
+                      }
+                    >
+                      {channelStatus.emailConfigured
+                        ? "Email ready"
+                        : "Email unconfigured"}
+                    </Badge>
+                    <Badge
+                      size="sm"
+                      variant={
+                        channelStatus.webhookConfigured
+                          ? channelStatus.webhookSigned
+                            ? "success"
+                            : "warning"
+                          : "neutral"
+                      }
+                    >
+                      {channelStatus.webhookConfigured
+                        ? channelStatus.webhookSigned
+                          ? "Webhook signed"
+                          : "Webhook unsigned"
+                        : "Webhook off"}
+                    </Badge>
+                  </div>
+                ) : null}
+              </div>
+            </CardHeader>
+            <CardContent className="mt-4 space-y-4">
+              {data.alerts.length === 0 ? (
+                <div className="rounded-xl border border-border bg-surface-subtle/60 px-4 py-3 text-xs text-fg-secondary">
+                  No Sentinel alerts in outbox. Alerts appear here when a
+                  watchdog degrades or a behavioral rule crosses its threshold.
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <Select
+                      id="sentinel-alert-channel-filter"
+                      label="Channel"
+                      value={alertChannelFilter}
+                      onChange={(e) => setAlertChannelFilter(e.target.value)}
+                    >
+                      <option value="all">All channels</option>
+                      <option value="console">Console</option>
+                      <option value="email">Email</option>
+                      <option value="webhook">Webhook</option>
+                    </Select>
+                    <Select
+                      id="sentinel-alert-status-filter"
+                      label="Delivery status"
+                      value={alertStatusFilter}
+                      onChange={(e) => setAlertStatusFilter(e.target.value)}
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="pending">Pending</option>
+                      <option value="sent">Sent</option>
+                      <option value="failed">Failed</option>
+                      <option value="suppressed">Suppressed</option>
+                    </Select>
+                  </div>
+
+                  {filteredAlerts.length === 0 ? (
+                    <div className="rounded-xl border border-border bg-surface-subtle/60 px-4 py-3 text-xs text-fg-secondary">
+                      No alert outbox entries match the selected filters.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredAlerts.map((alert) => {
+                        const desc = describeAlert(alert, data.rules);
+                        return (
+                          <div
+                            key={alert.id}
+                            className="space-y-2.5 rounded-xl border border-warm-border bg-warm-canvas p-3.5"
+                          >
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-semibold text-fg">
+                                  {desc.title}
+                                </span>
+                                <Badge
+                                  size="sm"
+                                  variant={desc.severityMeta.badgeVariant}
+                                >
+                                  {desc.severityMeta.label}
+                                </Badge>
+                                <Badge size="sm" variant="neutral">
+                                  {desc.channelLabel}
+                                </Badge>
+                                <Badge
+                                  size="sm"
+                                  variant={desc.statusMeta.badgeVariant}
+                                  dot
+                                >
+                                  {desc.statusMeta.label}
+                                </Badge>
+                              </div>
+                              <span className="shrink-0 text-xs text-muted">
+                                {formatShortTimestamp(alert.createdAt)}
+                              </span>
+                            </div>
+
+                            <p className="text-xs leading-relaxed text-fg-secondary">
+                              {desc.summary}
+                            </p>
+
+                            {alert.lastError ? (
+                              <p className="text-xs text-danger-fg">
+                                Delivery error: {alert.lastError}
+                              </p>
+                            ) : null}
+
+                            <SentinelTechnicalDisclosure
+                              title="Technical details"
+                              summaryHint="Alert metadata"
+                              defaultOpen={desc.defaultOpenDetails}
+                              items={buildAlertTechnicalItems(alert)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {activeTab === "history" && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <CardTitle>Activity &amp; Incident History</CardTitle>
+                  <CardDescription>
+                    Historical telemetry breakdown, high-volume routes,
+                    containment outcomes, and baseline rollup health.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: "24h", label: "Last 24 hours" },
+                      { id: "7d", label: "Last 7 days" },
+                      { id: "30d", label: "Last 30 days" },
+                    ] as const
+                  ).map((opt) => (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      size="sm"
+                      variant={
+                        historyWindow === opt.id ? "primary" : "outline"
+                      }
+                      onClick={() => setHistoryWindow(opt.id)}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={historyLoading}
+                    loadingLabel="Loading..."
+                    onClick={() => void loadHistory()}
+                  >
+                    Refresh
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+          </Card>
+
+          {historyError ? (
+            <AlertBanner
+              variant="danger"
+              title="Unable to load Sentinel history"
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadHistory()}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              <p>{historyError}</p>
+            </AlertBanner>
+          ) : null}
+
+          {historyLoading && !historyData ? (
+            <Card>
+              <CardContent>
+                <p className="text-xs text-muted">
+                  Loading historical telemetry and containment logs...
+                </p>
+              </CardContent>
+            </Card>
+          ) : historyData ? (
+            <>
+              <div className="grid gap-4 md:grid-cols-3">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Containments in window
+                    </CardTitle>
+                    <CardDescription>
+                      Automated safeguards created during this lookback.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-3 space-y-2 text-xs">
+                    <p className="text-2xl font-semibold text-fg">
+                      {historyData.summary.containmentTotals.total}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge size="sm" variant="warning">
+                        Active {historyData.summary.containmentTotals.active}
+                      </Badge>
+                      <Badge size="sm" variant="danger">
+                        Confirmed{" "}
+                        {historyData.summary.containmentTotals.confirmed}
+                      </Badge>
+                      <Badge size="sm" variant="neutral">
+                        False positive{" "}
+                        {historyData.summary.containmentTotals.falsePositive}
+                      </Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Alert deliveries in window
+                    </CardTitle>
+                    <CardDescription>
+                      Outbox notifications dispatched across all channels.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-3 space-y-2 text-xs">
+                    <p className="text-2xl font-semibold text-fg">
+                      {historyData.summary.alertTotals.total}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge size="sm" variant="success">
+                        Sent {historyData.summary.alertTotals.sent}
+                      </Badge>
+                      <Badge
+                        size="sm"
+                        variant={
+                          historyData.summary.alertTotals.failed > 0
+                            ? "danger"
+                            : "neutral"
+                        }
+                      >
+                        Failed {historyData.summary.alertTotals.failed}
+                      </Badge>
+                      <Badge size="sm" variant="neutral">
+                        Webhook {historyData.summary.alertTotals.webhookCount} ·
+                        Email {historyData.summary.alertTotals.emailCount}
+                      </Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Behavioral baselines
+                    </CardTitle>
+                    <CardDescription>
+                      Rolling peer-cohort and account activity profiles.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-3 space-y-1.5 text-xs">
+                    <p className="text-2xl font-semibold text-fg">
+                      {historyData.summary.baselineHealth.cohortBaselines +
+                        historyData.summary.baselineHealth.userBaselines}
+                    </p>
+                    <p className="text-fg-secondary">
+                      {historyData.summary.baselineHealth.cohortBaselines}{" "}
+                      cohort ·{" "}
+                      {historyData.summary.baselineHealth.userBaselines} user
+                    </p>
+                    <p className="text-muted">
+                      Last rollup:{" "}
+                      {historyData.summary.baselineHealth.lastComputedAt
+                        ? formatShortTimestamp(
+                            historyData.summary.baselineHealth.lastComputedAt,
+                          )
+                        : "Not computed yet"}
+                    </p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Telemetry signal volume
+                    </CardTitle>
+                    <CardDescription>
+                      Metadata-only events grouped by signal category.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-3 space-y-3">
+                    {historyData.summary.signalBreakdown.length === 0 ? (
+                      <p className="text-xs text-fg-secondary">
+                        No telemetry events recorded in this time window.
+                      </p>
+                    ) : (
+                      historyData.summary.signalBreakdown.map((sig) => (
+                        <ProgressBar
+                          key={sig.signalType}
+                          label={getSignalTypeLabel(sig.signalType)}
+                          value={sig.eventCount}
+                          max={maxSignalCount}
+                          detail={`${sig.eventCount}${
+                            sig.highSeverityCount > 0
+                              ? ` (${sig.highSeverityCount} high/critical)`
+                              : ""
+                          }`}
+                          variant={
+                            sig.highSeverityCount > 0 ? "warning" : "accent"
+                          }
+                        />
+                      ))
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Top active routes
+                    </CardTitle>
+                    <CardDescription>
+                      Highest-frequency Sentinel-monitored endpoints.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-3">
+                    {historyData.summary.topRoutes.length === 0 ? (
+                      <p className="text-xs text-fg-secondary">
+                        No route activity recorded in this time window.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {historyData.summary.topRoutes.map((rt) => (
+                          <div
+                            key={rt.routeKey}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2 text-xs"
+                          >
+                            <span className="truncate font-mono text-fg">
+                              {rt.routeKey}
+                            </span>
+                            <div className="flex items-center gap-2 text-muted">
+                              <span>
+                                {formatShortTimestamp(rt.lastSeenAt)}
+                              </span>
+                              <Badge size="sm" variant="neutral">
+                                {rt.eventCount}
                               </Badge>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Historical containment log
+                  </CardTitle>
+                  <CardDescription>
+                    Server-filtered incident history across{" "}
+                    {historyWindow === "24h"
+                      ? "the last 24 hours"
+                      : historyWindow === "7d"
+                        ? "the last 7 days"
+                        : "the last 30 days"}
+                    .
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="mt-4 space-y-4">
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <Select
+                      id="sentinel-history-state-filter"
+                      label="State"
+                      value={historyStateFilter}
+                      onChange={(e) => setHistoryStateFilter(e.target.value)}
+                    >
+                      <option value="all">All states</option>
+                      <option value="active">Active</option>
+                      <option value="expired">Expired</option>
+                      <option value="lifted">Lifted</option>
+                    </Select>
+                    <Select
+                      id="sentinel-history-triage-filter"
+                      label="Triage status"
+                      value={historyTriageFilter}
+                      onChange={(e) => setHistoryTriageFilter(e.target.value)}
+                    >
+                      <option value="all">All reviews</option>
+                      <option value="unreviewed">Unreviewed</option>
+                      <option value="confirmed">Confirmed threat</option>
+                      <option value="false_positive">False positive</option>
+                    </Select>
+                    <Select
+                      id="sentinel-history-rule-filter"
+                      label="Rule"
+                      value={historyRuleFilter}
+                      onChange={(e) => setHistoryRuleFilter(e.target.value)}
+                    >
+                      <option value="all">All rules</option>
+                      {data.rules.map((r) => (
+                        <option key={r.ruleKey} value={r.ruleKey}>
+                          {r.displayName}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  {historyData.containments.length === 0 ? (
+                    <div className="rounded-xl border border-border bg-surface-subtle/60 px-4 py-3 text-xs text-fg-secondary">
+                      No historical containments matched these filters.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {historyData.containments.map((c) => {
+                        const desc = describeContainment(c, data.rules);
+                        const triageMeta = getTriageStatusMeta(c.triageStatus);
+                        return (
+                          <div
+                            key={c.id}
+                            className="space-y-2.5 rounded-xl border border-warm-border bg-warm-canvas p-3.5"
+                          >
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge
+                                  size="sm"
+                                  variant={desc.stateMeta.badgeVariant}
+                                  dot
+                                >
+                                  {desc.stateMeta.label}
+                                </Badge>
+                                <span className="text-sm font-semibold text-fg">
+                                  {desc.title}
+                                </span>
+                                <Badge
+                                  size="sm"
+                                  variant={triageMeta.badgeVariant}
+                                >
+                                  {triageMeta.label}
+                                </Badge>
+                              </div>
+                              <span className="shrink-0 text-xs text-muted">
+                                {formatShortTimestamp(c.createdAt)}
+                              </span>
                             </div>
 
                             <p className="text-xs leading-relaxed text-fg-secondary">
@@ -764,154 +1703,29 @@ export function SentinelCommandPanels({
                               <span className="font-mono">
                                 {desc.targetPrefix}
                               </span>
-                              ) · Expires {formatShortTimestamp(c.expiresAt)}
+                              )
+                              {c.suppressUntil
+                                ? ` · Suppressed until ${formatShortTimestamp(c.suppressUntil)}`
+                                : ""}
+                              {c.triageNote ? ` · Note: ${c.triageNote}` : ""}
                             </p>
+
+                            <SentinelTechnicalDisclosure
+                              title="Technical details"
+                              summaryHint="Historical metadata"
+                              defaultOpen={false}
+                              items={buildContainmentTechnicalItems(c)}
+                            />
                           </div>
-
-                          <div className="flex shrink-0 flex-wrap items-center gap-2">
-                            {c.state === "active" && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                title="End this temporary restriction immediately"
-                                loading={
-                                  isTriagingThis &&
-                                  triagingAction?.action === "lift"
-                                }
-                                loadingLabel="Lifting..."
-                                disabled={triagingAction !== null}
-                                onClick={() => void handleTriage(c.id, "lift")}
-                              >
-                                Lift
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              title="Record in audit log that this containment was an accurate threat"
-                              loading={
-                                isTriagingThis &&
-                                triagingAction?.action === "confirm_threat"
-                              }
-                              loadingLabel="Confirming..."
-                              disabled={triagingAction !== null}
-                              onClick={() =>
-                                void handleTriage(c.id, "confirm_threat")
-                              }
-                            >
-                              Confirm Threat
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              title="Lift if active and mark as false positive for threshold tuning"
-                              loading={
-                                isTriagingThis &&
-                                triagingAction?.action === "false_positive"
-                              }
-                              loadingLabel="Updating..."
-                              disabled={triagingAction !== null}
-                              onClick={() =>
-                                void handleTriage(c.id, "false_positive")
-                              }
-                            >
-                              Mark False Positive
-                            </Button>
-                          </div>
-                        </div>
-
-                        <SentinelTechnicalDisclosure
-                          title="Technical details"
-                          summaryHint="Containment metadata"
-                          defaultOpen={false}
-                          items={buildContainmentTechnicalItems(c)}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Sentinel Alert Outbox</CardTitle>
-              <CardDescription>
-                Masked, metadata-only alerts deduplicated by rule cooldown
-                window. Zero plaintext filenames, secrets, or raw IPs are
-                included.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="mt-4">
-              {data.alerts.length === 0 ? (
-                <div className="rounded-xl border border-border bg-surface-subtle/60 px-4 py-3 text-xs text-fg-secondary">
-                  No Sentinel alerts in outbox. Alerts appear here when a
-                  watchdog degrades or a behavioral rule crosses its threshold.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {data.alerts.map((alert) => {
-                    const desc = describeAlert(alert, data.rules);
-                    return (
-                      <div
-                        key={alert.id}
-                        className="space-y-2.5 rounded-xl border border-warm-border bg-warm-canvas p-3.5"
-                      >
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-fg">
-                              {desc.title}
-                            </span>
-                            <Badge
-                              size="sm"
-                              variant={desc.severityMeta.badgeVariant}
-                            >
-                              {desc.severityMeta.label}
-                            </Badge>
-                            <Badge size="sm" variant="neutral">
-                              {desc.channelLabel}
-                            </Badge>
-                            <Badge
-                              size="sm"
-                              variant={desc.statusMeta.badgeVariant}
-                              dot
-                            >
-                              {desc.statusMeta.label}
-                            </Badge>
-                          </div>
-                          <span className="shrink-0 text-xs text-muted">
-                            {formatShortTimestamp(alert.createdAt)}
-                          </span>
-                        </div>
-
-                        <p className="text-xs leading-relaxed text-fg-secondary">
-                          {desc.summary}
-                        </p>
-
-                        {alert.lastError ? (
-                          <p className="text-xs text-danger-fg">
-                            Delivery error: {alert.lastError}
-                          </p>
-                        ) : null}
-
-                        <SentinelTechnicalDisclosure
-                          title="Technical details"
-                          summaryHint="Alert metadata"
-                          defaultOpen={desc.defaultOpenDetails}
-                          items={buildAlertTechnicalItems(alert)}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          ) : null}
+        </div>
       )}
 
       {activeTab === "rules" && (

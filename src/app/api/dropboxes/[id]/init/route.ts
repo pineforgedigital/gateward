@@ -108,6 +108,17 @@ export async function POST(
     return jsonNoStore(UNIFORM_DROPBOX_UNAVAILABLE_BODY, 410);
   }
 
+  if (!operator.isVerifiedOperator) {
+    const resourceHit = await checkActiveSentinelContainment({
+      targetType: "resource",
+      targetId: id,
+      actions: ["upload_cooldown", "guest_access_throttle"],
+    });
+    if (resourceHit) {
+      return sentinelContainmentResponse(resourceHit);
+    }
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();

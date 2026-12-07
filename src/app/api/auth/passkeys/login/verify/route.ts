@@ -14,6 +14,11 @@ import { query } from "@/lib/db";
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  resolveTightenedRateLimit,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -40,8 +45,28 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const limited = await enforceIpRateLimit(request, RATE_LIMITS.auth);
-  if (limited) return limited;
+  const tightenedHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: clientIpHash,
+    actions: ["rate_limit_tighten"],
+  });
+  const limited = await enforceIpRateLimit(
+    request,
+    resolveTightenedRateLimit(RATE_LIMITS.auth, tightenedHit),
+  );
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/passkeys/login/verify",
+      statusCode: 429,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+    }).catch(() => undefined);
+    return limited;
+  }
 
   let rawBody: unknown;
   try {
@@ -60,6 +85,17 @@ export async function POST(request: Request): Promise<Response> {
     "login",
   );
   if (!expectedChallenge) {
+    void emitSentinelSignal({
+      signalType: "auth.login_failed",
+      severity: "low",
+      routeKey: "POST /api/auth/passkeys/login/verify",
+      statusCode: 401,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { reason: "challenge_invalid" },
+    }).catch(() => undefined);
     return jsonNoStore(
       { error: "Passkey login challenge expired or invalid." },
       401,
@@ -88,6 +124,17 @@ export async function POST(request: Request): Promise<Response> {
 
   const row = lookup.rows[0];
   if (!row) {
+    void emitSentinelSignal({
+      signalType: "auth.login_failed",
+      severity: "low",
+      routeKey: "POST /api/auth/passkeys/login/verify",
+      statusCode: 401,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: { reason: "credential_unknown" },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "Passkey not recognized." }, 401);
   }
 
@@ -110,10 +157,34 @@ export async function POST(request: Request): Promise<Response> {
       requireUserVerification: false,
     });
   } catch {
+    void emitSentinelSignal({
+      signalType: "auth.login_failed",
+      severity: "low",
+      routeKey: "POST /api/auth/passkeys/login/verify",
+      statusCode: 401,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      actor: { userId: row.user_id, email: row.email },
+      metadata: { reason: "verification_error" },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "Passkey authentication failed." }, 401);
   }
 
   if (!verification.verified) {
+    void emitSentinelSignal({
+      signalType: "auth.login_failed",
+      severity: "low",
+      routeKey: "POST /api/auth/passkeys/login/verify",
+      statusCode: 401,
+      ruleKey: "auth.credential_stuffing",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      actor: { userId: row.user_id, email: row.email },
+      metadata: { reason: "verification_failed" },
+    }).catch(() => undefined);
     return jsonNoStore({ error: "Passkey authentication failed." }, 401);
   }
 

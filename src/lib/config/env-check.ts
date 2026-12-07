@@ -1,4 +1,8 @@
 import { createPrivateKey, createPublicKey } from "node:crypto";
+import {
+  isDevLoopbackWebhooksAllowed,
+  validateWebhookUrlSyntax,
+} from "@/lib/security/ssrf";
 
 export interface EnvCheckIssue {
   readonly code: string;
@@ -636,6 +640,29 @@ export function validateProductionEnv(
         );
         break;
       }
+    }
+  }
+
+  // 11. Sentinel Outbound Webhook Check (optional)
+  const sentinelWebhookUrl = trimmed(env, "SENTINEL_ALERT_WEBHOOK_URL");
+  if (sentinelWebhookUrl) {
+    const syntax = validateWebhookUrlSyntax(sentinelWebhookUrl, {
+      allowDevLoopback: isDevLoopbackWebhooksAllowed(env),
+      isProduction: true,
+    });
+    if (!syntax.ok) {
+      pushError(
+        "SENTINEL_WEBHOOK_URL_INVALID",
+        "SENTINEL_ALERT_WEBHOOK_URL",
+        syntax.error ??
+          "SENTINEL_ALERT_WEBHOOK_URL must be a valid public HTTPS webhook URL.",
+      );
+    } else if (!trimmed(env, "SENTINEL_ALERT_WEBHOOK_SECRET")) {
+      pushWarning(
+        "SENTINEL_WEBHOOK_SECRET_MISSING",
+        "SENTINEL_ALERT_WEBHOOK_SECRET",
+        "SENTINEL_ALERT_WEBHOOK_SECRET is unset; Sentinel webhook alerts will not include HMAC signatures.",
+      );
     }
   }
 

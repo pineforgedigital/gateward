@@ -14,7 +14,13 @@ import {
   loadEffectiveTransferPolicyForUser,
   policyViolationResponse,
 } from "@/lib/orgs/policies";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -47,11 +53,41 @@ export async function POST(
   }
   const session = authResult.auth;
 
+  const ipHash = hashClientIp(request);
+  const actorCtx = {
+    userId: session.user.id,
+    email: session.user.email,
+    emailVerifiedAt: session.user.emailVerifiedAt,
+  };
+
   const limited = await enforceUserRateLimit(
     session.user.id,
     RATE_LIMITS.batchDropboxInvite,
   );
-  if (limited) return limited;
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/batches/[id]/invite",
+      statusCode: 429,
+      ruleKey: "transfer.velocity_spike",
+      ipHash,
+      actor: actorCtx,
+      targetType: "user",
+      targetId: session.user.id,
+    }).catch(() => undefined);
+    return limited;
+  }
+
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: session.user.id,
+    actions: ["link_creation_pause", "upload_cooldown"],
+    actor: actorCtx,
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   const { id: batchId } = await context.params;
   if (!batchIdSchema.safeParse(batchId).success) {
@@ -294,6 +330,21 @@ export async function POST(
     );
   }
 
+  const status = delivery.queuedForRetry ? 202 : 200;
+  void emitSentinelSignal({
+    signalType: "transfer.created",
+    severity: "info",
+    routeKey: "POST /api/batches/[id]/invite",
+    statusCode: status,
+    ruleKey: "transfer.velocity_spike",
+    ipHash,
+    orgId: claim.organizationId,
+    actor: actorCtx,
+    targetType: "user",
+    targetId: session.user.id,
+    metadata: { queued: delivery.queuedForRetry },
+  }).catch(() => undefined);
+
   return jsonNoStore(
     {
       sent: delivery.delivered,
@@ -301,6 +352,6 @@ export async function POST(
       batch_id: batchId,
       dropbox_id: claim.dropboxId,
     },
-    delivery.queuedForRetry ? 202 : 200,
+    status,
   );
 }

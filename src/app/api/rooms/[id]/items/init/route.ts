@@ -10,6 +10,11 @@ import {
 } from "@/lib/rooms/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { createRoomItemPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -41,8 +46,10 @@ export async function POST(
     return actor.response;
   }
 
+  const clientIpHash = hashClientIp(request);
+
   if (actor.role === "guest") {
-    if (await isIpHashBlocked(hashClientIp(request))) {
+    if (await isIpHashBlocked(clientIpHash)) {
       return jsonNoStore(
         {
           error: "Access from this network has been restricted.",
@@ -52,8 +59,26 @@ export async function POST(
       );
     }
 
-    const { effective: settings } =
+    const { effective: settings, operator } =
       await getEffectiveSystemSettingsForRequest(request);
+    if (!operator.isVerifiedOperator) {
+      const ipHit = await checkActiveSentinelContainment({
+        targetType: "ip_hash",
+        targetId: clientIpHash,
+        actions: ["upload_cooldown", "guest_access_throttle"],
+      });
+      if (ipHit) {
+        return sentinelContainmentResponse(ipHit);
+      }
+      const resourceHit = await checkActiveSentinelContainment({
+        targetType: "resource",
+        targetId: roomId,
+        actions: ["upload_cooldown", "guest_access_throttle"],
+      });
+      if (resourceHit) {
+        return sentinelContainmentResponse(resourceHit);
+      }
+    }
     if (settings.guestUploadsPaused) {
       return jsonNoStore(
         {
@@ -210,6 +235,26 @@ export async function POST(
       initialized.storageOrgId,
     );
 
+    void emitSentinelSignal({
+      signalType: "transfer.created",
+      severity: "info",
+      routeKey: "POST /api/rooms/[id]/items/init",
+      statusCode: 201,
+      ruleKey: "transfer.velocity_spike",
+      ipHash: clientIpHash,
+      orgId: initialized.storageOrgId,
+      byteCount: total_size_bytes,
+      targetType: actor.role === "guest" ? "ip_hash" : "user",
+      targetId:
+        actor.role === "guest" ? clientIpHash : (actor.userId ?? undefined),
+      actor: actor.userId ? { userId: actor.userId } : undefined,
+      metadata: {
+        kind: "file",
+        author_role: actor.role,
+        chunk_count,
+      },
+    }).catch(() => undefined);
+
     return jsonNoStore(
       {
         item_id,
@@ -219,6 +264,21 @@ export async function POST(
     );
   } catch (err) {
     if (err instanceof RoomInitError) {
+      if (err.status === 413 || err.status === 409) {
+        void emitSentinelSignal({
+          signalType: "quota.exceeded",
+          severity: "low",
+          routeKey: "POST /api/rooms/[id]/items/init",
+          statusCode: err.status,
+          ruleKey: "quota.storage_burst",
+          ipHash: clientIpHash,
+          byteCount: total_size_bytes,
+          targetType: actor.role === "guest" ? "ip_hash" : "user",
+          targetId:
+            actor.role === "guest" ? clientIpHash : (actor.userId ?? undefined),
+          actor: actor.userId ? { userId: actor.userId } : undefined,
+        }).catch(() => undefined);
+      }
       return jsonNoStore({ error: err.message }, err.status);
     }
     if (

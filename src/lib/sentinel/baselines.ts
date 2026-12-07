@@ -1,5 +1,5 @@
 import { query } from "@/lib/db";
-import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+import { resolveEffectivePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 import { isOperatorEmail } from "@/lib/operator/allowlist";
 import {
   upsertSentinelBaselinesBatch,
@@ -26,6 +26,8 @@ interface UserBucketStatRow {
   email: string;
   email_verified_at: Date | null;
   plan_tier: string;
+  plan_override_tier?: string | null;
+  plan_override_expires_at?: Date | string | null;
   user_created_at: Date;
   signal_type: string;
   sample_count: number;
@@ -82,6 +84,8 @@ export async function rollupSentinelBaselines(
        u.email,
        u.email_verified_at,
        u.plan_tier,
+       u.plan_override_tier,
+       u.plan_override_expires_at,
        u.created_at AS user_created_at,
        b.signal_type,
        COUNT(*)::int AS sample_count,
@@ -96,7 +100,7 @@ export async function rollupSentinelBaselines(
      WHERE b.scope_type = 'user'
        AND b.window_minutes = 60
        AND b.bucket_start >= NOW() - INTERVAL '7 days'
-     GROUP BY u.id, u.email, u.email_verified_at, u.plan_tier, u.created_at, b.signal_type`,
+     GROUP BY u.id, u.email, u.email_verified_at, u.plan_tier, u.plan_override_tier, u.plan_override_expires_at, u.created_at, b.signal_type`,
   );
 
   const cohortAccumulator = new Map<
@@ -116,7 +120,12 @@ export async function rollupSentinelBaselines(
       continue;
     }
 
-    const planTier = normalizePlanTier(row.plan_tier);
+    const planTier = resolveEffectivePlanTier(
+      row.plan_tier,
+      row.plan_override_tier,
+      row.plan_override_expires_at,
+      nowMs,
+    );
     const maturityBand = classifyAccountMaturityBand(
       row.user_created_at instanceof Date
         ? row.user_created_at

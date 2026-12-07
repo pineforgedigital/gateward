@@ -40,6 +40,26 @@ declare global {
 
 const inFlightRuleLoads = new Map<string, Promise<SentinelRuleConfig | null>>();
 let activeTelemetryWrites = 0;
+let droppedTelemetryWrites = 0;
+
+export interface SentinelRuntimeStats {
+  readonly activeTelemetryWrites: number;
+  readonly droppedTelemetryWrites: number;
+  readonly maxConcurrentTelemetryWrites: number;
+}
+
+export function getSentinelRuntimeStats(): SentinelRuntimeStats {
+  return {
+    activeTelemetryWrites,
+    droppedTelemetryWrites,
+    maxConcurrentTelemetryWrites: MAX_CONCURRENT_TELEMETRY_WRITES,
+  };
+}
+
+export function resetSentinelRuntimeStatsForTests(): void {
+  activeTelemetryWrites = 0;
+  droppedTelemetryWrites = 0;
+}
 
 function getRuleCache(): Map<string, CachedRuleEntry> {
   if (!globalThis.__gatewardSentinelRuleCache) {
@@ -134,6 +154,7 @@ export async function emitSentinelSignal(
   }
 
   if (activeTelemetryWrites >= MAX_CONCURRENT_TELEMETRY_WRITES) {
+    droppedTelemetryWrites += 1;
     return;
   }
 
@@ -237,7 +258,7 @@ export async function emitSentinelSignal(
       {
         rule,
         observedCount: summary.eventCount,
-        correlatedSignalsCount: 1,
+        correlatedSignalsCount: summary.correlatedSignalsCount ?? 1,
         baseline,
         planTier: params.planTier,
         maturityBand: params.maturityBand,
@@ -349,15 +370,18 @@ export function resolveSteppedUpPowDifficulty(
 export function sentinelContainmentResponse(
   hit: ActiveContainmentHit,
 ): Response {
-  const code =
-    hit.containment.actionType === "link_creation_pause"
+  const isResourceTarget = hit.containment.targetType === "resource";
+  const code = isResourceTarget
+    ? "SENTINEL_RESOURCE_PAUSED"
+    : hit.containment.actionType === "link_creation_pause"
       ? "SENTINEL_LINK_CREATION_PAUSED"
       : hit.containment.actionType === "upload_cooldown"
         ? "SENTINEL_UPLOAD_COOLDOWN"
         : "SENTINEL_GUEST_THROTTLED";
 
-  const error =
-    hit.containment.actionType === "link_creation_pause"
+  const error = isResourceTarget
+    ? "Access to this shared link is temporarily paused due to automated safety checks. Please try again later."
+    : hit.containment.actionType === "link_creation_pause"
       ? "Link creation is temporarily paused due to unusual automated activity. Please wait and try again."
       : hit.containment.actionType === "upload_cooldown"
         ? "Uploads are temporarily in cooldown due to unusual traffic. Please wait and try again."

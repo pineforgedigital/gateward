@@ -10,7 +10,7 @@ import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
   getSentinelContainmentById,
-  liftSentinelContainment,
+  triageSentinelContainment,
 } from "@/lib/sentinel/repository";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -69,25 +69,14 @@ export async function POST(
     return jsonNoStore({ error: "Sentinel containment not found." }, 404);
   }
 
-  let updated = existing;
-  if (
-    (parsed.data.action === "lift" ||
-      parsed.data.action === "false_positive") &&
-    existing.state === "active"
-  ) {
-    const defaultNote =
-      parsed.data.action === "false_positive"
-        ? "Marked false positive by operator"
-        : "Lifted by operator";
-    const lifted = await liftSentinelContainment({
+  const updated =
+    (await triageSentinelContainment({
       containmentId: id,
-      liftedByUserId: auth.session.user.id,
-      liftReason: parsed.data.note || defaultNote,
-    });
-    if (lifted) {
-      updated = lifted;
-    }
-  }
+      triagedByUserId: auth.session.user.id,
+      action: parsed.data.action,
+      note: parsed.data.note,
+      suppressionMinutes: 60,
+    })) ?? existing;
 
   const ipHash = hashClientIp(request);
   await withTransaction(async (client) => {
@@ -103,6 +92,8 @@ export async function POST(
         rule_key: updated.ruleKey,
         target_type: updated.targetType,
         resulting_state: updated.state,
+        triage_status: updated.triageStatus ?? "unreviewed",
+        suppress_until: updated.suppressUntil ?? null,
       },
       ipHash,
     });

@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
 import { formatPrometheusMetrics } from "@/lib/observability/metrics";
 import { verifyCronBearerToken } from "@/lib/security/cron-auth";
+import { getSentinelRuntimeStats } from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,8 @@ export async function GET(request: Request): Promise<Response> {
     customDomainsByStatus: rowsToRecord(domainsRes.rows),
     organizationsTotal: orgsRes.rows[0]?.count ?? 0,
     processUptimeSeconds: Math.floor(process.uptime()),
+    sentinelTelemetryDroppedTotal:
+      getSentinelRuntimeStats().droppedTelemetryWrites,
   });
 
   return new Response(body, {

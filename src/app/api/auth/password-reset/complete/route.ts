@@ -13,6 +13,11 @@ import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { isOperatorEmail } from "@/lib/operator/allowlist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  resolveTightenedRateLimit,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +32,29 @@ const completePasswordResetSchema = z.object({
 });
 
 export async function POST(request: Request): Promise<Response> {
+  const ipHash = hashClientIp(request);
+  const tightenedHit = await checkActiveSentinelContainment({
+    targetType: "ip_hash",
+    targetId: ipHash,
+    actions: ["rate_limit_tighten"],
+  });
   const limited = await enforceIpRateLimit(
     request,
-    RATE_LIMITS.passwordResetComplete,
+    resolveTightenedRateLimit(RATE_LIMITS.passwordResetComplete, tightenedHit),
   );
-  if (limited) return limited;
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/password-reset/complete",
+      statusCode: 429,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+    }).catch(() => undefined);
+    return limited;
+  }
 
   let rawBody: unknown;
   try {
@@ -67,7 +90,6 @@ export async function POST(request: Request): Promise<Response> {
   const pubBuf = Buffer.from(decodeBase64Url(public_key));
   const encPrivBuf = Buffer.from(decodeBase64Url(encrypted_private_key));
   const recPrivBuf = Buffer.from(decodeBase64Url(recovery_encrypted_private_key));
-  const ipHash = hashClientIp(request);
 
   const outcome = await withTransaction(async (client) => {
     const tokenRes = await client.query<{ id: string; user_id: string }>(
@@ -258,6 +280,17 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   if (!outcome.ok) {
+    void emitSentinelSignal({
+      signalType: "auth.recovery_failed",
+      severity: outcome.status >= 500 ? "high" : "medium",
+      routeKey: "POST /api/auth/password-reset/complete",
+      statusCode: outcome.status,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash,
+      targetType: "ip_hash",
+      targetId: ipHash,
+      metadata: { status_code: outcome.status },
+    }).catch(() => undefined);
     return jsonNoStore(
       {
         error: outcome.error,

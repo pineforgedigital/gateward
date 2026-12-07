@@ -6,6 +6,11 @@ import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  resolveTightenedRateLimit,
+} from "@/lib/sentinel/runtime";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -36,9 +41,10 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  const clientIpHash = hashClientIp(request);
   if (
     !operator.isVerifiedOperator &&
-    (await isIpHashBlocked(hashClientIp(request)))
+    (await isIpHashBlocked(clientIpHash))
   ) {
     return jsonNoStore(
       {
@@ -49,11 +55,30 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  const tightenedHit = !operator.isVerifiedOperator
+    ? await checkActiveSentinelContainment({
+        targetType: "ip_hash",
+        targetId: clientIpHash,
+        actions: ["rate_limit_tighten"],
+      })
+    : null;
   const limited = await enforceIpRateLimit(
     request,
-    RATE_LIMITS.signupOtpVerifyIp,
+    resolveTightenedRateLimit(RATE_LIMITS.signupOtpVerifyIp, tightenedHit),
   );
-  if (limited) return limited;
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/auth/signup/otp/verify",
+      statusCode: 429,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+    }).catch(() => undefined);
+    return limited;
+  }
 
   let rawBody: unknown;
   try {
@@ -183,6 +208,20 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (outcome.kind === "invalid") {
+    void emitSentinelSignal({
+      signalType: "auth.mfa_failed",
+      severity: outcome.code === "OTP_LOCKED" ? "medium" : "low",
+      routeKey: "POST /api/auth/signup/otp/verify",
+      statusCode: 401,
+      ruleKey: "auth.mfa_bruteforce",
+      ipHash: clientIpHash,
+      targetType: "ip_hash",
+      targetId: clientIpHash,
+      metadata: {
+        code: outcome.code,
+        attempts_remaining: outcome.attemptsRemaining,
+      },
+    }).catch(() => undefined);
     const message =
       outcome.code === "OTP_LOCKED"
         ? "Too many incorrect attempts. Please request a new verification code."

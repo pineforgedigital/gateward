@@ -4,6 +4,7 @@ import {
   isSentinelExcludedUserId,
   type SentinelActorContext,
 } from "@/lib/sentinel/operator-blindness";
+import { isSentinelWebhookConfigured } from "@/lib/sentinel/alerts";
 import {
   applyTimeBoxedContainmentAtomic,
   enqueueSentinelAlert,
@@ -48,6 +49,7 @@ export interface SentinelEvaluationInput {
 export interface SentinelScoreBreakdown {
   readonly score: number;
   readonly weightPoints: number;
+  readonly extremeBurstBonus: number;
   readonly baselineBonus: number;
   readonly correlationBonus: number;
   readonly maturityMultiplier: number;
@@ -113,6 +115,10 @@ export function computeSentinelScore(
 
   const ratio = Math.min(2.0, observed / threshold);
   const weightPoints = Math.round(input.rule.weight * ratio);
+  const extremeBurstBonus =
+    observed > threshold * 2
+      ? Math.min(35, Math.round((observed / threshold - 2.0) * 20))
+      : 0;
 
   let baselineBonus = 0;
   if (baseline && baseline.sampleCount >= 5 && observed > baseline.p95Value) {
@@ -126,7 +132,7 @@ export function computeSentinelScore(
   const planMultiplier = getPlanMultiplier(input.planTier);
 
   const rawScore =
-    (weightPoints + baselineBonus + correlationBonus) *
+    (weightPoints + extremeBurstBonus + baselineBonus + correlationBonus) *
     maturityMultiplier *
     planMultiplier;
   const score = Math.max(0, Math.min(100, Math.round(rawScore)));
@@ -135,6 +141,7 @@ export function computeSentinelScore(
   return {
     score,
     weightPoints,
+    extremeBurstBonus,
     baselineBonus,
     correlationBonus,
     maturityMultiplier,
@@ -152,6 +159,11 @@ export type SentinelRuleDecision =
   | {
       readonly decision: "below_threshold";
       readonly breakdown: SentinelScoreBreakdown;
+    }
+  | {
+      readonly decision: "suppressed_false_positive";
+      readonly breakdown: SentinelScoreBreakdown;
+      readonly suppressUntil: string;
     }
   | {
       readonly decision: "shadow_alert";
@@ -264,6 +276,14 @@ export async function evaluateAndApplySentinelRule(
     return { decision: "excluded_operator" };
   }
 
+  if (atomicRes.outcome === "suppressed_false_positive") {
+    return {
+      decision: "suppressed_false_positive",
+      breakdown,
+      suppressUntil: atomicRes.suppressUntil,
+    };
+  }
+
   if (atomicRes.outcome === "reused") {
     return {
       decision: "contained",
@@ -273,10 +293,12 @@ export async function evaluateAndApplySentinelRule(
     };
   }
 
+  const webhookEnabled = isSentinelWebhookConfigured(env);
+
   if (atomicRes.outcome === "circuit_breaker_open") {
     const activeCount = atomicRes.activeContainments;
     const cbSummary = `Global Sentinel circuit breaker active (${activeCount}/${maxActive} containments); skipping new containment for ${params.rule.ruleKey}`;
-    await Promise.all([
+    const cbPromises = [
       enqueueSentinelAlert({
         dedupeKey: `circuit_breaker:console:${params.rule.ruleKey}`,
         channel: "console",
@@ -301,7 +323,24 @@ export async function evaluateAndApplySentinelRule(
           riskScore: breakdown.score,
         },
       }),
-    ]);
+    ];
+    if (webhookEnabled) {
+      cbPromises.push(
+        enqueueSentinelAlert({
+          dedupeKey: `circuit_breaker:webhook:${params.rule.ruleKey}`,
+          channel: "webhook",
+          severity: "critical",
+          ruleKey: params.rule.ruleKey,
+          cooldownMinutes: params.rule.cooldownMinutes,
+          payload: {
+            summary: cbSummary,
+            ruleKey: params.rule.ruleKey,
+            riskScore: breakdown.score,
+          },
+        }),
+      );
+    }
+    await Promise.all(cbPromises);
     return {
       decision: "circuit_breaker_open",
       breakdown,
@@ -311,7 +350,18 @@ export async function evaluateAndApplySentinelRule(
 
   const containment = atomicRes.containment;
   const alertSummary = `Time-boxed containment (${containment.actionType}) applied for ${params.rule.ruleKey}`;
-  const [consoleAlert, emailAlert] = await Promise.all([
+  const enforcePayload = {
+    summary: alertSummary,
+    ruleKey: params.rule.ruleKey,
+    targetType: params.targetType,
+    targetId: params.targetId,
+    ipHash: params.ipHash,
+    riskScore: breakdown.score,
+    eventCount: params.observedCount,
+    containmentAction: containment.actionType,
+    expiresAt: containment.expiresAt,
+  };
+  const enforcePromises = [
     enqueueSentinelAlert({
       dedupeKey: `enforce:console:${dedupeBase}`,
       channel: "console",
@@ -319,17 +369,7 @@ export async function evaluateAndApplySentinelRule(
       ruleKey: params.rule.ruleKey,
       containmentId: containment.id,
       cooldownMinutes: params.rule.cooldownMinutes,
-      payload: {
-        summary: alertSummary,
-        ruleKey: params.rule.ruleKey,
-        targetType: params.targetType,
-        targetId: params.targetId,
-        ipHash: params.ipHash,
-        riskScore: breakdown.score,
-        eventCount: params.observedCount,
-        containmentAction: containment.actionType,
-        expiresAt: containment.expiresAt,
-      },
+      payload: enforcePayload,
     }),
     enqueueSentinelAlert({
       dedupeKey: `enforce:email:${dedupeBase}`,
@@ -338,24 +378,28 @@ export async function evaluateAndApplySentinelRule(
       ruleKey: params.rule.ruleKey,
       containmentId: containment.id,
       cooldownMinutes: params.rule.cooldownMinutes,
-      payload: {
-        summary: alertSummary,
-        ruleKey: params.rule.ruleKey,
-        targetType: params.targetType,
-        targetId: params.targetId,
-        ipHash: params.ipHash,
-        riskScore: breakdown.score,
-        eventCount: params.observedCount,
-        containmentAction: containment.actionType,
-        expiresAt: containment.expiresAt,
-      },
+      payload: enforcePayload,
     }),
-  ]);
+  ];
+  if (webhookEnabled) {
+    enforcePromises.push(
+      enqueueSentinelAlert({
+        dedupeKey: `enforce:webhook:${dedupeBase}`,
+        channel: "webhook",
+        severity,
+        ruleKey: params.rule.ruleKey,
+        containmentId: containment.id,
+        cooldownMinutes: params.rule.cooldownMinutes,
+        payload: enforcePayload,
+      }),
+    );
+  }
+  const alertResults = await Promise.all(enforcePromises);
 
   return {
     decision: "contained",
     breakdown,
     containment,
-    alertEnqueued: consoleAlert.enqueued || emailAlert.enqueued,
+    alertEnqueued: alertResults.some((result) => result.enqueued),
   };
 }

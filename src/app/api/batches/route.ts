@@ -25,6 +25,11 @@ import { validateMatterAttachment } from "@/lib/matters/server";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  checkActiveSentinelContainment,
+  emitSentinelSignal,
+  sentinelContainmentResponse,
+} from "@/lib/sentinel/runtime";
 import { computeLiveTransferStatus } from "@/lib/transfers/status";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { enqueueWebhookEvent } from "@/lib/webhooks/outbox";
@@ -215,11 +220,41 @@ export async function POST(request: Request): Promise<Response> {
   }
   const session = authResult.auth;
 
+  const ipHash = hashClientIp(request);
+  const actorCtx = {
+    userId: session.user.id,
+    email: session.user.email,
+    emailVerifiedAt: session.user.emailVerifiedAt,
+  };
+
   const limited = await enforceUserRateLimit(
     session.user.id,
     RATE_LIMITS.batchCreate,
   );
-  if (limited) return limited;
+  if (limited) {
+    void emitSentinelSignal({
+      signalType: "rate_limit.hit",
+      severity: "low",
+      routeKey: "POST /api/batches",
+      statusCode: 429,
+      ruleKey: "transfer.velocity_spike",
+      ipHash,
+      actor: actorCtx,
+      targetType: "user",
+      targetId: session.user.id,
+    }).catch(() => undefined);
+    return limited;
+  }
+
+  const containmentHit = await checkActiveSentinelContainment({
+    targetType: "user",
+    targetId: session.user.id,
+    actions: ["link_creation_pause", "upload_cooldown"],
+    actor: actorCtx,
+  });
+  if (containmentHit) {
+    return sentinelContainmentResponse(containmentHit);
+  }
 
   let rawBody: unknown;
   try {
@@ -352,6 +387,22 @@ export async function POST(request: Request): Promise<Response> {
     mode,
   });
   if (violation) {
+    void emitSentinelSignal({
+      signalType: "quota.exceeded",
+      severity: "low",
+      routeKey: "POST /api/batches",
+      statusCode: 403,
+      ruleKey: "quota.storage_burst",
+      ipHash,
+      orgId: targetOrgId,
+      actor: actorCtx,
+      targetType: "user",
+      targetId: session.user.id,
+      metadata: {
+        mode,
+        recipient_count,
+      },
+    }).catch(() => undefined);
     return planUpgradeRequiredResponse(violation);
   }
 
@@ -359,7 +410,6 @@ export async function POST(request: Request): Promise<Response> {
   const labelBuffer = encrypted_batch_label
     ? Buffer.from(decodeBase64Url(encrypted_batch_label))
     : null;
-  const ipHash = hashClientIp(request);
 
   const created = await withTransaction(async (client) => {
     const ins = await client.query<{
@@ -437,6 +487,25 @@ export async function POST(request: Request): Promise<Response> {
     revokedAt: null,
     counts: emptyCounts(),
   };
+
+  void emitSentinelSignal({
+    signalType: "transfer.created",
+    severity: "info",
+    routeKey: "POST /api/batches",
+    statusCode: 201,
+    ruleKey: "transfer.velocity_spike",
+    ipHash,
+    orgId: targetOrgId,
+    actor: actorCtx,
+    targetType: "user",
+    targetId: session.user.id,
+    weightPoints: Math.max(1, Math.min(25, recipient_count)),
+    planTier: effectivePlanTier,
+    metadata: {
+      mode,
+      recipient_count,
+    },
+  }).catch(() => undefined);
 
   return jsonNoStore({ batch: item }, 201);
 }
