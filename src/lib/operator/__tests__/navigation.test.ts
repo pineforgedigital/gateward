@@ -5,7 +5,7 @@ import {
 } from "@/lib/operator/navigation";
 
 describe("Gateward Sentinel navigation model", () => {
-  it("groups all 8 operator routes into the 4 Sentinel control domains without duplicates", () => {
+  it("groups all 9 operator routes into the 4 Sentinel control domains without duplicates", () => {
     expect(SENTINEL_NAV_GROUPS.map((g) => g.heading)).toEqual([
       "Command & Health",
       "Safety & Threats",
@@ -18,6 +18,7 @@ describe("Gateward Sentinel navigation model", () => {
 
     expect(hrefs).toEqual([
       "/operator",
+      "/operator/controls",
       "/operator/sandbox",
       "/operator/safety",
       "/operator/users",

@@ -79,6 +79,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     expect(nonOpAdminPage.status()).toBe(404);
     for (const p2Path of [
       "/operator/unlock",
+      "/operator/controls",
       "/operator/sandbox",
       "/operator/resources",
       "/operator/queues",
@@ -97,6 +98,11 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     }
     const nonOpVerify = await page.request.post("/api/operator/audit/verify");
     expect(nonOpVerify.status()).toBe(404);
+    const nonOpRevokeAll = await page.request.post(
+      "/api/operator/sessions/revoke-all",
+      { data: { reason: "Should be stealth 404" } },
+    );
+    expect(nonOpRevokeAll.status()).toBe(404);
 
     // 2. Sender creates an encrypted transfer
     await page.goto("/app/send");
@@ -196,7 +202,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     await opPage.getByRole("button", { name: /^Unlock Sentinel$/i }).click();
 
     await expect(
-      opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
+      opPage.getByRole("heading", { name: /Platform Overview/i }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(
       opPage.getByRole("link", { name: /Back to Workspace/i }),
@@ -246,7 +252,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       opPage.locator('[id="rule-weight-auth.credential_stuffing"]'),
     ).toBeVisible();
 
-    await opPage.getByRole("tab", { name: /^Overview & Controls/i }).click();
+    await opPage.getByRole("tab", { name: /^Overview$/i }).click();
     await expect(opPage.getByText(/Registered users/i)).toBeVisible();
 
     // Navigate through Phase 2 Admin Console pages
@@ -363,10 +369,10 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       timeout: 15_000,
     });
 
-    // Enable immediate Maintenance Mode (0s countdown) and confirm operator immunity vs non-operator 503
-    await opPage.getByRole("link", { name: /^Overview & Controls$/i }).click();
+    // Enable immediate Maintenance Mode (0s countdown) via dedicated Site Controls page and confirm operator immunity vs non-operator 503
+    await opPage.getByRole("link", { name: /^Site Controls/i }).click();
     await expect(
-      opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
+      opPage.getByRole("heading", { name: /Site Controls & Maintenance/i }),
     ).toBeVisible({ timeout: 15_000 });
 
     await opPage.locator("#toggle-maintenance-mode").click();

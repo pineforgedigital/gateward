@@ -157,7 +157,7 @@ test.describe("Flow 15: Gateward Sentinel Lifecycle, Triage Suppression & Step-U
     await opPage.getByRole("button", { name: /^Unlock Sentinel$/i }).click();
 
     await expect(
-      opPage.getByRole("heading", { name: /Overview & Site Controls/i }),
+      opPage.getByRole("heading", { name: /Platform Overview/i }),
     ).toBeVisible({ timeout: 15_000 });
 
     // 4. Inspect Activity & History tab across lookback windows

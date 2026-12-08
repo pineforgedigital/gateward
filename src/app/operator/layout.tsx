@@ -11,6 +11,7 @@ import {
   sanitizeOperatorNextPath,
 } from "@/lib/operator/auth";
 import { getActiveOperatorSandbox } from "@/lib/operator/sandbox";
+import { getMaintenanceState, getSystemSettings } from "@/lib/operator/settings";
 import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
 
 export const dynamic = "force-dynamic";
@@ -50,14 +51,24 @@ export default async function OperatorLayout({
     redirect(`/operator/unlock${suffix}`);
   }
 
-  const [sandbox, passkeyRes] = await Promise.all([
+  const [sandbox, passkeyRes, liveSettings] = await Promise.all([
     getActiveOperatorSandbox(session),
     query<{ exists: number }>(
       `SELECT 1 AS exists FROM passkeys WHERE user_id = $1 LIMIT 1`,
       [session.user.id],
     ),
+    getSystemSettings(),
   ]);
   const hasPasskeys = passkeyRes.rows.length > 0;
+  const maintenanceState = getMaintenanceState(liveSettings);
+  const activeSiteControlsCount = [
+    liveSettings.signupsPaused,
+    liveSettings.guestUploadsPaused,
+    liveSettings.workspaceWritesPaused,
+    liveSettings.apiKeysPaused,
+    liveSettings.nonCriticalEmailsPaused,
+    liveSettings.powStrictMode,
+  ].filter(Boolean).length;
 
   return (
     <OperatorShell
@@ -66,6 +77,8 @@ export default async function OperatorLayout({
       initialStepUpUntil={session.operatorStepUpUntil ?? null}
       hasActiveSandbox={Boolean(sandbox)}
       hasPasskeys={hasPasskeys}
+      maintenanceState={maintenanceState}
+      activeSiteControlsCount={activeSiteControlsCount}
       serverTime={new Date().toISOString()}
     >
       {children}

@@ -25,8 +25,13 @@ import {
 } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
 import { formatShortTimestamp } from "@/lib/operator/format";
+import type { MaintenanceScope } from "@/lib/operator/maintenance";
 import type { OperatorSandboxState } from "@/lib/operator/sandbox";
-import type { AnnouncementLevel, SystemSettings } from "@/lib/operator/settings";
+import type {
+  AnnouncementAudience,
+  AnnouncementLevel,
+  SystemSettings,
+} from "@/lib/operator/settings";
 
 interface OperatorSandboxConsoleProps {
   initialSandbox: OperatorSandboxState | null;
@@ -58,6 +63,21 @@ export function OperatorSandboxConsole({
     initialSandbox?.draft_settings.announcement_level ??
       initialLiveSettings.announcementLevel,
   );
+  const [announcementAudience, setAnnouncementAudience] =
+    useState<AnnouncementAudience>(
+      initialSandbox?.draft_settings.announcement_audience ??
+        initialLiveSettings.announcementAudience,
+    );
+  const [announcementCtaLabel, setAnnouncementCtaLabel] = useState(
+    initialSandbox?.draft_settings.announcement_cta_label ??
+      initialLiveSettings.announcementCtaLabel ??
+      "",
+  );
+  const [announcementCtaHref, setAnnouncementCtaHref] = useState(
+    initialSandbox?.draft_settings.announcement_cta_href ??
+      initialLiveSettings.announcementCtaHref ??
+      "",
+  );
   const [signupsPaused, setSignupsPaused] = useState<boolean>(
     initialSandbox?.draft_settings.signups_paused ??
       initialLiveSettings.signupsPaused,
@@ -66,8 +86,29 @@ export function OperatorSandboxConsole({
     initialSandbox?.draft_settings.guest_uploads_paused ??
       initialLiveSettings.guestUploadsPaused,
   );
+  const [workspaceWritesPaused, setWorkspaceWritesPaused] = useState<boolean>(
+    initialSandbox?.draft_settings.workspace_writes_paused ??
+      initialLiveSettings.workspaceWritesPaused,
+  );
+  const [apiKeysPaused, setApiKeysPaused] = useState<boolean>(
+    initialSandbox?.draft_settings.api_keys_paused ??
+      initialLiveSettings.apiKeysPaused,
+  );
+  const [nonCriticalEmailsPaused, setNonCriticalEmailsPaused] =
+    useState<boolean>(
+      initialSandbox?.draft_settings.non_critical_emails_paused ??
+        initialLiveSettings.nonCriticalEmailsPaused,
+    );
+  const [powStrictMode, setPowStrictMode] = useState<boolean>(
+    initialSandbox?.draft_settings.pow_strict_mode ??
+      initialLiveSettings.powStrictMode,
+  );
   const [maintenanceMode, setMaintenanceMode] = useState<boolean>(
     initialSandbox?.draft_settings.maintenance_mode ?? false,
+  );
+  const [maintenanceScope, setMaintenanceScope] = useState<MaintenanceScope>(
+    initialSandbox?.draft_settings.maintenance_scope ??
+      initialLiveSettings.maintenanceScope,
   );
   const [maintenanceMessage, setMaintenanceMessage] = useState(
     initialSandbox?.draft_settings.maintenance_message ??
@@ -93,6 +134,8 @@ export function OperatorSandboxConsole({
     try {
       const trimmedBanner = announcementBanner.trim();
       const trimmedMaintMsg = maintenanceMessage.trim();
+      const trimmedCtaLabel = announcementCtaLabel.trim();
+      const trimmedCtaHref = announcementCtaHref.trim();
       const parsedCountdown = Math.min(
         300,
         Math.max(0, Number.parseInt(countdownSeconds || "30", 10) || 0),
@@ -105,9 +148,19 @@ export function OperatorSandboxConsole({
           preview_plan_tier: previewPlanTier === "" ? null : previewPlanTier,
           announcement_banner: trimmedBanner.length > 0 ? trimmedBanner : null,
           announcement_level: announcementLevel,
+          announcement_audience: announcementAudience,
+          announcement_cta_label:
+            trimmedCtaLabel.length > 0 ? trimmedCtaLabel : null,
+          announcement_cta_href:
+            trimmedCtaHref.length > 0 ? trimmedCtaHref : null,
           signups_paused: signupsPaused,
           guest_uploads_paused: guestUploadsPaused,
+          workspace_writes_paused: workspaceWritesPaused,
+          api_keys_paused: apiKeysPaused,
+          non_critical_emails_paused: nonCriticalEmailsPaused,
+          pow_strict_mode: powStrictMode,
           maintenance_mode: maintenanceMode,
+          maintenance_scope: maintenanceScope,
           maintenance_message:
             trimmedMaintMsg.length > 0 ? trimmedMaintMsg : null,
           maintenance_countdown_seconds: parsedCountdown,
@@ -316,6 +369,40 @@ export function OperatorSandboxConsole({
                 </Select>
               </div>
 
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Select
+                  id="sandbox-announcement-audience"
+                  label="Banner audience"
+                  value={announcementAudience}
+                  onChange={(e) =>
+                    setAnnouncementAudience(
+                      e.target.value as AnnouncementAudience,
+                    )
+                  }
+                >
+                  <option value="all">All surfaces</option>
+                  <option value="public">Public site only</option>
+                  <option value="workspace">Workspace (/app) only</option>
+                  <option value="status_only">/status page only</option>
+                </Select>
+                <Input
+                  id="sandbox-announcement-cta-label"
+                  label="Optional CTA label"
+                  maxLength={60}
+                  value={announcementCtaLabel}
+                  onChange={(e) => setAnnouncementCtaLabel(e.target.value)}
+                  placeholder="View details"
+                />
+                <Input
+                  id="sandbox-announcement-cta-href"
+                  label="Optional CTA link"
+                  maxLength={500}
+                  value={announcementCtaHref}
+                  onChange={(e) => setAnnouncementCtaHref(e.target.value)}
+                  placeholder="/status or https://..."
+                />
+              </div>
+
               <div className="divide-y divide-border rounded-xl border border-border bg-elevated/30">
                 <div className="p-4">
                   <Switch
@@ -346,7 +433,7 @@ export function OperatorSandboxConsole({
                     label="Preview Maintenance Mode countdown & 503 lockout screen"
                     description="Starts a private countdown in your non-admin tabs and transitions to the sandbox 503 screen with an Exit Sandbox button."
                   />
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-4">
                     <div className="sm:col-span-2">
                       <Input
                         id="sandbox-maintenance-message"
@@ -357,18 +444,78 @@ export function OperatorSandboxConsole({
                         placeholder="Scheduled database upgrade in progress..."
                       />
                     </div>
+                    <Select
+                      id="sandbox-maintenance-scope"
+                      label="Scope"
+                      value={maintenanceScope}
+                      onChange={(e) =>
+                        setMaintenanceScope(e.target.value as MaintenanceScope)
+                      }
+                    >
+                      <option value="full">Full lockout</option>
+                      <option value="read_only">Read-only drain</option>
+                      <option value="workspace_only">Workspace only</option>
+                    </Select>
                     <Input
                       id="sandbox-maintenance-countdown"
                       type="number"
                       min={0}
                       max={300}
-                      label="Countdown (seconds)"
+                      label="Countdown (sec)"
                       value={countdownSeconds}
                       onChange={(e) => setCountdownSeconds(e.target.value)}
                     />
                   </div>
                 </div>
               </div>
+
+              <details className="rounded-xl border border-border bg-elevated/20 p-4">
+                <summary className="cursor-pointer text-xs font-medium text-fg">
+                  More workspace &amp; platform gates
+                </summary>
+                <div className="mt-3 divide-y divide-border rounded-xl border border-border bg-elevated/30">
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-workspace-writes-paused"
+                      checked={workspaceWritesPaused}
+                      disabled={busy !== null}
+                      onCheckedChange={setWorkspaceWritesPaused}
+                      label="Preview workspace writes paused"
+                      description="Blocks authenticated transfer, dropbox, room, and batch creation in your sandbox."
+                    />
+                  </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-api-keys-paused"
+                      checked={apiKeysPaused}
+                      disabled={busy !== null}
+                      onCheckedChange={setApiKeysPaused}
+                      label="Preview API keys paused"
+                      description="Includes api_keys_paused when published live."
+                    />
+                  </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-non-critical-emails-paused"
+                      checked={nonCriticalEmailsPaused}
+                      disabled={busy !== null}
+                      onCheckedChange={setNonCriticalEmailsPaused}
+                      label="Preview non-critical emails paused"
+                      description="Includes non_critical_emails_paused when published live."
+                    />
+                  </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-pow-strict-mode"
+                      checked={powStrictMode}
+                      disabled={busy !== null}
+                      onCheckedChange={setPowStrictMode}
+                      label="Preview strict PoW (+4 bits)"
+                      description="Raises PoW difficulty during your sandbox session."
+                    />
+                  </div>
+                </div>
+              </details>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button
@@ -419,30 +566,44 @@ export function OperatorSandboxConsole({
             <div className="rounded-lg border border-border bg-elevated/40 p-3">
               <p className="font-medium text-muted">Announcement banner</p>
               <p className="mt-1 text-fg-secondary">
-                Live: {liveSettings.announcementBanner ?? "None"}
+                Live: {liveSettings.announcementBanner ?? "None"} (
+                {liveSettings.announcementAudience})
               </p>
               <p className="mt-0.5 font-medium text-fg">
-                Draft: {announcementBanner.trim() || "None"} ({announcementLevel})
+                Draft: {announcementBanner.trim() || "None"} ({announcementLevel}
+                {" · "}
+                {announcementAudience})
               </p>
             </div>
             <div className="rounded-lg border border-border bg-elevated/40 p-3">
               <p className="font-medium text-muted">Traffic pauses</p>
               <p className="mt-1 text-fg-secondary">
                 Live: Signups {liveSettings.signupsPaused ? "Paused" : "Open"} ·
-                Guests {liveSettings.guestUploadsPaused ? "Paused" : "Open"}
+                Guests {liveSettings.guestUploadsPaused ? "Paused" : "Open"} ·
+                Workspace{" "}
+                {liveSettings.workspaceWritesPaused ? "Paused" : "Open"}
               </p>
               <p className="mt-0.5 font-medium text-fg">
                 Draft: Signups {signupsPaused ? "Paused" : "Open"} · Guests{" "}
-                {guestUploadsPaused ? "Paused" : "Open"}
+                {guestUploadsPaused ? "Paused" : "Open"} · Workspace{" "}
+                {workspaceWritesPaused ? "Paused" : "Open"} · API{" "}
+                {apiKeysPaused ? "Paused" : "Open"} · Strict PoW{" "}
+                {powStrictMode ? "On" : "Off"}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-elevated/40 p-3">
               <p className="font-medium text-muted">Maintenance Mode</p>
               <p className="mt-1 text-fg-secondary">
-                Live: {liveSettings.maintenanceMode ? "Enabled" : "Off"}
+                Live:{" "}
+                {liveSettings.maintenanceMode
+                  ? `Enabled (${liveSettings.maintenanceScope})`
+                  : "Off"}
               </p>
               <p className="mt-0.5 font-medium text-fg">
-                Draft: {maintenanceMode ? `Enabled (${countdownSeconds}s)` : "Off"}
+                Draft:{" "}
+                {maintenanceMode
+                  ? `Enabled (${maintenanceScope}, ${countdownSeconds}s)`
+                  : "Off"}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-elevated/40 p-3">

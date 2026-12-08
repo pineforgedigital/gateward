@@ -6,7 +6,7 @@ import { getOperatorOverview } from "@/lib/operator/service";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Overview & Controls",
+  title: "Overview",
 };
 
 export default async function OperatorOverviewPage() {

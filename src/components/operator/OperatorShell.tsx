@@ -17,9 +17,11 @@ import {
   LockIcon,
   LogOutIcon,
   MenuIcon,
+  SettingsIcon,
   ShieldIcon,
   UsersIcon,
 } from "@/components/ui";
+import type { MaintenanceState } from "@/lib/operator/maintenance";
 
 import {
   isSentinelRouteActive,
@@ -34,6 +36,8 @@ function renderSentinelNavIcon(
   switch (icon) {
     case "dashboard":
       return <LayoutDashboardIcon className={className} />;
+    case "sliders":
+      return <SettingsIcon className={className} />;
     case "eye":
       return <EyeIcon className={className} />;
     case "shield":
@@ -57,6 +61,8 @@ interface OperatorShellProps {
   initialStepUpUntil?: string | null;
   hasActiveSandbox?: boolean;
   hasPasskeys?: boolean;
+  maintenanceState?: MaintenanceState;
+  activeSiteControlsCount?: number;
   serverTime?: string;
   children: ReactNode;
 }
@@ -79,6 +85,8 @@ export function OperatorShell({
   initialStepUpUntil = null,
   hasActiveSandbox = false,
   hasPasskeys = true,
+  maintenanceState = "off",
+  activeSiteControlsCount = 0,
   serverTime,
   children,
 }: OperatorShellProps) {
@@ -203,6 +211,17 @@ export function OperatorShell({
                       {item.href === "/operator/sandbox" && hasActiveSandbox && (
                         <Badge variant="warning">Active</Badge>
                       )}
+                      {item.href === "/operator/controls" &&
+                        (maintenanceState === "active" ? (
+                          <Badge variant="danger">Maint</Badge>
+                        ) : maintenanceState === "countdown" ||
+                          maintenanceState === "scheduled" ? (
+                          <Badge variant="warning">Maint</Badge>
+                        ) : activeSiteControlsCount > 0 ? (
+                          <Badge variant="warning">
+                            {activeSiteControlsCount}
+                          </Badge>
+                        ) : null)}
                     </Link>
                   );
                 })}
