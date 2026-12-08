@@ -19,6 +19,7 @@
     "ext:check": "node scripts/verify-extension.mjs",
     "env:check": "node scripts/env-check.mjs",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:verify": "node scripts/verify-schema.mjs",
     "worker": "node scripts/worker.mjs",
     "cli": "node bin/gateward.mjs"
   },
