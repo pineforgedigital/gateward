@@ -563,6 +563,7 @@ CREATE TABLE IF NOT EXISTS governance_audit_events (
       'operator.user_suspended',
       'operator.user_unsuspended',
       'operator.user_sessions_revoked',
+      'operator.sessions_revoked_global',
       'operator.user_totp_reset',
       'operator.user_plan_overridden',
       'operator.user_deleted',
@@ -1134,16 +1135,34 @@ CREATE INDEX IF NOT EXISTS idx_users_suspended_at
 CREATE TABLE IF NOT EXISTS system_settings (
   id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_scope TEXT NOT NULL DEFAULT 'full' CHECK (
+    maintenance_scope IN ('full', 'read_only', 'workspace_only')
+  ),
   maintenance_message TEXT,
   maintenance_starts_at TIMESTAMPTZ,
+  maintenance_ends_at TIMESTAMPTZ,
+  maintenance_auto_end BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_warning_seconds INTEGER NOT NULL DEFAULT 300 CHECK (
+    maintenance_warning_seconds BETWEEN 0 AND 3600
+  ),
   maintenance_revoke_sessions BOOLEAN NOT NULL DEFAULT FALSE,
   maintenance_sessions_revoked_at TIMESTAMPTZ,
   signups_paused BOOLEAN NOT NULL DEFAULT FALSE,
   guest_uploads_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  workspace_writes_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  api_keys_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  non_critical_emails_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  pow_strict_mode BOOLEAN NOT NULL DEFAULT FALSE,
   announcement_banner TEXT,
   announcement_level TEXT NOT NULL DEFAULT 'info' CHECK (
     announcement_level IN ('info', 'warning', 'critical')
   ),
+  announcement_audience TEXT NOT NULL DEFAULT 'all' CHECK (
+    announcement_audience IN ('all', 'public', 'workspace', 'status_only')
+  ),
+  announcement_cta_label TEXT,
+  announcement_cta_href TEXT,
+  announcement_expires_at TIMESTAMPTZ,
   updated_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

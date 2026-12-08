@@ -6,13 +6,16 @@ import { normalizePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 import { isVerifiedOperatorSession } from "@/lib/operator/auth";
 import {
   OperatorActionError,
+  type UpdateSystemSettingsInput,
   updateSystemSettingsAction,
 } from "@/lib/operator/service";
 import {
+  type AnnouncementAudience,
   type AnnouncementLevel,
   getSystemSettings,
   hasConfiguredDatabase,
   invalidateSystemSettingsCache,
+  type MaintenanceScope,
   mergeSettingsWithSandbox,
   type SandboxDraftSettings,
   type SystemSettings,
@@ -149,12 +152,24 @@ export async function getEffectiveSystemSettingsForSession(
 
 export interface UpsertOperatorSandboxInput {
   maintenance_mode?: boolean;
+  maintenance_scope?: MaintenanceScope;
   maintenance_message?: string | null;
   maintenance_countdown_seconds?: number;
+  maintenance_ends_at?: string | null;
+  maintenance_auto_end?: boolean;
+  maintenance_warning_seconds?: number;
   signups_paused?: boolean;
   guest_uploads_paused?: boolean;
+  workspace_writes_paused?: boolean;
+  api_keys_paused?: boolean;
+  non_critical_emails_paused?: boolean;
+  pow_strict_mode?: boolean;
   announcement_banner?: string | null;
   announcement_level?: AnnouncementLevel;
+  announcement_audience?: AnnouncementAudience;
+  announcement_cta_label?: string | null;
+  announcement_cta_href?: string | null;
+  announcement_expires_at?: string | null;
   preview_plan_tier?: PlanTier | null;
 }
 
@@ -174,6 +189,9 @@ export async function upsertOperatorSandbox(params: {
     ...(input.maintenance_mode !== undefined
       ? { maintenance_mode: input.maintenance_mode }
       : {}),
+    ...(input.maintenance_scope !== undefined
+      ? { maintenance_scope: input.maintenance_scope }
+      : {}),
     ...(input.maintenance_message !== undefined
       ? { maintenance_message: input.maintenance_message }
       : {}),
@@ -190,17 +208,50 @@ export async function upsertOperatorSandbox(params: {
       : input.maintenance_mode === false
         ? { maintenance_starts_at: null }
         : {}),
+    ...(input.maintenance_ends_at !== undefined
+      ? { maintenance_ends_at: input.maintenance_ends_at }
+      : {}),
+    ...(input.maintenance_auto_end !== undefined
+      ? { maintenance_auto_end: input.maintenance_auto_end }
+      : {}),
+    ...(input.maintenance_warning_seconds !== undefined
+      ? { maintenance_warning_seconds: input.maintenance_warning_seconds }
+      : {}),
     ...(input.signups_paused !== undefined
       ? { signups_paused: input.signups_paused }
       : {}),
     ...(input.guest_uploads_paused !== undefined
       ? { guest_uploads_paused: input.guest_uploads_paused }
       : {}),
+    ...(input.workspace_writes_paused !== undefined
+      ? { workspace_writes_paused: input.workspace_writes_paused }
+      : {}),
+    ...(input.api_keys_paused !== undefined
+      ? { api_keys_paused: input.api_keys_paused }
+      : {}),
+    ...(input.non_critical_emails_paused !== undefined
+      ? { non_critical_emails_paused: input.non_critical_emails_paused }
+      : {}),
+    ...(input.pow_strict_mode !== undefined
+      ? { pow_strict_mode: input.pow_strict_mode }
+      : {}),
     ...(input.announcement_banner !== undefined
       ? { announcement_banner: input.announcement_banner }
       : {}),
     ...(input.announcement_level !== undefined
       ? { announcement_level: input.announcement_level }
+      : {}),
+    ...(input.announcement_audience !== undefined
+      ? { announcement_audience: input.announcement_audience }
+      : {}),
+    ...(input.announcement_cta_label !== undefined
+      ? { announcement_cta_label: input.announcement_cta_label }
+      : {}),
+    ...(input.announcement_cta_href !== undefined
+      ? { announcement_cta_href: input.announcement_cta_href }
+      : {}),
+    ...(input.announcement_expires_at !== undefined
+      ? { announcement_expires_at: input.announcement_expires_at }
       : {}),
   };
 
@@ -317,16 +368,7 @@ export async function publishOperatorSandbox(params: {
   }
 
   const draft = active.draft_settings;
-  const settingsInput: {
-    maintenance_mode?: boolean;
-    maintenance_message?: string | null;
-    countdown_seconds?: number;
-    maintenance_revoke_sessions?: boolean;
-    signups_paused?: boolean;
-    guest_uploads_paused?: boolean;
-    announcement_banner?: string | null;
-    announcement_level?: AnnouncementLevel;
-  } = {};
+  const settingsInput: UpdateSystemSettingsInput = {};
 
   if (draft.maintenance_mode !== undefined) {
     settingsInput.maintenance_mode = draft.maintenance_mode;
@@ -338,8 +380,21 @@ export async function publishOperatorSandbox(params: {
       );
     }
   }
+  if (draft.maintenance_scope !== undefined) {
+    settingsInput.maintenance_scope = draft.maintenance_scope;
+  }
   if (draft.maintenance_message !== undefined) {
     settingsInput.maintenance_message = draft.maintenance_message;
+  }
+  if (draft.maintenance_ends_at !== undefined) {
+    settingsInput.maintenance_ends_at = draft.maintenance_ends_at;
+  }
+  if (draft.maintenance_auto_end !== undefined) {
+    settingsInput.maintenance_auto_end = draft.maintenance_auto_end;
+  }
+  if (draft.maintenance_warning_seconds !== undefined) {
+    settingsInput.maintenance_warning_seconds =
+      draft.maintenance_warning_seconds;
   }
   if (draft.signups_paused !== undefined) {
     settingsInput.signups_paused = draft.signups_paused;
@@ -347,11 +402,36 @@ export async function publishOperatorSandbox(params: {
   if (draft.guest_uploads_paused !== undefined) {
     settingsInput.guest_uploads_paused = draft.guest_uploads_paused;
   }
+  if (draft.workspace_writes_paused !== undefined) {
+    settingsInput.workspace_writes_paused = draft.workspace_writes_paused;
+  }
+  if (draft.api_keys_paused !== undefined) {
+    settingsInput.api_keys_paused = draft.api_keys_paused;
+  }
+  if (draft.non_critical_emails_paused !== undefined) {
+    settingsInput.non_critical_emails_paused =
+      draft.non_critical_emails_paused;
+  }
+  if (draft.pow_strict_mode !== undefined) {
+    settingsInput.pow_strict_mode = draft.pow_strict_mode;
+  }
   if (draft.announcement_banner !== undefined) {
     settingsInput.announcement_banner = draft.announcement_banner;
   }
   if (draft.announcement_level !== undefined) {
     settingsInput.announcement_level = draft.announcement_level;
+  }
+  if (draft.announcement_audience !== undefined) {
+    settingsInput.announcement_audience = draft.announcement_audience;
+  }
+  if (draft.announcement_cta_label !== undefined) {
+    settingsInput.announcement_cta_label = draft.announcement_cta_label;
+  }
+  if (draft.announcement_cta_href !== undefined) {
+    settingsInput.announcement_cta_href = draft.announcement_cta_href;
+  }
+  if (draft.announcement_expires_at !== undefined) {
+    settingsInput.announcement_expires_at = draft.announcement_expires_at;
   }
 
   let updatedSettings: SystemSettings;

@@ -1,5 +1,8 @@
 import { requireOperatorApiSession } from "@/lib/operator/auth";
-import { updateSystemSettingsAction } from "@/lib/operator/service";
+import {
+  OperatorActionError,
+  updateSystemSettingsAction,
+} from "@/lib/operator/service";
 import { getSystemSettings } from "@/lib/operator/settings";
 import { requireOperatorStepUp } from "@/lib/operator/step-up";
 import { updateSystemSettingsSchema } from "@/lib/operator/validation";
@@ -53,18 +56,33 @@ export async function PATCH(request: Request): Promise<Response> {
 
   if (
     parsed.data.maintenance_mode !== undefined ||
+    parsed.data.maintenance_scope !== undefined ||
+    parsed.data.maintenance_starts_at !== undefined ||
+    parsed.data.maintenance_ends_at !== undefined ||
+    parsed.data.maintenance_auto_end !== undefined ||
     parsed.data.signups_paused !== undefined ||
-    parsed.data.guest_uploads_paused !== undefined
+    parsed.data.guest_uploads_paused !== undefined ||
+    parsed.data.workspace_writes_paused !== undefined ||
+    parsed.data.api_keys_paused !== undefined ||
+    parsed.data.non_critical_emails_paused !== undefined ||
+    parsed.data.pow_strict_mode !== undefined
   ) {
     const stepUp = requireOperatorStepUp(auth.session);
     if (!stepUp.ok) return stepUp.response;
   }
 
-  const settings = await updateSystemSettingsAction({
-    input: parsed.data,
-    operatorUserId: auth.session.user.id,
-    ipHash: hashClientIp(request),
-  });
+  try {
+    const settings = await updateSystemSettingsAction({
+      input: parsed.data,
+      operatorUserId: auth.session.user.id,
+      ipHash: hashClientIp(request),
+    });
 
-  return jsonNoStore({ ok: true, settings });
+    return jsonNoStore({ ok: true, settings });
+  } catch (err) {
+    if (err instanceof OperatorActionError) {
+      return jsonNoStore({ error: err.message, code: err.code }, err.status);
+    }
+    throw err;
+  }
 }

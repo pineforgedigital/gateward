@@ -64,6 +64,7 @@ export const GOVERNANCE_EVENT_TYPES = [
   "operator.user_suspended",
   "operator.user_unsuspended",
   "operator.user_sessions_revoked",
+  "operator.sessions_revoked_global",
   "operator.user_totp_reset",
   "operator.user_plan_overridden",
   "operator.user_deleted",

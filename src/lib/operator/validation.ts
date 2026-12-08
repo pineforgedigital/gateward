@@ -5,7 +5,67 @@ import { GOVERNANCE_EVENT_TYPES } from "@/lib/audit/governance";
 import { PLAN_TIERS } from "@/lib/entitlements/plans";
 import { SUPPORTED_JOB_TYPES } from "@/lib/jobs/handlers";
 import { BLOCKLIST_KINDS, normalizeEmailDomain } from "@/lib/operator/blocklist";
-import { ANNOUNCEMENT_LEVELS } from "@/lib/operator/settings";
+import {
+  ANNOUNCEMENT_AUDIENCES,
+  ANNOUNCEMENT_LEVELS,
+  MAINTENANCE_SCOPES,
+  sanitizeAnnouncementCtaHref,
+} from "@/lib/operator/settings";
+
+const MAX_SCHEDULE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+const optionalNullableIsoTimestampSchema = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? new Date(trimmed).toISOString() : null;
+  })
+  .refine(
+    (val) => val === undefined || val === null || Number.isFinite(Date.parse(val)),
+    "Timestamp must be a valid ISO-8601 date.",
+  );
+
+function optionalSanitizedTextSchema(label: string, maxLength: number) {
+  return z
+    .string()
+    .nullable()
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      const cleaned = stripFragmentKeysFromText(val).sanitized;
+      return cleaned.length > 0 ? cleaned : null;
+    })
+    .refine(
+      (val) => val === undefined || val === null || val.length <= maxLength,
+      `${label} must be ${maxLength} characters or fewer.`,
+    );
+}
+
+const optionalAnnouncementCtaHrefSchema = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const trimmed = val.trim();
+    if (trimmed.length === 0) return null;
+    const sanitized = sanitizeAnnouncementCtaHref(trimmed);
+    if (!sanitized) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Announcement CTA link must be a relative path starting with / or an https:// URL.",
+      });
+      return z.NEVER;
+    }
+    return sanitized;
+  });
 
 export const operatorUuidSchema = z
   .string()
@@ -14,49 +74,112 @@ export const operatorUuidSchema = z
 export const updateSystemSettingsSchema = z
   .object({
     maintenance_mode: z.boolean().optional(),
-    maintenance_message: z
-      .string()
-      .nullable()
-      .optional()
-      .transform((val) => {
-        if (val === undefined) return undefined;
-        if (val === null) return null;
-        const cleaned = stripFragmentKeysFromText(val).sanitized;
-        return cleaned.length > 0 ? cleaned : null;
-      })
-      .refine(
-        (val) => val === undefined || val === null || val.length <= 500,
-        "Maintenance message must be 500 characters or fewer.",
-      ),
+    maintenance_scope: z.enum(MAINTENANCE_SCOPES).optional(),
+    maintenance_message: optionalSanitizedTextSchema("Maintenance message", 500),
     countdown_seconds: z.coerce
       .number()
       .int("Countdown duration must be a whole number of seconds.")
       .min(0, "Countdown cannot be negative.")
       .max(300, "Countdown cannot exceed 300 seconds.")
       .optional(),
-    maintenance_revoke_sessions: z.boolean().optional(),
-    signups_paused: z.boolean().optional(),
-    guest_uploads_paused: z.boolean().optional(),
-    announcement_banner: z
+    maintenance_starts_at: z
       .string()
       .nullable()
       .optional()
-      .transform((val) => {
+      .transform((val, ctx) => {
         if (val === undefined) return undefined;
         if (val === null) return null;
-        const cleaned = stripFragmentKeysFromText(val).sanitized;
-        return cleaned.length > 0 ? cleaned : null;
-      })
-      .refine(
-        (val) => val === undefined || val === null || val.length <= 500,
-        "Announcement banner must be 500 characters or fewer.",
-      ),
+        const trimmed = val.trim();
+        if (trimmed.length === 0) return null;
+        const ms = Date.parse(trimmed);
+        if (!Number.isFinite(ms)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Maintenance start time must be a valid ISO-8601 date.",
+          });
+          return z.NEVER;
+        }
+        if (ms - Date.now() > MAX_SCHEDULE_WINDOW_MS) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Maintenance start time cannot be scheduled more than 14 days ahead.",
+          });
+          return z.NEVER;
+        }
+        return new Date(ms).toISOString();
+      }),
+    maintenance_ends_at: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((val, ctx) => {
+        if (val === undefined) return undefined;
+        if (val === null) return null;
+        const trimmed = val.trim();
+        if (trimmed.length === 0) return null;
+        const ms = Date.parse(trimmed);
+        if (!Number.isFinite(ms)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Maintenance end time must be a valid ISO-8601 date.",
+          });
+          return z.NEVER;
+        }
+        if (ms - Date.now() > MAX_SCHEDULE_WINDOW_MS) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Maintenance end time cannot be scheduled more than 14 days ahead.",
+          });
+          return z.NEVER;
+        }
+        return new Date(ms).toISOString();
+      }),
+    maintenance_auto_end: z.boolean().optional(),
+    maintenance_warning_seconds: z.coerce
+      .number()
+      .int("Warning window must be a whole number of seconds.")
+      .min(0, "Warning window cannot be negative.")
+      .max(3600, "Warning window cannot exceed 3600 seconds.")
+      .optional(),
+    maintenance_revoke_sessions: z.boolean().optional(),
+    signups_paused: z.boolean().optional(),
+    guest_uploads_paused: z.boolean().optional(),
+    workspace_writes_paused: z.boolean().optional(),
+    api_keys_paused: z.boolean().optional(),
+    non_critical_emails_paused: z.boolean().optional(),
+    pow_strict_mode: z.boolean().optional(),
+    announcement_banner: optionalSanitizedTextSchema("Announcement banner", 500),
     announcement_level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
+    announcement_audience: z.enum(ANNOUNCEMENT_AUDIENCES).optional(),
+    announcement_cta_label: optionalSanitizedTextSchema(
+      "Announcement CTA label",
+      60,
+    ),
+    announcement_cta_href: optionalAnnouncementCtaHrefSchema,
+    announcement_expires_at: optionalNullableIsoTimestampSchema,
   })
-  .refine(
-    (data) => Object.values(data).some((v) => v !== undefined),
-    "Provide at least one system setting field to update.",
-  );
+  .superRefine((data, ctx) => {
+    if (!Object.values(data).some((v) => v !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide at least one system setting field to update.",
+      });
+    }
+    if (data.maintenance_starts_at && data.maintenance_ends_at) {
+      if (
+        Date.parse(data.maintenance_ends_at) <=
+        Date.parse(data.maintenance_starts_at)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["maintenance_ends_at"],
+          message: "Maintenance end time must be after the start time.",
+        });
+      }
+    }
+  });
 
 export const operatorUsersQuerySchema = z.object({
   q: z
@@ -345,47 +468,45 @@ export const operatorAuditExportQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(5000).optional().default(1000),
 });
 
+export const operatorRevokeAllSessionsSchema = z.object({
+  reason: sanitizedOperatorReasonSchema("session revocation reason"),
+});
+
 export const operatorUnlockSchema = operatorStepUpVerifySchema;
 
 export const operatorSandboxUpsertSchema = z.object({
   maintenance_mode: z.boolean().optional(),
-  maintenance_message: z
-    .string()
-    .nullable()
-    .optional()
-    .transform((val) => {
-      if (val === undefined) return undefined;
-      if (val === null) return null;
-      const cleaned = stripFragmentKeysFromText(val).sanitized;
-      return cleaned.length > 0 ? cleaned : null;
-    })
-    .refine(
-      (val) => val === undefined || val === null || val.length <= 500,
-      "Maintenance message must be 500 characters or fewer.",
-    ),
+  maintenance_scope: z.enum(MAINTENANCE_SCOPES).optional(),
+  maintenance_message: optionalSanitizedTextSchema("Maintenance message", 500),
   maintenance_countdown_seconds: z.coerce
     .number()
     .int("Countdown must be whole seconds.")
     .min(0, "Countdown cannot be negative.")
     .max(300, "Countdown cannot exceed 300 seconds.")
     .optional(),
+  maintenance_ends_at: optionalNullableIsoTimestampSchema,
+  maintenance_auto_end: z.boolean().optional(),
+  maintenance_warning_seconds: z.coerce
+    .number()
+    .int("Warning window must be whole seconds.")
+    .min(0, "Warning window cannot be negative.")
+    .max(3600, "Warning window cannot exceed 3600 seconds.")
+    .optional(),
   signups_paused: z.boolean().optional(),
   guest_uploads_paused: z.boolean().optional(),
-  announcement_banner: z
-    .string()
-    .nullable()
-    .optional()
-    .transform((val) => {
-      if (val === undefined) return undefined;
-      if (val === null) return null;
-      const cleaned = stripFragmentKeysFromText(val).sanitized;
-      return cleaned.length > 0 ? cleaned : null;
-    })
-    .refine(
-      (val) => val === undefined || val === null || val.length <= 500,
-      "Announcement banner must be 500 characters or fewer.",
-    ),
+  workspace_writes_paused: z.boolean().optional(),
+  api_keys_paused: z.boolean().optional(),
+  non_critical_emails_paused: z.boolean().optional(),
+  pow_strict_mode: z.boolean().optional(),
+  announcement_banner: optionalSanitizedTextSchema("Announcement banner", 500),
   announcement_level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
+  announcement_audience: z.enum(ANNOUNCEMENT_AUDIENCES).optional(),
+  announcement_cta_label: optionalSanitizedTextSchema(
+    "Announcement CTA label",
+    60,
+  ),
+  announcement_cta_href: optionalAnnouncementCtaHrefSchema,
+  announcement_expires_at: optionalNullableIsoTimestampSchema,
   preview_plan_tier: z.enum(PLAN_TIERS).nullable().optional(),
 });
 

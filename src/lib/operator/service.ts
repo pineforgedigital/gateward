@@ -13,14 +13,18 @@ import {
   resolveEffectivePlanTier,
   type PlanTier,
 } from "@/lib/entitlements/plans";
-import { isOperatorEmail } from "@/lib/operator/allowlist";
+import { isOperatorEmail, parseOperatorEmailAllowlist } from "@/lib/operator/allowlist";
 import {
   getSystemSettings,
   invalidateSystemSettingsCache,
   mapSystemSettingsRow,
   revokeNonOperatorSessionsForMaintenance,
+  SYSTEM_SETTINGS_COLUMNS_SQL,
+  type AnnouncementAudience,
   type AnnouncementLevel,
+  type MaintenanceScope,
   type SystemSettings,
+  type SystemSettingsRow,
 } from "@/lib/operator/settings";
 import { burnAndPurgeRoom } from "@/lib/rooms/auth";
 import {
@@ -1068,17 +1072,32 @@ export class OperatorActionError extends Error {
   }
 }
 
+export interface UpdateSystemSettingsInput {
+  maintenance_mode?: boolean;
+  maintenance_scope?: MaintenanceScope;
+  maintenance_message?: string | null;
+  countdown_seconds?: number;
+  maintenance_starts_at?: string | null;
+  maintenance_ends_at?: string | null;
+  maintenance_auto_end?: boolean;
+  maintenance_warning_seconds?: number;
+  maintenance_revoke_sessions?: boolean;
+  signups_paused?: boolean;
+  guest_uploads_paused?: boolean;
+  workspace_writes_paused?: boolean;
+  api_keys_paused?: boolean;
+  non_critical_emails_paused?: boolean;
+  pow_strict_mode?: boolean;
+  announcement_banner?: string | null;
+  announcement_level?: AnnouncementLevel;
+  announcement_audience?: AnnouncementAudience;
+  announcement_cta_label?: string | null;
+  announcement_cta_href?: string | null;
+  announcement_expires_at?: string | null;
+}
+
 export async function updateSystemSettingsAction(params: {
-  input: {
-    maintenance_mode?: boolean;
-    maintenance_message?: string | null;
-    countdown_seconds?: number;
-    maintenance_revoke_sessions?: boolean;
-    signups_paused?: boolean;
-    guest_uploads_paused?: boolean;
-    announcement_banner?: string | null;
-    announcement_level?: AnnouncementLevel;
-  };
+  input: UpdateSystemSettingsInput;
   operatorUserId: string;
   ipHash: string;
 }): Promise<SystemSettings> {
@@ -1093,8 +1112,14 @@ export async function updateSystemSettingsAction(params: {
       const prevRes = await client.query<{
         maintenance_mode: boolean;
         maintenance_starts_at: Date | null;
+        maintenance_ends_at: Date | null;
+        maintenance_scope: string;
       }>(
-        `SELECT maintenance_mode, maintenance_starts_at
+        `SELECT
+           maintenance_mode,
+           maintenance_starts_at,
+           maintenance_ends_at,
+           maintenance_scope
          FROM system_settings
          WHERE id = 1
          FOR UPDATE`,
@@ -1104,6 +1129,12 @@ export async function updateSystemSettingsAction(params: {
 
       let setStartsAt = false;
       let nextStartsAtIso: string | null = null;
+      let setEndsAt = false;
+      let nextEndsAtIso: string | null = null;
+      let setScope = false;
+      let nextScope: MaintenanceScope | null = null;
+      let setAutoEnd = false;
+      let nextAutoEnd = false;
       let setRevokeFlag = false;
       let nextRevokeFlag = false;
       let resetRevokedAt = false;
@@ -1111,16 +1142,33 @@ export async function updateSystemSettingsAction(params: {
       let countdownSecUsed: number | null = null;
 
       if (input.maintenance_mode === true && !wasMaintenance) {
-        const countdownSec =
-          typeof input.countdown_seconds === "number"
-            ? input.countdown_seconds
-            : 30;
-        countdownSecUsed = countdownSec;
         setStartsAt = true;
-        nextStartsAtIso =
-          countdownSec > 0
-            ? new Date(Date.now() + countdownSec * 1000).toISOString()
-            : new Date().toISOString();
+        if (input.maintenance_starts_at !== undefined) {
+          nextStartsAtIso =
+            input.maintenance_starts_at ?? new Date().toISOString();
+        } else {
+          const countdownSec =
+            typeof input.countdown_seconds === "number"
+              ? input.countdown_seconds
+              : 30;
+          countdownSecUsed = countdownSec;
+          nextStartsAtIso =
+            countdownSec > 0
+              ? new Date(Date.now() + countdownSec * 1000).toISOString()
+              : new Date().toISOString();
+        }
+        if (input.maintenance_ends_at !== undefined) {
+          setEndsAt = true;
+          nextEndsAtIso = input.maintenance_ends_at;
+        }
+        if (input.maintenance_scope !== undefined) {
+          setScope = true;
+          nextScope = input.maintenance_scope;
+        }
+        if (input.maintenance_auto_end !== undefined) {
+          setAutoEnd = true;
+          nextAutoEnd = input.maintenance_auto_end;
+        }
         setRevokeFlag = true;
         nextRevokeFlag = Boolean(input.maintenance_revoke_sessions);
         resetRevokedAt = true;
@@ -1128,59 +1176,104 @@ export async function updateSystemSettingsAction(params: {
       } else if (input.maintenance_mode === false && wasMaintenance) {
         setStartsAt = true;
         nextStartsAtIso = null;
+        setEndsAt = true;
+        nextEndsAtIso = null;
+        setScope = true;
+        nextScope = "full";
+        setAutoEnd = true;
+        nextAutoEnd = false;
         setRevokeFlag = true;
         nextRevokeFlag = false;
         resetRevokedAt = true;
         maintenanceTransition = "cancelled";
-      } else if (
-        wasMaintenance &&
-        input.maintenance_revoke_sessions !== undefined
+      } else {
+        if (input.maintenance_starts_at !== undefined) {
+          setStartsAt = true;
+          nextStartsAtIso = input.maintenance_starts_at;
+        } else if (
+          wasMaintenance &&
+          typeof input.countdown_seconds === "number"
+        ) {
+          setStartsAt = true;
+          countdownSecUsed = input.countdown_seconds;
+          nextStartsAtIso =
+            input.countdown_seconds > 0
+              ? new Date(Date.now() + input.countdown_seconds * 1000).toISOString()
+              : new Date().toISOString();
+        }
+        if (input.maintenance_ends_at !== undefined) {
+          setEndsAt = true;
+          nextEndsAtIso = input.maintenance_ends_at;
+        }
+        if (input.maintenance_scope !== undefined) {
+          setScope = true;
+          nextScope = input.maintenance_scope;
+        }
+        if (input.maintenance_auto_end !== undefined) {
+          setAutoEnd = true;
+          nextAutoEnd = input.maintenance_auto_end;
+        }
+        if (wasMaintenance && input.maintenance_revoke_sessions !== undefined) {
+          setRevokeFlag = true;
+          nextRevokeFlag = Boolean(input.maintenance_revoke_sessions);
+        }
+      }
+
+      const effectiveStartsIso = setStartsAt
+        ? nextStartsAtIso
+        : prevRow?.maintenance_starts_at
+          ? prevRow.maintenance_starts_at.toISOString()
+          : null;
+      const effectiveEndsIso = setEndsAt
+        ? nextEndsAtIso
+        : prevRow?.maintenance_ends_at
+          ? prevRow.maintenance_ends_at.toISOString()
+          : null;
+
+      if (
+        effectiveStartsIso &&
+        effectiveEndsIso &&
+        Date.parse(effectiveEndsIso) <= Date.parse(effectiveStartsIso)
       ) {
-        setRevokeFlag = true;
-        nextRevokeFlag = Boolean(input.maintenance_revoke_sessions);
+        throw new OperatorActionError(
+          400,
+          "Maintenance end time must be after start time.",
+        );
       }
 
       const setMaintenanceMsg = input.maintenance_message !== undefined;
       const setAnnouncementBanner = input.announcement_banner !== undefined;
+      const setAnnouncementCtaLabel = input.announcement_cta_label !== undefined;
+      const setAnnouncementCtaHref = input.announcement_cta_href !== undefined;
+      const setAnnouncementExpiresAt = input.announcement_expires_at !== undefined;
 
-      const res = await client.query<{
-        maintenance_mode: boolean;
-        maintenance_message: string | null;
-        maintenance_starts_at: Date | null;
-        maintenance_revoke_sessions: boolean;
-        maintenance_sessions_revoked_at: Date | null;
-        signups_paused: boolean;
-        guest_uploads_paused: boolean;
-        announcement_banner: string | null;
-        announcement_level: string;
-        updated_by_user_id: string | null;
-        updated_at: Date;
-      }>(
+      const res = await client.query<SystemSettingsRow>(
         `UPDATE system_settings
          SET maintenance_mode = COALESCE($1, maintenance_mode),
+             maintenance_scope = CASE WHEN $15::boolean THEN $16 ELSE maintenance_scope END,
              maintenance_message = CASE WHEN $2::boolean THEN $3 ELSE maintenance_message END,
              maintenance_starts_at = CASE WHEN $10::boolean THEN $11::timestamptz ELSE maintenance_starts_at END,
+             maintenance_ends_at = CASE WHEN $17::boolean THEN $18::timestamptz ELSE maintenance_ends_at END,
+             maintenance_auto_end = CASE WHEN $19::boolean THEN $20::boolean ELSE maintenance_auto_end END,
+             maintenance_warning_seconds = COALESCE($21, maintenance_warning_seconds),
              maintenance_revoke_sessions = CASE WHEN $12::boolean THEN $13::boolean ELSE maintenance_revoke_sessions END,
              maintenance_sessions_revoked_at = CASE WHEN $14::boolean THEN NULL ELSE maintenance_sessions_revoked_at END,
              signups_paused = COALESCE($4, signups_paused),
              guest_uploads_paused = COALESCE($5, guest_uploads_paused),
+             workspace_writes_paused = COALESCE($22, workspace_writes_paused),
+             api_keys_paused = COALESCE($23, api_keys_paused),
+             non_critical_emails_paused = COALESCE($24, non_critical_emails_paused),
+             pow_strict_mode = COALESCE($25, pow_strict_mode),
              announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
              announcement_level = COALESCE($8, announcement_level),
+             announcement_audience = COALESCE($26, announcement_audience),
+             announcement_cta_label = CASE WHEN $27::boolean THEN $28 ELSE announcement_cta_label END,
+             announcement_cta_href = CASE WHEN $29::boolean THEN $30 ELSE announcement_cta_href END,
+             announcement_expires_at = CASE WHEN $31::boolean THEN $32::timestamptz ELSE announcement_expires_at END,
              updated_by_user_id = $9,
              updated_at = NOW()
          WHERE id = 1
-         RETURNING
-           maintenance_mode,
-           maintenance_message,
-           maintenance_starts_at,
-           maintenance_revoke_sessions,
-           maintenance_sessions_revoked_at,
-           signups_paused,
-           guest_uploads_paused,
-           announcement_banner,
-           announcement_level,
-           updated_by_user_id,
-           updated_at`,
+         RETURNING ${SYSTEM_SETTINGS_COLUMNS_SQL}`,
         [
           input.maintenance_mode ?? null,
           setMaintenanceMsg,
@@ -1196,6 +1289,24 @@ export async function updateSystemSettingsAction(params: {
           setRevokeFlag,
           nextRevokeFlag,
           resetRevokedAt,
+          setScope,
+          nextScope,
+          setEndsAt,
+          nextEndsAtIso,
+          setAutoEnd,
+          nextAutoEnd,
+          input.maintenance_warning_seconds ?? null,
+          input.workspace_writes_paused ?? null,
+          input.api_keys_paused ?? null,
+          input.non_critical_emails_paused ?? null,
+          input.pow_strict_mode ?? null,
+          input.announcement_audience ?? null,
+          setAnnouncementCtaLabel,
+          input.announcement_cta_label ?? null,
+          setAnnouncementCtaHref,
+          input.announcement_cta_href ?? null,
+          setAnnouncementExpiresAt,
+          input.announcement_expires_at ?? null,
         ],
       );
 
@@ -1210,7 +1321,11 @@ export async function updateSystemSettingsAction(params: {
           targetId: "system_settings:1",
           metadata: {
             countdown_seconds: countdownSecUsed,
+            maintenance_scope: mapped.maintenanceScope,
             maintenance_starts_at: mapped.maintenanceStartsAt,
+            maintenance_ends_at: mapped.maintenanceEndsAt,
+            maintenance_auto_end: mapped.maintenanceAutoEnd,
+            maintenance_warning_seconds: mapped.maintenanceWarningSeconds,
             maintenance_revoke_sessions: mapped.maintenanceRevokeSessions,
           },
           ipHash,
@@ -1234,10 +1349,18 @@ export async function updateSystemSettingsAction(params: {
           targetId: "system_settings:1",
           metadata: {
             maintenance_mode: mapped.maintenanceMode,
+            maintenance_scope: mapped.maintenanceScope,
+            maintenance_starts_at: mapped.maintenanceStartsAt,
+            maintenance_ends_at: mapped.maintenanceEndsAt,
             signups_paused: mapped.signupsPaused,
             guest_uploads_paused: mapped.guestUploadsPaused,
+            workspace_writes_paused: mapped.workspaceWritesPaused,
+            api_keys_paused: mapped.apiKeysPaused,
+            non_critical_emails_paused: mapped.nonCriticalEmailsPaused,
+            pow_strict_mode: mapped.powStrictMode,
             has_announcement: Boolean(mapped.announcementBanner),
             announcement_level: mapped.announcementLevel,
+            announcement_audience: mapped.announcementAudience,
           },
           ipHash,
         });
@@ -1262,6 +1385,53 @@ export async function updateSystemSettingsAction(params: {
   }
 
   return updated;
+}
+
+/**
+ * Standalone incident-response action to revoke all non-operator sessions across the platform.
+ * Verified allowlisted operator accounts and the acting operator are never disconnected.
+ */
+export async function revokeAllNonOperatorSessionsAction(params: {
+  reason: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<{ readonly revoked_count: number }> {
+  const { reason, operatorUserId, ipHash } = params;
+  const operatorEmails = Array.from(
+    parseOperatorEmailAllowlist(process.env.OPERATOR_EMAILS),
+  );
+
+  const revokedCount = await withTransaction(async (client) => {
+    const delRes = await client.query(
+      `DELETE FROM sessions s
+       USING users u
+       WHERE u.id = s.user_id
+         AND s.user_id <> $2::uuid
+         AND NOT (
+           u.email_verified_at IS NOT NULL
+           AND LOWER(u.email) = ANY($1::text[])
+         )`,
+      [operatorEmails, operatorUserId],
+    );
+    const count = delRes.rowCount ?? 0;
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: operatorUserId,
+      actorUserId: operatorUserId,
+      eventType: "operator.sessions_revoked_global",
+      targetId: "system_settings:1",
+      metadata: {
+        sessions_revoked: count,
+        reason,
+      },
+      ipHash,
+    });
+
+    return count;
+  });
+
+  return { revoked_count: revokedCount };
 }
 
 export interface OperatorUserSummary {

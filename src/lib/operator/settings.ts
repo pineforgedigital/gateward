@@ -1,50 +1,105 @@
 import { query, withTransaction } from "@/lib/db";
 import { parseOperatorEmailAllowlist } from "@/lib/operator/allowlist";
 import {
+  DEFAULT_MAINTENANCE_WARNING_SECONDS,
   getMaintenanceState,
+  MAINTENANCE_SCOPES,
+  type MaintenanceScope,
   type MaintenanceState,
 } from "@/lib/operator/maintenance";
 
-export { getMaintenanceState, type MaintenanceState };
+export {
+  DEFAULT_MAINTENANCE_WARNING_SECONDS,
+  getMaintenanceState,
+  MAINTENANCE_SCOPES,
+  type MaintenanceScope,
+  type MaintenanceState,
+};
 
 export const ANNOUNCEMENT_LEVELS = ["info", "warning", "critical"] as const;
 export type AnnouncementLevel = (typeof ANNOUNCEMENT_LEVELS)[number];
 
+export const ANNOUNCEMENT_AUDIENCES = [
+  "all",
+  "public",
+  "workspace",
+  "status_only",
+] as const;
+export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];
+
+export type AnnouncementSurface = "public" | "workspace" | "status";
+
 export interface SystemSettings {
   readonly maintenanceMode: boolean;
+  readonly maintenanceScope: MaintenanceScope;
   readonly maintenanceMessage: string | null;
   readonly maintenanceStartsAt: string | null;
+  readonly maintenanceEndsAt: string | null;
+  readonly maintenanceAutoEnd: boolean;
+  readonly maintenanceWarningSeconds: number;
   readonly maintenanceRevokeSessions: boolean;
   readonly maintenanceSessionsRevokedAt: string | null;
   readonly signupsPaused: boolean;
   readonly guestUploadsPaused: boolean;
+  readonly workspaceWritesPaused: boolean;
+  readonly apiKeysPaused: boolean;
+  readonly nonCriticalEmailsPaused: boolean;
+  readonly powStrictMode: boolean;
   readonly announcementBanner: string | null;
   readonly announcementLevel: AnnouncementLevel;
+  readonly announcementAudience: AnnouncementAudience;
+  readonly announcementCtaLabel: string | null;
+  readonly announcementCtaHref: string | null;
+  readonly announcementExpiresAt: string | null;
   readonly updatedByUserId: string | null;
   readonly updatedAt: string;
 }
 
 export interface SandboxDraftSettings {
   readonly maintenance_mode?: boolean;
+  readonly maintenance_scope?: MaintenanceScope;
   readonly maintenance_message?: string | null;
   readonly maintenance_countdown_seconds?: number;
   readonly maintenance_starts_at?: string | null;
+  readonly maintenance_ends_at?: string | null;
+  readonly maintenance_auto_end?: boolean;
+  readonly maintenance_warning_seconds?: number;
   readonly signups_paused?: boolean;
   readonly guest_uploads_paused?: boolean;
+  readonly workspace_writes_paused?: boolean;
+  readonly api_keys_paused?: boolean;
+  readonly non_critical_emails_paused?: boolean;
+  readonly pow_strict_mode?: boolean;
   readonly announcement_banner?: string | null;
   readonly announcement_level?: AnnouncementLevel;
+  readonly announcement_audience?: AnnouncementAudience;
+  readonly announcement_cta_label?: string | null;
+  readonly announcement_cta_href?: string | null;
+  readonly announcement_expires_at?: string | null;
 }
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   maintenanceMode: false,
+  maintenanceScope: "full",
   maintenanceMessage: null,
   maintenanceStartsAt: null,
+  maintenanceEndsAt: null,
+  maintenanceAutoEnd: false,
+  maintenanceWarningSeconds: DEFAULT_MAINTENANCE_WARNING_SECONDS,
   maintenanceRevokeSessions: false,
   maintenanceSessionsRevokedAt: null,
   signupsPaused: false,
   guestUploadsPaused: false,
+  workspaceWritesPaused: false,
+  apiKeysPaused: false,
+  nonCriticalEmailsPaused: false,
+  powStrictMode: false,
   announcementBanner: null,
   announcementLevel: "info",
+  announcementAudience: "all",
+  announcementCtaLabel: null,
+  announcementCtaHref: null,
+  announcementExpiresAt: null,
   updatedByUserId: null,
   updatedAt: new Date(0).toISOString(),
 };
@@ -56,19 +111,57 @@ interface SystemSettingsCacheEntry {
   readonly expiresAtMs: number;
 }
 
-interface SystemSettingsRow {
+export interface SystemSettingsRow {
   maintenance_mode: boolean;
+  maintenance_scope?: string | null;
   maintenance_message: string | null;
   maintenance_starts_at: Date | null;
+  maintenance_ends_at?: Date | null;
+  maintenance_auto_end?: boolean | null;
+  maintenance_warning_seconds?: number | null;
   maintenance_revoke_sessions: boolean;
   maintenance_sessions_revoked_at: Date | null;
   signups_paused: boolean;
   guest_uploads_paused: boolean;
+  workspace_writes_paused?: boolean | null;
+  api_keys_paused?: boolean | null;
+  non_critical_emails_paused?: boolean | null;
+  pow_strict_mode?: boolean | null;
   announcement_banner: string | null;
   announcement_level: string;
+  announcement_audience?: string | null;
+  announcement_cta_label?: string | null;
+  announcement_cta_href?: string | null;
+  announcement_expires_at?: Date | null;
   updated_by_user_id: string | null;
   updated_at: Date;
 }
+
+export const SYSTEM_SETTINGS_COLUMNS_SQL = `
+  maintenance_mode,
+  maintenance_scope,
+  maintenance_message,
+  maintenance_starts_at,
+  maintenance_ends_at,
+  maintenance_auto_end,
+  maintenance_warning_seconds,
+  maintenance_revoke_sessions,
+  maintenance_sessions_revoked_at,
+  signups_paused,
+  guest_uploads_paused,
+  workspace_writes_paused,
+  api_keys_paused,
+  non_critical_emails_paused,
+  pow_strict_mode,
+  announcement_banner,
+  announcement_level,
+  announcement_audience,
+  announcement_cta_label,
+  announcement_cta_href,
+  announcement_expires_at,
+  updated_by_user_id,
+  updated_at
+`;
 
 declare global {
   var __gatewardSystemSettingsCache: SystemSettingsCacheEntry | undefined;
@@ -90,22 +183,119 @@ function normalizeAnnouncementLevel(value: unknown): AnnouncementLevel {
   return "info";
 }
 
+function normalizeMaintenanceScope(value: unknown): MaintenanceScope {
+  if (value === "read_only" || value === "workspace_only" || value === "full") {
+    return value;
+  }
+  return "full";
+}
+
+function normalizeAnnouncementAudience(value: unknown): AnnouncementAudience {
+  if (
+    value === "public" ||
+    value === "workspace" ||
+    value === "status_only" ||
+    value === "all"
+  ) {
+    return value;
+  }
+  return "all";
+}
+
+function clampWarningSeconds(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_MAINTENANCE_WARNING_SECONDS;
+  }
+  return Math.max(0, Math.min(3600, Math.trunc(value)));
+}
+
 function toIsoOrNull(val: Date | null | undefined): string | null {
   if (!val) return null;
   return val instanceof Date ? val.toISOString() : new Date(String(val)).toISOString();
 }
 
+/**
+ * Strictly validates announcement CTA hrefs: allows only root-relative paths (`/status`, `/security`)
+ * or `https://` URLs with zero whitespace, control chars, or backslashes.
+ */
+export function sanitizeAnnouncementCtaHref(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 500) {
+    return null;
+  }
+  if (/[\s\u0000-\u001f\u007f\\]/.test(trimmed)) {
+    return null;
+  }
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//")) {
+      return null;
+    }
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Checks whether an active, unexpired announcement banner applies to a given UI surface.
+ */
+export function isAnnouncementActive(
+  settings: {
+    readonly announcementBanner: string | null;
+    readonly announcementAudience?: AnnouncementAudience;
+    readonly announcementExpiresAt?: string | null;
+  },
+  surface: AnnouncementSurface,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!settings.announcementBanner?.trim()) {
+    return false;
+  }
+  if (settings.announcementExpiresAt) {
+    const expMs = Date.parse(settings.announcementExpiresAt);
+    if (Number.isFinite(expMs) && expMs <= nowMs) {
+      return false;
+    }
+  }
+  const audience = settings.announcementAudience ?? "all";
+  if (audience === "all") return true;
+  if (audience === "status_only") return surface === "status";
+  return audience === surface;
+}
+
 export function mapSystemSettingsRow(row: SystemSettingsRow): SystemSettings {
   return {
     maintenanceMode: Boolean(row.maintenance_mode),
+    maintenanceScope: normalizeMaintenanceScope(row.maintenance_scope),
     maintenanceMessage: row.maintenance_message?.trim() || null,
     maintenanceStartsAt: toIsoOrNull(row.maintenance_starts_at),
+    maintenanceEndsAt: toIsoOrNull(row.maintenance_ends_at),
+    maintenanceAutoEnd: Boolean(row.maintenance_auto_end),
+    maintenanceWarningSeconds: clampWarningSeconds(row.maintenance_warning_seconds),
     maintenanceRevokeSessions: Boolean(row.maintenance_revoke_sessions),
     maintenanceSessionsRevokedAt: toIsoOrNull(row.maintenance_sessions_revoked_at),
     signupsPaused: Boolean(row.signups_paused),
     guestUploadsPaused: Boolean(row.guest_uploads_paused),
+    workspaceWritesPaused: Boolean(row.workspace_writes_paused),
+    apiKeysPaused: Boolean(row.api_keys_paused),
+    nonCriticalEmailsPaused: Boolean(row.non_critical_emails_paused),
+    powStrictMode: Boolean(row.pow_strict_mode),
     announcementBanner: row.announcement_banner?.trim() || null,
     announcementLevel: normalizeAnnouncementLevel(row.announcement_level),
+    announcementAudience: normalizeAnnouncementAudience(row.announcement_audience),
+    announcementCtaLabel: row.announcement_cta_label?.trim() || null,
+    announcementCtaHref: sanitizeAnnouncementCtaHref(row.announcement_cta_href),
+    announcementExpiresAt: toIsoOrNull(row.announcement_expires_at),
     updatedByUserId: row.updated_by_user_id ?? null,
     updatedAt:
       row.updated_at instanceof Date
@@ -126,20 +316,40 @@ export function mergeSettingsWithSandbox(
       ? Boolean(draft.maintenance_mode)
       : live.maintenanceMode;
   const maintenanceStartsAt =
-    draft.maintenance_mode === true
-      ? (draft.maintenance_starts_at ?? null)
-      : draft.maintenance_mode === false
-        ? null
-        : live.maintenanceStartsAt;
+    draft.maintenance_starts_at !== undefined
+      ? draft.maintenance_starts_at
+      : draft.maintenance_mode === true
+        ? live.maintenanceStartsAt
+        : draft.maintenance_mode === false
+          ? null
+          : live.maintenanceStartsAt;
 
   return {
     ...live,
     maintenanceMode,
+    maintenanceScope:
+      draft.maintenance_scope !== undefined
+        ? normalizeMaintenanceScope(draft.maintenance_scope)
+        : live.maintenanceScope,
     maintenanceMessage:
       draft.maintenance_message !== undefined
         ? (draft.maintenance_message?.trim() || null)
         : live.maintenanceMessage,
     maintenanceStartsAt,
+    maintenanceEndsAt:
+      draft.maintenance_ends_at !== undefined
+        ? draft.maintenance_ends_at
+        : draft.maintenance_mode === false
+          ? null
+          : live.maintenanceEndsAt,
+    maintenanceAutoEnd:
+      draft.maintenance_auto_end !== undefined
+        ? Boolean(draft.maintenance_auto_end)
+        : live.maintenanceAutoEnd,
+    maintenanceWarningSeconds:
+      draft.maintenance_warning_seconds !== undefined
+        ? clampWarningSeconds(draft.maintenance_warning_seconds)
+        : live.maintenanceWarningSeconds,
     signupsPaused:
       draft.signups_paused !== undefined
         ? Boolean(draft.signups_paused)
@@ -148,6 +358,22 @@ export function mergeSettingsWithSandbox(
       draft.guest_uploads_paused !== undefined
         ? Boolean(draft.guest_uploads_paused)
         : live.guestUploadsPaused,
+    workspaceWritesPaused:
+      draft.workspace_writes_paused !== undefined
+        ? Boolean(draft.workspace_writes_paused)
+        : live.workspaceWritesPaused,
+    apiKeysPaused:
+      draft.api_keys_paused !== undefined
+        ? Boolean(draft.api_keys_paused)
+        : live.apiKeysPaused,
+    nonCriticalEmailsPaused:
+      draft.non_critical_emails_paused !== undefined
+        ? Boolean(draft.non_critical_emails_paused)
+        : live.nonCriticalEmailsPaused,
+    powStrictMode:
+      draft.pow_strict_mode !== undefined
+        ? Boolean(draft.pow_strict_mode)
+        : live.powStrictMode,
     announcementBanner:
       draft.announcement_banner !== undefined
         ? (draft.announcement_banner?.trim() || null)
@@ -156,6 +382,22 @@ export function mergeSettingsWithSandbox(
       draft.announcement_level !== undefined
         ? normalizeAnnouncementLevel(draft.announcement_level)
         : live.announcementLevel,
+    announcementAudience:
+      draft.announcement_audience !== undefined
+        ? normalizeAnnouncementAudience(draft.announcement_audience)
+        : live.announcementAudience,
+    announcementCtaLabel:
+      draft.announcement_cta_label !== undefined
+        ? (draft.announcement_cta_label?.trim() || null)
+        : live.announcementCtaLabel,
+    announcementCtaHref:
+      draft.announcement_cta_href !== undefined
+        ? sanitizeAnnouncementCtaHref(draft.announcement_cta_href)
+        : live.announcementCtaHref,
+    announcementExpiresAt:
+      draft.announcement_expires_at !== undefined
+        ? draft.announcement_expires_at
+        : live.announcementExpiresAt,
   };
 }
 
@@ -180,18 +422,7 @@ export async function getSystemSettings(): Promise<SystemSettings> {
 
   try {
     const res = await query<SystemSettingsRow>(
-      `SELECT
-         maintenance_mode,
-         maintenance_message,
-         maintenance_starts_at,
-         maintenance_revoke_sessions,
-         maintenance_sessions_revoked_at,
-         signups_paused,
-         guest_uploads_paused,
-         announcement_banner,
-         announcement_level,
-         updated_by_user_id,
-         updated_at
+      `SELECT ${SYSTEM_SETTINGS_COLUMNS_SQL}
        FROM system_settings
        WHERE id = 1
        LIMIT 1`,
@@ -318,6 +549,13 @@ function escapeHtml(raw: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function formatUtcEta(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return `${new Date(ms).toISOString().replace("T", " ").slice(0, 16)} UTC`;
+}
+
 /**
  * Renders a self-contained Crisp Light maintenance page honoring strict nonce CSP
  * (zero inline style attributes and zero inline scripts).
@@ -325,13 +563,21 @@ function escapeHtml(raw: string): string {
 export function renderMaintenanceHtml(
   message: string | null,
   nonce: string,
-  options?: { isSandbox?: boolean },
+  options?: { isSandbox?: boolean; endsAt?: string | null; scope?: MaintenanceScope },
 ): string {
   const isSandbox = Boolean(options?.isSandbox);
   const safeBody = escapeHtml(
     message?.trim() ||
       "Gateward is undergoing scheduled maintenance. Please check back shortly.",
   );
+  const etaText = formatUtcEta(options?.endsAt);
+  const etaHtml = etaText
+    ? `<p class="eta">Estimated return: <span class="eta-time">${escapeHtml(etaText)}</span></p>`
+    : "";
+  const headingText =
+    options?.scope === "workspace_only"
+      ? "Workspace is temporarily paused for maintenance"
+      : "Gateward is temporarily unavailable";
 
   const sandboxBannerHtml = isSandbox
     ? `<div class="sandbox-bar">
@@ -413,7 +659,7 @@ export function renderMaintenanceHtml(
     }
     .card {
       width: 100%;
-      max-width: 480px;
+      max-width: 500px;
       background: #FFFFFF;
       border: 1px solid #E2E8F0;
       border-radius: 16px;
@@ -436,19 +682,40 @@ export function renderMaintenanceHtml(
       line-height: 1.3;
     }
     p {
-      margin: 0 0 20px 0;
+      margin: 0 0 16px 0;
       font-size: 14px;
       line-height: 1.6;
       color: #475569;
+    }
+    .eta {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #334155;
+      margin-bottom: 18px;
+    }
+    .eta-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 600;
+      color: #0A2540;
     }
     .footer {
       border-top: 1px solid #E2E8F0;
       padding-top: 16px;
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       font-size: 12px;
       color: #64748B;
+    }
+    .links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
     }
     a {
       color: #4F46E5;
@@ -462,11 +729,15 @@ export function renderMaintenanceHtml(
   ${sandboxBannerHtml}
   <main class="card">
     <span class="badge">Scheduled maintenance</span>
-    <h1>Gateward is temporarily unavailable</h1>
+    <h1>${headingText}</h1>
     <p>${safeBody}</p>
+    ${etaHtml}
     <div class="footer">
       <span>Existing links &amp; keys remain untouched.</span>
-      <a href="/login">Operator sign in</a>
+      <div class="links">
+        <a href="/status">System status</a>
+        <a href="/login">Operator sign in</a>
+      </div>
     </div>
   </main>
 </body>
