@@ -9,6 +9,7 @@ import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
+import { getSystemSettings } from "@/lib/operator/settings";
 import {
   enforceApiKeyRateLimit,
   RATE_LIMITS,
@@ -61,6 +62,19 @@ export async function resolveAuthContext(
         ok: false,
         response: jsonNoStore({ error: "Invalid API key." }, 401),
       };
+    }
+
+    const systemSettings = await getSystemSettings();
+    if (systemSettings.apiKeysPaused) {
+      const pausedRes = jsonNoStore(
+        {
+          error: "API key access is temporarily paused by the site operator.",
+          code: "API_KEYS_PAUSED",
+        },
+        503,
+      );
+      pausedRes.headers.set("Retry-After", "300");
+      return { ok: false, response: pausedRes };
     }
 
     const keyHash = hashApiKey(token);

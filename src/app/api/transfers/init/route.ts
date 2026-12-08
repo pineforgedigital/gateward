@@ -5,6 +5,7 @@ import {
   resolveScopedTargetOrgId,
 } from "@/lib/auth/context";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
+import { enforceWorkspaceWritesOpen } from "@/lib/operator/auth";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
@@ -60,6 +61,10 @@ export async function POST(request: Request): Promise<Response> {
   const authResult = await resolveAuthContext(request, "transfers:write");
   if (!authResult.ok) {
     return authResult.response;
+  }
+  const writesPaused = await enforceWorkspaceWritesOpen(request);
+  if (writesPaused) {
+    return writesPaused;
   }
   const session = authResult.auth;
 

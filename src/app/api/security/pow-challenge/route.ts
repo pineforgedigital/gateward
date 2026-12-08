@@ -1,9 +1,15 @@
-import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { resolveOperatorRequestContext } from "@/lib/operator/auth";
+import {
+  getSystemSettings,
+  mergeSettingsWithSandbox,
+} from "@/lib/operator/settings";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   isValidPowPurpose,
   issuePowChallenge,
+  MAX_POW_DIFFICULTY_BITS,
   resolvePowDifficultyBits,
+  STRICT_POW_DIFFICULTY_BONUS,
 } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -29,16 +35,31 @@ export async function GET(request: Request): Promise<Response> {
 
   const baseDifficulty = resolvePowDifficultyBits();
   let effectiveDifficulty = baseDifficulty;
-  if (baseDifficulty > 0 && !(await isRequestFromVerifiedOperator(request))) {
-    const stepUpHit = await checkActiveSentinelContainment({
-      targetType: "ip_hash",
-      targetId: hashClientIp(request),
-      actions: ["pow_step_up"],
-    });
-    effectiveDifficulty = resolveSteppedUpPowDifficulty(
-      baseDifficulty,
-      stepUpHit,
-    );
+  if (baseDifficulty > 0) {
+    const opCtx = await resolveOperatorRequestContext(request);
+    const bypassForOperator = opCtx.isVerifiedOperator && !opCtx.sandbox;
+    if (!bypassForOperator) {
+      const stepUpHit = await checkActiveSentinelContainment({
+        targetType: "ip_hash",
+        targetId: hashClientIp(request),
+        actions: ["pow_step_up"],
+      });
+      const liveSettings = await getSystemSettings();
+      const effectiveSettings = opCtx.sandbox
+        ? mergeSettingsWithSandbox(liveSettings, opCtx.sandbox.draftSettings)
+        : liveSettings;
+      const steppedDifficulty = resolveSteppedUpPowDifficulty(
+        baseDifficulty,
+        stepUpHit,
+      );
+      const strictBonus = effectiveSettings.powStrictMode
+        ? STRICT_POW_DIFFICULTY_BONUS
+        : 0;
+      effectiveDifficulty = Math.min(
+        MAX_POW_DIFFICULTY_BITS,
+        steppedDifficulty + strictBonus,
+      );
+    }
   }
 
   const issued = await issuePowChallenge(purpose, {

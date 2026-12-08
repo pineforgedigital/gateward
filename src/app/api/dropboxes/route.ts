@@ -3,6 +3,7 @@ import {
   resolveAuthContext,
   resolveScopedTargetOrgId,
 } from "@/lib/auth/context";
+import { enforceWorkspaceWritesOpen } from "@/lib/operator/auth";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { query, withTransaction } from "@/lib/db";
 import { normalizeAcceptedExtensions } from "@/lib/dropboxes/format-hints";
@@ -113,6 +114,10 @@ export async function POST(request: Request): Promise<Response> {
   const authResult = await resolveAuthContext(request, "dropboxes:manage");
   if (!authResult.ok) {
     return authResult.response;
+  }
+  const writesPaused = await enforceWorkspaceWritesOpen(request);
+  if (writesPaused) {
+    return writesPaused;
   }
   const session = authResult.auth;
 

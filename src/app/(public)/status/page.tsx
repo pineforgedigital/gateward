@@ -63,6 +63,17 @@ function formatUtcTimestamp(iso: string): string {
 export default async function PublicStatusPage() {
   const snapshot = await loadPublicStatusSnapshot();
 
+  const pausedDescriptions: string[] = [];
+  if (snapshot.pausedControls.signupsPaused) {
+    pausedDescriptions.push("new account signups");
+  }
+  if (snapshot.pausedControls.guestUploadsPaused) {
+    pausedDescriptions.push("anonymous/guest uploads");
+  }
+  if (snapshot.pausedControls.workspaceWritesPaused) {
+    pausedDescriptions.push("new workspace transfers & rooms");
+  }
+
   return (
     <div className="gw-animate-in mx-auto w-full max-w-4xl space-y-8 px-4 py-12 sm:px-6">
       <SectionHeader
@@ -70,6 +81,42 @@ export default async function PublicStatusPage() {
         title="Gateward service status"
         description="Current availability across our zero-knowledge transfer infrastructure and scheduled maintenance windows."
       />
+
+      {snapshot.announcement && (
+        <AlertBanner
+          variant={
+            snapshot.announcement.level === "critical"
+              ? "danger"
+              : snapshot.announcement.level === "warning"
+                ? "warning"
+                : "info"
+          }
+          title="Service notice"
+        >
+          <p>{snapshot.announcement.message}</p>
+          {snapshot.announcement.ctaHref && (
+            <p className="mt-1.5 text-xs">
+              {snapshot.announcement.ctaHref.startsWith("/") ? (
+                <Link
+                  href={snapshot.announcement.ctaHref}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  {snapshot.announcement.ctaLabel ?? "View details"}
+                </Link>
+              ) : (
+                <a
+                  href={snapshot.announcement.ctaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-2"
+                >
+                  {snapshot.announcement.ctaLabel ?? "View details"}
+                </a>
+              )}
+            </p>
+          )}
+        </AlertBanner>
+      )}
 
       <Card padding="lg" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -102,26 +149,78 @@ export default async function PublicStatusPage() {
         </div>
 
         {snapshot.maintenance.state === "active" && (
-          <AlertBanner variant="warning" title="Maintenance in progress">
-            {snapshot.maintenance.message ??
-              "Gateward is undergoing scheduled maintenance. Existing encrypted links and keys remain untouched."}
+          <AlertBanner
+            variant="warning"
+            title={
+              snapshot.maintenance.scope === "read_only"
+                ? "Read-only maintenance in progress"
+                : snapshot.maintenance.scope === "workspace_only"
+                  ? "Workspace maintenance in progress"
+                  : "Maintenance in progress"
+            }
+          >
+            <p>
+              {snapshot.maintenance.message ??
+                "Gateward is undergoing scheduled maintenance. Existing encrypted links and keys remain untouched."}
+            </p>
+            {snapshot.maintenance.endsAt && (
+              <p className="mt-1 text-xs">
+                Estimated completion:{" "}
+                <span className="font-mono">
+                  {formatUtcTimestamp(snapshot.maintenance.endsAt)}
+                </span>
+              </p>
+            )}
           </AlertBanner>
         )}
 
-        {snapshot.maintenance.state === "countdown" && (
-          <AlertBanner variant="info" title="Scheduled maintenance upcoming">
+        {(snapshot.maintenance.state === "countdown" ||
+          snapshot.maintenance.state === "scheduled") && (
+          <AlertBanner
+            variant="info"
+            title={
+              snapshot.maintenance.state === "countdown"
+                ? "Scheduled maintenance starting shortly"
+                : "Planned maintenance scheduled"
+            }
+          >
             <p>
               {snapshot.maintenance.message ??
                 "Scheduled maintenance is planned."}
             </p>
-            {snapshot.maintenance.startsAt && (
+            {(snapshot.maintenance.startsAt || snapshot.maintenance.endsAt) && (
               <p className="mt-1 text-xs">
-                Window starts:{" "}
-                <span className="font-mono">
-                  {formatUtcTimestamp(snapshot.maintenance.startsAt)}
-                </span>
+                {snapshot.maintenance.startsAt && (
+                  <>
+                    Window starts:{" "}
+                    <span className="font-mono">
+                      {formatUtcTimestamp(snapshot.maintenance.startsAt)}
+                    </span>
+                  </>
+                )}
+                {snapshot.maintenance.startsAt && snapshot.maintenance.endsAt && " · "}
+                {snapshot.maintenance.endsAt && (
+                  <>
+                    ETA:{" "}
+                    <span className="font-mono">
+                      {formatUtcTimestamp(snapshot.maintenance.endsAt)}
+                    </span>
+                  </>
+                )}
               </p>
             )}
+          </AlertBanner>
+        )}
+
+        {pausedDescriptions.length > 0 && (
+          <AlertBanner
+            variant="warning"
+            title="Temporary traffic restrictions active"
+          >
+            <p>
+              The following actions are temporarily paused:{" "}
+              {pausedDescriptions.join(", ")}.
+            </p>
           </AlertBanner>
         )}
       </Card>

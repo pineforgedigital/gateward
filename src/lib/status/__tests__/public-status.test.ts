@@ -93,7 +93,9 @@ describe("Public status derivation and sanitization", () => {
     expect(scheduled.overallState).toBe("operational");
     expect(scheduled.maintenance).toEqual({
       state: "countdown",
+      scope: "full",
       startsAt: "2026-12-04T02:00:00.000Z",
+      endsAt: null,
       message: "Database upgrade window",
     });
 

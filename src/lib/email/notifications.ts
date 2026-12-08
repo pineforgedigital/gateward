@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
+import { getSystemSettings } from "@/lib/operator/settings";
 import {
   renderAttestationCompletedNotificationEmail,
   renderDropboxSubmissionNotificationEmail,
@@ -143,6 +144,9 @@ export function dispatchTransferViewedNotification(params: {
 }): void {
   const origin = resolveNotificationOrigin(params.request);
   void (async () => {
+    if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+      return;
+    }
     const res = await query<{
       email: string;
       notify_on_transfer_viewed: boolean;
@@ -186,6 +190,9 @@ export function dispatchTransferBurnedNotification(params: {
     params.origin?.replace(/\/+$/, "") ??
     resolveNotificationOrigin(params.request);
   void (async () => {
+    if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+      return;
+    }
     const res = await query<{
       email: string;
       notify_on_transfer_burned: boolean;
@@ -223,6 +230,9 @@ export function dispatchDropboxSubmissionNotification(params: {
 }): void {
   const origin = resolveNotificationOrigin(params.request);
   void (async () => {
+    if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+      return;
+    }
     const boxRes = await query<{
       title: string;
       owner_id: string;
@@ -284,6 +294,9 @@ export function dispatchAttestationCompletedNotification(params: {
 }): void {
   const origin = resolveNotificationOrigin(params.request);
   void (async () => {
+    if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+      return;
+    }
     const recipientsRes = params.organizationId
       ? await query<{ email: string }>(
           `SELECT DISTINCT u.email
@@ -334,6 +347,9 @@ export function dispatchRoomItemNotification(params: {
 }): void {
   const origin = resolveNotificationOrigin(params.request);
   void (async () => {
+    if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+      return;
+    }
     const recipientsRes = params.organizationId
       ? await query<{ id: string; email: string }>(
           `SELECT DISTINCT u.id, u.email
@@ -382,6 +398,9 @@ export function dispatchExpirySummaryNotification(params: {
 }): void {
   const origin = params.origin.replace(/\/+$/, "");
   void (async () => {
+    if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+      return;
+    }
     const res = await query<{
       email: string;
       notify_on_expiry_summary: boolean;

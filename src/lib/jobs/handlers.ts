@@ -5,6 +5,7 @@ import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { sendEmail } from "@/lib/email/mailer";
 import { dispatchExpirySummaryNotification } from "@/lib/email/notifications";
 import { renderExpiryReminderEmail } from "@/lib/email/templates";
+import { getSystemSettings } from "@/lib/operator/settings";
 import {
   evaluateChecklistChaseState,
   isDropboxReminderEligible,
@@ -986,6 +987,15 @@ export async function runReaperSweep(options?: {
  * strictly outside open Postgres transactions.
  */
 export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary> {
+  if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+    return {
+      ok: true,
+      claimed: 0,
+      delivered: 0,
+      failed: 0,
+      dead_letter: 0,
+    };
+  }
   // Short claim transaction only: lease next_attempt_at by 2 minutes and commit BEFORE any HTTP fetch.
   const claimed = await withTransaction(async (client) => {
     const dueRes = await client.query<ClaimedDeliveryRow>(
@@ -1209,6 +1219,9 @@ async function resolveReminderBaseOrigin(
  * and scrubs `reminder_email = NULL` only once sent or verified ineligible.
  */
 export async function runReminderSendJob(payload: unknown): Promise<void> {
+  if ((await getSystemSettings()).nonCriticalEmailsPaused) {
+    return;
+  }
   const parsed = reminderSendPayloadSchema.safeParse(payload);
   if (!parsed.success) {
     throw new Error("Invalid reminder.send job payload.");

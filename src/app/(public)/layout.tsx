@@ -6,6 +6,7 @@ import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
 import { MaintenanceWatcher } from "@/components/shared/MaintenanceWatcher";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
+import { isAnnouncementActive } from "@/lib/operator/settings";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export default async function PublicLayout({
   const { settings: systemSettings, sandbox } =
     await getEffectiveSystemSettingsForSession(session);
   const serverTime = new Date().toISOString();
+  const showAnnouncement = isAnnouncementActive(systemSettings, "public");
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-fg">
@@ -43,8 +45,10 @@ export default async function PublicLayout({
       )}
       <MaintenanceWatcher />
       <AnnouncementBanner
-        message={systemSettings.announcementBanner}
+        message={showAnnouncement ? systemSettings.announcementBanner : null}
         level={systemSettings.announcementLevel}
+        ctaLabel={systemSettings.announcementCtaLabel}
+        ctaHref={systemSettings.announcementCtaHref}
       />
       <PublicHeader isAuthenticated={Boolean(session)} />
       <main id="main-content" tabIndex={-1} className="w-full flex-1 focus:outline-none">

@@ -240,6 +240,8 @@ interface AppShellProps {
   initialSidebar?: SidebarPreference;
   announcementBanner?: string | null;
   announcementLevel?: AnnouncementLevel;
+  announcementCtaLabel?: string | null;
+  announcementCtaHref?: string | null;
   children: ReactNode;
 }
 
@@ -252,6 +254,8 @@ export function AppShell({
   initialSidebar = "expanded",
   announcementBanner = null,
   announcementLevel = "info",
+  announcementCtaLabel = null,
+  announcementCtaHref = null,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -543,6 +547,8 @@ export function AppShell({
           <AnnouncementBanner
             message={announcementBanner}
             level={announcementLevel}
+            ctaLabel={announcementCtaLabel}
+            ctaHref={announcementCtaHref}
           />
           <header className="sticky top-0 z-30 border-b border-warm-border/80 bg-surface/90 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}

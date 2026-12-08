@@ -352,3 +352,31 @@ export async function getEffectiveSystemSettingsForRequest(
       : live;
   return { live, effective, operator };
 }
+
+/**
+ * Enforces the `workspace_writes_paused` kill-switch on workspace resource creation endpoints.
+ * Verified operators remain exempt unless previewing an active sandbox override.
+ */
+export async function enforceWorkspaceWritesOpen(request: {
+  cookies?: { get(name: string): { value: string } | undefined };
+  headers?: { get(name: string): string | null };
+}): Promise<Response | null> {
+  const { effective, operator } =
+    await getEffectiveSystemSettingsForRequest(request);
+  if (
+    effective.workspaceWritesPaused &&
+    (!operator.isVerifiedOperator || Boolean(operator.sandbox))
+  ) {
+    const res = jsonNoStore(
+      {
+        error:
+          "New transfers, file requests, and rooms are temporarily paused by the site operator.",
+        code: "WORKSPACE_WRITES_PAUSED",
+      },
+      503,
+    );
+    res.headers.set("Retry-After", "300");
+    return res;
+  }
+  return null;
+}

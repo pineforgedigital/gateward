@@ -13,6 +13,7 @@ import {
 } from "@/lib/entitlements/enforce";
 import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
+import { enforceWorkspaceWritesOpen } from "@/lib/operator/auth";
 import {
   evaluateRoomAgainstPolicy,
   loadEffectiveTransferPolicyForUser,
@@ -188,6 +189,10 @@ export async function POST(request: Request): Promise<Response> {
   const authResult = await resolveAuthContext(request, "transfers:write");
   if (!authResult.ok) {
     return authResult.response;
+  }
+  const writesPaused = await enforceWorkspaceWritesOpen(request);
+  if (writesPaused) {
+    return writesPaused;
   }
   const auth = authResult.auth;
   const userId = auth.user.id;

@@ -23,6 +23,7 @@ import {
 } from "@/lib/entitlements/plans";
 import { validateMatterAttachment } from "@/lib/matters/server";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
+import { enforceWorkspaceWritesOpen } from "@/lib/operator/auth";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -217,6 +218,10 @@ export async function POST(request: Request): Promise<Response> {
   const authResult = await resolveAuthContext(request, "transfers:write");
   if (!authResult.ok) {
     return authResult.response;
+  }
+  const writesPaused = await enforceWorkspaceWritesOpen(request);
+  if (writesPaused) {
+    return writesPaused;
   }
   const session = authResult.auth;
 

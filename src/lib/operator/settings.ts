@@ -527,7 +527,8 @@ export function isMaintenanceExemptPath(pathname: string): boolean {
     pathname.startsWith("/recovery/") ||
     pathname === "/reset-password" ||
     pathname.startsWith("/reset-password/") ||
-    (pathname.startsWith("/api/auth/") && pathname !== "/api/auth/signup") ||
+    (pathname.startsWith("/api/auth/") &&
+      !pathname.startsWith("/api/auth/signup")) ||
     pathname === "/operator" ||
     pathname.startsWith("/operator/") ||
     pathname.startsWith("/api/operator/") ||
@@ -536,6 +537,77 @@ export function isMaintenanceExemptPath(pathname: string): boolean {
     pathname === "/favicon.ico"
   ) {
     return true;
+  }
+  return false;
+}
+
+const RECIPIENT_HANDOFF_PATH_PATTERNS: readonly RegExp[] = [
+  /^\/api\/transfers\/[^/]+\/(info|reveal|confirm-burn|ack|attest|attestation|otp\/request|decrypt-inbound)$/,
+  /^\/api\/rooms\/[^/]+\/(info|access)$/,
+  /^\/api\/rooms\/[^/]+\/items\/[^/]+\/download$/,
+];
+
+const PUBLIC_GUEST_EXCHANGE_PATH_PATTERNS: readonly RegExp[] = [
+  /^\/api\/dropboxes\/[^/]+\/(public|init|complete|status)$/,
+  /^\/api\/rooms\/[^/]+\/items\/(init|note|[^/]+\/complete)$/,
+];
+
+function isRecipientHandoffPath(pathname: string): boolean {
+  return RECIPIENT_HANDOFF_PATH_PATTERNS.some((re) => re.test(pathname));
+}
+
+function isPublicExchangeOrUtilityApiPath(pathname: string): boolean {
+  if (isRecipientHandoffPath(pathname)) {
+    return true;
+  }
+  if (PUBLIC_GUEST_EXCHANGE_PATH_PATTERNS.some((re) => re.test(pathname))) {
+    return true;
+  }
+  return (
+    pathname === "/api/security/pow-challenge" ||
+    pathname === "/api/abuse/report" ||
+    pathname === "/api/settings/branding" ||
+    pathname.startsWith("/api/well-known/")
+  );
+}
+
+/**
+ * Evaluates whether a request path and HTTP method should be blocked under the active
+ * maintenance scope (`full`, `read_only`, or `workspace_only`).
+ */
+export function isRequestBlockedByMaintenance(
+  pathname: string,
+  method: string,
+  scope: MaintenanceScope,
+): boolean {
+  if (isMaintenanceExemptPath(pathname)) {
+    return false;
+  }
+  if (scope === "full") {
+    return true;
+  }
+
+  const upperMethod = method.toUpperCase();
+  if (scope === "read_only") {
+    if (
+      upperMethod === "GET" ||
+      upperMethod === "HEAD" ||
+      upperMethod === "OPTIONS"
+    ) {
+      return false;
+    }
+    if (pathname.startsWith("/api/")) {
+      return !isRecipientHandoffPath(pathname);
+    }
+    return false;
+  }
+
+  // scope === "workspace_only"
+  if (pathname === "/app" || pathname.startsWith("/app/")) {
+    return true;
+  }
+  if (pathname.startsWith("/api/")) {
+    return !isPublicExchangeOrUtilityApiPath(pathname);
   }
   return false;
 }

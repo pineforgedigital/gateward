@@ -3,7 +3,7 @@ import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import {
   getMaintenanceState,
   getSystemSettings,
-  isMaintenanceExemptPath,
+  isRequestBlockedByMaintenance,
   renderMaintenanceHtml,
   revokeNonOperatorSessionsForMaintenance,
 } from "@/lib/operator/settings";
@@ -183,14 +183,24 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const shouldLockLiveVisitor =
     !operator.isVerifiedOperator &&
     liveMaintenanceState === "active" &&
-    !isMaintenanceExemptPath(pathname);
+    isRequestBlockedByMaintenance(
+      pathname,
+      method,
+      currentLive.maintenanceScope,
+    );
 
   const shouldLockSandboxPreview =
     hasActiveSandbox &&
     sandboxMaintenanceState === "active" &&
-    !isMaintenanceExemptPath(pathname);
+    isRequestBlockedByMaintenance(pathname, method, effective.maintenanceScope);
 
   if (shouldLockLiveVisitor || shouldLockSandboxPreview) {
+    const activeScope = shouldLockSandboxPreview
+      ? effective.maintenanceScope
+      : currentLive.maintenanceScope;
+    const activeEndsAt = shouldLockSandboxPreview
+      ? effective.maintenanceEndsAt
+      : currentLive.maintenanceEndsAt;
     const maintenanceMsg =
       (shouldLockSandboxPreview
         ? effective.maintenanceMessage
@@ -201,7 +211,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       const res = NextResponse.json(
         {
           error: maintenanceMsg,
-          code: "MAINTENANCE_MODE",
+          code:
+            activeScope === "read_only"
+              ? "MAINTENANCE_READ_ONLY"
+              : "MAINTENANCE_MODE",
+          maintenance_scope: activeScope,
+          maintenance_ends_at: activeEndsAt,
           is_sandbox: shouldLockSandboxPreview,
         },
         { status: 503 },
@@ -220,7 +235,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           ? effective.maintenanceMessage
           : currentLive.maintenanceMessage,
         nonce,
-        { isSandbox: shouldLockSandboxPreview },
+        {
+          isSandbox: shouldLockSandboxPreview,
+          endsAt: activeEndsAt,
+          scope: activeScope,
+        },
       ),
       {
         status: 503,

@@ -8,7 +8,9 @@ import {
   getMaintenanceState,
   getSystemSettings,
   hasConfiguredDatabase,
+  isAnnouncementActive,
   type AnnouncementLevel,
+  type MaintenanceScope,
   type MaintenanceState,
 } from "@/lib/operator/settings";
 import { checkDefaultStorageHealth } from "@/lib/storage/s3";
@@ -35,13 +37,23 @@ export interface PublicStatusComponent {
 
 export interface PublicMaintenanceNotice {
   readonly state: MaintenanceState;
+  readonly scope: MaintenanceScope;
   readonly startsAt: string | null;
+  readonly endsAt: string | null;
   readonly message: string | null;
 }
 
 export interface PublicAnnouncementNotice {
   readonly message: string;
   readonly level: AnnouncementLevel;
+  readonly ctaLabel: string | null;
+  readonly ctaHref: string | null;
+}
+
+export interface PublicPausedControlsNotice {
+  readonly signupsPaused: boolean;
+  readonly guestUploadsPaused: boolean;
+  readonly workspaceWritesPaused: boolean;
 }
 
 export interface PublicStatusSnapshot {
@@ -51,6 +63,7 @@ export interface PublicStatusSnapshot {
   readonly components: readonly PublicStatusComponent[];
   readonly maintenance: PublicMaintenanceNotice;
   readonly announcement: PublicAnnouncementNotice | null;
+  readonly pausedControls: PublicPausedControlsNotice;
 }
 
 export interface PublicStatusSignals {
@@ -59,10 +72,17 @@ export interface PublicStatusSignals {
   readonly backgroundDeliveryHealthy: boolean;
   readonly emailConfigured: boolean;
   readonly maintenanceState: MaintenanceState;
+  readonly maintenanceScope?: MaintenanceScope;
   readonly maintenanceStartsAt: string | null;
+  readonly maintenanceEndsAt?: string | null;
   readonly maintenanceMessage: string | null;
   readonly announcementBanner: string | null;
   readonly announcementLevel: AnnouncementLevel;
+  readonly announcementCtaLabel?: string | null;
+  readonly announcementCtaHref?: string | null;
+  readonly signupsPaused?: boolean;
+  readonly guestUploadsPaused?: boolean;
+  readonly workspaceWritesPaused?: boolean;
 }
 
 const STATUS_DB_TIMEOUT_MS = 3_000;
@@ -94,53 +114,63 @@ export function derivePublicStatusSnapshot(
   signals: PublicStatusSignals,
   nowMs: number = Date.now(),
 ): PublicStatusSnapshot {
+  const scope = signals.maintenanceScope ?? "full";
   const inMaintenance = signals.maintenanceState === "active";
+  const inFullMaintenance = inMaintenance && scope === "full";
+  const inReadOnlyMaintenance = inMaintenance && scope === "read_only";
+  const inWorkspaceMaintenance = inMaintenance && scope === "workspace_only";
 
   const webAppState: PublicComponentState = inMaintenance
     ? "maintenance"
     : signals.dbHealthy
       ? "operational"
       : "degraded";
-  const webAppSummary = inMaintenance
+  const webAppSummary = inFullMaintenance
     ? "Scheduled maintenance is currently in progress."
-    : signals.dbHealthy
-      ? "Web application and zero-knowledge transfer endpoints are responding normally."
-      : "Core application connectivity is currently degraded.";
+    : inReadOnlyMaintenance
+      ? "Read-only maintenance is in progress. Viewing and downloading existing links remain available; new uploads and changes are paused."
+      : inWorkspaceMaintenance
+        ? "Signed-in workspace tools are temporarily offline for maintenance; public recipient links remain available."
+        : signals.dbHealthy
+          ? "Web application and zero-knowledge transfer endpoints are responding normally."
+          : "Core application connectivity is currently degraded.";
 
   const storageState: PublicComponentState = !signals.storageHealthy
     ? "unavailable"
-    : inMaintenance
+    : inFullMaintenance || inReadOnlyMaintenance
       ? "maintenance"
       : "operational";
   const storageSummary = !signals.storageHealthy
     ? "Encrypted object storage is currently unreachable."
-    : inMaintenance
+    : inFullMaintenance
       ? "Encrypted object storage access is paused during scheduled maintenance."
-      : "Encrypted file and secret storage is operating normally.";
+      : inReadOnlyMaintenance
+        ? "Existing ciphertext downloads remain available; new uploads are temporarily paused."
+        : "Encrypted file and secret storage is operating normally.";
 
   const bgState: PublicComponentState = !signals.dbHealthy
     ? "degraded"
     : !signals.backgroundDeliveryHealthy
       ? "degraded"
-      : inMaintenance
+      : inFullMaintenance
         ? "maintenance"
         : "operational";
   const bgSummary = !signals.dbHealthy
     ? "Background delivery status cannot be confirmed while core connectivity is degraded."
     : !signals.backgroundDeliveryHealthy
       ? "Background delivery and scheduled cleanup tasks are experiencing a delay."
-      : inMaintenance
+      : inFullMaintenance
         ? "Background delivery tasks are paused during scheduled maintenance."
         : "Background delivery, reminders, and automatic expiration sweeps are running normally.";
 
   const emailState: PublicComponentState = !signals.emailConfigured
     ? "degraded"
-    : inMaintenance
+    : inFullMaintenance
       ? "maintenance"
       : "operational";
   const emailSummary = !signals.emailConfigured
     ? "Outbound email delivery is not configured in this environment."
-    : inMaintenance
+    : inFullMaintenance
       ? "Outbound email notifications may be delayed during scheduled maintenance."
       : "Verification codes and notification emails are operating normally.";
 
@@ -180,7 +210,11 @@ export function derivePublicStatusSnapshot(
 
   if (inMaintenance) {
     overallState = "maintenance";
-    overallLabel = "Scheduled maintenance in progress";
+    overallLabel = inReadOnlyMaintenance
+      ? "Read-only maintenance in progress"
+      : inWorkspaceMaintenance
+        ? "Workspace maintenance in progress"
+        : "Scheduled maintenance in progress";
   } else if (components.some((c) => c.state === "unavailable")) {
     overallState = "unavailable";
     overallLabel = "Service disruption";
@@ -200,18 +234,28 @@ export function derivePublicStatusSnapshot(
     components,
     maintenance: {
       state: signals.maintenanceState,
+      scope,
       startsAt:
-        signals.maintenanceState === "countdown"
+        signals.maintenanceState === "countdown" ||
+        signals.maintenanceState === "scheduled"
           ? signals.maintenanceStartsAt
           : null,
+      endsAt: signals.maintenanceEndsAt ?? null,
       message: sanitizePublicNoticeText(signals.maintenanceMessage),
     },
     announcement: sanitizedAnnouncement
       ? {
           message: sanitizedAnnouncement,
           level: signals.announcementLevel,
+          ctaLabel: sanitizePublicNoticeText(signals.announcementCtaLabel),
+          ctaHref: signals.announcementCtaHref ?? null,
         }
       : null,
+    pausedControls: {
+      signupsPaused: Boolean(signals.signupsPaused),
+      guestUploadsPaused: Boolean(signals.guestUploadsPaused),
+      workspaceWritesPaused: Boolean(signals.workspaceWritesPaused),
+    },
   };
 }
 
@@ -294,6 +338,7 @@ export async function loadPublicStatusSnapshot(): Promise<PublicStatusSnapshot> 
   ]);
 
   const maintenanceState = getMaintenanceState(settings, nowMs);
+  const showAnnouncement = isAnnouncementActive(settings, "status", nowMs);
   const snapshot = derivePublicStatusSnapshot(
     {
       dbHealthy: dbAndQueue.dbHealthy,
@@ -301,10 +346,17 @@ export async function loadPublicStatusSnapshot(): Promise<PublicStatusSnapshot> 
       backgroundDeliveryHealthy: dbAndQueue.backgroundDeliveryHealthy,
       emailConfigured: isEmailDeliveryConfigured(),
       maintenanceState,
+      maintenanceScope: settings.maintenanceScope,
       maintenanceStartsAt: settings.maintenanceStartsAt,
+      maintenanceEndsAt: settings.maintenanceEndsAt,
       maintenanceMessage: settings.maintenanceMessage,
-      announcementBanner: settings.announcementBanner,
+      announcementBanner: showAnnouncement ? settings.announcementBanner : null,
       announcementLevel: settings.announcementLevel,
+      announcementCtaLabel: showAnnouncement ? settings.announcementCtaLabel : null,
+      announcementCtaHref: showAnnouncement ? settings.announcementCtaHref : null,
+      signupsPaused: settings.signupsPaused,
+      guestUploadsPaused: settings.guestUploadsPaused,
+      workspaceWritesPaused: settings.workspaceWritesPaused,
     },
     nowMs,
   );

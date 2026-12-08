@@ -13,6 +13,7 @@ import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { isVerifiedOperatorSession } from "@/lib/operator/auth";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
+import { isAnnouncementActive } from "@/lib/operator/settings";
 import { listUserMfaNonCompliantOrgs } from "@/lib/orgs/mfa-enforcement";
 import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
@@ -177,8 +178,14 @@ export default async function AuthenticatedAppLayout({
         isOperator={isVerifiedOperatorSession(session)}
         mfaRequiredOrgNames={mfaRequiredOrgs.map((o) => o.name)}
         initialSidebar={initialSidebar}
-        announcementBanner={systemSettings.announcementBanner}
+        announcementBanner={
+          isAnnouncementActive(systemSettings, "workspace")
+            ? systemSettings.announcementBanner
+            : null
+        }
         announcementLevel={systemSettings.announcementLevel}
+        announcementCtaLabel={systemSettings.announcementCtaLabel}
+        announcementCtaHref={systemSettings.announcementCtaHref}
       >
         {children}
       </AppShell>

@@ -7,7 +7,11 @@ import {
   type PowChallengeResponse,
   type PowPurpose,
 } from "@/lib/security/pow-shared";
-import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { resolveOperatorRequestContext } from "@/lib/operator/auth";
+import {
+  getSystemSettings,
+  mergeSettingsWithSandbox,
+} from "@/lib/operator/settings";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   checkActiveSentinelContainment,
@@ -31,6 +35,7 @@ export const POW_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_POW_DIFFICULTY_PROD = 16;
 export const DEFAULT_POW_DIFFICULTY_DEV = 12;
 export const MAX_POW_DIFFICULTY_BITS = 24;
+export const STRICT_POW_DIFFICULTY_BONUS = 4;
 
 interface PowTokenPayload {
   v: 1;
@@ -360,18 +365,32 @@ export async function enforcePow(
   }
 
   const ipHash = hashClientIp(request);
-  const isVerifiedOp = await isRequestFromVerifiedOperator(request);
-  const opActor = isVerifiedOp ? { isVerifiedOperator: true } : undefined;
-  const stepUpHit =
-    options?.difficultyBits === undefined
-      ? await checkActiveSentinelContainment({
-          targetType: "ip_hash",
-          targetId: ipHash,
-          actions: ["pow_step_up"],
-          actor: opActor,
-        })
-      : null;
-  const minDifficulty = resolveSteppedUpPowDifficulty(baseDifficulty, stepUpHit);
+  const opCtx = await resolveOperatorRequestContext(request);
+  const bypassForOperator = opCtx.isVerifiedOperator && !opCtx.sandbox;
+  const opActor = bypassForOperator ? { isVerifiedOperator: true } : undefined;
+  let stepUpHit = null;
+  let strictBonus = 0;
+  if (options?.difficultyBits === undefined) {
+    stepUpHit = await checkActiveSentinelContainment({
+      targetType: "ip_hash",
+      targetId: ipHash,
+      actions: ["pow_step_up"],
+      actor: opActor,
+    });
+    if (!bypassForOperator) {
+      const liveSettings = await getSystemSettings();
+      const effectiveSettings = opCtx.sandbox
+        ? mergeSettingsWithSandbox(liveSettings, opCtx.sandbox.draftSettings)
+        : liveSettings;
+      if (effectiveSettings.powStrictMode) {
+        strictBonus = STRICT_POW_DIFFICULTY_BONUS;
+      }
+    }
+  }
+  const minDifficulty = Math.min(
+    MAX_POW_DIFFICULTY_BITS,
+    resolveSteppedUpPowDifficulty(baseDifficulty, stepUpHit) + strictBonus,
+  );
 
   const challenge = request.headers.get(POW_CHALLENGE_HEADER);
   const nonce = request.headers.get(POW_NONCE_HEADER);

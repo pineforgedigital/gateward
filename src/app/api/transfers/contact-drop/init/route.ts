@@ -2,10 +2,8 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropInitSchema } from "@/lib/contacts/validation";
 import { query, withTransaction } from "@/lib/db";
-import {
-  checkTransferInitEntitlement,
-  planUpgradeRequiredResponse,
-} from "@/lib/entitlements/enforce";
+import { checkTransferInitEntitlement, planUpgradeRequiredResponse } from "@/lib/entitlements/enforce";
+import { enforceWorkspaceWritesOpen } from "@/lib/operator/auth";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { classifyAccountMaturityBand } from "@/lib/sentinel/baselines";
@@ -28,6 +26,10 @@ export async function POST(request: Request): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+  const writesPaused = await enforceWorkspaceWritesOpen(request);
+  if (writesPaused) {
+    return writesPaused;
   }
 
   const limited = await enforceUserRateLimit(
