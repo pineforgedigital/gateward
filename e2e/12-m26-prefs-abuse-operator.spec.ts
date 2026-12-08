@@ -369,11 +369,33 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       timeout: 15_000,
     });
 
-    // Enable immediate Maintenance Mode (0s countdown) via dedicated Site Controls page and confirm operator immunity vs non-operator 503
+    // Navigate to dedicated Site Controls page, test strict PoW toggle, then immediate Maintenance Mode lockout
     await opPage.getByRole("link", { name: /^Site Controls/i }).click();
     await expect(
       opPage.getByRole("heading", { name: /Site Controls & Maintenance/i }),
     ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      opPage.getByRole("heading", { name: /Public site & workspace traffic gates/i }),
+    ).toBeVisible();
+    await expect(
+      opPage.getByRole("heading", { name: /Announcements & status notices/i }),
+    ).toBeVisible();
+    await expect(
+      opPage.getByRole("heading", { name: /Emergency actions/i }),
+    ).toBeVisible();
+
+    const strictPowSwitch = opPage.locator("#toggle-pow-strict-mode");
+    await strictPowSwitch.click();
+    const powStepUpInput = opPage.locator("#operator-step-up-password");
+    if (await powStepUpInput.isVisible({ timeout: 2_000 }).catch(() => false)) {
+      await powStepUpInput.fill("M26Operator!2026#");
+      await opPage
+        .getByRole("button", { name: /^Verify Password & Continue$/i })
+        .click();
+    }
+    await expect(strictPowSwitch).toBeChecked({ timeout: 10_000 });
+    await strictPowSwitch.click();
+    await expect(strictPowSwitch).not.toBeChecked({ timeout: 10_000 });
 
     await opPage.locator("#toggle-maintenance-mode").click();
     await expect(opPage.locator("#maintenance-countdown-seconds")).toBeVisible({

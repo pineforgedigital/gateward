@@ -11218,9 +11218,20 @@ async function main() {
       createdAbuseReportIds.push(reportFakeJson.reference_id);
 
       // 33c. Operator RBAC / Non-discoverable 404 + Metadata-Only Triage & Emergency Burn
-      // Regular user gets uniform 404 on /api/operator/* and /app/operator
+      // Regular user gets uniform 404 on /api/operator/*, /app/operator, and /operator/controls
       assert.equal((await m26UserJar.req("/api/operator/overview")).status, 404);
       assert.equal((await m26UserJar.req("/app/operator")).status, 404);
+      assert.equal((await m26UserJar.req("/operator/controls")).status, 404);
+      assert.equal(
+        (
+          await m26UserJar.req("/api/operator/sessions/revoke-all", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "Unauthorized attempt" }),
+          })
+        ).status,
+        404,
+      );
 
       const opBundle = await createAccountBundle(
         "operator-m26@example.com",
@@ -11505,6 +11516,87 @@ async function main() {
                maintenance_starts_at = NULL,
                maintenance_revoke_sessions = FALSE,
                maintenance_sessions_revoked_at = NULL
+           WHERE id = 1`,
+        );
+      }
+
+      // Dedicated /operator/controls page, read_only scope, API key pause, and global session revoke
+      assert.equal((await opJar.req("/operator/controls")).status, 200);
+      try {
+        const readOnlyEta = new Date(Date.now() + 3_600_000).toISOString();
+        const enableReadOnly = await opJar.req("/api/operator/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            maintenance_mode: true,
+            maintenance_scope: "read_only",
+            countdown_seconds: 0,
+            maintenance_ends_at: readOnlyEta,
+            maintenance_message: "E2E read-only drain verification",
+          }),
+        });
+        assert.equal(enableReadOnly.status, 200);
+        assert.equal(enableReadOnly.json.settings.maintenanceScope, "read_only");
+
+        assert.equal((await fetch(`${BASE_URL}/`)).status, 200);
+        const roSignup = await fetch(`${BASE_URL}/api/auth/signup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        assert.equal(roSignup.status, 503);
+        assert.equal((await roSignup.json()).code, "MAINTENANCE_READ_ONLY");
+
+        const roStatus = await fetch(`${BASE_URL}/api/system/status`);
+        assert.equal(roStatus.status, 200);
+        const roStatusJson = await roStatus.json();
+        assert.equal(roStatusJson.maintenance_state, "active");
+        assert.equal(roStatusJson.maintenance_scope, "read_only");
+
+        const pauseApiKeys = await opJar.req("/api/operator/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            maintenance_mode: false,
+            api_keys_paused: true,
+          }),
+        });
+        assert.equal(pauseApiKeys.status, 200);
+        assert.equal(pauseApiKeys.json.settings.apiKeysPaused, true);
+
+        const pausedKeyRes = await fetch(`${BASE_URL}/api/transfers`, {
+          headers: { Authorization: `Bearer ${opApiKeyRes.json.token}` },
+        });
+        assert.equal(pausedKeyRes.status, 503);
+        assert.equal((await pausedKeyRes.json()).code, "API_KEYS_PAUSED");
+
+        const revokeAllRes = await opJar.req("/api/operator/sessions/revoke-all", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reason: "E2E global session revoke verification",
+          }),
+        });
+        assert.equal(revokeAllRes.status, 200);
+        assert.equal(revokeAllRes.json.ok, true);
+        assert.equal(typeof revokeAllRes.json.revoked_count, "number");
+        assert.equal((await opJar.req("/api/operator/overview")).status, 200);
+      } finally {
+        await pool.query(
+          `UPDATE system_settings
+           SET maintenance_mode = FALSE,
+               maintenance_scope = 'full',
+               maintenance_starts_at = NULL,
+               maintenance_ends_at = NULL,
+               maintenance_auto_end = FALSE,
+               maintenance_revoke_sessions = FALSE,
+               maintenance_sessions_revoked_at = NULL,
+               signups_paused = FALSE,
+               guest_uploads_paused = FALSE,
+               workspace_writes_paused = FALSE,
+               api_keys_paused = FALSE,
+               non_critical_emails_paused = FALSE,
+               pow_strict_mode = FALSE
            WHERE id = 1`,
         );
       }
