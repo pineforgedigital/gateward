@@ -1,5 +1,5 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/app/AppNav";
 import {
   type UserVaultKeyVersion,
@@ -15,6 +15,7 @@ import { isVerifiedOperatorSession } from "@/lib/operator/auth";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { listUserMfaNonCompliantOrgs } from "@/lib/orgs/mfa-enforcement";
 import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
+import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,17 @@ export default async function AuthenticatedAppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await getCurrentSession();
+  const [session, hdrs] = await Promise.all([getCurrentSession(), headers()]);
+  const pathname = hdrs.get(GATEWARD_PATHNAME_HEADER) ?? "";
+  if (pathname === "/app/operator" || pathname.startsWith("/app/operator/")) {
+    if (!isVerifiedOperatorSession(session)) {
+      notFound();
+    }
+    if (pathname === "/app/operator" || pathname === "/app/operator/") {
+      redirect("/operator");
+    }
+    notFound();
+  }
   if (!session) {
     redirect("/login");
   }
