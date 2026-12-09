@@ -80,7 +80,7 @@ export function Tabs({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="flex flex-wrap gap-6 border-b border-border"
+        className="flex items-center gap-6 overflow-x-auto border-b border-border"
       >
         {items.map((item, idx) => {
           const isSelected = activeItem?.id === item.id;
@@ -100,7 +100,7 @@ export function Tabs({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => selectTab(item.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-2.5 text-sm font-medium transition-colors ${
+              className={`-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 text-sm font-medium transition-colors ${
                 isSelected
                   ? "border-accent text-accent"
                   : "border-transparent text-muted hover:border-border-strong hover:text-fg"
@@ -118,7 +118,6 @@ export function Tabs({
           id={`${baseId}-panel-${activeItem.id}`}
           role="tabpanel"
           aria-labelledby={`${baseId}-tab-${activeItem.id}`}
-          tabIndex={0}
         >
           {activeItem.content}
         </div>

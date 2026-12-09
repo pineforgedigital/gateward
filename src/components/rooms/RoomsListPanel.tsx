@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { InitialRoomSummary } from "@/app/app/rooms/page";
 import {
   AlertBanner,
@@ -51,7 +51,14 @@ export function RoomsListPanel({
     "all",
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [renderNowMs] = useState(() => Date.now());
+  const [renderNowMs, setRenderNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRenderNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const hasOrgRooms = rooms.some((r) => Boolean(r.organization_id));
   const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -146,6 +153,7 @@ export function RoomsListPanel({
                   <button
                     key={chip.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setStatusFilter(chip.id)}
                     className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       active
@@ -173,7 +181,7 @@ export function RoomsListPanel({
                   <option value="org">Team orgs</option>
                 </Select>
               )}
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <Input
                   type="search"
                   aria-label="Search rooms by title, ID, or org"

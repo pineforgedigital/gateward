@@ -75,7 +75,7 @@ export default async function AboutPage() {
           {PRINCIPLES.map((item) => (
             <div
               key={item.title}
-              className="gw-card-lift rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+              className="rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
             >
               <h3 className="flex items-center gap-2 font-display text-lg font-semibold text-fg">
                 <CheckIcon className="h-4 w-4 shrink-0 text-accent" />

@@ -84,6 +84,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
   const [isLoadingData, setIsLoadingData] = useState(true);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useDialogFocusTrap({
     isOpen: true,
@@ -116,6 +117,8 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
             setTemplates(templatesJson.templates);
           }
         }
+      } catch {
+        // Ignore offline/network failures cleanly
       } finally {
         if (!cancelled) {
           setIsLoadingData(false);
@@ -323,20 +326,23 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (filteredItems.length > 0) {
-        setSelectedIndex((prev) => (prev + 1) % filteredItems.length);
+        const nextIndex = (safeActiveIndex + 1) % filteredItems.length;
+        setSelectedIndex(nextIndex);
+        itemRefs.current[nextIndex]?.scrollIntoView({ block: "nearest" });
       }
       return;
     }
     if (e.key === "ArrowUp") {
       e.preventDefault();
       if (filteredItems.length > 0) {
-        setSelectedIndex(
-          (prev) => (prev - 1 + filteredItems.length) % filteredItems.length,
-        );
+        const nextIndex =
+          (safeActiveIndex - 1 + filteredItems.length) % filteredItems.length;
+        setSelectedIndex(nextIndex);
+        itemRefs.current[nextIndex]?.scrollIntoView({ block: "nearest" });
       }
       return;
     }
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && e.target === inputRef.current) {
       const target = filteredItems[safeActiveIndex];
       if (target) {
         e.preventDefault();
@@ -392,6 +398,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close command palette"
             className="shrink-0 cursor-pointer rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted hover:text-fg"
           >
             Esc
@@ -433,6 +440,9 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
                 return (
                   <li key={item.id}>
                     <button
+                      ref={(el) => {
+                        itemRefs.current[idx] = el;
+                      }}
                       type="button"
                       onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => item.onSelect()}

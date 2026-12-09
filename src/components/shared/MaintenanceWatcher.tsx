@@ -205,7 +205,7 @@ export function MaintenanceWatcher() {
       <div
         role="status"
         aria-live="polite"
-        className="sticky top-0 z-50 w-full border-b border-warning/40 bg-warning-soft text-warning-fg shadow-xs"
+        className="relative z-30 w-full border-b border-warning/40 bg-warning-soft text-warning-fg shadow-xs"
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -309,7 +309,7 @@ export function MaintenanceWatcher() {
     <div
       role="alert"
       aria-live="assertive"
-      className="sticky top-0 z-50 w-full border-b border-danger/40 bg-danger text-accent-fg shadow-md"
+      className="relative z-30 w-full border-b border-danger/40 bg-danger text-white shadow-md"
     >
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -346,6 +346,7 @@ export function MaintenanceWatcher() {
             size="sm"
             loading={exitingSandbox}
             onClick={() => void handleExitSandbox()}
+            className="border-white/40 bg-white/15 text-white hover:border-white/60 hover:bg-white/25 hover:text-white"
           >
             Exit Sandbox
           </Button>

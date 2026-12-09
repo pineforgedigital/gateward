@@ -126,7 +126,7 @@ export function AnnouncementBanner({
             type="button"
             onClick={handleDismiss}
             aria-label="Dismiss announcement"
-            className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded transition hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
           >
             <CloseIcon className="h-3.5 w-3.5" />
           </button>

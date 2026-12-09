@@ -178,9 +178,9 @@ export function LiveZeroKnowledgeDemo() {
         {/* Left: Browser side (Plaintext + #fragment key) */}
         <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
           <div>
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                   <LockIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -192,7 +192,7 @@ export function LiveZeroKnowledgeDemo() {
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-2.5 py-0.5 text-[11px] font-medium text-sage-fg">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-soft px-2.5 py-0.5 text-[11px] font-medium text-sage-fg">
                 <span
                   aria-hidden="true"
                   className="gw-status-dot h-1.5 w-1.5 rounded-full bg-sage text-sage"
@@ -235,11 +235,11 @@ export function LiveZeroKnowledgeDemo() {
           </div>
 
           <div className="mt-5 rounded-xl border border-accent/25 bg-accent-soft/50 p-3.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-fg">
                 Private share URL (unlock key stays after #)
               </span>
-              <span className="text-[11px] font-medium text-accent">
+              <span className="shrink-0 text-[11px] font-medium text-accent">
                 Never sent in HTTP
               </span>
             </div>
@@ -255,9 +255,9 @@ export function LiveZeroKnowledgeDemo() {
         {/* Right: Server side (Blind ciphertext only) */}
         <div className="flex flex-col justify-between rounded-2xl border border-warm-border bg-warm-canvas p-6">
           <div>
-            <div className="flex items-center justify-between gap-2 border-b border-warm-border pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-warm-border bg-surface text-slate-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warm-border bg-surface text-slate-accent">
                   <EyeOffIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -269,25 +269,25 @@ export function LiveZeroKnowledgeDemo() {
                   </p>
                 </div>
               </div>
-              <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-fg-secondary">
+              <span className="shrink-0 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-fg-secondary">
                 Blind storage
               </span>
             </div>
 
             <dl className="mt-4 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
                 <dt className="text-muted">Filename seen by server</dt>
                 <dd className="font-medium text-fg">
                   Encrypted blob (hidden)
                 </dd>
               </div>
-              <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
                 <dt className="text-muted">Decryption key seen by server</dt>
                 <dd className="font-medium text-fg">None (never transmitted)</dd>
               </div>
-              <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
                 <dt className="text-muted">96-bit random IV</dt>
-                <dd className="font-mono text-[11px] text-fg-secondary">
+                <dd className="break-all font-mono text-[11px] text-fg-secondary">
                   {preview?.ivHex ?? "…"}
                 </dd>
               </div>
@@ -295,7 +295,7 @@ export function LiveZeroKnowledgeDemo() {
                 key={preview?.ivHex ?? "init"}
                 className="gw-animate-panel rounded-xl border border-border bg-surface px-3.5 py-3"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <dt className="text-muted">Encrypted ciphertext payload</dt>
                   <dd className="tabular-nums text-[11px] text-muted">
                     {preview ? `${preview.ciphertextBytes} bytes` : "…"}

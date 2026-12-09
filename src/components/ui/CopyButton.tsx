@@ -107,13 +107,13 @@ export function CopyButton({
         <span
           role="status"
           aria-live="polite"
-          className="inline-flex items-center gap-2 rounded border border-accent/40 bg-accent/10 px-2 py-1 font-mono text-[11px] text-accent"
+          className="inline-flex items-center gap-2 rounded border border-accent/40 bg-accent/10 px-2 py-1 font-sans text-[11px] tabular-nums text-accent"
         >
           <span>Clearing in {secondsLeft}s</span>
           <button
             type="button"
             onClick={() => void clearNow()}
-            className="rounded border border-accent/40 bg-surface px-1.5 py-0.5 text-[10px] text-fg hover:border-accent"
+            className="cursor-pointer rounded border border-accent/40 bg-surface px-1.5 py-0.5 text-[10px] text-fg hover:border-accent"
           >
             Clear Now
           </button>
@@ -124,7 +124,7 @@ export function CopyButton({
         <span
           role="status"
           aria-live="polite"
-          className="inline-flex rounded border border-border bg-elevated px-2 py-1 font-mono text-[11px] text-muted"
+          className="inline-flex rounded border border-border bg-elevated px-2 py-1 font-sans text-[11px] text-muted"
         >
           Clipboard cleared
         </span>
@@ -134,13 +134,13 @@ export function CopyButton({
         <span
           role="status"
           aria-live="polite"
-          className="inline-flex items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-mono text-[11px] text-warning-fg"
+          className="inline-flex items-center gap-2 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-sans text-[11px] text-warning-fg"
         >
           <span>Focus window to wipe clipboard</span>
           <button
             type="button"
             onClick={() => void clearNow()}
-            className="rounded border border-warning/40 bg-surface px-1.5 py-0.5 text-[10px] text-fg hover:border-warning"
+            className="cursor-pointer rounded border border-warning/40 bg-surface px-1.5 py-0.5 text-[10px] text-fg hover:border-warning"
           >
             Clear Now
           </button>

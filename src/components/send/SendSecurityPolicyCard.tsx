@@ -338,6 +338,11 @@ export function SendSecurityPolicyCard({
                   value={pinInput}
                   onChange={(e) => onPinInputChange(e.target.value)}
                   placeholder="Enter 6+ character passcode"
+                  error={
+                    pinInput.length > 0 && pinInput.trim().length < 6
+                      ? "Passcode must be at least 6 characters."
+                      : undefined
+                  }
                 />
               )}
             </div>
@@ -592,6 +597,11 @@ export function SendSecurityPolicyCard({
                       value={pinInput}
                       onChange={(e) => onPinInputChange(e.target.value)}
                       placeholder="Enter 6+ character passcode"
+                      error={
+                        pinInput.length > 0 && pinInput.trim().length < 6
+                          ? "Passcode must be at least 6 characters."
+                          : undefined
+                      }
                     />
                   )}
                 </div>

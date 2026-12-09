@@ -25,6 +25,7 @@ const VERIFY_EMAIL_TOKEN_SCOPE = "auth:verify-email";
 
 export function VerifyEmailForm() {
   const [token, setToken] = useState<string | null>(null);
+  const [initializing, setInitializing] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmedEmail, setConfirmedEmail] = useState<string | null>(null);
@@ -46,10 +47,12 @@ export function VerifyEmailForm() {
 
       if (!resolved) {
         setErrorMessage("No email verification token was found in this link.");
+        setInitializing(false);
         return;
       }
 
       setToken(resolved);
+      setInitializing(false);
     });
     return () => {
       active = false;
@@ -129,7 +132,7 @@ export function VerifyEmailForm() {
         <p className="text-xs font-semibold text-accent">
           Email verification
         </p>
-        <CardTitle>Confirm your new email address</CardTitle>
+        <CardTitle as="h1">Confirm your new email address</CardTitle>
         <CardDescription>
           Click below to complete updating your Gateward account email. Your
           encryption keys and vault data stay untouched.
@@ -146,9 +149,9 @@ export function VerifyEmailForm() {
           variant="primary"
           size="md"
           fullWidth
-          loading={busy}
-          loadingLabel="Confirming email..."
-          disabled={!token || busy}
+          loading={busy || initializing}
+          loadingLabel={initializing ? "Checking link..." : "Confirming email..."}
+          disabled={initializing || !token || busy}
           leftIcon={<MailIcon className="h-4 w-4" />}
           onClick={() => void handleConfirm()}
         >

@@ -92,7 +92,7 @@ export function SendTransferForm({
           <div
             role="tablist"
             aria-label="Payload type"
-            className="inline-flex rounded-md border border-border bg-surface-subtle p-1"
+            className="inline-flex max-w-full flex-wrap rounded-md border border-border bg-surface-subtle p-1"
           >
             <button
               type="button"

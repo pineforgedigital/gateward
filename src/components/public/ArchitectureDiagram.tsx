@@ -121,7 +121,7 @@ export function ArchitectureDiagram() {
           key={stage.step}
           className="flex flex-1 flex-col md:flex-row md:items-stretch md:gap-2"
         >
-          <div className="gw-card-lift flex flex-1 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+          <div className="flex flex-1 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span

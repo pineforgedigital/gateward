@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ReportAbuseTarget } from "@/components/abuse/ReportAbuseModal";
 import { PortalShellFrame } from "@/components/branding/PortalShellFrame";
+import { MaintenanceWatcher } from "@/components/shared/MaintenanceWatcher";
 import type { PortalBadgeKey } from "@/lib/i18n/recipient";
 import type { BrandingConfig } from "@/lib/settings/branding";
 
@@ -26,17 +27,20 @@ export function PortalShell({
   children,
 }: PortalShellProps) {
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-warm-canvas px-3 py-6 text-fg sm:px-6 sm:py-10">
+    <div className="flex min-h-screen flex-col bg-warm-canvas text-fg">
       {brandAccentCss && <style nonce={nonce}>{brandAccentCss}</style>}
-      <PortalShellFrame
-        branding={branding}
-        badgeLabel={badgeLabel}
-        badgeKey={badgeKey}
-        customHostname={customHostname}
-        reportTarget={reportTarget}
-      >
-        {children}
-      </PortalShellFrame>
+      <MaintenanceWatcher />
+      <div className="flex flex-1 flex-col justify-between px-3 py-6 sm:px-6 sm:py-10">
+        <PortalShellFrame
+          branding={branding}
+          badgeLabel={badgeLabel}
+          badgeKey={badgeKey}
+          customHostname={customHostname}
+          reportTarget={reportTarget}
+        >
+          {children}
+        </PortalShellFrame>
+      </div>
     </div>
   );
 }

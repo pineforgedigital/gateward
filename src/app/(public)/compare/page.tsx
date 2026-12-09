@@ -153,7 +153,7 @@ export default async function CompareHubPage() {
         description="Evaluate client friction, encryption boundaries, and automatic cleanup across all four approaches."
       >
         <div className="overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[680px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-semibold text-fg">
                 <th className="px-5 py-4">Evaluation criteria</th>

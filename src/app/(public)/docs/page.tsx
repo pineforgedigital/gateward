@@ -5,6 +5,7 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
+import { CopyButton } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 import { API_KEY_SCOPES } from "@/lib/auth/api-keys";
 import { WEBHOOK_EVENTS } from "@/lib/webhooks/validation";
@@ -100,6 +101,10 @@ export default async function DocsPage() {
   return (
     <div>
       <MarketingHero
+        breadcrumbs={[
+          { label: "Home", href: "/" },
+          { label: "Developer Docs" },
+        ]}
         eyebrow="Developer documentation"
         title="Automate zero-knowledge handoffs without weakening the trust boundary."
         description="All payloads still encrypt and decrypt strictly client-side when driven by our CLI or API. Servers manage metadata, signed receipts, and presigned storage URLs."
@@ -164,11 +169,20 @@ export default async function DocsPage() {
         title="Scoped developer API keys"
         description="Create bearer keys in Settings → Developer API Keys (up to 25 active keys per user, 1 to 365 day expiration). Raw keys use the gw_live_ prefix and only their SHA-256 digest is stored."
       >
-        <div className="scroll-mt-24 space-y-6">
+        <div className="space-y-6">
           <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card">
-            <p className="text-xs font-medium text-muted">
-              HTTP Bearer header format
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted">
+                HTTP Bearer header format
+              </p>
+              <CopyButton
+                value="Authorization: Bearer gw_live_..."
+                label="Copy header"
+                copiedLabel="Copied"
+                variant="outline"
+                size="sm"
+              />
+            </div>
             <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-4 font-mono text-xs text-fg">
               Authorization: Bearer gw_live_...
             </pre>
@@ -207,7 +221,7 @@ export default async function DocsPage() {
         title="Signed HMAC-SHA-256 webhooks & automation recipes"
         description="Subscribe up to 10 HTTPS endpoints per workspace, test live delivery via POST /api/developer/webhooks/[id]/test (webhook.test), and use metadata-only Automation Recipes for Slack, Microsoft Teams, Zapier, and n8n. Outbound deliveries validate target hosts against SSRF private-IP rules, disable automatic redirects, and retry up to 5 times (30s, 2m, 10m, 1h, 6h)."
       >
-        <div className="scroll-mt-24 space-y-6">
+        <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
               <h3 className="font-display text-base font-semibold text-fg">
@@ -268,9 +282,18 @@ export default async function DocsPage() {
           </div>
 
           <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card">
-            <p className="text-xs font-medium text-muted">
-              Node.js HMAC-SHA-256 verification example
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted">
+                Node.js HMAC-SHA-256 verification example
+              </p>
+              <CopyButton
+                value={WEBHOOK_SAMPLE}
+                label="Copy snippet"
+                copiedLabel="Copied"
+                variant="outline"
+                size="sm"
+              />
+            </div>
             <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-4 font-mono text-xs leading-relaxed text-fg">
               {WEBHOOK_SAMPLE}
             </pre>
@@ -286,15 +309,24 @@ export default async function DocsPage() {
         title="Zero-knowledge gateward CLI"
         description="Configure GATEWARD_API_KEY and GATEWARD_URL (or GATEWARD_SERVER_URL) in your environment or pass --api-key and --server flags."
       >
-        <div className="scroll-mt-24 space-y-3">
+        <div className="space-y-3">
           {CLI_COMMANDS.map((entry) => (
             <div
               key={entry.cmd}
               className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card"
             >
-              <pre className="overflow-x-auto font-mono text-xs font-semibold text-accent">
-                {entry.cmd}
-              </pre>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs font-semibold text-accent">
+                  {entry.cmd}
+                </pre>
+                <CopyButton
+                  value={entry.cmd}
+                  label="Copy"
+                  copiedLabel="Copied"
+                  variant="outline"
+                  size="sm"
+                />
+              </div>
               <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                 {entry.desc}
               </p>
@@ -311,7 +343,7 @@ export default async function DocsPage() {
         title="Zero-knowledge Manifest V3 browser extension"
         description="Encrypt secret text, right-click page selections, or up to 50 files locally in Chrome, Edge, or Firefox via native Web Crypto without third-party dependencies."
       >
-        <div className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
               Protocol parity &amp; storage hygiene
@@ -364,7 +396,7 @@ export default async function DocsPage() {
         title="BYOS S3 & Cloudflare R2 isolation"
         description="Organization owners and admins can configure a dedicated S3-compatible bucket in Team settings. Access credentials are encrypted at rest with AES-256-GCM before storage."
       >
-        <div className="scroll-mt-24 grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-warm-border bg-warm-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
               Required configuration fields
@@ -419,7 +451,7 @@ export default async function DocsPage() {
         title="Ed25519 receipts, public keys & gateward-compliance-pack-v1"
         description="Verify deletion receipts, signed delivery attestations, and full compliance exports locally without querying Gateward at audit time."
       >
-        <div className="scroll-mt-24 grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-3">
           <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
             <h3 className="font-display text-base font-semibold text-fg">
               Public verification keys

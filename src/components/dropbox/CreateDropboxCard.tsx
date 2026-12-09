@@ -515,7 +515,7 @@ export function CreateDropboxCard({
                       onClick={onAddIntakeDraft}
                       leftIcon={<PlusIcon className="h-3.5 w-3.5" />}
                     >
-                      + Add question
+                      Add question
                     </Button>
                   </div>
                   {intakeDrafts.map((draft, idx) => (

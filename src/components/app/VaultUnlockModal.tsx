@@ -153,12 +153,12 @@ export function VaultUnlockModal({
               <AlertBanner variant="danger">{errorMessage}</AlertBanner>
             )}
 
-            <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
                 <ShieldIcon className="h-3.5 w-3.5 text-sage-fg" />
-                <span>Encrypted locally · Web Crypto AES-GCM</span>
+                <span>Encrypted locally in this browser</span>
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -177,7 +177,7 @@ export function VaultUnlockModal({
                   disabled={busy || password.length === 0}
                   leftIcon={<KeyIcon className="h-3.5 w-3.5" />}
                 >
-                  Unlock Vault in RAM
+                  Unlock Vault
                 </Button>
               </div>
             </div>

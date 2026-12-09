@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   AlertBanner,
   Button,
+  ConfirmModal,
   CopyButton,
   Input,
   StatusBadge,
@@ -29,8 +30,11 @@ export function OrgDomainsPanel({
 }) {
   const [domains, setDomains] = useState<OrgCustomDomainItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [hostnameInput, setHostnameInput] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pendingDeleteDomain, setPendingDeleteDomain] =
+    useState<OrgCustomDomainItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -41,12 +45,17 @@ export function OrgDomainsPanel({
         const res = await fetch(`/api/orgs/${organizationId}/domains`, {
           cache: "no-store",
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const data = (await res.json()) as { domains?: OrgCustomDomainItem[] };
         if (!active) return;
         setDomains(data.domains ?? []);
+        setLoadFailed(false);
       } catch {
-        // leave default state
+        if (!active) return;
+        setLoadFailed(true);
+        setError("Unable to load custom domains right now. Reload before making changes.");
       } finally {
         if (active) setLoaded(true);
       }
@@ -150,6 +159,19 @@ export function OrgDomainsPanel({
     return null;
   }
 
+  if (!loaded) {
+    return (
+      <div
+        className="space-y-3 rounded-lg border border-warm-border bg-warm-canvas p-4"
+        aria-busy="true"
+      >
+        <span className="sr-only">Loading custom domains...</span>
+        <div className="gw-skeleton h-4 w-44" />
+        <div className="gw-skeleton h-12 w-full" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 rounded-lg border border-warm-border bg-warm-canvas p-4">
       <div className="space-y-1">
@@ -191,7 +213,7 @@ export function OrgDomainsPanel({
             variant="primary"
             size="sm"
             loading={busyKey === "add"}
-            disabled={busyKey !== null}
+            disabled={busyKey !== null || loadFailed}
           >
             {busyKey === "add" ? "Adding..." : "Add Domain"}
           </Button>
@@ -237,7 +259,7 @@ export function OrgDomainsPanel({
                       variant="danger"
                       size="sm"
                       disabled={busyKey !== null}
-                      onClick={() => void handleDelete(domain)}
+                      onClick={() => setPendingDeleteDomain(domain)}
                     >
                       Remove
                     </Button>
@@ -263,6 +285,30 @@ export function OrgDomainsPanel({
           ))}
         </ul>
       )}
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteDomain)}
+        onClose={() => {
+          if (!busyKey) setPendingDeleteDomain(null);
+        }}
+        eyebrow="Remove custom domain"
+        title={
+          pendingDeleteDomain
+            ? `Remove ${pendingDeleteDomain.hostname}?`
+            : "Remove custom domain?"
+        }
+        description="Requests and branded portal links on this custom hostname will stop resolving immediately."
+        confirmLabel="Remove domain"
+        loading={Boolean(
+          pendingDeleteDomain && busyKey === `delete-${pendingDeleteDomain.id}`,
+        )}
+        loadingLabel="Removing domain..."
+        onConfirm={async () => {
+          if (!pendingDeleteDomain) return;
+          const target = pendingDeleteDomain;
+          await handleDelete(target);
+          setPendingDeleteDomain(null);
+        }}
+      />
     </div>
   );
 }

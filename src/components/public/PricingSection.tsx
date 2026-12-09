@@ -351,7 +351,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                   className={`flex flex-col justify-between ${
                     highlighted
                       ? "ring-1 ring-accent/30 gw-shadow-hero"
-                      : "gw-card-lift"
+                      : ""
                   }`}
                 >
                   <div>
@@ -478,7 +478,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
         description="Every plan includes identical zero-knowledge cryptography and bot-proof recipient screens."
       >
         <div className="overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-semibold text-fg">
                 <th className="px-5 py-4">Capability</th>

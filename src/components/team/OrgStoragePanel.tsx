@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  ConfirmModal,
   HelpTip,
   Input,
 } from "@/components/ui";
@@ -31,6 +32,8 @@ export function OrgStoragePanel({
 }) {
   const [config, setConfig] = useState<StoredOrgStorageSummary | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [endpoint, setEndpoint] = useState("");
   const [region, setRegion] = useState("us-east-1");
   const [bucket, setBucket] = useState("");
@@ -49,7 +52,9 @@ export function OrgStoragePanel({
         const res = await fetch(`/api/orgs/${organizationId}/storage`, {
           cache: "no-store",
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const data = (await res.json()) as {
           config: StoredOrgStorageSummary | null;
         };
@@ -63,8 +68,11 @@ export function OrgStoragePanel({
           setForcePathStyle(cfg.forcePathStyle);
           setEnabled(cfg.enabled);
         }
+        setLoadFailed(false);
       } catch {
-        // leave default state
+        if (!active) return;
+        setLoadFailed(true);
+        setError("Unable to load Custom Storage settings right now. Reload before saving.");
       } finally {
         if (active) setLoaded(true);
       }
@@ -186,6 +194,19 @@ export function OrgStoragePanel({
     return null;
   }
 
+  if (!loaded) {
+    return (
+      <div
+        className="space-y-3 rounded-md border border-border bg-canvas p-4"
+        aria-busy="true"
+      >
+        <span className="sr-only">Loading Custom Storage settings...</span>
+        <div className="gw-skeleton h-4 w-48" />
+        <div className="gw-skeleton h-20 w-full" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 rounded-md border border-border bg-canvas p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -228,7 +249,7 @@ export function OrgStoragePanel({
               variant="danger"
               size="sm"
               disabled={busy !== null}
-              onClick={() => void handleDelete()}
+              onClick={() => setConfirmDeleteOpen(true)}
             >
               {busy === "delete" ? "Removing..." : "Remove"}
             </Button>
@@ -317,13 +338,30 @@ export function OrgStoragePanel({
               variant="primary"
               size="sm"
               loading={busy === "save"}
-              disabled={busy !== null}
+              disabled={busy !== null || loadFailed}
             >
               {busy === "save" ? "Encrypting & Saving..." : "Save Custom Storage"}
             </Button>
           </div>
         </form>
       )}
+
+      <ConfirmModal
+        isOpen={confirmDeleteOpen}
+        onClose={() => {
+          if (busy !== "delete") setConfirmDeleteOpen(false);
+        }}
+        eyebrow="Remove Custom Storage"
+        title="Switch back to Gateward default storage?"
+        description="Removes encrypted S3/R2 bucket credentials for new transfers. Existing transfers continue to expire normally."
+        confirmLabel="Remove Custom Storage"
+        loading={busy === "delete"}
+        loadingLabel="Removing..."
+        onConfirm={async () => {
+          await handleDelete();
+          setConfirmDeleteOpen(false);
+        }}
+      />
     </div>
   );
 }

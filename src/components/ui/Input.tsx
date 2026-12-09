@@ -138,9 +138,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       {isPasswordField && (
         <button
           type="button"
+          disabled={rest.disabled}
           onClick={() => setRevealPassword((prev) => !prev)}
           aria-label={revealPassword ? "Hide password" : "Show password"}
-          className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-fg"
+          className="absolute inset-y-0 right-0 flex cursor-pointer items-center px-3 text-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
         >
           {revealPassword ? (
             <EyeOffIcon className="h-4 w-4" />
@@ -337,7 +338,9 @@ export function Switch({
       <div className="space-y-0.5">
         <label
           htmlFor={switchId}
-          className="block cursor-pointer text-sm font-medium text-fg"
+          className={`block text-sm font-medium text-fg ${
+            disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+          }`}
         >
           {label}
         </label>
@@ -390,7 +393,9 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
     return (
       <label
         htmlFor={inputId}
-        className={`flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-fg-secondary ${wrapperClassName}`}
+        className={`flex items-start gap-2.5 text-xs leading-relaxed text-fg-secondary ${
+          rest.disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+        } ${wrapperClassName}`}
       >
         <span className="relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
           <input
@@ -403,12 +408,14 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           />
           <CheckIcon className="pointer-events-none absolute h-3 w-3 text-accent-fg opacity-0 peer-checked:opacity-100" />
         </span>
-        <span className="space-y-0.5">
-          <span className="block">{label}</span>
-          {description ? (
-            <span className="block text-[11px] text-muted">{description}</span>
-          ) : null}
-        </span>
+        {(label || description) && (
+          <span className="space-y-0.5">
+            {label ? <span className="block">{label}</span> : null}
+            {description ? (
+              <span className="block text-[11px] text-muted">{description}</span>
+            ) : null}
+          </span>
+        )}
       </label>
     );
   },

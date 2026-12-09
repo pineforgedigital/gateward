@@ -49,6 +49,7 @@ interface PreparedAccountPayload {
 type SignupStep = 1 | 2 | 3;
 
 export interface SignupFormProps {
+  readonly initialEmail?: string;
   readonly selectedPlan?: "pro" | "team" | null;
   readonly selectedInterval?: "monthly" | "yearly" | null;
   readonly orgInviteToken?: string | null;
@@ -61,6 +62,7 @@ export interface SignupFormProps {
 }
 
 export function SignupForm({
+  initialEmail = "",
   selectedPlan = null,
   selectedInterval = null,
   orgInviteToken = null,
@@ -72,7 +74,7 @@ export function SignupForm({
   // Step 1: Name & Email
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState(() => invitedOrg?.email ?? "");
+  const [email, setEmail] = useState(() => invitedOrg?.email ?? initialEmail);
   const [alreadyRegisteredEmail, setAlreadyRegisteredEmail] = useState<
     string | null
   >(null);
@@ -470,7 +472,9 @@ export function SignupForm({
 
       setSignupVerificationToken(null);
       const joinedTeam = (signupJson?.joined_organizations?.length ?? 0) > 0;
-      router.push(joinedTeam ? "/app/team" : "/app");
+      router.push(
+        joinedTeam ? "/app/team" : selectedPlan ? "/app/billing" : "/app",
+      );
       router.refresh();
     } catch (error) {
       setErrorMessage(
@@ -548,7 +552,7 @@ export function SignupForm({
             <p className="text-xs font-medium text-accent">
               Zero-knowledge account
             </p>
-            <CardTitle>Create your Gateward account</CardTitle>
+            <CardTitle as="h1">Create your Gateward account</CardTitle>
             <CardDescription>
               Start with your name and email. We&apos;ll send a 6-digit code to
               verify your address before generating your local encryption keys.
@@ -584,7 +588,7 @@ export function SignupForm({
                 {selectedInterval
                   ? ` (${selectedInterval === "yearly" ? "Yearly billing" : "Monthly billing"})`
                   : ""}{" "}
-                — you can complete billing in Settings right after creating your
+                — you can complete billing in Billing right after creating your
                 account.
               </AlertBanner>
             )}
@@ -691,7 +695,7 @@ export function SignupForm({
             <p className="text-xs font-medium text-accent">
               Email confirmation
             </p>
-            <CardTitle>Check your inbox for a 6-digit code</CardTitle>
+            <CardTitle as="h1">Check your inbox for a 6-digit code</CardTitle>
             <CardDescription>
               We sent a 6-digit verification code to{" "}
               <span className="font-medium text-fg">{email}</span>. The code
@@ -714,7 +718,8 @@ export function SignupForm({
                 setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
               }
               placeholder="000000"
-              className="w-44 tracking-widest"
+              wrapperClassName="w-44"
+              className="tracking-widest"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -787,7 +792,7 @@ export function SignupForm({
               <p className="text-xs font-medium text-warning-fg">
                 Required step · Save recovery key
               </p>
-              <CardTitle>Back up your recovery key</CardTitle>
+              <CardTitle as="h1">Back up your recovery key</CardTitle>
               <CardDescription>
                 Your encryption keys were created inside your browser. Gateward
                 cannot reset your password or recover encrypted items without
@@ -848,9 +853,16 @@ export function SignupForm({
                 value={lastFourInput}
                 onChange={(e) => setLastFourInput(e.target.value)}
                 placeholder="XXXX"
-                className="w-36 uppercase"
+                wrapperClassName="w-36"
+                className="uppercase"
               />
             </div>
+
+            {(!hasSavedRecoveryKey || !recoveryConfirmed) && (
+              <p className="text-xs text-muted">
+                Download or copy your Recovery Key above and check the confirmation box before finishing setup.
+              </p>
+            )}
 
             {progressStage && (
               <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
@@ -905,7 +917,7 @@ export function SignupForm({
                 </Badge>
                 <span className="text-xs text-muted">{email}</span>
               </div>
-              <CardTitle>Set your vault password</CardTitle>
+              <CardTitle as="h1">Set your vault password</CardTitle>
               <CardDescription>
                 Your password never leaves your browser. All encryption keys are
                 derived and wrapped locally on your device.

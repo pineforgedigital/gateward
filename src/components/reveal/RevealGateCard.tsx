@@ -25,7 +25,7 @@ interface RevealGateCardProps {
   onRecipientEmailChange: (value: string) => void;
   isSendingOtp: boolean;
   otpRequested: boolean;
-  otpNotice: string | null;
+  otpNotice: { variant: "success" | "danger"; text: string } | null;
   onRequestOtp: () => void;
   otpInput: string;
   onOtpInputChange: (value: string) => void;
@@ -136,7 +136,9 @@ export function RevealGateCard({
               )}
 
               {otpNotice && (
-                <AlertBanner variant="success">{otpNotice}</AlertBanner>
+                <AlertBanner variant={otpNotice.variant}>
+                  {otpNotice.text}
+                </AlertBanner>
               )}
             </div>
 
@@ -151,9 +153,14 @@ export function RevealGateCard({
                 autoComplete="one-time-code"
                 monospace
                 value={otpInput}
-                onChange={(e) => onOtpInputChange(e.target.value)}
+                onChange={(e) =>
+                  onOtpInputChange(
+                    e.target.value.replace(/\D/g, "").slice(0, 6),
+                  )
+                }
                 placeholder={g.otpCodePlaceholder}
-                className="w-44 text-base tracking-[0.25em]"
+                wrapperClassName="w-44"
+                className="text-base tracking-[0.25em]"
                 error={
                   otpError
                     ? otpError.code === "OTP_REQUIRED" ||

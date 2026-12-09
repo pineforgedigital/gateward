@@ -339,6 +339,8 @@ export function DeveloperConsole({
         const json = (await res.json()) as { deliveries: DeliveryItem[] };
         setDeliveries(json.deliveries);
       }
+    } catch {
+      setDeliveries([]);
     } finally {
       setLoadingDeliveries(false);
     }
@@ -351,7 +353,7 @@ export function DeveloperConsole({
       const res = await fetch(`/api/developer/webhooks/${webhookId}/test`, {
         method: "POST",
       });
-      const json = (await res.json()) as Partial<WebhookTestResponse> & {
+      const json = (await res.json().catch(() => ({}))) as Partial<WebhookTestResponse> & {
         error?: string;
       };
       if (typeof json.delivered === "boolean" && json.payload && json.headers) {

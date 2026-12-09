@@ -39,6 +39,7 @@ export interface PasskeySummary {
 
 interface PasskeyManagerProps {
   initialPasskeys: PasskeySummary[];
+  onPasskeysChanged?: (next: PasskeySummary[]) => void;
 }
 
 interface PrfExtensionOutputs {
@@ -50,7 +51,10 @@ interface PrfExtensionOutputs {
   };
 }
 
-export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
+export function PasskeyManager({
+  initialPasskeys,
+  onPasskeysChanged,
+}: PasskeyManagerProps) {
   const { userId, accountKeys, refreshPrfPasskeys } = useVaultKey();
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>(initialPasskeys);
   const [label, setLabel] = useState("");
@@ -68,6 +72,7 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
     if (res.ok) {
       const data = (await res.json()) as { passkeys: PasskeySummary[] };
       setPasskeys(data.passkeys);
+      onPasskeysChanged?.(data.passkeys);
     }
   }
 
@@ -376,13 +381,13 @@ export function PasskeyManager({ initialPasskeys }: PasskeyManagerProps) {
                           size="sm"
                         >
                           {pk.prfEnrolled
-                            ? "PRF VAULT ACTIVE"
+                            ? "Vault unlock enabled"
                             : pk.prfSupported
-                              ? "PRF READY"
-                              : "STANDARD"}
+                              ? "Biometric ready"
+                              : "Standard passkey"}
                         </Badge>
                       </div>
-                      <p className="mt-0.5 font-mono text-[11px] text-muted">
+                      <p className="mt-0.5 text-xs text-muted">
                         Added {new Date(pk.createdAt).toLocaleDateString()}
                         {pk.lastUsedAt
                           ? ` · Last used ${new Date(pk.lastUsedAt).toLocaleDateString()}`

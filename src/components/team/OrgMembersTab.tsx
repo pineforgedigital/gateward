@@ -166,7 +166,7 @@ export function OrgMembersTab({
                     <span className="font-mono text-fg">{member.email}</span>
                     {member.userId === currentUserId && (
                       <Badge variant="neutral" size="sm">
-                        YOU
+                        You
                       </Badge>
                     )}
                     <StatusBadge

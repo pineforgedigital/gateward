@@ -20,6 +20,7 @@ export interface ModalProps {
   title: string;
   description?: string;
   size?: ModalSize;
+  zIndexClassName?: string;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   preventClose?: boolean;
@@ -34,6 +35,7 @@ export function Modal({
   title,
   description,
   size = "md",
+  zIndexClassName = "z-50",
   closeOnBackdrop = true,
   closeOnEscape = true,
   preventClose = false,
@@ -64,7 +66,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-fg/30 p-4 backdrop-blur-xs"
+      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-fg/30 p-4 backdrop-blur-xs`}
       onClick={handleBackdropClick}
     >
       <div
@@ -102,7 +104,7 @@ export function Modal({
             disabled={preventClose}
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           >
             <CloseIcon className="h-4 w-4" />
           </button>

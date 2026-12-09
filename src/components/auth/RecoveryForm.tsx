@@ -63,6 +63,11 @@ export function RecoveryForm() {
   const [resetSent, setResetSent] = useState(false);
 
   const isWorking = stage !== null;
+  const meetsLength = newPassword.length >= 12;
+  const passwordsMatch =
+    newPassword.length > 0 &&
+    confirmPassword.length > 0 &&
+    newPassword === confirmPassword;
 
   async function handlePasskeySignInForReset() {
     setPasskeyError(null);
@@ -158,7 +163,7 @@ export function RecoveryForm() {
       setStage({
         step: 2,
         label:
-          "Unwrapping X25519 private key & re-encrypting under new password...",
+          "Unlocking your private key locally & protecting it under your new password...",
         value: 65,
       });
 
@@ -263,8 +268,8 @@ export function RecoveryForm() {
           Account password updated
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-          Your X25519 private key was unwrapped locally and re-wrapped under
-          your new password. All prior sessions have been signed out.
+          Your private key was unlocked locally and sealed under your new
+          password. All prior sessions have been signed out.
         </p>
         <div className="mt-6">
           <Link
@@ -338,6 +343,25 @@ export function RecoveryForm() {
             onChange={(e) => setConfirmPassword(e.target.value)}
           />
 
+          <div className="flex flex-wrap gap-3 rounded-lg border border-warm-border bg-warm-canvas px-3.5 py-2.5 text-xs">
+            <span
+              className={`inline-flex items-center gap-1.5 ${
+                meetsLength ? "text-accent" : "text-muted"
+              }`}
+            >
+              <CheckCircleIcon className="h-3.5 w-3.5" />
+              <span>12+ characters</span>
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 ${
+                passwordsMatch ? "text-accent" : "text-muted"
+              }`}
+            >
+              <CheckCircleIcon className="h-3.5 w-3.5" />
+              <span>Passwords match</span>
+            </span>
+          </div>
+
           {stage && (
             <div className="rounded-lg border border-border bg-surface-subtle p-3">
               <ProgressBar
@@ -379,10 +403,10 @@ export function RecoveryForm() {
       content: (
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-fg-secondary">
-            If you enrolled a PRF-compatible Passkey (such as 1Password,
-            hardware FIDO2 keys, or Touch ID / Windows Hello), sign in with
-            your passkey first. Gateward can unwrap your vault locally and let
-            you set a new password with all existing keys intact.
+            If you enrolled a compatible Passkey (such as 1Password, a hardware
+            FIDO2 key, or Touch ID / Windows Hello), sign in with your passkey
+            first. Gateward can unlock your vault locally and let you set a new
+            password with all existing keys intact.
           </p>
 
           <Input
@@ -441,7 +465,7 @@ export function RecoveryForm() {
           <AlertBanner variant="warning" title="Fresh key rotation notice">
             Because Gateward never stores your password or decryption keys,
             resetting without your Passkey or Recovery Key creates a brand-new
-            encryption keypair. Your account, teams, billing, and Dropbox links
+            encryption keypair. Your account, teams, billing, and File Request links
             stay intact, while unread items encrypted to your old key cannot be
             decrypted.
           </AlertBanner>
@@ -483,7 +507,7 @@ export function RecoveryForm() {
     <Card padding="lg">
       <CardHeader>
         <p className="text-xs font-semibold text-accent">Account recovery</p>
-        <CardTitle>Recover access to Gateward</CardTitle>
+        <CardTitle as="h1">Recover access to Gateward</CardTitle>
         <CardDescription>
           Choose the option you have available. Passkeys and Recovery Keys
           preserve all encrypted history; email reset rotates to a fresh keypair.

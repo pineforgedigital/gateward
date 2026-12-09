@@ -39,6 +39,7 @@ interface CreateRoomCardProps {
   readonly ttlSeconds: number;
   readonly onTtlChange: (seconds: number) => void;
   readonly maxPolicyTtlSeconds: number | null;
+  readonly maxPlanTtlSeconds?: number | null;
   readonly pinRequiredNotice: boolean;
   readonly pinInput: string;
   readonly onPinChange: (value: string) => void;
@@ -67,6 +68,7 @@ export function CreateRoomCard({
   ttlSeconds,
   onTtlChange,
   maxPolicyTtlSeconds,
+  maxPlanTtlSeconds = null,
   pinRequiredNotice,
   pinInput,
   onPinChange,
@@ -76,6 +78,10 @@ export function CreateRoomCard({
   onCopyError,
   onSubmit,
 }: CreateRoomCardProps) {
+  const effectiveMaxTtlSeconds =
+    maxPolicyTtlSeconds !== null && maxPlanTtlSeconds !== null
+      ? Math.min(maxPolicyTtlSeconds, maxPlanTtlSeconds)
+      : (maxPolicyTtlSeconds ?? maxPlanTtlSeconds);
   const [showMoreOptions, setShowMoreOptions] = useState(
     () => Boolean(descInput.trim()),
   );
@@ -185,25 +191,25 @@ export function CreateRoomCard({
               <option value={3600}>1 hour</option>
               <option
                 value={86_400}
-                disabled={maxPolicyTtlSeconds !== null && 86_400 > maxPolicyTtlSeconds}
+                disabled={effectiveMaxTtlSeconds !== null && 86_400 > effectiveMaxTtlSeconds}
               >
                 24 hours
               </option>
               <option
                 value={259_200}
-                disabled={maxPolicyTtlSeconds !== null && 259_200 > maxPolicyTtlSeconds}
+                disabled={effectiveMaxTtlSeconds !== null && 259_200 > effectiveMaxTtlSeconds}
               >
                 3 days
               </option>
               <option
                 value={604_800}
-                disabled={maxPolicyTtlSeconds !== null && 604_800 > maxPolicyTtlSeconds}
+                disabled={effectiveMaxTtlSeconds !== null && 604_800 > effectiveMaxTtlSeconds}
               >
                 7 days
               </option>
               <option
                 value={2_592_000}
-                disabled={maxPolicyTtlSeconds !== null && 2_592_000 > maxPolicyTtlSeconds}
+                disabled={effectiveMaxTtlSeconds !== null && 2_592_000 > effectiveMaxTtlSeconds}
               >
                 30 days (Pro/Team)
               </option>
@@ -228,6 +234,11 @@ export function CreateRoomCard({
               value={pinInput}
               onChange={(e) => onPinChange(e.target.value)}
               placeholder="Required (6+ characters)"
+              error={
+                pinInput.length > 0 && pinInput.trim().length < 6
+                  ? "Passcode must be at least 6 characters."
+                  : undefined
+              }
               hint="Required by your active template or organization security policy."
             />
           )}
@@ -282,6 +293,11 @@ export function CreateRoomCard({
                     value={pinInput}
                     onChange={(e) => onPinChange(e.target.value)}
                     placeholder="Optional"
+                    error={
+                      pinInput.length > 0 && pinInput.trim().length < 6
+                        ? "Passcode must be at least 6 characters."
+                        : undefined
+                    }
                   />
                 )}
 

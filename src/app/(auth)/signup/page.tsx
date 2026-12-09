@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { hashOpaqueToken } from "@/lib/auth/tokens";
@@ -5,6 +6,12 @@ import { signupVerificationTokenSchema } from "@/lib/auth/validation";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Create Account — Gateward",
+  description:
+    "Create a free Gateward zero-knowledge account to send encrypted files, create File Requests, and open Client Rooms.",
+};
 
 interface SignupPageProps {
   searchParams?: Promise<{
@@ -26,6 +33,11 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   const rawOrgInvite = Array.isArray(resolved?.orgInvite)
     ? resolved?.orgInvite[0]
     : resolved?.orgInvite;
+  const rawEmail = Array.isArray(resolved?.email)
+    ? resolved?.email[0]
+    : resolved?.email;
+  const initialEmail =
+    typeof rawEmail === "string" ? rawEmail.trim().slice(0, 254) : "";
 
   const selectedPlan =
     rawPlan === "pro" || rawPlan === "team" ? rawPlan : null;
@@ -83,6 +95,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
       maxWidth="lg"
     >
       <SignupForm
+        initialEmail={initialEmail}
         selectedPlan={selectedPlan}
         selectedInterval={selectedInterval}
         orgInviteToken={orgInviteToken}

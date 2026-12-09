@@ -73,10 +73,10 @@ export function MultiFileDropzone({
     setStrippingIndex(idx);
     try {
       const cleaned = await stripImageExif(target);
-      replaceFileWithBadge(idx, cleaned, "EXIF stripped");
+      replaceFileWithBadge(idx, cleaned, "Metadata removed");
     } catch (err) {
       setPrivacyError(
-        err instanceof Error ? err.message : "Could not strip EXIF metadata.",
+        err instanceof Error ? err.message : "Could not remove photo metadata.",
       );
     } finally {
       setStrippingIndex(null);
@@ -207,12 +207,12 @@ export function MultiFileDropzone({
         <p className="text-sm font-medium text-fg">
           Drag &amp; drop files here, or click to browse
         </p>
-        <p className="mt-1 font-mono text-xs text-muted">{caption}</p>
+        <p className="mt-1 text-xs text-muted">{caption}</p>
         {files.length > 0 && (
-          <p className="mt-2 font-mono text-xs font-medium text-accent">
+          <p className="mt-2 font-sans text-xs font-medium tabular-nums text-accent">
             {files.length} {files.length === 1 ? "file" : "files"} staged ·{" "}
             {formatBytes(totalBytes)} · {plannedChunks}{" "}
-            {plannedChunks === 1 ? "chunk" : "chunks"}
+            {plannedChunks === 1 ? "part" : "parts"}
           </p>
         )}
       </div>
@@ -242,7 +242,7 @@ export function MultiFileDropzone({
                 type="button"
                 disabled={disabled}
                 onClick={handleClearAll}
-                className="cursor-pointer font-mono text-[11px] text-muted hover:text-fg disabled:opacity-40"
+                className="cursor-pointer text-xs text-muted hover:text-fg disabled:opacity-40"
               >
                 Clear All
               </button>
@@ -262,7 +262,7 @@ export function MultiFileDropzone({
                     <div className="flex items-center gap-2">
                       <p className="truncate font-mono text-fg">{file.name}</p>
                       {badge && (
-                        <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                        <span className="shrink-0 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-fg">
                           {badge}
                         </span>
                       )}
@@ -295,7 +295,7 @@ export function MultiFileDropzone({
                             void handleStripExif(idx);
                           }}
                         >
-                          {isStripping ? "Stripping..." : "Strip EXIF"}
+                          {isStripping ? "Removing..." : "Remove metadata"}
                         </Button>
                       </>
                     )}
@@ -317,7 +317,7 @@ export function MultiFileDropzone({
           {privacyError && (
             <p
               role="alert"
-              className="border-t border-border bg-rose-50 px-3.5 py-2 text-xs text-rose-700"
+              className="border-t border-border bg-danger-soft px-3.5 py-2 text-xs text-danger-fg"
             >
               {privacyError}
             </p>
@@ -330,7 +330,7 @@ export function MultiFileDropzone({
                 replaceFileWithBadge(
                   redactingIndex,
                   redactedFile,
-                  boxCount > 0 ? "Redacted · EXIF stripped" : "EXIF stripped",
+                  boxCount > 0 ? "Redacted · metadata removed" : "Metadata removed",
                 );
               }
               setRedactingIndex(null);

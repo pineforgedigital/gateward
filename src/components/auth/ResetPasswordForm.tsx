@@ -121,6 +121,12 @@ export function ResetPasswordForm() {
     };
   }, []);
 
+  const meetsLength = newPassword.length >= 12;
+  const passwordsMatch =
+    newPassword.length > 0 &&
+    confirmPassword.length > 0 &&
+    newPassword === confirmPassword;
+
   async function handlePrepareKeys(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitError(null);
@@ -134,7 +140,7 @@ export function ResetPasswordForm() {
       return;
     }
 
-    setBusyLabel("Generating fresh X25519 keys & Emergency Kit locally...");
+    setBusyLabel("Generating fresh account keys & Emergency Kit locally...");
     try {
       const [keypair, kdfSalt, recoveryKey] = await Promise.all([
         generateIdentityKeyPair(),
@@ -262,7 +268,7 @@ export function ResetPasswordForm() {
     return (
       <Card padding="lg">
         <CardHeader>
-          <CardTitle>Validating reset link</CardTitle>
+          <CardTitle as="h1">Validating reset link</CardTitle>
           <CardDescription>
             Checking your single-use password reset token...
           </CardDescription>
@@ -278,7 +284,7 @@ export function ResetPasswordForm() {
     return (
       <Card padding="lg">
         <CardHeader>
-          <CardTitle>Reset link unavailable</CardTitle>
+          <CardTitle as="h1">Reset link unavailable</CardTitle>
           <CardDescription>{tokenError}</CardDescription>
         </CardHeader>
         <CardFooter className="mt-6">
@@ -313,8 +319,8 @@ export function ResetPasswordForm() {
             <AlertBanner variant="info" title="Passkey vault unlock cleared">
               {completed.clearedPrfCount} existing Passkey Vault Unlock
               wrapper(s) were cleared for security after this reset. You can
-              re-enable Passkey unlock anytime in Settings -&gt; Passkeys &amp;
-              PRF after signing in.
+              re-enable Passkey unlock anytime in Settings › Passkeys &amp;
+              MFA after signing in.
             </AlertBanner>
           </div>
         )}
@@ -339,7 +345,7 @@ export function ResetPasswordForm() {
             <p className="text-xs font-semibold text-warning-fg">
               Step 2 of 2 · Back up new Emergency Kit
             </p>
-            <CardTitle>Save your new Recovery Key</CardTitle>
+            <CardTitle as="h1">Save your new Recovery Key</CardTitle>
             <CardDescription>
               This Recovery Key wraps your new identity keypair. Store it safely
               before finalizing your reset.
@@ -433,9 +439,9 @@ export function ResetPasswordForm() {
             <p className="text-xs font-semibold text-accent">
               Step 1 of 2 · New password &amp; fresh keys
             </p>
-            <CardTitle>Set a new password</CardTitle>
+            <CardTitle as="h1">Set a new password</CardTitle>
             <CardDescription>
-              Your account, teams, billing plan, and Dropbox links remain
+              Your account, teams, billing plan, and File Request links remain
               intact. Unread items encrypted to your old key cannot be
               decrypted.
             </CardDescription>
@@ -463,6 +469,25 @@ export function ResetPasswordForm() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
             />
+
+            <div className="flex flex-wrap gap-3 rounded-lg border border-warm-border bg-warm-canvas px-3.5 py-2.5 text-xs">
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  meetsLength ? "text-accent" : "text-muted"
+                }`}
+              >
+                <CheckCircleIcon className="h-3.5 w-3.5" />
+                <span>12+ characters</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  passwordsMatch ? "text-accent" : "text-muted"
+                }`}
+              >
+                <CheckCircleIcon className="h-3.5 w-3.5" />
+                <span>Passwords match</span>
+              </span>
+            </div>
 
             {busyLabel && (
               <div className="rounded-lg border border-border bg-surface-subtle p-3">

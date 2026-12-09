@@ -329,6 +329,11 @@ export function RoomWorkspacePanel({
               value={newPinDraft}
               onChange={(e) => setNewPinDraft(e.target.value)}
               placeholder="Enter 6+ character passcode"
+              error={
+                newPinDraft.length > 0 && newPinDraft.trim().length < 6
+                  ? "Passcode must be at least 6 characters."
+                  : undefined
+              }
             />
             <div className="flex justify-end gap-2 pt-2">
               <Button

@@ -105,7 +105,7 @@ export default async function ItSecuritySolutionsPage() {
         tone="canvas"
         eyebrow="Enterprise governance"
         title="Strict cryptographic controls with zero server plaintext"
-        description="Gateward enforces strict nonce CSP (`default-src 'none'`), native Web Crypto encryption, and verifiable telemetry without taking custody of plaintext files or keys."
+        description="Gateward enforces strict nonce CSP (default-src 'none'), native Web Crypto encryption, and verifiable telemetry without taking custody of plaintext files or keys."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {SECURITY_CONTROLS.map((ctrl) => {

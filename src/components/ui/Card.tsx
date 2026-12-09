@@ -56,16 +56,31 @@ export interface CardSlotProps {
 }
 
 export function CardHeader({ className = "", children }: CardSlotProps) {
-  return <div className={`space-y-1.5 ${className}`}>{children}</div>;
+  const isHorizontalFlex =
+    /\bflex\b/.test(className) && !/\bflex-col\b/.test(className);
+  return (
+    <div className={`${isHorizontalFlex ? "" : "space-y-1.5 "}${className}`}>
+      {children}
+    </div>
+  );
 }
 
-export function CardTitle({ className = "", children }: CardSlotProps) {
+export interface CardTitleProps extends CardSlotProps {
+  as?: "h1" | "h2" | "h3";
+}
+
+export function CardTitle({
+  as = "h2",
+  className = "",
+  children,
+}: CardTitleProps) {
+  const Tag = as;
   return (
-    <h2
+    <Tag
       className={`font-display text-lg font-semibold tracking-tight text-fg sm:text-xl ${className}`}
     >
       {children}
-    </h2>
+    </Tag>
   );
 }
 

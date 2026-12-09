@@ -418,7 +418,7 @@ export function useAuditWorkspace({
   }
 
   async function handleDownloadReceipt(item: ReceiptResourceItem) {
-    setReceiptBusyId(item.id);
+    setReceiptBusyId(`${item.kind}-${item.id}`);
     setReceiptError(null);
     try {
       const endpoint =

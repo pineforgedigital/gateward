@@ -13,12 +13,14 @@ import {
 
 interface ImageRedactionModalProps {
   file: File | null;
+  zIndexClassName?: string;
   onClose: () => void;
   onApply: (redactedFile: File, redactedBoxCount: number) => void;
 }
 
 export function ImageRedactionModal({
   file,
+  zIndexClassName,
   onClose,
   onApply,
 }: ImageRedactionModalProps) {
@@ -30,6 +32,7 @@ export function ImageRedactionModal({
     <ImageRedactionModalInner
       key={`${file.name}-${file.size}-${file.lastModified}`}
       file={file}
+      zIndexClassName={zIndexClassName}
       onClose={onClose}
       onApply={onApply}
     />
@@ -38,12 +41,14 @@ export function ImageRedactionModal({
 
 interface ImageRedactionModalInnerProps {
   file: File;
+  zIndexClassName?: string;
   onClose: () => void;
   onApply: (redactedFile: File, redactedBoxCount: number) => void;
 }
 
 function ImageRedactionModalInner({
   file,
+  zIndexClassName,
   onClose,
   onApply,
 }: ImageRedactionModalInnerProps) {
@@ -207,9 +212,10 @@ function ImageRedactionModalInner({
       onClose={() => !isApplying && onClose()}
       preventClose={isApplying}
       size="xl"
-      eyebrow="Local Canvas redactor"
-      title={file ? `Redact & strip EXIF · ${file.name}` : "Redact image"}
-      description="Drag rectangles over sensitive areas (SSNs, signatures, account numbers). Applying flattens into a brand-new image locally, destroying covered pixels and stripping EXIF/GPS data."
+      zIndexClassName={zIndexClassName}
+      eyebrow="Private image redaction"
+      title={file ? `Redact & remove photo metadata · ${file.name}` : "Redact image"}
+      description="Drag boxes over sensitive details like SSNs, signatures, or account numbers. Saving creates a clean copy right in your browser with hidden camera/location details removed."
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -243,7 +249,7 @@ function ImageRedactionModalInner({
               disabled={isApplying}
               onClick={() => void handleConfirm([])}
             >
-              Strip EXIF only
+              Remove photo metadata only
             </Button>
             <Button
               type="button"
@@ -254,7 +260,7 @@ function ImageRedactionModalInner({
             >
               {boxes.length > 0
                 ? `Apply redaction (${boxes.length})`
-                : "Flatten & strip EXIF"}
+                : "Save without photo metadata"}
             </Button>
           </div>
         </div>
@@ -265,7 +271,7 @@ function ImageRedactionModalInner({
 
         <div className="flex min-h-48 items-center justify-center rounded-xl border border-border bg-surface-subtle p-3">
           {!isLoaded && !errorMsg ? (
-            <p className="text-xs text-muted">Decoding image locally in RAM...</p>
+            <p className="text-xs text-muted">Preparing image...</p>
           ) : null}
           <canvas
             ref={canvasRef}

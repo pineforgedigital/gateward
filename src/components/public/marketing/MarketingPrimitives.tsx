@@ -205,11 +205,16 @@ export function MarketingSection({
 }: MarketingSectionProps) {
   const bgClass =
     tone === "white"
-      ? "border-b border-warm-border/80 bg-surface"
-      : "border-b border-warm-border/80 bg-warm-canvas";
+      ? "border-b border-border/80 bg-surface"
+      : tone === "warm"
+        ? "border-b border-warm-border/80 bg-warm-canvas"
+        : "border-b border-border/80 bg-canvas";
 
   return (
-    <section id={id} className={bgClass}>
+    <section
+      id={id}
+      className={`${id ? "scroll-mt-20 " : ""}${bgClass}`}
+    >
       <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
         <RevealOnScroll>
           {(eyebrow || title || description) && (

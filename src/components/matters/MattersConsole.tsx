@@ -22,6 +22,7 @@ import {
   FolderLockIcon,
   HelpTip,
   Input,
+  PlusIcon,
   SectionHeader,
   Select,
   StatusBadge,
@@ -41,7 +42,7 @@ import {
   unwrapMatterKeyForMember,
   wrapMatterKeyForMembers,
 } from "@/lib/crypto";
-import type { PlanTier } from "@/lib/entitlements/plans";
+import { PLAN_CATALOG, type PlanTier } from "@/lib/entitlements/plans";
 import { decryptAccessibleMatterLabels } from "@/lib/matters/client";
 import type { MatterOrgOption } from "@/lib/matters/server";
 import type { MatterListItem } from "@/lib/matters/validation";
@@ -65,6 +66,8 @@ export function MattersConsole({
   const toast = useToast();
   const {
     isUnlocked,
+    canUnlockWithPassword,
+    canUnlockWithPasskeyPrf,
     getKek,
     getPrivateKey,
     openUnlockModal,
@@ -87,6 +90,9 @@ export function MattersConsole({
   const [statusFilter, setStatusFilter] = useState<
     "active" | "all" | "burned"
   >("active");
+  const [showCreateForm, setShowCreateForm] = useState(
+    () => initialMatters.length === 0,
+  );
 
   // Create form state
   const [scopeOrgId, setScopeOrgId] = useState("");
@@ -438,6 +444,24 @@ export function MattersConsole({
       badge: <Badge variant="neutral" size="sm">{matters.length}</Badge>,
       content: (
         <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted">
+              Group client transfers, requests, and rooms inside one encrypted folder.
+            </p>
+            <Button
+              type="button"
+              variant={showCreateForm ? "secondary" : "primary"}
+              size="sm"
+              leftIcon={
+                showCreateForm ? undefined : <PlusIcon className="h-3.5 w-3.5" />
+              }
+              onClick={() => setShowCreateForm((prev) => !prev)}
+            >
+              {showCreateForm ? "Hide form" : "New Client Folder"}
+            </Button>
+          </div>
+
+          {showCreateForm && (
           <Card>
             <CardHeader>
               <CardTitle>Create Encrypted Client Folder</CardTitle>
@@ -534,6 +558,7 @@ export function MattersConsole({
               )}
             </CardContent>
           </Card>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Input
@@ -542,7 +567,7 @@ export function MattersConsole({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter unlocked folders by client name or ref..."
-              wrapperClassName="min-w-64 flex-1 sm:max-w-sm"
+              wrapperClassName="w-full sm:min-w-64 sm:max-w-sm"
             />
             <div className="flex items-center gap-2">
               <Select
@@ -707,7 +732,7 @@ export function MattersConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow={`Client Workspaces & Templates · Plan: ${planTier}`}
+        eyebrow={`Client Workspaces & Templates · ${PLAN_CATALOG[planTier].displayName} plan`}
         title="Client Folders & Templates"
         titleAddon={
           <HelpTip
@@ -761,11 +786,17 @@ export function MattersConsole({
       />
 
       <MatterDetailDrawer
-        key={selectedDrawerItem?.raw.id ?? "closed"}
+        key={
+          selectedDrawerItem
+            ? `${selectedDrawerItem.raw.id}-${selectedDrawerItem.unlocked ? "u" : "l"}`
+            : "closed"
+        }
         item={selectedDrawerItem}
         templates={templates}
         isBusy={isDrawerBusy}
         errorMsg={drawerError}
+        canUnlockVault={canUnlockWithPassword || canUnlockWithPasskeyPrf}
+        onOpenUnlockModal={openUnlockModal}
         onClose={() => {
           setDrawerError(null);
           setSelectedMatterId(null);

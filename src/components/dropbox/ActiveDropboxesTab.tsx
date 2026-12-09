@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmModal,
   CopyButton,
   EmptyState,
   HelpTip,
@@ -79,6 +80,9 @@ export function ActiveDropboxesTab({
     "all",
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [pendingCancelChaseId, setPendingCancelChaseId] = useState<
+    string | null
+  >(null);
 
   if (dropboxes.length === 0) {
     return (
@@ -152,6 +156,7 @@ export function ActiveDropboxesTab({
               <button
                 key={chip.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setStatusFilter(chip.id)}
                 className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   active
@@ -180,7 +185,7 @@ export function ActiveDropboxesTab({
               <option value="org">Team orgs</option>
             </Select>
           )}
-          <div className="w-56">
+          <div className="w-full sm:w-56">
             <Input
               type="search"
               aria-label="Search file requests"
@@ -307,7 +312,7 @@ export function ActiveDropboxesTab({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-                    <span className="font-mono">ID: {d.id}</span>
+                    <span className="font-mono break-all">ID: {d.id}</span>
                     <span>
                       Submissions: {d.submissionCount}/{d.maxSubmissions}
                     </span>
@@ -417,7 +422,7 @@ export function ActiveDropboxesTab({
                               variant="ghost"
                               size="sm"
                               disabled={isChaseBusy}
-                              onClick={() => onUpdateChase(d.id, "cancel")}
+                              onClick={() => setPendingCancelChaseId(d.id)}
                             >
                               Cancel reminders
                             </Button>
@@ -575,6 +580,25 @@ export function ActiveDropboxesTab({
         })}
       </div>
       )}
+      <ConfirmModal
+        isOpen={Boolean(pendingCancelChaseId)}
+        onClose={() => {
+          if (!chaseBusyDropboxId) setPendingCancelChaseId(null);
+        }}
+        eyebrow="Automatic reminders"
+        title="Cancel remaining client reminders?"
+        description="Stops all scheduled email reminders for this File Request. Existing uploads and your upload link stay active."
+        confirmLabel="Cancel reminders"
+        loading={Boolean(
+          pendingCancelChaseId && chaseBusyDropboxId === pendingCancelChaseId,
+        )}
+        loadingLabel="Cancelling..."
+        onConfirm={() => {
+          if (!pendingCancelChaseId || !onUpdateChase) return;
+          onUpdateChase(pendingCancelChaseId, "cancel");
+          setPendingCancelChaseId(null);
+        }}
+      />
     </Card>
   );
 }

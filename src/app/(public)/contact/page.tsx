@@ -115,7 +115,7 @@ export default async function ContactPage() {
             return (
               <div
                 key={channel.title}
-                className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+                className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
               >
                 <div>
                   <div className="flex items-center justify-between gap-3">
@@ -132,9 +132,9 @@ export default async function ContactPage() {
                       size="sm"
                     />
                   </div>
-                  <h2 className="mt-4 font-display text-lg font-semibold text-fg">
+                  <h3 className="mt-4 font-display text-lg font-semibold text-fg">
                     {channel.title}
-                  </h2>
+                  </h3>
                   <p className="mt-1 font-mono text-xs text-accent">
                     {channel.email}
                   </p>
@@ -150,15 +150,27 @@ export default async function ContactPage() {
                   >
                     Send email
                   </a>
-                  <Link
-                    href={channel.secondaryLink.href}
-                    className={buttonStyles({
-                      variant: "secondary",
-                      size: "sm",
-                    })}
-                  >
-                    {channel.secondaryLink.label}
-                  </Link>
+                  {channel.secondaryLink.href.startsWith("/.well-known/") ? (
+                    <a
+                      href={channel.secondaryLink.href}
+                      className={buttonStyles({
+                        variant: "secondary",
+                        size: "sm",
+                      })}
+                    >
+                      {channel.secondaryLink.label}
+                    </a>
+                  ) : (
+                    <Link
+                      href={channel.secondaryLink.href}
+                      className={buttonStyles({
+                        variant: "secondary",
+                        size: "sm",
+                      })}
+                    >
+                      {channel.secondaryLink.label}
+                    </Link>
+                  )}
                 </div>
               </div>
             );

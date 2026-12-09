@@ -13,6 +13,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmModal,
   Input,
 } from "@/components/ui";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
@@ -46,6 +47,7 @@ export function BrandingEditor({
   );
 
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -212,12 +214,29 @@ export function BrandingEditor({
           onSubmit={(e) => void handleSave(e)}
           className="space-y-5 border-t border-border pt-5"
         >
+          {!canCustomizeBranding && (
+            <AlertBanner
+              variant="info"
+              action={
+                <Link
+                  href="/app/billing"
+                  className={buttonStyles({ variant: "primary", size: "sm" })}
+                >
+                  Upgrade to Pro
+                </Link>
+              }
+            >
+              Custom client portal branding requires a Pro or Team plan. Controls below are read-only until you upgrade.
+            </AlertBanner>
+          )}
+
           <div className="grid gap-5 sm:grid-cols-2">
             <Input
               id="brand-org-name"
               label="Organization Name"
               type="text"
               maxLength={MAX_ORG_NAME_LENGTH}
+              disabled={!canCustomizeBranding || isSaving}
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
               placeholder="e.g., Acme Security Advisory"
@@ -234,17 +253,19 @@ export function BrandingEditor({
                 <input
                   type="color"
                   aria-label="Pick brand accent color"
+                  disabled={!canCustomizeBranding || isSaving}
                   value={validatedAccent ?? DEFAULT_BRAND_ACCENT_HEX}
                   onChange={(e) =>
                     setAccentHexInput(e.target.value.toUpperCase())
                   }
-                  className="h-10 w-11 cursor-pointer rounded-md border border-border bg-canvas p-0.5"
+                  className="h-10 w-11 cursor-pointer rounded-md border border-border bg-canvas p-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <Input
                   id="brand-accent-hex"
                   type="text"
                   maxLength={7}
                   monospace
+                  disabled={!canCustomizeBranding || isSaving}
                   value={accentHexInput}
                   onChange={(e) => setAccentHexInput(e.target.value)}
                   placeholder={`${DEFAULT_BRAND_ACCENT_HEX} (Default)`}
@@ -266,11 +287,12 @@ export function BrandingEditor({
                 ref={fileInputRef}
                 id="brand-logo-file"
                 type="file"
+                disabled={!canCustomizeBranding || isSaving}
                 accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => void handleLogoSelect(e)}
-                className="text-xs text-fg-secondary file:mr-3 file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg hover:file:border-accent/60"
+                className="text-xs text-fg-secondary file:mr-3 file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg hover:file:border-accent/60 disabled:opacity-60"
               />
-              {brandLogoUrl && (
+              {brandLogoUrl && canCustomizeBranding && (
                 <Button
                   type="button"
                   variant="danger"
@@ -328,15 +350,17 @@ export function BrandingEditor({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isSaving}
-              onClick={() => void handleResetDefault()}
-            >
-              Reset to Gateward Default
-            </Button>
+            {canCustomizeBranding && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isSaving}
+                onClick={() => setConfirmResetOpen(true)}
+              >
+                Reset to Gateward Default
+              </Button>
+            )}
             {canCustomizeBranding ? (
               <Button
                 type="submit"
@@ -360,6 +384,22 @@ export function BrandingEditor({
           </div>
         </form>
       </CardContent>
+      <ConfirmModal
+        isOpen={confirmResetOpen}
+        onClose={() => {
+          if (!isSaving) setConfirmResetOpen(false);
+        }}
+        eyebrow="Reset portal branding"
+        title="Reset organization branding to Gateward defaults?"
+        description="Removes your custom organization name, uploaded logo, and brand accent color from all client delivery and file request portals."
+        confirmLabel="Reset branding"
+        loading={isSaving}
+        loadingLabel="Resetting..."
+        onConfirm={async () => {
+          await handleResetDefault();
+          setConfirmResetOpen(false);
+        }}
+      />
     </Card>
   );
 }

@@ -49,7 +49,7 @@ export function RevealAttestationCard({
   transferId,
   config,
 }: RevealAttestationCardProps) {
-  const { t } = useRecipientLocale();
+  const { locale, t } = useRecipientLocale();
   const at = t.reveal.attestation;
   const padRef = useRef<SignatureStampPadHandle | null>(null);
   const localStampsByStepRef = useRef<Map<number, Blob>>(new Map());
@@ -321,7 +321,7 @@ export function RevealAttestationCard({
                     )}
                   </div>
                   <p className="font-mono text-[11px] text-muted">
-                    {new Date(env.receipt.attested_at).toLocaleString()}
+                    {new Date(env.receipt.attested_at).toLocaleString(locale)}
                     {prevHash ? ` · prev ${prevHash.slice(0, 12)}…` : ""}
                   </p>
                 </div>

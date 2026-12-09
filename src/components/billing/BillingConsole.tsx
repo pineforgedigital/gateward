@@ -529,10 +529,11 @@ export function BillingConsole({
                 <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
                   <button
                     type="button"
+                    aria-pressed={billingInterval === "monthly"}
                     onClick={() => setBillingInterval("monthly")}
                     className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
                       billingInterval === "monthly"
-                        ? "bg-accent text-white"
+                        ? "bg-accent text-accent-fg"
                         : "text-fg-secondary hover:text-fg"
                     }`}
                   >
@@ -540,10 +541,11 @@ export function BillingConsole({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={billingInterval === "annual"}
                     onClick={() => setBillingInterval("annual")}
                     className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
                       billingInterval === "annual"
-                        ? "bg-accent text-white"
+                        ? "bg-accent text-accent-fg"
                         : "text-fg-secondary hover:text-fg"
                     }`}
                   >

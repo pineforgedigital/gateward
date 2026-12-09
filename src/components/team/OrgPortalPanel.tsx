@@ -119,6 +119,7 @@ export function OrgPortalPanel({
             <Link
               href={`/p/${organization.portalSlug}`}
               target="_blank"
+              rel="noopener noreferrer"
               className={buttonStyles({ variant: "secondary", size: "sm" })}
             >
               View /p/{organization.portalSlug}

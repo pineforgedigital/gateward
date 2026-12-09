@@ -189,9 +189,19 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
   }>({ path: pathname, id: null });
 
   const navRef = useRef<HTMLElement | null>(null);
+  const triggerRefs = useRef<Record<DropdownId, HTMLButtonElement | null>>({
+    product: null,
+    solutions: null,
+    security: null,
+  });
   const mobileOpen = mobileOpenPath === pathname;
   const openDropdown =
     openDropdownState.path === pathname ? openDropdownState.id : null;
+  const openDropdownRef = useRef<DropdownId | null>(openDropdown);
+
+  useEffect(() => {
+    openDropdownRef.current = openDropdown;
+  }, [openDropdown]);
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -208,9 +218,13 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        const currentOpen = openDropdownRef.current;
         setOpenDropdownState((prev) =>
           prev.id === null ? prev : { path: prev.path, id: null },
         );
+        if (currentOpen) {
+          triggerRefs.current[currentOpen]?.focus();
+        }
       }
     }
 
@@ -268,8 +282,12 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
             {/* Product Dropdown */}
             <div className="relative">
               <button
+                ref={(el) => {
+                  triggerRefs.current.product = el;
+                }}
                 type="button"
                 aria-expanded={openDropdown === "product"}
+                aria-controls="nav-dropdown-product"
                 aria-haspopup="true"
                 onClick={() => toggleDropdown("product")}
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -287,7 +305,10 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               </button>
 
               {openDropdown === "product" && (
-                <div className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
+                <div
+                  id="nav-dropdown-product"
+                  className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
+                >
                   {PRODUCT_ITEMS.map((item) => {
                     const active = pathname === item.href;
                     return (
@@ -324,8 +345,12 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
             {/* Solutions Dropdown */}
             <div className="relative">
               <button
+                ref={(el) => {
+                  triggerRefs.current.solutions = el;
+                }}
                 type="button"
                 aria-expanded={openDropdown === "solutions"}
+                aria-controls="nav-dropdown-solutions"
                 aria-haspopup="true"
                 onClick={() => toggleDropdown("solutions")}
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -343,7 +368,10 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               </button>
 
               {openDropdown === "solutions" && (
-                <div className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
+                <div
+                  id="nav-dropdown-solutions"
+                  className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
+                >
                   {SOLUTIONS_INDUSTRY_ITEMS.map((item) => {
                     const active = pathname === item.href;
                     return (
@@ -424,8 +452,12 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
             {/* Security Dropdown */}
             <div className="relative">
               <button
+                ref={(el) => {
+                  triggerRefs.current.security = el;
+                }}
                 type="button"
                 aria-expanded={openDropdown === "security"}
+                aria-controls="nav-dropdown-security"
                 aria-haspopup="true"
                 onClick={() => toggleDropdown("security")}
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -443,7 +475,10 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               </button>
 
               {openDropdown === "security" && (
-                <div className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-72 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated">
+                <div
+                  id="nav-dropdown-security"
+                  className="gw-animate-dropdown absolute top-full right-0 z-40 mt-2 w-72 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated lg:left-0 lg:right-auto"
+                >
                   {SECURITY_ITEMS.map((item) => {
                     const active = pathname === item.href;
                     return (
@@ -458,7 +493,9 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                         }`}
                       >
                         {item.icon ? (
-                          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft">
+                          <span
+                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.iconToneClass ?? "bg-accent-soft"}`}
+                          >
                             {item.icon}
                           </span>
                         ) : (
@@ -592,9 +629,12 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                 {section.heading}
               </p>
               {section.links.map((item) => {
-                const active =
-                  pathname === item.href ||
-                  pathname.startsWith(`${item.href}/`);
+                const isHubRoute =
+                  item.href === "/solutions" || item.href === "/compare";
+                const active = isHubRoute
+                  ? pathname === item.href
+                  : pathname === item.href ||
+                    pathname.startsWith(`${item.href}/`);
                 return (
                   <Link
                     key={item.href}

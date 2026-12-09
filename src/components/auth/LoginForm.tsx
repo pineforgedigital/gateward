@@ -45,6 +45,9 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
   const [mfaCode, setMfaCode] = useState("");
   const pendingMfaKekRef = useRef<CryptoKey | null>(null);
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
+  const [authMethod, setAuthMethod] = useState<
+    "passkey" | "password" | "mfa" | null
+  >(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,10 +56,11 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
     };
   }, []);
 
-  const isWorking = statusLabel !== null;
+  const isWorking = authMethod !== null;
 
   async function handlePasskeyLogin() {
     setErrorMessage(null);
+    setAuthMethod("passkey");
     setStatusLabel("Starting Passkey sign-in...");
 
     try {
@@ -108,12 +112,14 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       );
     } finally {
       setStatusLabel(null);
+      setAuthMethod(null);
     }
   }
 
   async function handlePasswordLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMessage(null);
+    setAuthMethod("password");
     setStatusLabel("Preparing secure sign-in...");
 
     try {
@@ -190,6 +196,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       );
     } finally {
       setStatusLabel(null);
+      setAuthMethod(null);
     }
   }
 
@@ -198,6 +205,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
     if (!mfaChallengeToken) return;
 
     setErrorMessage(null);
+    setAuthMethod("mfa");
     setStatusLabel("Verifying two-factor code...");
 
     try {
@@ -243,6 +251,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       );
     } finally {
       setStatusLabel(null);
+      setAuthMethod(null);
     }
   }
 
@@ -257,7 +266,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             Zero-knowledge login
           </Badge>
         </div>
-        <CardTitle>Sign in to Gateward</CardTitle>
+        <CardTitle as="h1">Sign in to Gateward</CardTitle>
         <CardDescription>
           Your password stays inside your browser — only a privacy-preserving
           proof reaches Gateward.
@@ -280,10 +289,14 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             <Input
               id="login-mfa-code"
               type="text"
+              autoFocus
+              monospace
               autoComplete="one-time-code"
               label="Authenticator or backup code"
               placeholder="123456 or XXXXX-XXXXX"
               required
+              wrapperClassName="w-60"
+              className="tracking-wider"
               value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value)}
             />
@@ -308,7 +321,8 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
                 variant="primary"
                 size="lg"
                 fullWidth
-                loading={isWorking}
+                loading={authMethod === "mfa"}
+                disabled={isWorking && authMethod !== "mfa"}
                 loadingLabel="Verifying..."
                 leftIcon={<ShieldIcon className="h-4 w-4" />}
               >
@@ -339,7 +353,9 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             variant="secondary"
             size="lg"
             fullWidth
-            disabled={isWorking}
+            loading={authMethod === "passkey"}
+            loadingLabel="Waiting for passkey..."
+            disabled={isWorking && authMethod !== "passkey"}
             onClick={handlePasskeyLogin}
             leftIcon={<FingerprintIcon className="h-4 w-4 text-accent" />}
           >
@@ -407,7 +423,8 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
             variant="primary"
             size="lg"
             fullWidth
-            loading={isWorking}
+            loading={authMethod === "password"}
+            disabled={isWorking && authMethod !== "password"}
             loadingLabel="Authenticating..."
             leftIcon={<KeyIcon className="h-4 w-4" />}
           >

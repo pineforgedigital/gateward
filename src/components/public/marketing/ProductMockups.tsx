@@ -22,9 +22,9 @@ export function HomepageHandoffMockup() {
   return (
     <div className="space-y-3">
       <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-hero">
-        <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
               <SendIcon className="h-3.5 w-3.5" />
             </span>
             <div>
@@ -36,7 +36,7 @@ export function HomepageHandoffMockup() {
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
             <span
               aria-hidden="true"
               className="gw-status-dot h-1.5 w-1.5 rounded-full bg-success text-success"
@@ -46,11 +46,11 @@ export function HomepageHandoffMockup() {
         </div>
 
         <div className="mt-3.5 space-y-2">
-          <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3 py-2 text-xs">
-            <span className="font-medium text-fg">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3 py-2 text-xs">
+            <span className="min-w-0 break-all font-medium text-fg">
               2026_Tax_Return_Package.pdf
             </span>
-            <span className="text-muted">18.4 MB</span>
+            <span className="shrink-0 text-muted">18.4 MB</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
             <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">
@@ -75,9 +75,9 @@ export function HomepageHandoffMockup() {
       </div>
 
       <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-hero">
-        <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-success-soft text-success-fg">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-fg">
               <CheckCircleIcon className="h-3.5 w-3.5" />
             </span>
             <div>
@@ -89,17 +89,20 @@ export function HomepageHandoffMockup() {
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
+          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
             No account needed
           </span>
         </div>
 
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3 py-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-            <FileCheckIcon className="h-3.5 w-3.5 text-success" />
+            <FileCheckIcon className="h-3.5 w-3.5 shrink-0 text-success" />
             <span>Files ready in browser · Safe preview</span>
           </span>
-          <span className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg">
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg"
+          >
             Save file
           </span>
         </div>
@@ -144,33 +147,35 @@ export function SendMockup() {
       </div>
 
       <div className="mt-4 space-y-2.5">
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs">
-          <span className="font-medium text-fg">Passport_Scan_Redacted.png</span>
-          <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs">
+          <span className="min-w-0 break-all font-medium text-fg">
+            Passport_Scan_Redacted.png
+          </span>
+          <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
             EXIF stripped · Masked
           </span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 text-fg-secondary">
-            <EyeIcon className="h-3.5 w-3.5 text-accent" />
+            <EyeIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span>Safe in-browser preview</span>
           </span>
-          <span className="text-[11px] font-medium text-fg">
+          <span className="shrink-0 text-[11px] font-medium text-fg">
             Watermarked overlay
           </span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 text-fg-secondary">
-            <KeyIcon className="h-3.5 w-3.5 text-accent" />
+            <KeyIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span>Split-Key Email</span>
           </span>
-          <span className="text-[11px] font-medium text-fg">
+          <span className="shrink-0 text-[11px] font-medium text-fg">
             6-digit code verification
           </span>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <CheckIcon className="h-3.5 w-3.5 text-success" />
           <span>Signed delivery confirmation (2 of 2 signers)</span>
@@ -207,38 +212,41 @@ export function DropboxMockup() {
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
-        <div className="flex items-center justify-between rounded-xl border border-border bg-canvas px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">1. Signed W-2 Statements</p>
             <p className="text-[11px] text-muted">W2_2026_Final.pdf</p>
           </div>
-          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+          <span className="shrink-0 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
             Approved
           </span>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-border bg-canvas px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">2. Government Photo ID</p>
             <p className="text-[11px] text-muted">Uploaded via phone QR scan</p>
           </div>
-          <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
+          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
             Ready for review
           </span>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">3. Q4 Bank Statement</p>
             <p className="text-[11px] text-muted">Client can upload PDF or scan</p>
           </div>
-          <span className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg">
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg"
+          >
             Scan with phone QR
           </span>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <UsersIcon className="h-3.5 w-3.5 text-accent" />
           <span>Re-uploads replace blurry scans without lockout</span>
@@ -291,18 +299,21 @@ export function RoomsMockup() {
             <span className="font-medium text-fg">Client (No account)</span>
             <span>Just now</span>
           </div>
-          <div className="mt-1.5 flex items-center justify-between rounded-lg bg-surface-subtle px-2.5 py-1.5">
-            <span className="font-mono text-[11px] text-fg">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-subtle px-2.5 py-1.5">
+            <span className="min-w-0 break-all font-mono text-[11px] text-fg">
               Signed_Settlement_Statement.pdf
             </span>
-            <span className="text-[11px] font-medium text-accent">
+            <span
+              aria-hidden="true"
+              className="shrink-0 text-[11px] font-medium text-accent"
+            >
               Save file
             </span>
           </div>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <ShieldIcon className="h-3.5 w-3.5 text-success" />
           <span>Verified deletion certificate issued on close</span>
@@ -339,26 +350,29 @@ export function MattersMockup() {
       </div>
 
       <div className="mt-4 space-y-2 text-xs">
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">3 outbound transfers</span>
-          <span className="font-medium text-fg">Passcode + Watermark</span>
+          <span className="shrink-0 font-medium text-fg">Passcode + Watermark</span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">1 checklist File Request</span>
-          <span className="font-medium text-fg">4 of 4 slots approved</span>
+          <span className="shrink-0 font-medium text-fg">4 of 4 slots approved</span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">1 closing Client Room</span>
-          <span className="font-medium text-fg">7-day max policy</span>
+          <span className="shrink-0 font-medium text-fg">7-day max policy</span>
         </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px]">
         <span className="inline-flex items-center gap-1.5 text-fg-secondary">
-          <FileCheckIcon className="h-3.5 w-3.5 text-accent" />
+          <FileCheckIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
           <span>Auditor Compliance Pack ready</span>
         </span>
-        <span className="rounded-md border border-danger/30 bg-danger-soft px-2.5 py-1 font-medium text-danger-fg">
+        <span
+          aria-hidden="true"
+          className="shrink-0 rounded-md border border-danger/30 bg-danger-soft px-2.5 py-1 font-medium text-danger-fg"
+        >
           Close &amp; burn all
         </span>
       </div>
@@ -392,17 +406,17 @@ export function DeletionCertificateMockup() {
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">15-second Undo-Send buffer</span>
-          <span className="font-medium text-fg">Cancel before dispatch</span>
+          <span className="shrink-0 font-medium text-fg">Cancel before dispatch</span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">Storage chunks &amp; key share</span>
-          <span className="font-medium text-success-fg">Permanently purged</span>
+          <span className="shrink-0 font-medium text-success-fg">Permanently purged</span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">Tamper-evident hash chain</span>
-          <span className="font-mono text-[11px] text-fg-secondary">
+          <span className="shrink-0 font-mono text-[11px] text-fg-secondary">
             sha256:4d8e…f91a
           </span>
         </div>
@@ -410,10 +424,13 @@ export function DeletionCertificateMockup() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <ShieldIcon className="h-3.5 w-3.5 text-accent" />
+          <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
           <span>Verify offline in Live Verify Lab or CLI</span>
         </span>
-        <span className="rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-fg">
+        <span
+          aria-hidden="true"
+          className="shrink-0 rounded-md border border-border bg-canvas px-2.5 py-1 font-medium text-fg"
+        >
           Download JSON proof
         </span>
       </div>
@@ -447,20 +464,20 @@ export function ChecklistReviewMockup() {
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
-        <div className="flex items-center justify-between rounded-xl border border-border bg-canvas px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">1. Signed W-9 Form</p>
             <p className="text-[11px] text-muted">Approved · Locked to folder</p>
           </div>
-          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+          <span className="shrink-0 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
             Approved
           </span>
         </div>
 
         <div className="rounded-xl border border-warning/40 bg-warning-soft/50 p-3.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-fg">2. Passport / Driver&apos;s ID</p>
-            <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-warning-fg">
+            <span className="shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-warning-fg">
               Replacement requested
             </span>
           </div>
@@ -471,9 +488,11 @@ export function ChecklistReviewMockup() {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span>Doesn&apos;t burn upload quota for clean replacements</span>
-        <span className="font-medium text-accent">Download all as ZIP</span>
+        <span aria-hidden="true" className="shrink-0 font-medium text-accent">
+          Download all as ZIP
+        </span>
       </div>
     </div>
   );
@@ -505,44 +524,53 @@ export function RoomControlsMockup() {
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">Rotate Room Access PIN</p>
             <p className="text-[11px] text-muted">
               Invalidates prior guest sessions cleanly
             </p>
           </div>
-          <span className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg">
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg"
+          >
             Rotate PIN
           </span>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">Pause new guest uploads</p>
             <p className="text-[11px] text-muted">
               Keep existing files downloadable until closing
             </p>
           </div>
-          <span className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg-secondary">
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-fg-secondary"
+          >
             Pause
           </span>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <div>
             <p className="font-medium text-fg">Bundle all room files locally</p>
             <p className="text-[11px] text-muted">
               Decrypts and packages ZIP strictly inside browser RAM
             </p>
           </div>
-          <span className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg">
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg"
+          >
             Download ZIP
           </span>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-border pt-3.5 text-[11px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span>Zero plaintext exposed to server during ZIP export</span>
         <span className="font-medium text-fg">Ed25519 receipt ready</span>
       </div>
@@ -576,19 +604,19 @@ export function CompliancePackMockup() {
       </div>
 
       <div className="mt-4 space-y-2 text-xs">
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">Member Passkey / TOTP MFA</span>
-          <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
+          <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
             Required
           </span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">Maximum link retention</span>
-          <span className="font-medium text-fg">Capped at 7 days</span>
+          <span className="shrink-0 font-medium text-fg">Capped at 7 days</span>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-surface-subtle px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">Storage destination</span>
-          <span className="font-medium text-fg">Firm Custom S3 / R2</span>
+          <span className="shrink-0 font-medium text-fg">Firm Custom S3 / R2</span>
         </div>
       </div>
 

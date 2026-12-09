@@ -53,22 +53,25 @@ export function usePublicDropboxUpload({
   initialSlotKey,
 }: UsePublicDropboxUploadParams) {
   const initialSlots = dropbox?.checklistSlots ?? [];
+  const initialAcceptsNew = dropbox?.acceptsNewSubmissions ?? true;
+  const isSlotOpenForSubmission = (slot: DropboxChecklistSlotPublic, allowsNew: boolean) =>
+    slot.status !== "approved" && (allowsNew || slot.status === "replacement_requested");
   const matchedInitSlot = initialSlotKey
     ? initialSlots.find((s) => s.slotKey === initialSlotKey) ?? null
     : null;
   const defaultSlot =
-    matchedInitSlot && matchedInitSlot.status !== "approved"
+    matchedInitSlot && isSlotOpenForSubmission(matchedInitSlot, initialAcceptsNew)
       ? matchedInitSlot
-      : (initialSlots.find((s) => s.status !== "approved") ?? null);
+      : (initialSlots.find((s) => isSlotOpenForSubmission(s, initialAcceptsNew)) ?? null);
 
   const [slots, setSlots] = useState<DropboxChecklistSlotPublic[]>(initialSlots);
   const [acceptsNewSubmissions, setAcceptsNewSubmissions] = useState<boolean>(
-    dropbox?.acceptsNewSubmissions ?? true,
+    initialAcceptsNew,
   );
-  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(
+  const [selectedSlotId, setSelectedSlotIdState] = useState<string | null>(
     defaultSlot?.id ?? null,
   );
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [selectedFiles, setSelectedFilesState] = useState<File[]>([]);
   const [intakeValues, setIntakeValues] = useState<Record<string, string>>({});
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
@@ -105,6 +108,23 @@ export function usePublicDropboxUpload({
       clearPending();
     };
   }, []);
+
+  function resetResumeState() {
+    pendingDropboxResumeRef.current = null;
+    setCanRetryRemaining(false);
+  }
+
+  function setSelectedSlotId(nextSlotId: string | null) {
+    resetResumeState();
+    setSelectedSlotIdState(nextSlotId);
+  }
+
+  function setSelectedFiles(
+    next: File[] | ((prev: File[]) => File[]),
+  ) {
+    resetResumeState();
+    setSelectedFilesState(next);
+  }
 
   function handlePauseUpload() {
     uploadControllerRef.current?.pause();
@@ -208,14 +228,21 @@ export function usePublicDropboxUpload({
       reviewNote: s.review_note,
     }));
     setSlots(mapped);
+    const nextAcceptsNew =
+      typeof json.accepts_new_submissions === "boolean"
+        ? json.accepts_new_submissions
+        : acceptsNewSubmissions;
     if (typeof json.accepts_new_submissions === "boolean") {
       setAcceptsNewSubmissions(json.accepts_new_submissions);
     }
+    const eligible = mapped.filter(
+      (s) => s.status !== "approved" && (nextAcceptsNew || s.status === "replacement_requested"),
+    );
     const nextPending =
-      mapped.find((s) => s.status === "replacement_requested" || s.status === "pending") ??
-      mapped.find((s) => s.status !== "approved") ??
+      eligible.find((s) => s.status === "replacement_requested" || s.status === "pending") ??
+      eligible[0] ??
       null;
-    setSelectedSlotId(nextPending?.id ?? null);
+    setSelectedSlotIdState(nextPending?.id ?? null);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -283,7 +310,7 @@ export function usePublicDropboxUpload({
     setProgress({
       completedChunks: 0,
       totalChunks: chunkCount,
-      label: "Solving browser Proof-of-Work challenge off main thread...",
+      label: "Completing quick browser check...",
       indeterminate: true,
     });
 

@@ -39,6 +39,11 @@ import {
   unwrapContentPinKey,
 } from "@/lib/crypto";
 import { buildPowHeaders } from "@/lib/security/pow-client";
+import {
+  consumeFragmentKey,
+  forgetFragmentKey,
+  scheduleFragmentKeyEviction,
+} from "@/lib/security/fragment-key-cache";
 import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import { formatBytes } from "@/lib/transfers/format";
 import {
@@ -98,8 +103,12 @@ export function GuestRoomPortal({
   maxTotalBytes = 2 * 1024 * 1024 * 1024,
   expiresAtIso,
 }: GuestRoomPortalProps) {
-  const { t } = useRecipientLocale();
+  const { locale, t } = useRecipientLocale();
   const r = t.room;
+  const rRef = useRef(r);
+  useEffect(() => {
+    rRef.current = r;
+  }, [r]);
   const [fragmentKey, setFragmentKey] = useState<Uint8Array<ArrayBuffer> | null>(
     null,
   );
@@ -128,7 +137,11 @@ export function GuestRoomPortal({
   const [showCaptureModal, setShowCaptureModal] = useState(false);
   const [qrUrl, setQrUrl] = useState("");
   const fragmentKeyRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const rawFragmentKeyRef = useRef<string | null>(null);
   const pinKeyRef = useRef<Uint8Array<ArrayBuffer> | undefined>(undefined);
+  const activeDownloadUrlsRef = useRef<Set<string>>(new Set());
+  const revokeTimersRef = useRef<Set<number>>(new Set());
+  const hasAutoUnlockedRef = useRef(false);
 
   useEffect(() => {
     fragmentKeyRef.current = fragmentKey;
@@ -139,19 +152,38 @@ export function GuestRoomPortal({
   }, [pinKey]);
 
   useEffect(() => {
+    const scope = `room:${roomId}`;
+    const downloadUrls = activeDownloadUrlsRef.current;
+    const revokeTimers = revokeTimersRef.current;
+
     function zeroSensitiveKeys() {
       fragmentKeyRef.current?.fill(0);
       fragmentKeyRef.current = null;
+      rawFragmentKeyRef.current = null;
       pinKeyRef.current?.fill(0);
       pinKeyRef.current = undefined;
+      for (const timer of revokeTimers) {
+        window.clearTimeout(timer);
+      }
+      revokeTimers.clear();
+      for (const url of downloadUrls) {
+        URL.revokeObjectURL(url);
+      }
+      downloadUrls.clear();
     }
 
-    window.addEventListener("pagehide", zeroSensitiveKeys);
-    return () => {
-      window.removeEventListener("pagehide", zeroSensitiveKeys);
+    function handlePageHide() {
+      forgetFragmentKey(scope);
       zeroSensitiveKeys();
+    }
+
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      zeroSensitiveKeys();
+      scheduleFragmentKeyEviction(scope);
     };
-  }, []);
+  }, [roomId]);
 
   const decryptServerItems = useCallback(
     async (
@@ -202,10 +234,13 @@ export function GuestRoomPortal({
 
   const unlockRoom = useCallback(
     async (keyBytes: Uint8Array<ArrayBuffer>, pinValue?: string) => {
+      const currentR = rRef.current;
       setIsBusy(true);
       setErrorMsg(null);
       setProgress({
-        label: pinRequired ? r.checkingPinProgress : r.openingRoomProgress,
+        label: pinRequired
+          ? currentR.checkingPinProgress
+          : currentR.openingRoomProgress,
         indeterminate: true,
       });
 
@@ -216,7 +251,7 @@ export function GuestRoomPortal({
         let accessVerifier: Uint8Array<ArrayBuffer> | undefined;
         if (pinRequired) {
           if (!pinSaltB64 || !pinValue?.trim()) {
-            throw new Error(r.enterPinError);
+            throw new Error(currentR.enterPinError);
           }
           const splitPin = await deriveSplitPinKeys(
             pinValue.trim(),
@@ -240,7 +275,7 @@ export function GuestRoomPortal({
           const powHeaders = await buildPowHeaders("room_access");
 
           setProgress({
-            label: r.decryptingRoomProgress,
+            label: currentR.decryptingRoomProgress,
             indeterminate: true,
           });
 
@@ -352,10 +387,6 @@ export function GuestRoomPortal({
       decryptServerItems,
       pinRequired,
       pinSaltB64,
-      r.checkingPinProgress,
-      r.decryptingRoomProgress,
-      r.enterPinError,
-      r.openingRoomProgress,
       roomId,
     ],
   );
@@ -372,6 +403,11 @@ export function GuestRoomPortal({
       });
       if (res.status === 410) {
         setGone(true);
+        return;
+      }
+      if (res.status === 401) {
+        setRoomToken(null);
+        setErrorMsg(rRef.current.sessionExpiredNotice);
         return;
       }
       if (res.status === 401) {
@@ -407,10 +443,11 @@ export function GuestRoomPortal({
 
   useEffect(() => {
     let cancelled = false;
+    const scope = `room:${roomId}`;
     void (async () => {
       await Promise.resolve();
       if (cancelled) return;
-      const rawHash = window.location.hash.replace(/^#/, "").trim();
+      const rawHash = consumeFragmentKey(scope);
       if (!rawHash) {
         setMissingKey(true);
         return;
@@ -422,9 +459,14 @@ export function GuestRoomPortal({
         if (!cancelled) setMissingKey(true);
         return;
       }
-      if (cancelled) return;
+      if (cancelled) {
+        decoded.fill(0);
+        return;
+      }
+      rawFragmentKeyRef.current = rawHash;
       setFragmentKey(decoded);
-      if (available && !pinRequired) {
+      if (available && !pinRequired && !hasAutoUnlockedRef.current) {
+        hasAutoUnlockedRef.current = true;
         await unlockRoom(decoded);
       }
     })();
@@ -432,7 +474,7 @@ export function GuestRoomPortal({
     return () => {
       cancelled = true;
     };
-  }, [available, pinRequired, unlockRoom]);
+  }, [available, pinRequired, roomId, unlockRoom]);
 
   async function handlePostNote(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -475,6 +517,11 @@ export function GuestRoomPortal({
         setGone(true);
         return;
       }
+      if (res.status === 401) {
+        setRoomToken(null);
+        setErrorMsg(rRef.current.sessionExpiredNotice);
+        return;
+      }
       if (!res.ok) {
         const err = (await res.json().catch(() => null)) as {
           error?: string;
@@ -501,8 +548,8 @@ export function GuestRoomPortal({
     }
   }
 
-  async function uploadSingleFileToRoom(targetFile: File) {
-    if (!fragmentKey || !roomToken) return;
+  async function uploadSingleFileToRoom(targetFile: File): Promise<boolean> {
+    if (!fragmentKey || !roomToken) return false;
     const chunkCount = calculateChunkCount(targetFile.size, CHUNK_SIZE_BYTES);
     setProgress({
       label: formatRecipientMessage(r.initializingUploadProgress, {
@@ -526,7 +573,12 @@ export function GuestRoomPortal({
     });
     if (initRes.status === 410) {
       setGone(true);
-      return;
+      return false;
+    }
+    if (initRes.status === 401) {
+      setRoomToken(null);
+      setErrorMsg(rRef.current.sessionExpiredNotice);
+      return false;
     }
     if (!initRes.ok) {
       const err = (await initRes.json().catch(() => null)) as {
@@ -616,6 +668,11 @@ export function GuestRoomPortal({
         body: JSON.stringify({ encrypted_metadata: encodeBase64Url(encMeta) }),
       },
     );
+    if (compRes.status === 401) {
+      setRoomToken(null);
+      setErrorMsg(rRef.current.sessionExpiredNotice);
+      return false;
+    }
     if (!compRes.ok) {
       const err = (await compRes.json().catch(() => null)) as {
         error?: string;
@@ -634,6 +691,7 @@ export function GuestRoomPortal({
         originalSizeBytes: targetFile.size,
       },
     ]);
+    return true;
   }
 
   async function handleUploadFiles(filesToSend: readonly File[]) {
@@ -642,7 +700,10 @@ export function GuestRoomPortal({
     setErrorMsg(null);
     try {
       for (const f of filesToSend) {
-        await uploadSingleFileToRoom(f);
+        const ok = await uploadSingleFileToRoom(f);
+        if (!ok) {
+          return;
+        }
       }
       setSelectedFiles([]);
     } catch (err) {
@@ -678,6 +739,11 @@ export function GuestRoomPortal({
       );
       if (res.status === 410) {
         setGone(true);
+        return;
+      }
+      if (res.status === 401) {
+        setRoomToken(null);
+        setErrorMsg(rRef.current.sessionExpiredNotice);
         return;
       }
       if (!res.ok) {
@@ -766,13 +832,19 @@ export function GuestRoomPortal({
           "mimeType" in itemMeta ? itemMeta.mimeType : "application/octet-stream",
       });
       const url = URL.createObjectURL(blob);
+      activeDownloadUrlsRef.current.add(url);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = item.filename ?? "exchange-file";
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      const timerId = window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+        activeDownloadUrlsRef.current.delete(url);
+        revokeTimersRef.current.delete(timerId);
+      }, 10_000);
+      revokeTimersRef.current.add(timerId);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to decrypt file.",
@@ -857,6 +929,20 @@ export function GuestRoomPortal({
         )}
 
         {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
+
+        {!pinRequired && fragmentKey && errorMsg && !isBusy && (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => void unlockRoom(fragmentKey)}
+              leftIcon={<UnlockIcon className="h-4 w-4" />}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
 
         {pinRequired && fragmentKey && (
           <form
@@ -943,7 +1029,12 @@ export function GuestRoomPortal({
             size="sm"
             onClick={() => {
               if (typeof window !== "undefined") {
-                setQrUrl(window.location.href);
+                const secretHash = rawFragmentKeyRef.current
+                  ? `#${rawFragmentKeyRef.current}`
+                  : "";
+                setQrUrl(
+                  `${window.location.origin}${window.location.pathname}${secretHash}`,
+                );
                 setShowQrModal(true);
               }
             }}
@@ -953,7 +1044,7 @@ export function GuestRoomPortal({
           <div className="text-left text-[11px] text-muted sm:text-right">
             <p className="font-medium">{r.closesAutomatically}</p>
             <p className="mt-0.5 text-fg-secondary">
-              {new Date(expiresAtIso).toLocaleString()}
+              {new Date(expiresAtIso).toLocaleString(locale)}
             </p>
           </div>
         </div>
@@ -1004,7 +1095,7 @@ export function GuestRoomPortal({
                     : "border-accent/25 bg-accent-soft/45"
                 }`}
               >
-                <div className="min-w-0 space-y-1.5">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge
                       variant={item.authorRole === "host" ? "neutral" : "accent"}
@@ -1020,7 +1111,7 @@ export function GuestRoomPortal({
                   </div>
 
                   {item.kind === "note" ? (
-                    <p className="leading-relaxed whitespace-pre-wrap text-fg">
+                    <p className="leading-relaxed break-words whitespace-pre-wrap text-fg">
                       {item.noteText}
                     </p>
                   ) : (
@@ -1155,9 +1246,13 @@ export function GuestRoomPortal({
       <DocumentCaptureModal
         isOpen={showCaptureModal}
         onClose={() => setShowCaptureModal(false)}
-        maxBytes={100 * 1024 * 1024}
+        maxBytes={Math.min(maxTotalBytes, 100 * 1024 * 1024)}
         title={r.captureTitle}
         onConfirmFiles={(captured) => {
+          if (isBusy) {
+            setSelectedFiles((prev) => [...prev, ...captured].slice(0, 50));
+            return;
+          }
           void handleUploadFiles(captured);
         }}
       />

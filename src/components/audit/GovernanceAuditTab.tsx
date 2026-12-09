@@ -58,7 +58,7 @@ export function GovernanceAuditTab({
             label="Governance Audit Chain Scope"
             value={govScope}
             onChange={(e) => onGovScopeChange(e.target.value)}
-            wrapperClassName="min-w-64"
+            wrapperClassName="w-full sm:min-w-64"
           >
             <option value="user">Personal Account Governance Chain</option>
             {organizations.map((org) => (
@@ -122,9 +122,9 @@ export function GovernanceAuditTab({
           }
         >
           {govVerification.valid ? (
-            <span className="font-mono">
+            <span>
               {govVerification.totalChecked} governance events verified intact
-              via browser Web Crypto SHA-256.
+              in your browser.
             </span>
           ) : (
             <span className="font-mono">
@@ -136,11 +136,12 @@ export function GovernanceAuditTab({
 
       <Card padding="none">
         {govLoading ? (
-          <CardContent>
-            <p className="font-mono text-xs text-muted">
-              Loading governance events...
-            </p>
-          </CardContent>
+          <div className="space-y-3 p-6" aria-busy="true">
+            <span className="sr-only">Loading governance events...</span>
+            <div className="gw-skeleton h-4 w-48" />
+            <div className="gw-skeleton h-10 w-full" />
+            <div className="gw-skeleton h-10 w-full" />
+          </div>
         ) : govEvents.length === 0 ? (
           <div className="p-6">
             <EmptyState
@@ -154,12 +155,12 @@ export function GovernanceAuditTab({
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
-                  <th className="px-4 py-3">Seq</th>
-                  <th className="px-4 py-3">Event</th>
-                  <th className="px-4 py-3">Target</th>
-                  <th className="px-4 py-3">IP hash</th>
-                  <th className="px-4 py-3">Verification hash</th>
-                  <th className="px-4 py-3">Timestamp (UTC)</th>
+                  <th scope="col" className="px-4 py-3">Seq</th>
+                  <th scope="col" className="px-4 py-3">Event</th>
+                  <th scope="col" className="px-4 py-3">Target</th>
+                  <th scope="col" className="px-4 py-3">IP hash</th>
+                  <th scope="col" className="px-4 py-3">Verification hash</th>
+                  <th scope="col" className="px-4 py-3">Timestamp (UTC)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

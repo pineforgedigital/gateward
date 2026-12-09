@@ -143,9 +143,52 @@ export function sanitizeBrandAccentHex(
   return trimmed.toUpperCase();
 }
 
+function srgbChannelToLinear(channel: number): number {
+  const srgb = channel / 255;
+  return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return (
+    0.2126 * srgbChannelToLinear(r) +
+    0.7152 * srgbChannelToLinear(g) +
+    0.0722 * srgbChannelToLinear(b)
+  );
+}
+
+const DARK_ACCENT_FG_HEX = "#0A2540";
+const DARK_ACCENT_FG_LUMINANCE = relativeLuminance(0x0a, 0x25, 0x40);
+
+function resolveAccentPalette(safeHex: string): {
+  fgHex: string;
+  hoverHex: string;
+} {
+  const r = Number.parseInt(safeHex.slice(1, 3), 16);
+  const g = Number.parseInt(safeHex.slice(3, 5), 16);
+  const b = Number.parseInt(safeHex.slice(5, 7), 16);
+
+  const lum = relativeLuminance(r, g, b);
+  const whiteContrast = 1.05 / (lum + 0.05);
+  const darkContrast = (lum + 0.05) / (DARK_ACCENT_FG_LUMINANCE + 0.05);
+  const fgHex =
+    whiteContrast < 4.5 && darkContrast > whiteContrast
+      ? DARK_ACCENT_FG_HEX
+      : "#FFFFFF";
+
+  const darken = (v: number) =>
+    Math.max(0, Math.min(255, Math.round(v * 0.88)))
+      .toString(16)
+      .padStart(2, "0")
+      .toUpperCase();
+  const hoverHex = `#${darken(r)}${darken(g)}${darken(b)}`;
+
+  return { fgHex, hoverHex };
+}
+
 /**
  * Emits a strictly validated CSS rule setting `--brand-accent` and `--color-accent`
- * for insertion into a nonce-tagged `<style nonce={nonce}>` element.
+ * (alongside readable foreground and darkened hover variables) for insertion
+ * into a nonce-tagged `<style nonce={nonce}>` element.
  */
 export function buildBrandAccentCss(
   hex: string | null | undefined,
@@ -158,7 +201,8 @@ export function buildBrandAccentCss(
   if (selector !== ":root" && selector !== ".brand-preview-scope") {
     return null;
   }
-  return `${selector} { --brand-accent: ${safeHex}; --color-accent: ${safeHex}; }`;
+  const { fgHex, hoverHex } = resolveAccentPalette(safeHex);
+  return `${selector} { --brand-accent: ${safeHex}; --color-accent: ${safeHex}; --brand-accent-hover: ${hoverHex}; --color-accent-hover: ${hoverHex}; --brand-accent-fg: ${fgHex}; --color-accent-fg: ${fgHex}; }`;
 }
 
 /**

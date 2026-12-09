@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { useOptionalRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { SecurityDetailsDisclosure } from "@/components/shared/SecurityDetailsDisclosure";
 import {
   AlertBanner,
@@ -20,6 +21,10 @@ import {
   ShieldIcon,
 } from "@/components/ui";
 import {
+  formatRecipientMessage,
+  type RecipientLocale,
+} from "@/lib/i18n/recipient";
+import {
   parsePortalLaunchTarget,
   type PublicFirmPortalData,
 } from "@/lib/orgs/portal-shared";
@@ -30,10 +35,144 @@ interface FirmPortalHomeProps {
   readonly holdingMode?: boolean;
 }
 
+const PORTAL_COPY: Record<
+  RecipientLocale,
+  {
+    holdingBody: string;
+    privatePortalBadge: string;
+    defaultHeadlinePrefix: string;
+    defaultDescription: string;
+    sendFilesHeading: string;
+    sendFilesDescription: string;
+    noDropboxesTitle: string;
+    noDropboxesDescription: string;
+    upToLimit: string;
+    questionSingular: string;
+    questionPlural: string;
+    sendFilesCta: string;
+    openLinkHeading: string;
+    openLinkDescription: string;
+    invalidTargetError: string;
+    typeLabel: string;
+    typeTransfer: string;
+    typeRoom: string;
+    targetLabel: string;
+    targetPlaceholder: string;
+    openLinkCta: string;
+    verifyKeysTitle: string;
+    verifyKeysSummary: string;
+    verifyKeysBody: string;
+  }
+> = {
+  en: {
+    holdingBody:
+      "This private portal uses direct encrypted invitations. Open the exact link provided by your contact to view files or a note, upload documents, or enter a Client Room.",
+    privatePortalBadge: "Private client portal",
+    defaultHeadlinePrefix: "Welcome to {orgName}",
+    defaultDescription:
+      "Share confidential documents with {orgName} or open an invitation link. Everything stays private inside your browser before leaving your device.",
+    sendFilesHeading: "Send files securely",
+    sendFilesDescription:
+      "Choose an intake option below to send files directly to {orgName} without creating an account.",
+    noDropboxesTitle: "No public upload links listed",
+    noDropboxesDescription:
+      "Use a direct invitation link from your contact or open a delivery link below.",
+    upToLimit: "Up to {size}",
+    questionSingular: "question",
+    questionPlural: "questions",
+    sendFilesCta: "Send files",
+    openLinkHeading: "Open a shared link",
+    openLinkDescription:
+      "Paste the invitation link or ID sent by your contact to open files or join a Client Room.",
+    invalidTargetError:
+      "Enter a valid transfer or room ID, /d/<id> or /r/<id> path, or Gateward invitation link.",
+    typeLabel: "Type",
+    typeTransfer: "Delivery link",
+    typeRoom: "Client Room",
+    targetLabel: "Invitation link or ID",
+    targetPlaceholder: "Paste your invitation link or ID",
+    openLinkCta: "Open link",
+    verifyKeysTitle: "Verify firm encryption keys (technical)",
+    verifyKeysSummary: "X25519 key fingerprints",
+    verifyKeysBody:
+      "Public key fingerprints protecting inbound uploads to {orgName}. No personal email addresses are exposed.",
+  },
+  es: {
+    holdingBody:
+      "Este portal privado utiliza invitaciones cifradas directas. Abre el enlace exacto enviado por tu contacto para ver archivos, subir documentos o entrar en una Sala de Cliente.",
+    privatePortalBadge: "Portal privado de clientes",
+    defaultHeadlinePrefix: "Bienvenido a {orgName}",
+    defaultDescription:
+      "Comparte documentos confidenciales con {orgName} o abre un enlace de invitación. Todo se cifra en tu navegador antes de salir de tu dispositivo.",
+    sendFilesHeading: "Enviar archivos de forma segura",
+    sendFilesDescription:
+      "Elige una opción abajo para enviar documentos directamente a {orgName} sin crear una cuenta.",
+    noDropboxesTitle: "No hay enlaces públicos de carga listados",
+    noDropboxesDescription:
+      "Usa un enlace de invitación directo de tu contacto o abre un enlace abajo.",
+    upToLimit: "Hasta {size}",
+    questionSingular: "pregunta",
+    questionPlural: "preguntas",
+    sendFilesCta: "Enviar archivos",
+    openLinkHeading: "Abrir un enlace compartido",
+    openLinkDescription:
+      "Pega el enlace o ID de invitación enviado por tu contacto para abrir archivos o entrar en una Sala de Cliente.",
+    invalidTargetError:
+      "Introduce un ID válido, una ruta /d/<id> o /r/<id>, o un enlace completo de Gateward.",
+    typeLabel: "Tipo",
+    typeTransfer: "Enlace de entrega",
+    typeRoom: "Sala de Cliente",
+    targetLabel: "Enlace o ID de invitación",
+    targetPlaceholder: "Pega tu enlace o ID de invitación",
+    openLinkCta: "Abrir enlace",
+    verifyKeysTitle: "Verificar claves de cifrado de la firma (técnico)",
+    verifyKeysSummary: "Huellas de clave X25519",
+    verifyKeysBody:
+      "Huellas de clave pública que protegen las cargas hacia {orgName}. No se exponen correos personales.",
+  },
+  fr: {
+    holdingBody:
+      "Ce portail privé utilise des invitations chiffrées directes. Ouvrez le lien exact fourni par votre contact pour consulter des fichiers, déposer des documents ou rejoindre une Salle Client.",
+    privatePortalBadge: "Portail client privé",
+    defaultHeadlinePrefix: "Bienvenue chez {orgName}",
+    defaultDescription:
+      "Partagez des documents confidentiels avec {orgName} ou ouvrez un lien d'invitation. Tout reste chiffré dans votre navigateur avant de quitter votre appareil.",
+    sendFilesHeading: "Envoyer des fichiers en sécurité",
+    sendFilesDescription:
+      "Choisissez une option ci-dessous pour envoyer vos documents directement à {orgName} sans créer de compte.",
+    noDropboxesTitle: "Aucun lien de dépôt public listé",
+    noDropboxesDescription:
+      "Utilisez le lien direct de votre contact ou ouvrez un lien de transfert ci-dessous.",
+    upToLimit: "Jusqu'à {size}",
+    questionSingular: "question",
+    questionPlural: "questions",
+    sendFilesCta: "Envoyer des fichiers",
+    openLinkHeading: "Ouvrir un lien partagé",
+    openLinkDescription:
+      "Collez le lien ou l'identifiant d'invitation envoyé par votre contact pour ouvrir des fichiers ou rejoindre une Salle Client.",
+    invalidTargetError:
+      "Saisissez un identifiant valide, un chemin /d/<id> ou /r/<id>, ou un lien d'invitation Gateward.",
+    typeLabel: "Type",
+    typeTransfer: "Lien de transfert",
+    typeRoom: "Salle Client",
+    targetLabel: "Lien ou identifiant d'invitation",
+    targetPlaceholder: "Collez votre lien ou identifiant",
+    openLinkCta: "Ouvrir le lien",
+    verifyKeysTitle: "Vérifier les clés de chiffrement (technique)",
+    verifyKeysSummary: "Empreintes X25519",
+    verifyKeysBody:
+      "Empreintes de clés publiques protégeant les envois vers {orgName}. Aucune adresse e-mail personnelle n'est exposée.",
+  },
+};
+
 export function FirmPortalHome({
   portal,
   holdingMode = false,
 }: FirmPortalHomeProps) {
+  const localeCtx = useOptionalRecipientLocale();
+  const locale = localeCtx?.locale ?? "en";
+  const copy = PORTAL_COPY[locale];
+
   const [launchKind, setLaunchKind] = useState<"transfer" | "room">("transfer");
   const [launchInput, setLaunchInput] = useState("");
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -50,14 +189,16 @@ export function FirmPortalHome({
               {portal.orgName}
             </h1>
             <p className="mx-auto max-w-md text-sm text-fg-secondary">
-              This private portal uses direct encrypted invitations. Open the
-              exact link provided by your contact to view files or a note, upload
-              documents, or enter a Client Room.
+              {copy.holdingBody}
             </p>
           </div>
           {portal.verifiedHostname && (
             <Badge variant="accent" size="sm">
-              Verified Custom Domain · {portal.verifiedHostname}
+              {localeCtx
+                ? formatRecipientMessage(localeCtx.t.shell.verifiedDomain, {
+                    hostname: portal.verifiedHostname,
+                  })
+                : `Verified domain · ${portal.verifiedHostname}`}
             </Badge>
           )}
         </CardContent>
@@ -70,9 +211,7 @@ export function FirmPortalHome({
     setLaunchError(null);
     const safeRelativePath = parsePortalLaunchTarget(launchInput, launchKind);
     if (!safeRelativePath) {
-      setLaunchError(
-        "Enter a valid transfer or room ID, /d/<id> or /r/<id> path, or Gateward invitation link.",
-      );
+      setLaunchError(copy.invalidTargetError);
       return;
     }
     window.location.assign(safeRelativePath);
@@ -84,38 +223,48 @@ export function FirmPortalHome({
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="sage" size="sm" dot>
-              Private client portal
+              {copy.privatePortalBadge}
             </Badge>
             {portal.verifiedHostname && (
               <Badge variant="info" size="sm">
-                Verified domain · {portal.verifiedHostname}
+                {localeCtx
+                  ? formatRecipientMessage(localeCtx.t.shell.verifiedDomain, {
+                      hostname: portal.verifiedHostname,
+                    })
+                  : `Verified domain · ${portal.verifiedHostname}`}
               </Badge>
             )}
           </div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-fg">
-            {portal.headline || `Welcome to ${portal.orgName}`}
+            {portal.headline ||
+              formatRecipientMessage(copy.defaultHeadlinePrefix, {
+                orgName: portal.orgName,
+              })}
           </h1>
           <p className="text-sm leading-relaxed text-fg-secondary">
             {portal.description ||
-              `Share confidential documents with ${portal.orgName} or open an invitation link. Everything stays private inside your browser before leaving your device.`}
+              formatRecipientMessage(copy.defaultDescription, {
+                orgName: portal.orgName,
+              })}
           </p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Send files securely</CardTitle>
+          <CardTitle>{copy.sendFilesHeading}</CardTitle>
           <CardDescription>
-            Choose an intake option below to send files directly to{" "}
-            {portal.orgName} without creating an account.
+            {formatRecipientMessage(copy.sendFilesDescription, {
+              orgName: portal.orgName,
+            })}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {portal.listedDropboxes.length === 0 ? (
             <EmptyState
               icon={<InboxIcon className="h-5 w-5" />}
-              title="No public upload links listed"
-              description="Use a direct invitation link from your contact or open a delivery link below."
+              title={copy.noDropboxesTitle}
+              description={copy.noDropboxesDescription}
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -129,9 +278,15 @@ export function FirmPortalHome({
                       {box.title}
                     </h2>
                     <p className="text-xs text-muted">
-                      Up to {formatBytes(box.maxSizeBytes)}
+                      {formatRecipientMessage(copy.upToLimit, {
+                        size: formatBytes(box.maxSizeBytes),
+                      })}
                       {box.intakeCount > 0
-                        ? ` · ${box.intakeCount} ${box.intakeCount === 1 ? "question" : "questions"}`
+                        ? ` · ${box.intakeCount} ${
+                            box.intakeCount === 1
+                              ? copy.questionSingular
+                              : copy.questionPlural
+                          }`
                         : ""}
                     </p>
                   </div>
@@ -144,7 +299,7 @@ export function FirmPortalHome({
                         fullWidth: true,
                       })}
                     >
-                      Send files
+                      {copy.sendFilesCta}
                     </Link>
                   </div>
                 </div>
@@ -156,11 +311,8 @@ export function FirmPortalHome({
 
       <Card>
         <CardHeader>
-          <CardTitle>Open a shared link</CardTitle>
-          <CardDescription>
-            Paste the invitation link or ID sent by your contact to open files or
-            join a Client Room.
-          </CardDescription>
+          <CardTitle>{copy.openLinkHeading}</CardTitle>
+          <CardDescription>{copy.openLinkDescription}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {launchError && (
@@ -177,22 +329,22 @@ export function FirmPortalHome({
           >
             <Select
               id="portal-launch-kind"
-              label="Type"
+              label={copy.typeLabel}
               value={launchKind}
               onChange={(e) =>
                 setLaunchKind(e.target.value as "transfer" | "room")
               }
             >
-              <option value="transfer">Delivery link</option>
-              <option value="room">Client Room</option>
+              <option value="transfer">{copy.typeTransfer}</option>
+              <option value="room">{copy.typeRoom}</option>
             </Select>
 
             <Input
               id="portal-launch-target"
-              label="Invitation link or ID"
+              label={copy.targetLabel}
               value={launchInput}
               onChange={(e) => setLaunchInput(e.target.value)}
-              placeholder="Paste your invitation link or ID"
+              placeholder={copy.targetPlaceholder}
               wrapperClassName="sm:col-span-2"
             />
 
@@ -203,7 +355,7 @@ export function FirmPortalHome({
                 fullWidth
                 disabled={!launchInput.trim()}
               >
-                Open link
+                {copy.openLinkCta}
               </Button>
             </div>
           </form>
@@ -212,12 +364,13 @@ export function FirmPortalHome({
 
       {portal.memberFingerprints.length > 0 && (
         <SecurityDetailsDisclosure
-          title="Verify firm encryption keys (technical)"
-          summaryHint="X25519 key fingerprints"
+          title={copy.verifyKeysTitle}
+          summaryHint={copy.verifyKeysSummary}
         >
           <p className="text-xs text-muted">
-            Public key fingerprints protecting inbound uploads to{" "}
-            {portal.orgName}. No personal email addresses are exposed.
+            {formatRecipientMessage(copy.verifyKeysBody, {
+              orgName: portal.orgName,
+            })}
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {portal.memberFingerprints.map((fp, idx) => (

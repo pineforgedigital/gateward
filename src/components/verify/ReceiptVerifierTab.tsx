@@ -78,7 +78,7 @@ export function ReceiptVerifierTab() {
           type="file"
           accept=".json,application/json"
           onChange={(e) => void handleReceiptFileUpload(e)}
-          className="text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-fg"
+          className="w-full max-w-full text-xs text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-elevated file:px-3 file:py-1.5 file:font-mono file:text-xs file:text-fg"
         />
       </div>
 

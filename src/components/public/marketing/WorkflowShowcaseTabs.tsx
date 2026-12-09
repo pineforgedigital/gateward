@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   DropboxMockup,
   MattersMockup,
@@ -145,6 +145,7 @@ const WORKFLOW_ACCENTS: Readonly<
 
 export function WorkflowShowcaseTabs() {
   const [activeId, setActiveId] = useState<WorkflowId>("send");
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const activeItem =
     WORKFLOW_ITEMS.find((item) => item.id === activeId) ?? WORKFLOW_ITEMS[0]!;
   const activeAccent = WORKFLOW_ACCENTS[activeItem.id];
@@ -153,13 +154,24 @@ export function WorkflowShowcaseTabs() {
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
   ) {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    let nextIdx: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIdx = (index + 1) % WORKFLOW_ITEMS.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIdx = (index - 1 + WORKFLOW_ITEMS.length) % WORKFLOW_ITEMS.length;
+    } else if (event.key === "Home") {
+      nextIdx = 0;
+    } else if (event.key === "End") {
+      nextIdx = WORKFLOW_ITEMS.length - 1;
+    }
+    if (nextIdx === null) return;
+
     event.preventDefault();
-    const nextIdx =
-      event.key === "ArrowRight"
-        ? (index + 1) % WORKFLOW_ITEMS.length
-        : (index - 1 + WORKFLOW_ITEMS.length) % WORKFLOW_ITEMS.length;
-    setActiveId(WORKFLOW_ITEMS[nextIdx]!.id);
+    const target = WORKFLOW_ITEMS[nextIdx];
+    if (target) {
+      setActiveId(target.id);
+      tabRefs.current[nextIdx]?.focus();
+    }
   }
 
   return (
@@ -175,6 +187,9 @@ export function WorkflowShowcaseTabs() {
           return (
             <button
               key={item.id}
+              ref={(el) => {
+                tabRefs.current[idx] = el;
+              }}
               id={`workflow-tab-${item.id}`}
               type="button"
               role="tab"

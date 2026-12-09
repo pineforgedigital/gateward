@@ -29,6 +29,10 @@ export function HelpCenterClient({
 }: HelpCenterClientProps) {
   const [query, setQuery] = useState("");
   const [audience, setAudience] = useState<AudienceFilter>("all");
+  const [disclosureOverrides, setDisclosureOverrides] = useState<{
+    queryKey: string;
+    items: Record<string, boolean>;
+  }>({ queryKey: "", items: {} });
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -53,6 +57,37 @@ export function HelpCenterClient({
   }, [audience, ownerTopics, normalizedQuery]);
 
   const totalMatches = filteredClients.length + filteredOwners.length;
+
+  function isItemOpen(itemKey: string): boolean {
+    const overrides =
+      disclosureOverrides.queryKey === normalizedQuery
+        ? disclosureOverrides.items
+        : {};
+    if (Object.prototype.hasOwnProperty.call(overrides, itemKey)) {
+      return Boolean(overrides[itemKey]);
+    }
+    return Boolean(normalizedQuery);
+  }
+
+  function toggleItemOpen(itemKey: string) {
+    const overrides =
+      disclosureOverrides.queryKey === normalizedQuery
+        ? disclosureOverrides.items
+        : {};
+    const currentlyOpen = Object.prototype.hasOwnProperty.call(
+      overrides,
+      itemKey,
+    )
+      ? Boolean(overrides[itemKey])
+      : Boolean(normalizedQuery);
+    setDisclosureOverrides({
+      queryKey: normalizedQuery,
+      items: {
+        ...overrides,
+        [itemKey]: !currentlyOpen,
+      },
+    });
+  }
 
   return (
     <>
@@ -142,14 +177,20 @@ export function HelpCenterClient({
               title="Opening links, verifying codes, and uploading documents"
               description="You never need a Gateward login to open files someone sent you or submit documents into a checklist."
             >
-              <div className="scroll-mt-24 space-y-3">
+              <div className="space-y-3">
                 {filteredClients.map((item) => (
                   <details
                     key={item.q}
-                    open={Boolean(normalizedQuery)}
+                    open={isItemOpen(item.q)}
                     className="group rounded-2xl border border-border bg-surface gw-shadow-card"
                   >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
+                    <summary
+                      onClick={(e) => {
+                        e.preventDefault();
+                        toggleItemOpen(item.q);
+                      }}
+                      className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base"
+                    >
                       <span>{item.q}</span>
                       <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
                     </summary>
@@ -170,14 +211,20 @@ export function HelpCenterClient({
               title="Account recovery, deletion certificates, team rules & domains"
               description="Guides for managing your Gateward workspace, protecting account keys, and configuring firm portals."
             >
-              <div className="scroll-mt-24 space-y-3">
+              <div className="space-y-3">
                 {filteredOwners.map((item) => (
                   <details
                     key={item.q}
-                    open={Boolean(normalizedQuery)}
-                    className="group rounded-2xl border border-border bg-canvas"
+                    open={isItemOpen(item.q)}
+                    className="group rounded-2xl border border-border bg-surface gw-shadow-card"
                   >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
+                    <summary
+                      onClick={(e) => {
+                        e.preventDefault();
+                        toggleItemOpen(item.q);
+                      }}
+                      className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base"
+                    >
                       <span>{item.q}</span>
                       <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
                     </summary>

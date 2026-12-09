@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { ResetPasswordForm } from "@/components/auth/ResetPasswordForm";
+
+export const metadata: Metadata = {
+  title: "Reset Password — Gateward",
+  description:
+    "Set a new Gateward password and generate a fresh Emergency Kit in your browser.",
+};
 
 export default function ResetPasswordPage() {
   return (

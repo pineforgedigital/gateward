@@ -12,6 +12,7 @@ interface PublicDropboxDeliveredCardProps {
   recipientsCount?: number;
   lastDeliveredSlotLabel: string | null;
   hasChecklist: boolean;
+  canSendMore?: boolean;
   onReset: () => void;
 }
 
@@ -23,6 +24,7 @@ export function PublicDropboxDeliveredCard({
   recipientsCount,
   lastDeliveredSlotLabel,
   hasChecklist,
+  canSendMore = true,
   onReset,
 }: PublicDropboxDeliveredCardProps) {
   const { t } = useRecipientLocale();
@@ -73,11 +75,13 @@ export function PublicDropboxDeliveredCard({
         )}
       </dl>
 
-      <div className="mt-6 border-t border-border pt-5">
-        <Button type="button" variant="secondary" size="md" onClick={onReset}>
-          {hasChecklist ? d.returnToChecklist : d.sendAnotherFile}
-        </Button>
-      </div>
+      {canSendMore && (
+        <div className="mt-6 border-t border-border pt-5">
+          <Button type="button" variant="secondary" size="md" onClick={onReset}>
+            {hasChecklist ? d.returnToChecklist : d.sendAnotherFile}
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }

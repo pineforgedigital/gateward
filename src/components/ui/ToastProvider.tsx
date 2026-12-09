@@ -137,7 +137,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-relevant="additions"
-        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2 pl-4"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col gap-2 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm"
       >
         {toasts.map((item) => (
           <div
@@ -161,7 +161,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(item.id)}
               aria-label="Dismiss toast"
-              className="rounded p-1 text-muted hover:bg-elevated hover:text-fg"
+              className="cursor-pointer rounded p-1 text-muted hover:bg-elevated hover:text-fg"
             >
               <CloseIcon className="h-3.5 w-3.5" />
             </button>

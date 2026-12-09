@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertBanner,
   Button,
@@ -8,6 +9,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmModal,
   FingerprintIcon,
   Input,
   KeyIcon,
@@ -82,6 +84,8 @@ export function PasswordRecoveryCards({
   onDismissPasswordSuccess,
   onSubmitChangePassword,
 }: PasswordRecoveryCardsProps) {
+  const [confirmKitOpen, setConfirmKitOpen] = useState(false);
+
   return (
     <>
       <Card className={highlightPasskeyReset ? "border-accent/40" : ""}>
@@ -101,7 +105,7 @@ export function PasswordRecoveryCards({
           {!hasPrfPasskeys && !canUnlockWithPasskeyPrf ? (
             <AlertBanner variant="info">
               Enroll Passkey Vault Unlock (PRF) in the{" "}
-              <strong>Passkeys &amp; PRF</strong> tab to enable zero-data
+              <strong>Passkeys &amp; MFA</strong> tab to enable zero-data
               password reset without entering your old password.
             </AlertBanner>
           ) : (
@@ -179,7 +183,13 @@ export function PasswordRecoveryCards({
             loading={rotatingRecoveryKey}
             disabled={rotatingRecoveryKey}
             leftIcon={<KeyIcon className="h-3.5 w-3.5" />}
-            onClick={onRegenerateEmergencyKit}
+            onClick={() => {
+              if (!isUnlocked) {
+                onRegenerateEmergencyKit();
+              } else {
+                setConfirmKitOpen(true);
+              }
+            }}
           >
             {rotatingRecoveryKey
               ? "Generating kit..."
@@ -279,6 +289,23 @@ export function PasswordRecoveryCards({
           )}
         </CardContent>
       </Card>
+      <ConfirmModal
+        isOpen={confirmKitOpen}
+        onClose={() => {
+          if (!rotatingRecoveryKey) setConfirmKitOpen(false);
+        }}
+        eyebrow="Rotate Recovery Key"
+        title="Generate a new Emergency Kit & Recovery Key?"
+        description="This immediately invalidates your previous printed or saved Recovery Key. Save the newly generated Emergency Kit before closing the next screen."
+        confirmLabel="Regenerate Recovery Key"
+        variant="primary"
+        loading={rotatingRecoveryKey}
+        loadingLabel="Generating kit..."
+        onConfirm={() => {
+          setConfirmKitOpen(false);
+          onRegenerateEmergencyKit();
+        }}
+      />
     </>
   );
 }

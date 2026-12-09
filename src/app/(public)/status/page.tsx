@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
 import {
   AlertBanner,
   Badge,
@@ -76,6 +77,12 @@ export default async function PublicStatusPage() {
 
   return (
     <div className="gw-animate-in mx-auto w-full max-w-4xl space-y-8 px-4 py-12 sm:px-6">
+      <MarketingBreadcrumbs
+        items={[
+          { label: "Home", href: "/" },
+          { label: "System Status" },
+        ]}
+      />
       <SectionHeader
         eyebrow="System status"
         title="Gateward service status"
@@ -235,7 +242,7 @@ export default async function PublicStatusPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           {snapshot.components.map((component) => (
-            <Card key={component.id} padding="md" className="gw-card-lift space-y-2.5">
+            <Card key={component.id} padding="md" className="space-y-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-display text-sm font-semibold text-fg">
@@ -259,7 +266,7 @@ export default async function PublicStatusPage() {
         </div>
       </section>
 
-      <Card variant="subtle" padding="md" className="border-warm-border bg-warm-canvas">
+      <Card variant="warm" padding="md">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-fg-secondary">
           <p>
             Gateward never stores plaintext files, secrets, or decryption keys

@@ -8,11 +8,25 @@ interface RevealEmbargoCardProps {
   nowMs: number;
 }
 
+function formatCountdown(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(clamped / 86400);
+  const hours = Math.floor((clamped % 86400) / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0 || parts.length > 0) parts.push(`${hours}h`);
+  if (mins > 0 || parts.length > 0) parts.push(`${mins}m`);
+  parts.push(`${secs}s`);
+  return parts.join(" ");
+}
+
 export function RevealEmbargoCard({
   availableAt,
   nowMs,
 }: RevealEmbargoCardProps) {
-  const { t } = useRecipientLocale();
+  const { locale, t } = useRecipientLocale();
   const e = t.reveal.embargo;
   const remainingSec = Math.max(
     0,
@@ -30,14 +44,16 @@ export function RevealEmbargoCard({
       <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
         {e.bodyBeforeDate}{" "}
         <span className="font-medium text-fg">
-          {new Date(availableAt).toLocaleString()}
+          {new Date(availableAt).toLocaleString(locale)}
         </span>
         {e.bodyAfterDate}
       </p>
       <AlertBanner variant="warning" className="mt-5">
         <span>
           {e.timeRemaining}{" "}
-          <strong className="font-mono text-fg">{remainingSec}s</strong>
+          <strong className="font-sans tabular-nums text-fg">
+            {formatCountdown(remainingSec)}
+          </strong>
         </span>
       </AlertBanner>
     </Card>

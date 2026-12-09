@@ -7,6 +7,7 @@ import {
   RecipientLocaleProvider,
   useRecipientLocale,
 } from "@/components/i18n/RecipientLocaleProvider";
+import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
 import {
   AlertBanner,
   Badge,
@@ -199,6 +200,12 @@ function ReportAbuseHubInner({
 
   return (
     <div className="gw-animate-in mx-auto w-full max-w-3xl space-y-8 px-4 py-12 sm:px-6">
+      <MarketingBreadcrumbs
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Report Abuse" },
+        ]}
+      />
       <SectionHeader
         eyebrow={t.abuse.hub.eyebrow}
         title={t.abuse.hub.title}

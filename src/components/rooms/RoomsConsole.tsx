@@ -47,7 +47,7 @@ import {
   wrapContentPinKey,
   wrapRoomKeyForMembers,
 } from "@/lib/crypto";
-import type { PlanTier } from "@/lib/entitlements/plans";
+import { PLAN_CATALOG, type PlanTier } from "@/lib/entitlements/plans";
 import { decryptAccessibleMatterLabels } from "@/lib/matters/client";
 import type { UserOrgPoliciesSummary } from "@/lib/matters/server";
 import type { MatterListItem } from "@/lib/matters/validation";
@@ -92,9 +92,11 @@ export function RoomsConsole({
   policiesSummary,
   initialTemplateId = null,
   initialMatterId = null,
+  planTier,
 }: RoomsConsoleProps) {
   const toast = useToast();
   const { isUnlocked, openUnlockModal, getKek, getPrivateKey } = useVaultKey();
+  const planMaxTtlSeconds = PLAN_CATALOG[planTier].maxTtlSeconds;
 
   const matchedInitMatter = initialMatterId
     ? initialMatters.find(
@@ -255,7 +257,6 @@ export function RoomsConsole({
     })();
     return () => {
       cancelled = true;
-      setDecryptedRoomsById({});
     };
   }, [isUnlocked, rooms, userId, getPrivateKey]);
 
@@ -455,8 +456,10 @@ export function RoomsConsole({
     }
 
     setIsRoomBusy(true);
+    let unwrapped: Awaited<ReturnType<typeof unwrapRoomKeyForMember>> | null =
+      null;
     try {
-      const unwrapped = await unwrapRoomKeyForMember(
+      unwrapped = await unwrapRoomKeyForMember(
         decodeBase64Url(room.key_envelope.wrapped_room_key),
         decodeBase64Url(room.key_envelope.ephemeral_public_key),
         privKey,
@@ -550,6 +553,8 @@ export function RoomsConsole({
         items: decryptedItems,
       });
     } catch (err) {
+      unwrapped?.roomKey.fill(0);
+      unwrapped?.pinKey?.fill(0);
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to decrypt room.",
       );
@@ -1064,6 +1069,7 @@ export function RoomsConsole({
         ttlSeconds={ttlSeconds}
         onTtlChange={setTtlSeconds}
         maxPolicyTtlSeconds={activePolicy?.maxTtlSeconds ?? null}
+        maxPlanTtlSeconds={planMaxTtlSeconds}
         pinRequiredNotice={pinRequiredNotice}
         pinInput={pinInput}
         onPinChange={setPinInput}

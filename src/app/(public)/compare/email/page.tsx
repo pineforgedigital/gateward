@@ -5,7 +5,7 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { CheckIcon } from "@/components/ui";
+import { AlertTriangleIcon, CheckIcon } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -118,19 +118,19 @@ export default async function CompareEmailPage() {
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
               <li className="flex items-start gap-2.5">
-                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-warning" />
+                <AlertTriangleIcon className="mt-1 h-4 w-4 shrink-0 text-warning" />
                 <span>
                   Attachments sit unencrypted in Sent folders and backups years after an engagement ends.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-warning" />
+                <AlertTriangleIcon className="mt-1 h-4 w-4 shrink-0 text-warning" />
                 <span>
                   Sending a file to the wrong autocomplete address cannot be pulled back or shredded.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-warning" />
+                <AlertTriangleIcon className="mt-1 h-4 w-4 shrink-0 text-warning" />
                 <span>
                   Anyone who forwards the thread passes along every attached file without your knowledge.
                 </span>
@@ -140,7 +140,7 @@ export default async function CompareEmailPage() {
         </div>
 
         <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
                 <th className="px-5 py-3.5">Capability</th>

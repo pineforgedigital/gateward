@@ -26,6 +26,7 @@ interface RevealStatusCardProps {
   transferId?: string;
   showConversionHook?: boolean;
   onRetryDownload?: () => void;
+  onRetryReveal?: () => void;
 }
 
 export function RevealStatusCard({
@@ -33,6 +34,7 @@ export function RevealStatusCard({
   transferId,
   showConversionHook = false,
   onRetryDownload,
+  onRetryReveal,
 }: RevealStatusCardProps) {
   const { t } = useRecipientLocale();
   const s = t.reveal.status;
@@ -42,7 +44,6 @@ export function RevealStatusCard({
       <Card padding="lg">
         <ProgressBar
           label={s.checkingKey}
-          detail="Web Crypto"
           live="polite"
           indeterminate
         />
@@ -152,12 +153,29 @@ export function RevealStatusCard({
   }
 
   return (
-    <Card variant="danger" padding="lg" className="space-y-3">
+    <Card variant="danger" padding="lg" className="space-y-4">
       <Badge variant="danger" size="sm">
         {s.failedBadge}
       </Badge>
       <h1 className="text-xl font-semibold text-fg">{s.failedHeading}</h1>
       <AlertBanner variant="danger">{state.message}</AlertBanner>
+      {onRetryReveal && (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={onRetryReveal}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+      <RequestNewLinkHelper
+        kind="transfer"
+        resourceId={transferId}
+        reason="unavailable"
+      />
     </Card>
   );
 }

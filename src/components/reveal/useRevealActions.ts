@@ -106,7 +106,10 @@ export function useRevealActions({
   const [recipientEmail, setRecipientEmail] = useState("");
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [otpRequested, setOtpRequested] = useState(false);
-  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [otpNotice, setOtpNotice] = useState<{
+    variant: "success" | "danger";
+    text: string;
+  } | null>(null);
   const [otpInput, setOtpInput] = useState("");
   const [otpError, setOtpError] = useState<{
     code: "OTP_REQUIRED" | "INVALID_OTP";
@@ -192,16 +195,20 @@ export function useRevealActions({
       }
 
       setOtpRequested(true);
-      setOtpNotice(
-        data?.message ??
+      setOtpNotice({
+        variant: "success",
+        text:
+          data?.message ??
           "If this email matches the intended recipient, a 6-digit verification code has been sent.",
-      );
+      });
     } catch (error) {
-      setOtpNotice(
-        error instanceof Error
-          ? error.message
-          : "Unable to send verification code.",
-      );
+      setOtpNotice({
+        variant: "danger",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Unable to send verification code.",
+      });
     } finally {
       setIsSendingOtp(false);
     }
@@ -229,10 +236,10 @@ export function useRevealActions({
       completedChunks: 0,
       totalChunks: 1,
       label: initialPinRequired
-        ? "Deriving 2FA PIN verifier locally..."
+        ? "Checking your access PIN locally..."
         : isSplitKey
-          ? "Verifying 6-digit code and releasing server key share..."
-          : "Requesting encrypted payload...",
+          ? "Verifying 6-digit code..."
+          : "Preparing your file...",
     });
 
     let pinKey: Uint8Array | null = null;
@@ -443,7 +450,7 @@ export function useRevealActions({
           kind: "decrypting",
           completedChunks: 0,
           totalChunks,
-          label: `Streaming part 1 of ${totalChunks} via OPFS Web Worker...`,
+          label: `Saving part 1 of ${totalChunks} safely in temporary storage...`,
           telemetry: pending.telemetryTracker.snapshot({
             paused: controller.isPaused(),
             offline: controller.isOffline(),
@@ -486,7 +493,7 @@ export function useRevealActions({
               kind: "decrypting",
               completedChunks: info.completedChunks,
               totalChunks: info.totalChunks,
-              label: `Streaming & decrypting part ${info.completedChunks} of ${info.totalChunks} into OPFS...`,
+              label: `Saving part ${info.completedChunks} of ${info.totalChunks}...`,
               telemetry: pending.telemetryTracker.snapshot({
                 paused: controller.isPaused(),
                 offline: controller.isOffline(),
@@ -740,7 +747,7 @@ export function useRevealActions({
           tempFilename: null,
           opfsWarning:
             strategy === "ram_with_warning"
-              ? "OPFS streaming is unavailable in this browser context (for example, Private Browsing). Payload is held in browser RAM."
+              ? "Temporary disk streaming is unavailable in this browser window (for example, Private Browsing). Your file is held safely in memory while this tab stays open."
               : null,
           metadata,
           burnAfterView: revealData.burn_after_view,
@@ -793,7 +800,7 @@ export function useRevealActions({
       setState({
         kind: "error",
         message:
-          "Download session keys were cleared from memory. Reload this page to start a fresh download.",
+          "This download session expired in memory. Re-open your original link to start a fresh download.",
       });
       return;
     }
@@ -848,9 +855,15 @@ export function useRevealActions({
 
   function handleDownloadAllEntries() {
     if (state.kind !== "revealed_files") return;
-    for (const entry of state.files) {
-      handleDownloadEntry(entry);
-    }
+    state.files.forEach((entry, index) => {
+      if (index === 0) {
+        handleDownloadEntry(entry);
+        return;
+      }
+      window.setTimeout(() => {
+        handleDownloadEntry(entry);
+      }, index * 250);
+    });
   }
 
   async function handleWipeTempStorage() {

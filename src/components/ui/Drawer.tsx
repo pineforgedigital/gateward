@@ -71,8 +71,8 @@ export function Drawer({
         onClick={(e) => e.stopPropagation()}
         className={`flex h-full w-full ${DRAWER_SIZE_CLASSES[size]} flex-col bg-surface text-fg gw-shadow-elevated focus:outline-none ${
           side === "left"
-            ? "border-r border-border"
-            : "border-l border-border"
+            ? "gw-animate-drawer-left border-r border-border"
+            : "gw-animate-drawer-right border-l border-border"
         }`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
@@ -96,7 +96,7 @@ export function Drawer({
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg"
           >
             <CloseIcon className="h-4 w-4" />
           </button>

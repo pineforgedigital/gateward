@@ -169,7 +169,7 @@ export function FilePreviewModal({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="accent" size="sm">
-                Zero-Disk RAM Preview
+                Private browser preview
               </Badge>
               {fenceView && (
                 <Badge variant="info" size="sm">
@@ -301,9 +301,8 @@ export function FilePreviewModal({
 
           {classification.kind === "pdf" && blobUrl && (
             <div className="space-y-3">
-              <p className="font-mono text-[11px] text-muted">
-                Verified %PDF- signature rendered inside isolated CSP
-                frame-src blob: sandbox.
+              <p className="text-xs text-muted">
+                Verified PDF rendered inside an isolated browser preview.
               </p>
               {fenceView ? (
                 <FenceViewCanvas
@@ -326,8 +325,8 @@ export function FilePreviewModal({
 
           {classification.kind === "unsupported" && (
             <div className="rounded-md border border-border bg-surface-subtle p-8 text-center">
-              <p className="font-mono text-sm text-fg">
-                Preview Unavailable in Browser RAM
+              <p className="text-sm font-semibold text-fg">
+                Preview unavailable in this browser
               </p>
               <p className="mt-2 text-xs text-muted">{classification.reason}</p>
               <Button

@@ -82,22 +82,28 @@ export function ReceiptsTab({
                       }
                       size="sm"
                     >
-                      {item.kind}
+                      {item.kind === "room"
+                        ? "Client Room"
+                        : item.kind === "attestation"
+                          ? "Sign-Off Receipt"
+                          : "Transfer"}
                     </Badge>
-                    <span className="font-mono font-semibold text-fg">
+                    <span className="font-mono font-semibold break-all text-fg">
                       {item.id}
                     </span>
                   </div>
-                  <p className="font-mono text-[11px] text-muted">
+                  <p className="text-xs text-muted">
                     {item.subtitle} ·{" "}
-                    {new Date(item.createdAt).toLocaleString()}
+                    <span className="tabular-nums">
+                      {new Date(item.createdAt).toLocaleString()}
+                    </span>
                   </p>
                 </div>
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  loading={receiptBusyId === item.id}
+                  loading={receiptBusyId === `${item.kind}-${item.id}`}
                   onClick={() => onDownloadReceipt(item)}
                   leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
                 >

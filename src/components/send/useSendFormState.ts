@@ -558,6 +558,7 @@ export function useSendFormState({
 
   function handleHardenPiiSecurity() {
     setPinEnabled(true);
+    setShowMoreOptions(true);
     if (!(requireAttestation && requiredAttestationCount > 1)) {
       setPresetId("burn");
       setMaxDownloads(1);

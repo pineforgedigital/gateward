@@ -281,6 +281,9 @@ export function RevealTransferClient({
       transferId={transferId}
       showConversionHook={showConversionHook}
       onRetryDownload={() => void actions.handleRetryRemainingDownload()}
+      onRetryReveal={() => {
+        setState(mtkRef.current ? { kind: "ready" } : { kind: "missing_key" });
+      }}
     />
   );
 }

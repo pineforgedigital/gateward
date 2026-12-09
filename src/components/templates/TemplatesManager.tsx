@@ -15,6 +15,7 @@ import {
   CardTitle,
   Checkbox,
   CloseIcon,
+  ConfirmModal,
   EmptyState,
   Input,
   PlusIcon,
@@ -100,6 +101,8 @@ export function TemplatesManager({
   const [templates, setTemplates] = useState<readonly RequestTemplateItem[]>(
     initialTemplates,
   );
+  const [pendingDeleteTemplate, setPendingDeleteTemplate] =
+    useState<RequestTemplateItem | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<TemplateCategory>("general");
@@ -387,10 +390,12 @@ export function TemplatesManager({
               type="button"
               variant={showCreateForm ? "secondary" : "primary"}
               size="sm"
-              leftIcon={<PlusIcon className="h-3.5 w-3.5" />}
+              leftIcon={
+                showCreateForm ? undefined : <PlusIcon className="h-3.5 w-3.5" />
+              }
               onClick={() => setShowCreateForm((prev) => !prev)}
             >
-              {showCreateForm ? "Hide Form" : "New Template"}
+              {showCreateForm ? "Hide form" : "New Template"}
             </Button>
           </div>
         </CardHeader>
@@ -578,11 +583,13 @@ export function TemplatesManager({
                           )
                         }
                         placeholder={`Prompt #${idx + 1} label`}
+                        aria-label={`Intake question #${idx + 1} label`}
                         wrapperClassName="min-w-44 flex-1"
                         className="py-1.5 text-xs"
                       />
                       <Select
                         value={draft.kind}
+                        aria-label={`Intake field type #${idx + 1}`}
                         onChange={(e) =>
                           setIntakeDrafts((prev) =>
                             prev.map((d, i) =>
@@ -713,7 +720,7 @@ export function TemplatesManager({
                           </Badge>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-2 font-mono text-[11px] text-muted">
+                      <div className="flex flex-wrap gap-2 text-xs text-muted">
                         <span>TTL {formatTtlShort(tpl.default_ttl_seconds)}</span>
                         {tpl.require_pin && <span>· PIN</span>}
                         {tpl.burn_after_view && <span>· Burn After View</span>}
@@ -754,7 +761,7 @@ export function TemplatesManager({
                         size="sm"
                         disabled={busyKey === `delete-${tpl.id}`}
                         leftIcon={<CloseIcon className="h-3.5 w-3.5" />}
-                        onClick={() => void handleDeleteTemplate(tpl.id)}
+                        onClick={() => setPendingDeleteTemplate(tpl)}
                       >
                         Delete
                       </Button>
@@ -860,6 +867,31 @@ export function TemplatesManager({
           </div>
         </CardContent>
       </Card>
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteTemplate)}
+        onClose={() => {
+          if (!busyKey?.startsWith("delete-")) setPendingDeleteTemplate(null);
+        }}
+        eyebrow="Delete template"
+        title={
+          pendingDeleteTemplate
+            ? `Delete template "${pendingDeleteTemplate.name}"?`
+            : "Delete request template?"
+        }
+        description="Existing transfers, File Requests, and Client Rooms created from this template will remain active."
+        confirmLabel="Delete template"
+        loading={Boolean(
+          pendingDeleteTemplate &&
+            busyKey === `delete-${pendingDeleteTemplate.id}`,
+        )}
+        loadingLabel="Deleting..."
+        onConfirm={async () => {
+          if (!pendingDeleteTemplate) return;
+          const id = pendingDeleteTemplate.id;
+          await handleDeleteTemplate(id);
+          setPendingDeleteTemplate(null);
+        }}
+      />
     </div>
   );
 }

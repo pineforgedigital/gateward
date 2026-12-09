@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AccountPreferencesPanel,
   type AccountPreferencesState,
@@ -58,7 +59,10 @@ export function SettingsConsole({
   initialTab = "preferences",
   initialAction = null,
 }: SettingsConsoleProps) {
-  const hasPrfPasskeys = initialPasskeys.some((p) => p.prfEnrolled);
+  const [passkeysList, setPasskeysList] =
+    useState<PasskeySummary[]>(initialPasskeys);
+  const [totpEnabled, setTotpEnabled] = useState(initialTotpMfa.enabled);
+  const hasPrfPasskeys = passkeysList.some((p) => p.prfEnrolled);
 
   const tabItems: TabItem[] = [
     {
@@ -79,13 +83,19 @@ export function SettingsConsole({
       label: "Passkeys & MFA",
       badge: (
         <Badge variant="neutral" size="sm">
-          {initialPasskeys.length + (initialTotpMfa.enabled ? 1 : 0)}
+          {passkeysList.length + (totpEnabled ? 1 : 0)}
         </Badge>
       ),
       content: (
         <div className="space-y-6">
-          <PasskeyManager initialPasskeys={initialPasskeys} />
-          <TotpMfaCard initialState={initialTotpMfa} />
+          <PasskeyManager
+            initialPasskeys={initialPasskeys}
+            onPasskeysChanged={setPasskeysList}
+          />
+          <TotpMfaCard
+            initialState={initialTotpMfa}
+            onEnabledChange={setTotpEnabled}
+          />
         </div>
       ),
     },

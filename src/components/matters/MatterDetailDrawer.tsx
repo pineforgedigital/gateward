@@ -18,6 +18,7 @@ import {
   ShieldIcon,
   StatusBadge,
   Textarea,
+  UnlockIcon,
 } from "@/components/ui";
 import type { MatterMetadataPayload } from "@/lib/crypto";
 import type { MatterListItem } from "@/lib/matters/validation";
@@ -34,6 +35,8 @@ interface MatterDetailDrawerProps {
   readonly templates: readonly RequestTemplateItem[];
   readonly isBusy: boolean;
   readonly errorMsg: string | null;
+  readonly canUnlockVault?: boolean;
+  readonly onOpenUnlockModal?: () => void;
   readonly onClose: () => void;
   readonly onUpdateMetadata: (
     matter: MatterListItem,
@@ -51,6 +54,8 @@ export function MatterDetailDrawer({
   templates,
   isBusy,
   errorMsg,
+  canUnlockVault = false,
+  onOpenUnlockModal,
   onClose,
   onUpdateMetadata,
   onSetStatus,
@@ -76,9 +81,13 @@ export function MatterDetailDrawer({
     ? metadata.title
     : `Encrypted Client Folder (${raw.id.slice(0, 8)})`;
 
-  const querySuffix = selectedTemplateId
-    ? `matter=${raw.id}&template=${selectedTemplateId}`
-    : `matter=${raw.id}`;
+  const selectedTemplate = selectedTemplateId
+    ? templates.find((t) => t.id === selectedTemplateId) ?? null
+    : null;
+  const suffixFor = (kind: "transfer" | "dropbox" | "room") =>
+    selectedTemplate && selectedTemplate.target_kind === kind
+      ? `matter=${raw.id}&template=${selectedTemplate.id}`
+      : `matter=${raw.id}`;
 
   async function handleSaveMeta(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -189,19 +198,19 @@ export function MatterDetailDrawer({
 
               <div className="flex flex-wrap gap-2">
                 <Link
-                  href={`/app/send?${querySuffix}`}
+                  href={`/app/send?${suffixFor("transfer")}`}
                   className={buttonStyles({ variant: "primary", size: "sm" })}
                 >
                   Send File / Secret
                 </Link>
                 <Link
-                  href={`/app/dropboxes?${querySuffix}`}
+                  href={`/app/dropboxes?${suffixFor("dropbox")}`}
                   className={buttonStyles({ variant: "secondary", size: "sm" })}
                 >
                   Create File Request
                 </Link>
                 <Link
-                  href={`/app/rooms?${querySuffix}`}
+                  href={`/app/rooms?${suffixFor("room")}`}
                   className={buttonStyles({ variant: "secondary", size: "sm" })}
                 >
                   Open Client Room
@@ -262,7 +271,22 @@ export function MatterDetailDrawer({
         )}
 
         {!unlocked && !isBurned && (
-          <AlertBanner variant="info">
+          <AlertBanner
+            variant="info"
+            action={
+              canUnlockVault && onOpenUnlockModal ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<UnlockIcon className="h-3.5 w-3.5" />}
+                  onClick={onOpenUnlockModal}
+                >
+                  Unlock Vault
+                </Button>
+              ) : undefined
+            }
+          >
             Unlock your Vault keys to inspect or update encrypted Client Folder
             names and notes.
           </AlertBanner>

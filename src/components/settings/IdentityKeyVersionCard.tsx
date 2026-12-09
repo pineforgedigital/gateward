@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { UserVaultKeyVersion } from "@/components/app/VaultKeyProvider";
 import {
   AlertBanner,
@@ -10,6 +11,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmModal,
 } from "@/components/ui";
 
 interface IdentityKeyVersionCardProps {
@@ -35,6 +37,8 @@ export function IdentityKeyVersionCard({
   onDismissSuccess,
   onRotateIdentityKey,
 }: IdentityKeyVersionCardProps) {
+  const [confirmRotateOpen, setConfirmRotateOpen] = useState(false);
+
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
@@ -55,7 +59,13 @@ export function IdentityKeyVersionCard({
           size="sm"
           loading={rotatingKey}
           disabled={rotatingKey}
-          onClick={onRotateIdentityKey}
+          onClick={() => {
+            if (!isUnlocked) {
+              onRotateIdentityKey();
+            } else {
+              setConfirmRotateOpen(true);
+            }
+          }}
         >
           {rotatingKey
             ? "Rotating key..."
@@ -98,6 +108,24 @@ export function IdentityKeyVersionCard({
           </ul>
         )}
       </CardContent>
+
+      <ConfirmModal
+        isOpen={confirmRotateOpen}
+        onClose={() => {
+          if (!rotatingKey) setConfirmRotateOpen(false);
+        }}
+        eyebrow="Forward secrecy key rotation"
+        title={`Rotate Identity Key from v${activeKeyVersion} to v${activeKeyVersion + 1}?`}
+        description="Creates a fresh public key for future File Requests and contact deliveries while keeping prior versions available for decrypting existing items."
+        confirmLabel="Rotate Identity Key"
+        variant="primary"
+        loading={rotatingKey}
+        loadingLabel="Rotating key..."
+        onConfirm={() => {
+          setConfirmRotateOpen(false);
+          onRotateIdentityKey();
+        }}
+      />
     </Card>
   );
 }

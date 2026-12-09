@@ -52,10 +52,13 @@ describe("B2B branding validation & CSP helpers", () => {
     expect(sanitizeBrandAccentHex("#0F766E; } body { display: none;")).toBeNull();
 
     expect(buildBrandAccentCss("#0f766e", ":root")).toBe(
-      ":root { --brand-accent: #0F766E; --color-accent: #0F766E; }",
+      ":root { --brand-accent: #0F766E; --color-accent: #0F766E; --brand-accent-hover: #0D6861; --color-accent-hover: #0D6861; --brand-accent-fg: #FFFFFF; --color-accent-fg: #FFFFFF; }",
     );
     expect(buildBrandAccentCss("#0f766e", ".brand-preview-scope")).toBe(
-      ".brand-preview-scope { --brand-accent: #0F766E; --color-accent: #0F766E; }",
+      ".brand-preview-scope { --brand-accent: #0F766E; --color-accent: #0F766E; --brand-accent-hover: #0D6861; --color-accent-hover: #0D6861; --brand-accent-fg: #FFFFFF; --color-accent-fg: #FFFFFF; }",
+    );
+    expect(buildBrandAccentCss("#FACC15", ":root")).toContain(
+      "--brand-accent-fg: #0A2540; --color-accent-fg: #0A2540;",
     );
     expect(buildBrandAccentCss("invalid", ":root")).toBeNull();
   });

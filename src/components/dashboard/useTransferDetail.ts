@@ -104,13 +104,17 @@ export function useTransferDetail({
     };
   }, [revokeAllSignatureUrls]);
 
+  const selectedItemId = item?.id ?? null;
+  const ackEphemeralKey = item?.acknowledgement?.ephemeralPublicKey ?? null;
+  const ackCiphertext = item?.acknowledgement?.encryptedAck ?? null;
+  const selectedAttestationCount =
+    item?.attestationCount ?? (item?.attestation ? 1 : 0);
+
   useEffect(() => {
-    const ack = item?.acknowledgement;
-    const transferId = item?.id;
     const privKey = getPrivateKey();
 
     let cancelled = false;
-    if (!ack || !transferId || !isUnlocked || !privKey) {
+    if (!ackEphemeralKey || !ackCiphertext || !selectedItemId || !isUnlocked || !privKey) {
       void Promise.resolve().then(() => {
         if (!cancelled) {
           setDecryptedAck(null);
@@ -150,19 +154,19 @@ export function useTransferDetail({
     }
 
     void decryptAckNote(
-      transferId,
-      ack.ephemeralPublicKey,
-      ack.encryptedAck,
+      selectedItemId,
+      ackEphemeralKey,
+      ackCiphertext,
       privKey,
     );
 
     return () => {
       cancelled = true;
     };
-  }, [item, isUnlocked, getPrivateKey]);
+  }, [selectedItemId, ackEphemeralKey, ackCiphertext, isUnlocked, getPrivateKey]);
 
   useEffect(() => {
-    const transferId = item?.id;
+    const transferId = selectedItemId;
     const privKey = getPrivateKey();
     revokeAllSignatureUrls();
 
@@ -256,7 +260,7 @@ export function useTransferDetail({
       revokeAllSignatureUrls();
     };
   }, [
-    item,
+    selectedItemId,
     isUnlocked,
     getPrivateKey,
     attestationsList,
@@ -284,9 +288,11 @@ export function useTransferDetail({
   }, []);
 
   useEffect(() => {
-    if (!item) {
+    if (!selectedItemId) {
       revokeAllSignatureUrls();
       void Promise.resolve().then(() => {
+        setSettingsError(null);
+        setSettingsStatus(null);
         setAttestationsList([]);
         setSignatureEnvelopes({});
         setDecryptedSignaturesByStep({});
@@ -296,19 +302,9 @@ export function useTransferDetail({
     }
 
     let cancelled = false;
-    async function load() {
-      if (!item) {
-      revokeAllSignatureUrls();
-      void Promise.resolve().then(() => {
-        setAttestationsList([]);
-        setSignatureEnvelopes({});
-        setDecryptedSignaturesByStep({});
-        setSignatureDecryptError(null);
-      });
-      return;
-    }
+    async function load(targetId: string) {
       try {
-        const res = await fetch(`/api/audit?transfer_id=${item.id}`);
+        const res = await fetch(`/api/audit?transfer_id=${targetId}`);
         if (!res.ok) {
           throw new Error(`Could not load audit trail (HTTP ${res.status}).`);
         }
@@ -334,6 +330,8 @@ export function useTransferDetail({
       if (!cancelled) {
         setIsLoadingAudit(true);
         setAuditError(null);
+        setSettingsError(null);
+        setSettingsStatus(null);
         setIsEditingLabel(false);
         setConfirmBurn(false);
         setLabelError(null);
@@ -343,9 +341,11 @@ export function useTransferDetail({
         setSignatureDecryptError(null);
       }
     });
-    void load();
-    if ((item.attestationCount ?? (item.attestation ? 1 : 0)) > 0) {
-      void fetch(`/api/transfers/${item.id}/attestation`, { cache: "no-store" })
+    void load(selectedItemId);
+    if (selectedAttestationCount > 0) {
+      void fetch(`/api/transfers/${selectedItemId}/attestation`, {
+        cache: "no-store",
+      })
         .then(async (res) => {
           if (!res.ok) return null;
           return (await res.json()) as {
@@ -368,7 +368,7 @@ export function useTransferDetail({
     return () => {
       cancelled = true;
     };
-  }, [item, revokeAllSignatureUrls]);
+  }, [selectedItemId, selectedAttestationCount, revokeAllSignatureUrls]);
 
   const canRevoke =
     item !== null &&

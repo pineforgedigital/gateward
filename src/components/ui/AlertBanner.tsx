@@ -65,7 +65,7 @@ export function AlertBanner({
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss notification"
-              className="rounded-md p-1 text-muted hover:bg-surface hover:text-fg"
+              className="cursor-pointer rounded-md p-1 text-muted hover:bg-surface hover:text-fg"
             >
               <CloseIcon className="h-3.5 w-3.5" />
             </button>

@@ -47,6 +47,7 @@ interface NavItem {
   exact: boolean;
   icon: (className: string) => ReactNode;
   iconAccentClass?: string;
+  inactiveIconAccentClass?: string;
 }
 
 const CORE_NAV_ITEMS: readonly NavItem[] = [
@@ -56,6 +57,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     exact: true,
     icon: (cls) => <LayoutDashboardIcon className={cls} />,
     iconAccentClass: "text-accent",
+    inactiveIconAccentClass: "text-accent/75",
   },
   {
     href: "/app/send",
@@ -63,6 +65,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <SendIcon className={cls} />,
     iconAccentClass: "text-accent",
+    inactiveIconAccentClass: "text-accent/75",
   },
   {
     href: "/app/dropboxes",
@@ -70,6 +73,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <InboxIcon className={cls} />,
     iconAccentClass: "text-sage-fg",
+    inactiveIconAccentClass: "text-sage-fg/75",
   },
   {
     href: "/app/rooms",
@@ -77,6 +81,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
     iconAccentClass: "text-slate-accent",
+    inactiveIconAccentClass: "text-slate-accent/75",
   },
   {
     href: "/app/matters",
@@ -84,6 +89,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     exact: false,
     icon: (cls) => <FolderLockIcon className={cls} />,
     iconAccentClass: "text-bronze-fg",
+    inactiveIconAccentClass: "text-bronze-fg/75",
   },
 ];
 
@@ -330,9 +336,7 @@ export function AppShell({
                 `h-4 w-4 shrink-0 ${
                   active
                     ? item.iconAccentClass ?? "text-accent"
-                    : item.iconAccentClass
-                      ? `${item.iconAccentClass}/75`
-                      : "text-muted"
+                    : item.inactiveIconAccentClass ?? "text-muted"
                 }`,
               )}
               {!isCompactRail && (
@@ -485,16 +489,24 @@ export function AppShell({
                     {userDisplayName}
                   </p>
                 )}
-                <span className="block truncate text-xs font-medium text-fg">
+                <span
+                  className={
+                    userDisplayName
+                      ? "block truncate text-[11px] text-muted"
+                      : "block truncate text-xs font-medium text-fg"
+                  }
+                >
                   {userEmail}
                 </span>
               </div>
-              <Badge
-                variant={planTier === "free" ? "neutral" : "accent"}
-                size="sm"
-              >
-                {formatPlanLabel(planTier)}
-              </Badge>
+              <Link href="/app/billing" onClick={() => setMobileOpen(false)}>
+                <Badge
+                  variant={planTier === "free" ? "neutral" : "accent"}
+                  size="sm"
+                >
+                  {formatPlanLabel(planTier)}
+                </Badge>
+              </Link>
             </div>
             <div className="flex items-center justify-between gap-2">
               <SignOutButton />

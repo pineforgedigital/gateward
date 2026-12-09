@@ -20,6 +20,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmModal,
   CopyButton,
   DownloadIcon,
   EyeIcon,
@@ -260,6 +261,7 @@ export function RevealFilesView({
   const [previewEntry, setPreviewEntry] = useState<BundleFileEntry | null>(
     null,
   );
+  const [confirmWipeOpen, setConfirmWipeOpen] = useState(false);
   const watermarkLabel = watermarkPreview
     ? formatPreviewWatermarkLabel(transferId, revealedAtIso)
     : null;
@@ -288,7 +290,7 @@ export function RevealFilesView({
                 type="button"
                 variant="danger"
                 size="sm"
-                onClick={onWipeTempStorage}
+                onClick={() => setConfirmWipeOpen(true)}
               >
                 {p.wipeTempStorage}
               </Button>
@@ -331,7 +333,7 @@ export function RevealFilesView({
               key={`${entry.name}-${entry.byteOffset}-${idx}`}
               className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-mono text-sm font-medium text-fg">
                   {entry.name}
                 </p>
@@ -381,6 +383,20 @@ export function RevealFilesView({
         fenceView={requireFenceView}
         onClose={() => setPreviewEntry(null)}
         onDownload={onDownloadEntry}
+      />
+
+      <ConfirmModal
+        isOpen={confirmWipeOpen}
+        onClose={() => setConfirmWipeOpen(false)}
+        onConfirm={() => {
+          setConfirmWipeOpen(false);
+          onWipeTempStorage();
+        }}
+        variant="danger"
+        eyebrow="Temporary file cleanup"
+        title="Remove temporary file now?"
+        description="This permanently removes the decrypted file saved in temporary browser storage and closes access on this tab."
+        confirmLabel={p.wipeTempStorage}
       />
 
       {ackConfig && (

@@ -96,7 +96,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...rest}
       >
         {loading ? <SpinnerIcon className="h-3.5 w-3.5 shrink-0" /> : leftIcon}
-        <span>{loading && loadingLabel ? loadingLabel : children}</span>
+        {loading && size === "icon" && !loadingLabel ? null : (
+          <span>{loading && loadingLabel ? loadingLabel : children}</span>
+        )}
         {!loading ? rightIcon : null}
       </button>
     );

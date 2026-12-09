@@ -30,8 +30,10 @@ interface PendingSetup {
 
 export function TotpMfaCard({
   initialState,
+  onEnabledChange,
 }: {
   readonly initialState: TotpMfaInitialState;
+  readonly onEnabledChange?: (enabled: boolean) => void;
 }) {
   const [enabled, setEnabled] = useState(initialState.enabled);
   const [enabledAt, setEnabledAt] = useState<string | null>(
@@ -116,6 +118,7 @@ export function TotpMfaCard({
       }
 
       setEnabled(true);
+      onEnabledChange?.(true);
       setEnabledAt(data.enabled_at ?? new Date().toISOString());
       setRemainingBackupCodes(
         data.remaining_backup_codes ?? data.backup_codes?.length ?? 8,
@@ -206,6 +209,7 @@ export function TotpMfaCard({
       }
 
       setEnabled(false);
+      onEnabledChange?.(false);
       setEnabledAt(null);
       setRemainingBackupCodes(0);
       setRevealedBackupCodes(null);
@@ -550,8 +554,9 @@ export function TotpMfaCard({
         <p className="inline-flex items-center gap-1.5 text-xs text-muted">
           <KeyIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
           <span>
-            WebAuthn Passkey sign-in works independently, and operator console
-            step-up remains Passkey-only whenever passkeys are enrolled.
+            WebAuthn Passkeys and Authenticator App codes protect your workspace
+            independently — having both enrolled keeps a backup if one device is
+            unavailable.
           </span>
         </p>
       </CardContent>

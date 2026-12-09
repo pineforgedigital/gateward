@@ -12,6 +12,8 @@ export function OrgPolicyPanel({
   canEdit: boolean;
 }) {
   const [policy, setPolicy] = useState<OrgSecurityPolicy | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [requirePin, setRequirePin] = useState(false);
   const [requireSplitKeyEmail, setRequireSplitKeyEmail] = useState(false);
   const [forceBurnAfterView, setForceBurnAfterView] = useState(false);
@@ -30,7 +32,9 @@ export function OrgPolicyPanel({
         const res = await fetch(`/api/orgs/${organizationId}/policies`, {
           cache: "no-store",
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const data = (await res.json()) as { policy: OrgSecurityPolicy };
         if (!active) return;
         setPolicy(data.policy);
@@ -45,8 +49,15 @@ export function OrgPolicyPanel({
             : "",
         );
         setDomainsInput(data.policy.allowedRecipientDomains.join(", "));
+        setLoadFailed(false);
       } catch {
-        // leave default state
+        if (!active) return;
+        setLoadFailed(true);
+        setError(
+          "Unable to load existing organization security policy. Reload before saving to avoid overwriting team rules.",
+        );
+      } finally {
+        if (active) setLoaded(true);
       }
     })();
     return () => {
@@ -56,7 +67,7 @@ export function OrgPolicyPanel({
 
   async function handleSavePolicy(e: React.FormEvent) {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || !loaded || loadFailed) return;
     setSaving(true);
     setError(null);
     setSavedNotice(null);
@@ -105,6 +116,19 @@ export function OrgPolicyPanel({
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!loaded) {
+    return (
+      <div
+        className="space-y-3 rounded-md border border-border bg-canvas p-4"
+        aria-busy="true"
+      >
+        <span className="sr-only">Loading security policy...</span>
+        <div className="gw-skeleton h-4 w-48" />
+        <div className="gw-skeleton h-20 w-full" />
+      </div>
+    );
   }
 
   return (
@@ -223,7 +247,13 @@ export function OrgPolicyPanel({
 
       {canEdit && (
         <div className="flex justify-end">
-          <Button type="submit" variant="primary" size="sm" loading={saving}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            loading={saving}
+            disabled={loadFailed}
+          >
             {saving ? "Saving Policy..." : "Save Security Policy"}
           </Button>
         </div>

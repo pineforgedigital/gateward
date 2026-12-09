@@ -115,6 +115,14 @@ export function PublicDropboxUploader({
   }
 
   if (uploader.deliveredTransferId) {
+    const canSendMore = uploader.hasChecklist
+      ? uploader.slots.some(
+          (s) =>
+            s.status !== "approved" &&
+            (uploader.acceptsNewSubmissions ||
+              s.status === "replacement_requested"),
+        )
+      : uploader.acceptsNewSubmissions;
     return (
       <PublicDropboxDeliveredCard
         dropboxTitle={activeDropbox.title}
@@ -124,6 +132,7 @@ export function PublicDropboxUploader({
         recipientsCount={activeDropbox.recipients?.length}
         lastDeliveredSlotLabel={uploader.lastDeliveredSlotLabel}
         hasChecklist={uploader.hasChecklist}
+        canSendMore={canSendMore}
         onReset={uploader.resetDeliveredState}
       />
     );
@@ -184,6 +193,7 @@ export function PublicDropboxUploader({
             type="button"
             variant="secondary"
             size="sm"
+            className="hidden sm:inline-flex"
             onClick={() =>
               uploader.openQrForSlot(
                 uploader.selectedSlot?.slotKey,
@@ -442,9 +452,22 @@ export function PublicDropboxUploader({
             : d.captureGeneralTitle
         }
         onConfirmFiles={(capturedFiles) => {
-          uploader.setSelectedFiles((prev) =>
-            [...prev, ...capturedFiles].slice(0, 50),
-          );
+          const merged = [...uploader.selectedFiles, ...capturedFiles];
+          if (merged.length > 50) {
+            uploader.setErrorMessage(
+              "A maximum of 50 files can be attached to one upload.",
+            );
+            return;
+          }
+          const combinedBytes = merged.reduce((sum, f) => sum + f.size, 0);
+          if (combinedBytes > activeDropbox.maxSizeBytes) {
+            uploader.setErrorMessage(
+              `Total size (${formatBytes(combinedBytes)}) exceeds the ${formatBytes(activeDropbox.maxSizeBytes)} limit.`,
+            );
+            return;
+          }
+          uploader.setSelectedFiles(merged);
+          uploader.setAllowFormatMismatchOverride(false);
           uploader.setErrorMessage(null);
         }}
       />

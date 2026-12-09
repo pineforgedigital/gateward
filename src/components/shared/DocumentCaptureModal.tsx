@@ -29,7 +29,7 @@ export function DocumentCaptureModal({
   maxBytes,
   maxPages = 20,
   title = "Scan or photograph document pages",
-  description = "Snap photos of each page with your camera or select existing scans. Pages stay strictly in browser RAM until encrypted.",
+  description = "Snap photos of each page with your camera or select existing scans. Pages stay privately on your device until encrypted.",
   onConfirmFiles,
 }: DocumentCaptureModalProps) {
   const [pages, setPages] = useState<StagedPage[]>([]);
@@ -179,15 +179,16 @@ export function DocumentCaptureModal({
   }
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={() => !isCombiningPdf && clearAndClose()}
-      preventClose={isCombiningPdf}
-      eyebrow="Mobile document capture"
-      title={title}
-      description={description}
-      size="lg"
-      footer={
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={() => !isCombiningPdf && clearAndClose()}
+        preventClose={isCombiningPdf}
+        eyebrow="Mobile document capture"
+        title={title}
+        description={description}
+        size="lg"
+        footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-muted">
             {pages.length} page{pages.length === 1 ? "" : "s"} staged ·{" "}
@@ -276,7 +277,7 @@ export function DocumentCaptureModal({
                       Page {index + 1} · {page.file.name}
                     </p>
                     {redactedIds.includes(page.id) && (
-                      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                      <span className="shrink-0 rounded-full border border-success/30 bg-success-soft px-1.5 py-0.5 text-[10px] font-medium text-success-fg">
                         Redacted
                       </span>
                     )}
@@ -328,7 +329,9 @@ export function DocumentCaptureModal({
           </div>
         )}
       </div>
+      </Modal>
       <ImageRedactionModal
+        zIndexClassName="z-[55]"
         file={activeRedactionPage?.file ?? null}
         onClose={() => setRedactingPageId(null)}
         onApply={(redactedFile, boxCount) => {
@@ -339,6 +342,6 @@ export function DocumentCaptureModal({
           }
         }}
       />
-    </Modal>
+    </>
   );
 }

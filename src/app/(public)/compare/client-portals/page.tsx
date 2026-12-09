@@ -128,7 +128,7 @@ export default async function CompareClientPortalsPage() {
         </div>
 
         <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
                 <th className="px-5 py-3.5">Capability</th>

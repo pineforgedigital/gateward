@@ -38,6 +38,7 @@ import {
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
 import {
+  computeLiveTransferStatus,
   type DashboardTransferItem,
   formatRemainingTime,
   matchesStatusFilter,
@@ -197,14 +198,28 @@ export function TransfersDashboard({
   const visibleLabels = isUnlocked ? decryptedLabels : {};
   const canUnlockVault = canUnlockWithPassword || canUnlockWithPasskeyPrf;
 
-  const activeCount = transfers.filter(
+  const transfersWithLiveStatus: DashboardTransferItem[] = transfers.map(
+    (item) => ({
+      ...item,
+      liveStatus: computeLiveTransferStatus(
+        {
+          status: item.status,
+          downloadCount: item.downloadCount,
+          expiresAt: new Date(item.expiresAt),
+        },
+        new Date(nowMs),
+      ),
+    }),
+  );
+
+  const activeCount = transfersWithLiveStatus.filter(
     (t) => t.liveStatus === "active" || t.liveStatus === "viewed",
   ).length;
-  const totalCount = transfers.length;
-  const retiredCount = transfers.filter(
-    (t) => t.liveStatus === "burned" || t.liveStatus === "expired",
+  const totalCount = transfersWithLiveStatus.length;
+  const burnedCount = transfersWithLiveStatus.filter(
+    (t) => t.liveStatus === "burned",
   ).length;
-  const activeStorageBytes = transfers
+  const activeStorageBytes = transfersWithLiveStatus
     .filter(
       (t) =>
         t.liveStatus !== "burned" &&
@@ -213,13 +228,15 @@ export function TransfersDashboard({
     )
     .reduce((sum, t) => sum + t.totalSizeBytes, 0);
 
-  const hasEncryptedLabels = transfers.some(
+  const hasEncryptedLabels = transfersWithLiveStatus.some(
     (t) => t.encryptedSenderLabel !== null && t.canEditLabel,
   );
 
-  const hasOrgTransfers = transfers.some((t) => Boolean(t.organizationId));
+  const hasOrgTransfers = transfersWithLiveStatus.some((t) =>
+    Boolean(t.organizationId),
+  );
   const normalizedSearch = searchQuery.trim().toLowerCase();
-  const filteredTransfers = transfers.filter((item) => {
+  const filteredTransfers = transfersWithLiveStatus.filter((item) => {
     if (!matchesStatusFilter(item.liveStatus, activeTab)) return false;
     if (channelFilter !== "all" && getChannelKind(item) !== channelFilter) {
       return false;
@@ -264,7 +281,7 @@ export function TransfersDashboard({
 
   const selectedTransfer =
     selectedTransferId !== null
-      ? (transfers.find((t) => t.id === selectedTransferId) ?? null)
+      ? (transfersWithLiveStatus.find((t) => t.id === selectedTransferId) ?? null)
       : null;
 
   async function handleConfirmBurn(transferId: string) {
@@ -543,7 +560,7 @@ export function TransfersDashboard({
           )}
 
           {/* KPI Strip */}
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <button
               type="button"
               onClick={() => setActiveTab("active")}
@@ -553,13 +570,15 @@ export function TransfersDashboard({
                   : "border-border"
               }`}
             >
-              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
-                <span>Active transfers</span>
-              </dt>
-              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                {activeCount}
-              </dd>
+              <dl>
+                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
+                  <span>Active transfers</span>
+                </dt>
+                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                  {activeCount}
+                </dd>
+              </dl>
             </button>
             <button
               type="button"
@@ -570,13 +589,15 @@ export function TransfersDashboard({
                   : "border-border"
               }`}
             >
-              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-accent" />
-                <span>Total recorded</span>
-              </dt>
-              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                {totalCount}
-              </dd>
+              <dl>
+                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-accent" />
+                  <span>Total recorded</span>
+                </dt>
+                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                  {totalCount}
+                </dd>
+              </dl>
             </button>
             <button
               type="button"
@@ -587,24 +608,28 @@ export function TransfersDashboard({
                   : "border-border"
               }`}
             >
-              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
-                <span>Burned or expired</span>
-              </dt>
-              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-bronze-fg">
-                {retiredCount}
-              </dd>
+              <dl>
+                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
+                  <span>Burned transfers</span>
+                </dt>
+                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-bronze-fg">
+                  {burnedCount}
+                </dd>
+              </dl>
             </button>
             <Card padding="sm">
-              <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
-                <span>Active encrypted storage</span>
-              </dt>
-              <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-sage-fg">
-                {formatBytes(activeStorageBytes)}
-              </dd>
+              <dl>
+                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
+                  <span>Active encrypted storage</span>
+                </dt>
+                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-sage-fg">
+                  {formatBytes(activeStorageBytes)}
+                </dd>
+              </dl>
             </Card>
-          </dl>
+          </div>
 
           {/* Workspace Areas Quick-Jump Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warm-border bg-surface px-4 py-3 text-xs">
@@ -664,8 +689,8 @@ export function TransfersDashboard({
                 </Button>
               }
             >
-              Unlock your vault key in browser RAM to reveal private transfer
-              titles, notes, and client-side search.
+              Unlock your vault key in this browser to reveal private transfer
+              titles, notes, and search across your transfers.
             </AlertBanner>
           )}
 
@@ -678,7 +703,7 @@ export function TransfersDashboard({
                 className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-surface-subtle p-1"
               >
                 {FILTER_TABS.map((tab) => {
-                  const count = transfers.filter((item) =>
+                  const count = transfersWithLiveStatus.filter((item) =>
                     matchesStatusFilter(item.liveStatus, tab.id),
                   ).length;
                   const selected = activeTab === tab.id;
@@ -730,7 +755,7 @@ export function TransfersDashboard({
                   ))}
                 </Select>
 
-                <div className="w-60 sm:w-64">
+                <div className="w-full sm:w-64">
                   <Input
                     type="search"
                     aria-label="Search transfers by private label, tag, or UUID"
@@ -767,6 +792,7 @@ export function TransfersDashboard({
                     <button
                       key={chip.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setQuickFilter(chip.id)}
                       className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${active
                           ? "border-accent bg-accent-soft text-accent"
@@ -902,6 +928,13 @@ export function TransfersDashboard({
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
+                        if (
+                          (e.target as HTMLElement).closest(
+                            "button, a, input, select, textarea, label",
+                          )
+                        ) {
+                          return;
+                        }
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           setSelectedTransferId(item.id);

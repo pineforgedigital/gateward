@@ -44,7 +44,7 @@ export function ProgressBar({
       >
         <span className="font-medium text-fg-secondary">{label}</span>
         {computedDetail ? (
-          <span className="font-mono text-[11px] text-muted">
+          <span className="font-sans text-[11px] tabular-nums text-muted">
             {computedDetail}
           </span>
         ) : null}
