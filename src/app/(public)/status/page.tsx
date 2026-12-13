@@ -258,7 +258,7 @@ export default async function PublicStatusPage() {
                   {stateBadgeLabel(component.state)}
                 </Badge>
               </div>
-              <p className="border-t border-warm-border/80 pt-2.5 text-xs leading-relaxed text-fg-secondary">
+              <p className="border-t border-border/80 pt-2.5 text-xs leading-relaxed text-fg-secondary">
                 {component.summary}
               </p>
             </Card>

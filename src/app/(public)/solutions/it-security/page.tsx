@@ -115,7 +115,7 @@ export default async function ItSecuritySolutionsPage() {
                 key={ctrl.title}
                 className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-soft text-slate-accent">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-info-soft text-info-fg">
                   <Icon className="h-4 w-4" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">

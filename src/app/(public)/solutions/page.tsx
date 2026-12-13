@@ -13,6 +13,7 @@ import {
   CheckIcon,
   CodeIcon,
   FolderLockIcon,
+  SendIcon,
   ShieldIcon,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
@@ -130,7 +131,7 @@ function renderIndustryBadge(icon: (typeof INDUSTRY_HUBS)[number]["icon"]) {
     );
   }
   return (
-    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-soft text-slate-accent">
+    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-info-soft text-info-fg">
       <ShieldIcon className="h-5 w-5" />
     </span>
   );
@@ -146,9 +147,9 @@ export default async function SolutionsPage() {
           { label: "Home", href: "/" },
           { label: "Solutions" },
         ]}
-        eyebrow="Industry workflows"
-        title="Zero-knowledge transfers built for client-facing teams."
-        description="Gateward removes sign-up friction for your external clients while keeping files, filenames, and Client Folder titles unreadable to our servers."
+        eyebrow="Workflows & industries"
+        title="Private sharing for everyday use and client-facing teams."
+        description="Use Gateward personally for passwords, bank details, and private files, or roll out zero-login checklists and Client Folders across your firm."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",
@@ -161,10 +162,38 @@ export default async function SolutionsPage() {
 
       <MarketingSection
         tone="canvas"
-        eyebrow="Pick your team workflow"
-        title="Tailored solutions across tax, legal, agency, and security teams"
-        description="Choose a workflow guide below to see recommended templates, security rules, and real client flows."
+        eyebrow="Pick your workflow"
+        title="Built for individuals and specialized teams"
+        description="Start with a quick personal transfer or pick an industry guide below for recommended templates, security rules, and client flows."
       >
+        <Link
+          href="/product/send"
+          className="gw-card-lift group mb-6 flex flex-col justify-between gap-5 rounded-2xl border border-accent/25 bg-surface p-7 gw-shadow-card md:flex-row md:items-center"
+        >
+          <div className="max-w-2xl space-y-2">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <SendIcon className="h-5 w-5" />
+              </span>
+              <Badge variant="accent" size="sm">
+                Personal &amp; Everyday
+              </Badge>
+            </div>
+            <h3 className="pt-1 font-display text-xl font-semibold tracking-tight text-fg">
+              Share passwords, bank details, and private files without leaving copies behind
+            </h3>
+            <p className="text-sm leading-relaxed text-fg-secondary">
+              Send a Wi-Fi password, routing number, tax PDF, or ID scan with a
+              single-view burn link or 24-hour timer. Your recipient opens it
+              in any browser with zero signup.
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+            <span>Explore Send files &amp; secrets</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </span>
+        </Link>
+
         <div className="grid gap-6 md:grid-cols-2">
           {INDUSTRY_HUBS.map((sol) => (
             <Link
@@ -212,7 +241,7 @@ export default async function SolutionsPage() {
         tone="white"
         eyebrow="Honest comparisons"
         title="How Gateward compares to what you use today"
-        description="Gateward is a short-lived armored courier, not a general-purpose cloud drive. Compare trade-offs openly before switching."
+        description="Gateward is built for short-lived encrypted transfers, not permanent cloud storage. Compare trade-offs openly before switching."
       >
         <div className="grid gap-5 md:grid-cols-3">
           {COMPARE_LINKS.map((cmp) => (

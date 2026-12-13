@@ -50,7 +50,7 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: HelpCircleIcon,
-    iconToneClass: "bg-slate-soft text-slate-accent",
+    iconToneClass: "bg-info-soft text-info-fg",
     title: "Account & technical support",
     email: LEGAL_SUPPORT_EMAIL,
     href: `mailto:${LEGAL_SUPPORT_EMAIL}?subject=Gateward%20Support%20Request`,

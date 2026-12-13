@@ -117,26 +117,62 @@ const OUT_OF_SCOPE_RISKS = [
 
 export default function SecurityPage() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
-      <MarketingBreadcrumbs
-        items={[{ label: "Home", href: "/" }, { label: "Security Architecture" }]}
-      />
+    <div>
+      <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
+        <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
+          <MarketingBreadcrumbs
+            items={[{ label: "Home", href: "/" }, { label: "Security Architecture" }]}
+            className="mb-4"
+          />
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+            How Gateward protects short-lived transfers
+          </h1>
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-fg-secondary sm:text-base">
+            Gateward treats the server, PostgreSQL metadata store, and S3/R2
+            object storage as an untrusted blind relay. All encryption and
+            decryption execute locally inside your browser using native Web
+            Crypto primitives: plaintext files, original filenames, intake
+            responses, and decryption keys never cross our trust boundary.
+          </p>
 
-      <Card padding="lg" className="sm:p-10">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
-          How Gateward protects short-lived transfers
-        </h1>
-        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-fg-secondary">
-          Gateward treats the server, PostgreSQL metadata store, and S3/R2
-          object storage as an untrusted blind relay. All encryption and
-          decryption execute locally inside your browser using native Web Crypto
-          primitives: plaintext files, original filenames, intake responses,
-          and decryption keys never cross our trust boundary.
-        </p>
-
-        <div className="mt-8">
-          <ArchitectureDiagram />
+          <nav
+            aria-label="Trust center sections"
+            className="mt-6 flex flex-wrap items-center gap-2"
+          >
+            <Link
+              href="/security"
+              aria-current="page"
+              className="rounded-lg border border-accent bg-accent-soft px-3.5 py-1.5 text-xs font-semibold text-accent"
+            >
+              Security Architecture
+            </Link>
+            <Link
+              href="/verify"
+              className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+            >
+              Verification Tools
+            </Link>
+            <Link
+              href="/status"
+              className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+            >
+              System Status
+            </Link>
+            <Link
+              href="/legal/dpa"
+              className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+            >
+              DPA &amp; Privacy
+            </Link>
+          </nav>
         </div>
+      </section>
+
+      <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
+        <Card padding="lg" className="sm:p-8">
+          <div>
+            <ArchitectureDiagram />
+          </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CRYPTO_LAYERS.map((layer) => (
@@ -260,6 +296,7 @@ export default function SecurityPage() {
           </Link>
         </div>
       </Card>
+      </div>
     </div>
   );
 }

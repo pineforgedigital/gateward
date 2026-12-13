@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "About Gateward | Philosophy & Radical Honesty",
+  title: "About Gateward | Built by Pineforge Digital LLC",
   description:
-    "Why Gateward is built as a short-lived armored courier rather than a permanent vault, pairing strict client-side cryptography with calm plain-English workflows.",
+    "How Gateward pairs browser-side encryption with straightforward, auto-deleting file and secret sharing for everyday use and client teams.",
   openGraph: {
-    title: "About Gateward | Philosophy & Radical Honesty",
+    title: "About Gateward | Built by Pineforge Digital LLC",
     description:
       "Complex cryptographic guarantees underneath, calm simplicity on the surface. A Pineforge Digital LLC product.",
     type: "website",
@@ -29,7 +29,7 @@ const PRINCIPLES = [
       "Clients shouldn't need cryptography training just to return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and clients clear, human workflows.",
   },
   {
-    title: "A short-lived armored courier, never a permanent vault",
+    title: "Auto-deleting by design, never a permanent archive",
     description:
       "Most security headaches happen because old attachments and shared folders outlive their purpose by years. Every delivery, File Request, and Client Room in Gateward auto-deletes on schedule (up to 7 days on Free or 30 days on Pro & Team).",
   },
@@ -39,7 +39,7 @@ const PRINCIPLES = [
       "Every Free account receives full browser encryption, passkey unlock, 6-digit email verification, Client Rooms, and Verified Deletion Certificates. Paid plans scale file size limits, retention limits, branding, and team governance.",
   },
   {
-    title: "Radical honesty over hype",
+    title: "Clear boundaries, verifiable claims",
     description:
       "No software solves every threat. We document what Gateward never sees, what minimal metadata exists temporarily, what threats remain out of scope (like malware on a local device), and invite anyone to verify proofs offline.",
   },
@@ -69,7 +69,7 @@ export default async function AboutPage() {
         tone="canvas"
         eyebrow="Product philosophy"
         title="Four principles behind every feature we ship"
-        description="Designed by Pineforge Digital LLC for tax preparers, legal counsel, agencies, and security teams."
+        description="Designed by Pineforge Digital LLC for everyday private sharing as well as accounting, legal, agency, and security teams."
       >
         <div className="grid gap-6 md:grid-cols-2">
           {PRINCIPLES.map((item) => (
