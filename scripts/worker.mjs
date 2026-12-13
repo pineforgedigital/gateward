@@ -58,6 +58,10 @@ registerHooks({
   },
 });
 
+if (!process.env.DATABASE_POOL_MAX?.trim()) {
+  process.env.DATABASE_POOL_MAX = "3";
+}
+
 const dbMod = await import(
   pathToFileURL(path.join(srcRoot, "lib", "db", "index.ts")).href
 );

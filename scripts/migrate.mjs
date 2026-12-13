@@ -29,12 +29,44 @@ function loadEnvFile(filePath) {
   }
 }
 
+function isTransientPoolExhaustionError(err) {
+  const code = typeof err?.code === "string" ? err.code : "";
+  const message = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    code === "53300" ||
+    message.includes("max clients") ||
+    message.includes("too many clients") ||
+    message.includes("timeout exceeded when trying to connect")
+  );
+}
+
+async function connectWithRetry(pool, maxAttempts = 6) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await pool.connect();
+    } catch (err) {
+      if (attempt >= maxAttempts || !isTransientPoolExhaustionError(err)) {
+        throw err;
+      }
+      const delayMs = attempt * 1_000;
+      console.warn(
+        `Migration DB connect attempt ${attempt}/${maxAttempts} failed (${err instanceof Error ? err.message : String(err)}); retrying in ${delayMs}ms...`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw new Error("Exhausted database connection retries.");
+}
+
 async function runMigrations() {
   const rootDir = process.cwd();
   loadEnvFile(path.join(rootDir, ".env.local"));
   loadEnvFile(path.join(rootDir, ".env"));
 
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl =
+    process.env.MIGRATION_DATABASE_URL?.trim() ||
+    process.env.DIRECT_DATABASE_URL?.trim() ||
+    process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
     throw new Error(
       "DATABASE_URL is not set. Define it in the environment, .env.local, or .env before running db:migrate."
@@ -78,14 +110,14 @@ async function runMigrations() {
   const pool = new Pool({
     connectionString: databaseUrl,
     ...(ssl ? { ssl } : {}),
-    max: 2,
+    max: 1,
     connectionTimeoutMillis: 10_000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
   });
   pool.on("error", () => undefined);
 
-  const lockClient = await pool.connect();
+  const lockClient = await connectWithRetry(pool);
   let lockErrored = false;
   lockClient.on("error", () => {
     lockErrored = true;
@@ -116,33 +148,24 @@ async function runMigrations() {
       }
 
       const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
-      const client = await pool.connect();
-      let rollbackFailed = false;
-      let clientErrored = false;
-      client.on("error", () => {
-        clientErrored = true;
-      });
-
       try {
         console.log(`Applying migration ${file}...`);
-        await client.query("BEGIN");
-        await client.query(sql);
-        await client.query(
+        await lockClient.query("BEGIN");
+        await lockClient.query(sql);
+        await lockClient.query(
           "INSERT INTO schema_migrations (version) VALUES ($1)",
           [file]
         );
-        await client.query("COMMIT");
+        await lockClient.query("COMMIT");
         appliedCount += 1;
         console.log(`Applied migration ${file}.`);
       } catch (err) {
         try {
-          await client.query("ROLLBACK");
+          await lockClient.query("ROLLBACK");
         } catch {
-          rollbackFailed = true;
+          lockErrored = true;
         }
         throw err;
-      } finally {
-        client.release(rollbackFailed || clientErrored ? true : undefined);
       }
     }
 

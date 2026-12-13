@@ -11599,6 +11599,22 @@ async function main() {
                pow_strict_mode = FALSE
            WHERE id = 1`,
         );
+        await opJar
+          .req("/api/operator/settings", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              maintenance_mode: false,
+              maintenance_scope: "full",
+              signups_paused: false,
+              guest_uploads_paused: false,
+              workspace_writes_paused: false,
+              api_keys_paused: false,
+              non_critical_emails_paused: false,
+              pow_strict_mode: false,
+            }),
+          })
+          .catch(() => undefined);
       }
 
       // Locking Admin Console immediately requires unlock again
