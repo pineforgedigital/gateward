@@ -71,7 +71,10 @@ test.describe("Flow 4: Exchange Room Guest Unlock (/r/[id]#<roomKey>)", () => {
     const unlockPasswordInput = page.locator("#vault-unlock-password");
     await expect(unlockPasswordInput).toBeVisible({ timeout: 10_000 });
     await unlockPasswordInput.fill(password);
-    await page.getByRole("button", { name: /Unlock Vault in RAM/i }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Unlock Vault$/i })
+      .click();
     await expect(unlockPasswordInput).toBeHidden({ timeout: 20_000 });
 
     await page.getByRole("button", { name: /^Open room$/i }).first().click();

@@ -397,6 +397,8 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     await strictPowSwitch.click();
     await expect(strictPowSwitch).not.toBeChecked({ timeout: 10_000 });
 
+    await guestPage.goto("about:blank");
+
     await opPage.locator("#toggle-maintenance-mode").click();
     await expect(opPage.locator("#maintenance-countdown-seconds")).toBeVisible({
       timeout: 10_000,
@@ -440,8 +442,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
       opPage.getByRole("heading", { name: /Unlock Gateward Sentinel/i }),
     ).toBeVisible({ timeout: 15_000 });
 
-    // 5. Guest re-opens the transfer link via full document load (not a same-document hash change) and confirms it is now unavailable
-    await guestPage.goto("about:blank");
+    // 5. Guest re-opens the transfer link via full document load and confirms it is now unavailable
     await guestPage.goto(shareUrl);
     await expect(
       guestPage.getByRole("heading", { name: /No longer available/i }),
