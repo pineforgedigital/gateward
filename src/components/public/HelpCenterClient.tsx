@@ -110,7 +110,7 @@ export function HelpCenterClient({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setAudience(pill.id)}
-                  className={`cursor-pointer rounded-full border px-3 py-1 font-medium transition-colors ${
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 font-medium transition-colors ${
                     active
                       ? "border-accent bg-accent-soft text-accent"
                       : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
@@ -122,7 +122,7 @@ export function HelpCenterClient({
             })}
             <Link
               href="/docs"
-              className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-accent transition-colors hover:border-accent/50"
+              className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-accent transition-colors hover:border-accent/50"
             >
               Developer docs →
             </Link>

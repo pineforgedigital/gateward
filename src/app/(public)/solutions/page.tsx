@@ -8,7 +8,6 @@ import {
 import {
   AlertBanner,
   ArrowRightIcon,
-  Badge,
   BuildingIcon,
   CheckIcon,
   CodeIcon,
@@ -175,9 +174,9 @@ export default async function SolutionsPage() {
               <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
                 <SendIcon className="h-5 w-5" />
               </span>
-              <Badge variant="accent" size="sm">
+              <span className="text-xs font-semibold text-accent">
                 Personal &amp; Everyday
-              </Badge>
+              </span>
             </div>
             <h3 className="pt-1 font-display text-xl font-semibold tracking-tight text-fg">
               Share passwords, bank details, and private files without leaving copies behind
@@ -204,9 +203,9 @@ export default async function SolutionsPage() {
               <div>
                 <div className="flex items-center justify-between gap-3">
                   {renderIndustryBadge(sol.icon)}
-                  <Badge variant="accent" size="sm">
+                  <span className="text-xs font-semibold text-muted">
                     {sol.segment}
-                  </Badge>
+                  </span>
                 </div>
 
                 <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-fg">

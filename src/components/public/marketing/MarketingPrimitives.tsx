@@ -77,13 +77,6 @@ interface MarketingHeroProps {
   readonly trustBar?: readonly TrustBarItem[];
 }
 
-const TRUST_DOT_CLASSES = [
-  "bg-accent",
-  "bg-sage",
-  "bg-bronze",
-  "bg-slate-accent",
-] as const;
-
 export function MarketingHero({
   breadcrumbs,
   title,
@@ -156,12 +149,8 @@ export function MarketingHero({
                       : "lg:px-6"
                 }
               >
-                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full ${TRUST_DOT_CLASSES[idx % TRUST_DOT_CLASSES.length]}`}
-                  />
-                  <span>{item.label}</span>
+                <dt className="text-xs font-medium text-muted">
+                  {item.label}
                 </dt>
                 <dd className="mt-1.5 font-display text-sm font-semibold text-fg">
                   {item.value}

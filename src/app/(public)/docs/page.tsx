@@ -124,37 +124,37 @@ export default async function DocsPage() {
           <span className="font-medium text-muted">Jump to:</span>
           <a
             href="#api-keys"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             API keys &amp; scopes
           </a>
           <a
             href="#webhooks"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             HMAC webhooks
           </a>
           <a
             href="#cli"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             CLI commands
           </a>
           <a
             href="#browser-extension"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             Browser extension
           </a>
           <a
             href="#byos"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             BYOS S3 / R2
           </a>
           <a
             href="#verification"
-            className="rounded-full border border-border bg-surface px-3 py-1 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             Receipts &amp; Compliance Packs
           </a>

@@ -266,7 +266,7 @@ export default async function PublicStatusPage() {
         </div>
       </section>
 
-      <Card variant="warm" padding="md">
+      <Card variant="subtle" padding="md">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-fg-secondary">
           <p>
             Gateward never stores plaintext files, secrets, or decryption keys

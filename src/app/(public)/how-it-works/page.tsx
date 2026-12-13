@@ -176,7 +176,7 @@ export default async function HowItWorksPage() {
               className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
             >
               <div>
-                <span className="inline-flex rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">
+                <span className="inline-flex rounded-lg bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent">
                   {item.step}
                 </span>
                 <h3 className="mt-4 font-display text-lg font-semibold text-fg">

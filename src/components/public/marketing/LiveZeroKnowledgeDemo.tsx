@@ -157,7 +157,7 @@ export function LiveZeroKnowledgeDemo() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => handleSelectPreset(preset)}
-                className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   active
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
@@ -198,13 +198,6 @@ export function LiveZeroKnowledgeDemo() {
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-soft px-2.5 py-0.5 text-[11px] font-medium text-sage-fg">
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-sage"
-                />
-                <span>Your device only</span>
-              </span>
             </div>
 
             <div className="mt-4 space-y-3">
@@ -275,9 +268,6 @@ export function LiveZeroKnowledgeDemo() {
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-fg-secondary">
-                Blind storage
-              </span>
             </div>
 
             <dl className="mt-4 space-y-2.5 text-xs">

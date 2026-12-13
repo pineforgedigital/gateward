@@ -14,27 +14,16 @@ import {
   UsersIcon,
 } from "@/components/ui";
 
-const FRAME_BADGE_CLASSES = {
-  accent: "bg-accent-soft text-accent",
-  success: "bg-success-soft text-success-fg",
-  warning: "bg-warning-soft text-warning-fg",
-  slate: "bg-slate-soft text-slate-accent",
-} as const;
-
 function BrowserWindowFrame({
   url,
-  badge,
-  badgeTone = "accent",
   children,
 }: {
   readonly url: string;
-  readonly badge?: string;
-  readonly badgeTone?: keyof typeof FRAME_BADGE_CLASSES;
   readonly children: ReactNode;
 }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border-strong/70 bg-surface gw-shadow-hero">
-      <div className="flex items-center justify-between gap-2.5 border-b border-border bg-surface-subtle/90 px-3.5 py-2.5">
+      <div className="flex items-center gap-3 border-b border-border bg-surface-subtle/90 px-3.5 py-2.5">
         <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
           <span className="h-2.5 w-2.5 rounded-full bg-danger/45" />
           <span className="h-2.5 w-2.5 rounded-full bg-warning/45" />
@@ -44,13 +33,6 @@ function BrowserWindowFrame({
           <LockIcon className="h-3 w-3 shrink-0 text-success" />
           <span className="truncate">{url}</span>
         </div>
-        {badge && (
-          <span
-            className={`hidden shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium sm:inline-flex ${FRAME_BADGE_CLASSES[badgeTone]}`}
-          >
-            {badge}
-          </span>
-        )}
       </div>
       <div className="p-5">{children}</div>
     </div>
@@ -63,11 +45,7 @@ function BrowserWindowFrame({
  */
 export function HomepageHandoffMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/app/send"
-      badge="Encrypted in browser"
-      badgeTone="success"
-    >
+    <BrowserWindowFrame url="gateward.dev/app/send">
       <div className="grid gap-4 sm:grid-cols-[124px_1fr]">
         <div className="hidden space-y-1 border-r border-border pr-3 text-[11px] sm:block">
           <p className="px-2 py-1 font-semibold text-muted">Workspace</p>
@@ -99,7 +77,7 @@ export function HomepageHandoffMockup() {
                 Locked locally with AES-256-GCM before upload
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+            <span className="shrink-0 text-[11px] font-medium text-accent">
               24h auto-delete
             </span>
           </div>
@@ -148,11 +126,7 @@ export function HomepageHandoffMockup() {
  */
 export function SendMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/app/send"
-      badge="Passcode + Watermark"
-      badgeTone="accent"
-    >
+    <BrowserWindowFrame url="gateward.dev/app/send">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
         <div>
           <p className="font-display text-sm font-semibold text-fg">
@@ -235,11 +209,7 @@ export function SendMockup() {
  */
 export function DropboxMockup() {
   return (
-    <BrowserWindowFrame
-      url="docs.milleradvisory.com/u/tax-2026"
-      badge="2 of 3 team approval"
-      badgeTone="accent"
-    >
+    <BrowserWindowFrame url="docs.milleradvisory.com/u/tax-2026">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage text-accent-fg">
@@ -314,11 +284,7 @@ export function DropboxMockup() {
  */
 export function RoomsMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/r/9b4e#key"
-      badge="Deletes in 47h 12m"
-      badgeTone="warning"
-    >
+    <BrowserWindowFrame url="gateward.dev/r/9b4e#key">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-info-soft text-info-fg">
@@ -392,11 +358,7 @@ export function RoomsMockup() {
  */
 export function MattersMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/app/matters"
-      badge="Active folder"
-      badgeTone="success"
-    >
+    <BrowserWindowFrame url="gateward.dev/app/matters">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-bronze-soft text-bronze-fg">
@@ -464,11 +426,7 @@ export function MattersMockup() {
  */
 export function DeletionCertificateMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/verify#receipt"
-      badge="Signature valid"
-      badgeTone="success"
-    >
+    <BrowserWindowFrame url="gateward.dev/verify#receipt">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success-fg">
@@ -523,11 +481,7 @@ export function DeletionCertificateMockup() {
  */
 export function ChecklistReviewMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/app/dropboxes"
-      badge="1 replacement open"
-      badgeTone="warning"
-    >
+    <BrowserWindowFrame url="gateward.dev/app/dropboxes">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -584,11 +538,7 @@ export function ChecklistReviewMockup() {
  */
 export function RoomControlsMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/app/rooms"
-      badge="Guest uploads open"
-      badgeTone="success"
-    >
+    <BrowserWindowFrame url="gateward.dev/app/rooms">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -665,11 +615,7 @@ export function RoomControlsMockup() {
  */
 export function CompliancePackMockup() {
   return (
-    <BrowserWindowFrame
-      url="gateward.dev/app/audit"
-      badge="Policy active"
-      badgeTone="accent"
-    >
+    <BrowserWindowFrame url="gateward.dev/app/audit">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
