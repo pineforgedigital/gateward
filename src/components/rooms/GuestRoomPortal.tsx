@@ -39,11 +39,6 @@ import {
   unwrapContentPinKey,
 } from "@/lib/crypto";
 import { buildPowHeaders } from "@/lib/security/pow-client";
-import {
-  consumeFragmentKey,
-  forgetFragmentKey,
-  scheduleFragmentKeyEviction,
-} from "@/lib/security/fragment-key-cache";
 import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import { formatBytes } from "@/lib/transfers/format";
 import {
@@ -152,7 +147,6 @@ export function GuestRoomPortal({
   }, [pinKey]);
 
   useEffect(() => {
-    const scope = `room:${roomId}`;
     const downloadUrls = activeDownloadUrlsRef.current;
     const revokeTimers = revokeTimersRef.current;
 
@@ -173,7 +167,6 @@ export function GuestRoomPortal({
     }
 
     function handlePageHide() {
-      forgetFragmentKey(scope);
       zeroSensitiveKeys();
     }
 
@@ -181,7 +174,6 @@ export function GuestRoomPortal({
     return () => {
       window.removeEventListener("pagehide", handlePageHide);
       zeroSensitiveKeys();
-      scheduleFragmentKeyEviction(scope);
     };
   }, [roomId]);
 
@@ -443,11 +435,11 @@ export function GuestRoomPortal({
 
   useEffect(() => {
     let cancelled = false;
-    const scope = `room:${roomId}`;
     void (async () => {
       await Promise.resolve();
       if (cancelled) return;
-      const rawHash = consumeFragmentKey(scope);
+      const hash = window.location.hash;
+      const rawHash = hash.startsWith("#") ? hash.slice(1).trim() : "";
       if (!rawHash) {
         setMissingKey(true);
         return;

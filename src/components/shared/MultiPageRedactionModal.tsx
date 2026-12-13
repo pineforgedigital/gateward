@@ -580,7 +580,7 @@ function MultiPageRedactionModalInner({
                 setDragStart(null);
                 setDragCurrent(null);
               }}
-              className="max-h-[58vh] max-w-full cursor-crosshair touch-none rounded-lg border border-border bg-white shadow-xs"
+              className="min-h-32 min-w-32 max-h-[58vh] max-w-full cursor-crosshair touch-none rounded-lg border border-border bg-white shadow-xs"
             />
           </div>
         </div>

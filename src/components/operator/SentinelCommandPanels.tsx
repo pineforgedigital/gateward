@@ -540,10 +540,45 @@ export function SentinelCommandPanels({
 
   const handleRunSweep = onRunSweep ?? standaloneHandleRunSweep;
 
-  async function handleTriage(containmentId: string, action: TriageAction) {
+  async function ensureStepUpReady(): Promise<boolean> {
+    const statusRes = await fetch("/api/operator/step-up/status", {
+      cache: "no-store",
+    });
+    const statusData = (await statusRes.json().catch(() => null)) as {
+      ok?: boolean;
+      verified?: boolean;
+      code?: string;
+    } | null;
+    if (
+      statusRes.status === 403 &&
+      statusData?.code === "OPERATOR_UNLOCK_REQUIRED"
+    ) {
+      router.push("/operator/unlock?next=%2Foperator");
+      return false;
+    }
+    if (!statusRes.ok || !statusData?.ok) {
+      throw new Error("Unable to verify operator step-up status.");
+    }
+    return Boolean(statusData.verified);
+  }
+
+  async function handleTriage(
+    containmentId: string,
+    action: TriageAction,
+    options?: { skipStepUpCheck?: boolean },
+  ) {
     setTriagingAction({ id: containmentId, action });
     const rawNote = triageNotes[containmentId]?.trim() ?? "";
     try {
+      if (!options?.skipStepUpCheck) {
+        const verified = await ensureStepUpReady();
+        if (!verified) {
+          setPendingTriage({ containmentId, action });
+          setStepUpOpen(true);
+          return;
+        }
+      }
+
       const res = await fetch(
         `/api/operator/sentinel/containments/${encodeURIComponent(containmentId)}/triage`,
         {
@@ -630,7 +665,10 @@ export function SentinelCommandPanels({
     });
   }
 
-  async function handleSaveRule(rule: SentinelRuleConfig) {
+  async function handleSaveRule(
+    rule: SentinelRuleConfig,
+    options?: { skipStepUpCheck?: boolean },
+  ) {
     const draft = draftOverrides[rule.ruleKey] ?? ruleToDraft(rule);
     const weightRaw = draft.weight.trim();
     const thresholdRaw = draft.thresholdCount.trim();
@@ -665,6 +703,18 @@ export function SentinelCommandPanels({
 
     setSavingRuleKey(rule.ruleKey);
     try {
+      if (
+        (rule.mode === "enforce" || draft.mode === "enforce") &&
+        !options?.skipStepUpCheck
+      ) {
+        const verified = await ensureStepUpReady();
+        if (!verified) {
+          setPendingEnforceRuleKey(rule.ruleKey);
+          setStepUpOpen(true);
+          return;
+        }
+      }
+
       const res = await fetch("/api/operator/sentinel/rules", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -1995,14 +2045,16 @@ export function SentinelCommandPanels({
           setPendingEnforceRuleKey(null);
           setPendingTriage(null);
           if (triage) {
-            await handleTriage(triage.containmentId, triage.action);
+            await handleTriage(triage.containmentId, triage.action, {
+              skipStepUpCheck: true,
+            });
             return;
           }
           const targetRule = ruleKey
             ? data.rules.find((r) => r.ruleKey === ruleKey)
             : undefined;
           if (targetRule) {
-            await handleSaveRule(targetRule);
+            await handleSaveRule(targetRule, { skipStepUpCheck: true });
           }
         }}
       />

@@ -264,11 +264,47 @@ export function OperatorConsole({
     }
   }
 
-  async function executeConfirmedTakedown() {
+  async function ensureStepUpReady(): Promise<boolean> {
+    const statusRes = await fetch("/api/operator/step-up/status", {
+      cache: "no-store",
+    });
+    const statusData = (await statusRes.json().catch(() => null)) as {
+      ok?: boolean;
+      verified?: boolean;
+      code?: string;
+    } | null;
+    if (
+      redirectIfOperatorUnlockRequired(
+        statusRes,
+        statusData,
+        router,
+        "/operator/safety",
+      )
+    ) {
+      return false;
+    }
+    if (!statusRes.ok || !statusData?.ok) {
+      throw new Error("Unable to verify operator step-up status.");
+    }
+    return Boolean(statusData.verified);
+  }
+
+  async function executeConfirmedTakedown(options?: {
+    skipStepUpCheck?: boolean;
+  }) {
     if (!takedownTarget) return;
     setTakedownError(null);
     setTakedownBusy(true);
     try {
+      if (!options?.skipStepUpCheck) {
+        const verified = await ensureStepUpReady();
+        if (!verified) {
+          setPendingStepUpAction("takedown");
+          setStepUpOpen(true);
+          return;
+        }
+      }
+
       const res = await fetch("/api/operator/takedown", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -330,11 +366,22 @@ export function OperatorConsole({
     await executeConfirmedTakedown();
   }
 
-  async function executeBanReporterIp() {
+  async function executeBanReporterIp(options?: {
+    skipStepUpCheck?: boolean;
+  }) {
     if (!banReportTarget) return;
     setBanBusy(true);
     setBanError(null);
     try {
+      if (!options?.skipStepUpCheck) {
+        const verified = await ensureStepUpReady();
+        if (!verified) {
+          setPendingStepUpAction("ban-reporter");
+          setStepUpOpen(true);
+          return;
+        }
+      }
+
       const parsedExpiry =
         banExpiresHours.trim().length > 0 ? Number(banExpiresHours) : null;
       const res = await fetch("/api/operator/blocklist", {
@@ -1014,9 +1061,9 @@ export function OperatorConsole({
           setStepUpOpen(false);
           setPendingStepUpAction(null);
           if (action === "ban-reporter") {
-            await executeBanReporterIp();
+            await executeBanReporterIp({ skipStepUpCheck: true });
           } else if (action === "takedown") {
-            await executeConfirmedTakedown();
+            await executeConfirmedTakedown({ skipStepUpCheck: true });
           }
         }}
       />
