@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -14,100 +15,149 @@ import {
   UsersIcon,
 } from "@/components/ui";
 
+const FRAME_BADGE_CLASSES = {
+  accent: "bg-accent-soft text-accent",
+  success: "bg-success-soft text-success-fg",
+  warning: "bg-warning-soft text-warning-fg",
+  slate: "bg-slate-soft text-slate-accent",
+} as const;
+
+function BrowserWindowFrame({
+  url,
+  badge,
+  badgeTone = "accent",
+  children,
+}: {
+  readonly url: string;
+  readonly badge?: string;
+  readonly badgeTone?: keyof typeof FRAME_BADGE_CLASSES;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border-strong/70 bg-surface gw-shadow-hero">
+      <div className="flex items-center justify-between gap-2.5 border-b border-border bg-surface-subtle/90 px-3.5 py-2.5">
+        <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-danger/45" />
+          <span className="h-2.5 w-2.5 rounded-full bg-warning/45" />
+          <span className="h-2.5 w-2.5 rounded-full bg-success/45" />
+        </div>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-mono text-fg-secondary">
+          <LockIcon className="h-3 w-3 shrink-0 text-success" />
+          <span className="truncate">{url}</span>
+        </div>
+        {badge && (
+          <span
+            className={`hidden shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium sm:inline-flex ${FRAME_BADGE_CLASSES[badgeTone]}`}
+          >
+            {badge}
+          </span>
+        )}
+      </div>
+      <div className="p-5">{children}</div>
+    </div>
+  );
+}
+
 /**
- * Stylized Crisp Light split mockup for `/` demonstrating the zero-friction
- * sender-to-client handoff without any client sign-up.
+ * Stylized Crisp Light browser-window mockup for `/` demonstrating the
+ * zero-friction sender-to-recipient transfer without any recipient sign-up.
  */
 export function HomepageHandoffMockup() {
   return (
-    <div className="space-y-3">
-      <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-hero">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-              <SendIcon className="h-3.5 w-3.5" />
+    <BrowserWindowFrame
+      url="gateward.dev/d/8f3a9c2e#key"
+      badge="Zero client signup"
+      badgeTone="success"
+    >
+      <div className="space-y-3">
+        <div className="rounded-xl border border-border bg-canvas p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <SendIcon className="h-3.5 w-3.5" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-fg">
+                  1. Locked inside your browser
+                </p>
+                <p className="text-[11px] text-muted">
+                  Encrypted before leaving Chrome
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-success"
+              />
+              <span>AES-256-GCM</span>
             </span>
-            <div>
-              <p className="text-xs font-semibold text-fg">
-                Step 1 · Sender creates link
-              </p>
-              <p className="text-[11px] text-muted">
-                Locked inside Chrome before upload
-              </p>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+              <span className="min-w-0 break-all font-medium text-fg">
+                2026_Tax_Return_Package.pdf
+              </span>
+              <span className="shrink-0 text-muted">18.4 MB</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">
+                <KeyIcon className="h-3 w-3" />
+                <span>24-hour auto-delete</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 font-medium text-fg-secondary border border-border">
+                <LockIcon className="h-3 w-3" />
+                <span>6-digit email code</span>
+              </span>
             </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+        </div>
+
+        <div className="flex items-center justify-center gap-2 text-[11px] font-medium text-fg-secondary">
+          <span className="h-px flex-1 bg-border" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft/60 px-3 py-0.5 text-accent">
+            <span>Recipient opens link</span>
+            <ArrowRightIcon className="h-3 w-3" />
+          </span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <div className="rounded-xl border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-fg">
+                <CheckCircleIcon className="h-3.5 w-3.5" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-fg">
+                  2. Opened in seconds
+                </p>
+                <p className="text-[11px] text-muted">
+                  No password registration or app install
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
+              No account needed
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-subtle px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+              <FileCheckIcon className="h-3.5 w-3.5 shrink-0 text-success" />
+              <span>Decrypted locally · Safe preview</span>
+            </span>
             <span
               aria-hidden="true"
-              className="gw-status-dot h-1.5 w-1.5 rounded-full bg-success text-success"
-            />
-            <span>End-to-end encrypted</span>
-          </span>
-        </div>
-
-        <div className="mt-3.5 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3 py-2 text-xs">
-            <span className="min-w-0 break-all font-medium text-fg">
-              2026_Tax_Return_Package.pdf
-            </span>
-            <span className="shrink-0 text-muted">18.4 MB</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">
-              <KeyIcon className="h-3 w-3" />
-              <span>24-hour auto-delete</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-2.5 py-0.5 font-medium text-fg-secondary">
-              <LockIcon className="h-3 w-3" />
-              <span>6-digit email code</span>
+              className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg"
+            >
+              Save file
             </span>
           </div>
         </div>
       </div>
-
-      <div className="flex flex-col items-center">
-        <span aria-hidden="true" className="gw-flow-line h-3 w-px" />
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-surface px-3 py-1 text-[11px] font-medium text-fg-secondary gw-shadow-card">
-          <span>Client clicks email link</span>
-          <ArrowRightIcon className="h-3 w-3 text-accent" />
-        </span>
-        <span aria-hidden="true" className="gw-flow-line h-3 w-px" />
-      </div>
-
-      <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-hero">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-fg">
-              <CheckCircleIcon className="h-3.5 w-3.5" />
-            </span>
-            <div>
-              <p className="text-xs font-semibold text-fg">
-                Step 2 · Client opens in 10 seconds
-              </p>
-              <p className="text-[11px] text-muted">
-                No password registration or app install
-              </p>
-            </div>
-          </div>
-          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
-            No account needed
-          </span>
-        </div>
-
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3 py-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-            <FileCheckIcon className="h-3.5 w-3.5 shrink-0 text-success" />
-            <span>Files ready in browser · Safe preview</span>
-          </span>
-          <span
-            aria-hidden="true"
-            className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg"
-          >
-            Save file
-          </span>
-        </div>
-      </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -116,7 +166,11 @@ export function HomepageHandoffMockup() {
  */
 export function SendMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/app/send"
+      badge="Passcode + Watermark"
+      badgeTone="accent"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div>
           <p className="font-display text-sm font-semibold text-fg">
@@ -126,9 +180,6 @@ export function SendMockup() {
             One-click protection presets · Locked locally
           </p>
         </div>
-        <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
-          Passcode + Watermark
-        </span>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
@@ -182,7 +233,7 @@ export function SendMockup() {
         </span>
         <span className="font-mono text-fg-secondary">/d/7a9f…</span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -191,10 +242,14 @@ export function SendMockup() {
  */
 export function DropboxMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="docs.milleradvisory.com/u/tax-2026"
+      badge="2 of 3 team approval"
+      badgeTone="accent"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage text-accent-fg">
             <InboxIcon className="h-4 w-4" />
           </span>
           <div>
@@ -202,13 +257,10 @@ export function DropboxMockup() {
               2026 Client Tax Intake
             </p>
             <p className="text-[11px] text-muted">
-              docs.milleradvisory.com · No client login
+              No client login · Branded upload link
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
-          2 of 3 team approval
-        </span>
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
@@ -253,7 +305,7 @@ export function DropboxMockup() {
         </span>
         <span className="font-mono text-fg-secondary">/u/ac7f…</span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -262,10 +314,14 @@ export function DropboxMockup() {
  */
 export function RoomsMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/r/9b4e#key"
+      badge="Deletes in 47h 12m"
+      badgeTone="warning"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-info-soft text-info-fg">
             <MessageSquareLockIcon className="h-4 w-4" />
           </span>
           <div>
@@ -277,9 +333,6 @@ export function RoomsMockup() {
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning-fg">
-          Deletes in 47h 12m
-        </span>
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
@@ -320,7 +373,7 @@ export function RoomsMockup() {
         </span>
         <span className="font-mono text-fg-secondary">/r/9b4e…</span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -329,10 +382,14 @@ export function RoomsMockup() {
  */
 export function MattersMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/app/matters"
+      badge="Active folder"
+      badgeTone="success"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-bronze-soft text-bronze-fg">
             <FolderLockIcon className="h-4 w-4" />
           </span>
           <div>
@@ -344,9 +401,6 @@ export function MattersMockup() {
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-          Active folder
-        </span>
       </div>
 
       <div className="mt-4 space-y-2 text-xs">
@@ -376,7 +430,7 @@ export function MattersMockup() {
           Close &amp; burn all
         </span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -385,7 +439,11 @@ export function MattersMockup() {
  */
 export function DeletionCertificateMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/verify#receipt"
+      badge="Signature valid"
+      badgeTone="success"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success-fg">
@@ -400,9 +458,6 @@ export function DeletionCertificateMockup() {
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-          Signature valid
-        </span>
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
@@ -434,7 +489,7 @@ export function DeletionCertificateMockup() {
           Download JSON proof
         </span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -443,7 +498,11 @@ export function DeletionCertificateMockup() {
  */
 export function ChecklistReviewMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/app/dropboxes"
+      badge="1 replacement open"
+      badgeTone="warning"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -458,9 +517,6 @@ export function ChecklistReviewMockup() {
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning-fg">
-          1 replacement open
-        </span>
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
@@ -494,7 +550,7 @@ export function ChecklistReviewMockup() {
           Download all as ZIP
         </span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -503,7 +559,11 @@ export function ChecklistReviewMockup() {
  */
 export function RoomControlsMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/app/rooms"
+      badge="Guest uploads open"
+      badgeTone="success"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -518,9 +578,6 @@ export function RoomControlsMockup() {
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
-          Guest uploads open
-        </span>
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
@@ -574,7 +631,7 @@ export function RoomControlsMockup() {
         <span>Zero plaintext exposed to server during ZIP export</span>
         <span className="font-medium text-fg">Ed25519 receipt ready</span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }
 
@@ -583,7 +640,11 @@ export function RoomControlsMockup() {
  */
 export function CompliancePackMockup() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-hero">
+    <BrowserWindowFrame
+      url="gateward.dev/app/audit"
+      badge="Policy active"
+      badgeTone="accent"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -598,9 +659,6 @@ export function CompliancePackMockup() {
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
-          Policy active
-        </span>
       </div>
 
       <div className="mt-4 space-y-2 text-xs">
@@ -629,6 +687,6 @@ export function CompliancePackMockup() {
           compliance-pack-v1.json
         </span>
       </div>
-    </div>
+    </BrowserWindowFrame>
   );
 }

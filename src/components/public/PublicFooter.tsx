@@ -7,7 +7,7 @@ import {
 
 export function PublicFooter() {
   return (
-    <footer className="border-t border-warm-border bg-surface text-xs text-muted">
+    <footer className="border-t border-border bg-surface text-xs text-muted">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-2.5">

@@ -95,7 +95,7 @@ export default async function LegalSolutionsPage() {
           label: "Why replace email attachments",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
+          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
             <MattersMockup />
           </div>
         }
@@ -142,7 +142,7 @@ export default async function LegalSolutionsPage() {
             "Up to 7d (Free) or 30d (Pro/Team) retention prevents forgotten closing liability",
           ]}
           visual={
-            <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
+            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
               <RoomControlsMockup />
             </div>
           }

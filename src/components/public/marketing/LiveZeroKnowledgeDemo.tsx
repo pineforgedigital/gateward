@@ -33,6 +33,12 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
     note: "STRIPE_WEBHOOK_SECRET=whsec_9f2a8c4e71b0d3a6 (rotate after deploy).",
   },
   {
+    id: "personal",
+    label: "Personal Login",
+    filename: "bank_wire_and_pin.txt",
+    note: "Routing 021000021, Account ending 4821. Call me to confirm before sending.",
+  },
+  {
     id: "wire",
     label: "Wire Instructions",
     filename: "Escrow_Closing_Wire_Sheet.pdf",
@@ -195,7 +201,7 @@ export function LiveZeroKnowledgeDemo() {
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-soft px-2.5 py-0.5 text-[11px] font-medium text-sage-fg">
                 <span
                   aria-hidden="true"
-                  className="gw-status-dot h-1.5 w-1.5 rounded-full bg-sage text-sage"
+                  className="h-1.5 w-1.5 rounded-full bg-sage"
                 />
                 <span>Your device only</span>
               </span>
@@ -253,11 +259,11 @@ export function LiveZeroKnowledgeDemo() {
         </div>
 
         {/* Right: Server side (Blind ciphertext only) */}
-        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-warm-border bg-warm-canvas p-6">
+        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-canvas p-6">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warm-border bg-surface text-slate-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-slate-accent">
                   <EyeOffIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -309,7 +315,7 @@ export function LiveZeroKnowledgeDemo() {
             </dl>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-warm-border pt-4 text-xs">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs">
             <span className="inline-flex items-center gap-1.5 text-muted">
               <ShieldIcon className="h-3.5 w-3.5 text-sage" />
               <span>Encrypted locally with zero server calls</span>

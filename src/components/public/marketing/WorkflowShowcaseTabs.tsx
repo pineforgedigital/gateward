@@ -36,10 +36,10 @@ const WORKFLOW_ITEMS: readonly WorkflowItem[] = [
   {
     id: "send",
     tabLabel: "Send files & secrets",
-    bestWhen: "Best when sending files, tax packages, or passwords out to a client",
-    title: "One-click encrypted transfers with zero client signup",
+    bestWhen: "Best for sharing passwords, bank details, or client packages",
+    title: "One-click encrypted transfers with zero recipient signup",
     description:
-      "Share a private link or let Gateward email your client a 6-digit verification link. Strip camera metadata, redact sensitive areas on scans, watermark previews, and require Sign-Off Receipts.",
+      "Share a private link or let Gateward email your recipient a 6-digit verification link. Works for everyday secrets or client files, with camera metadata stripping, image redaction, watermarked previews, and Sign-Off Receipts.",
     highlights: [
       "Delete after viewing or set a 1-hour to 30-day timer",
       "15-second Undo-Send before emails leave our relay",
@@ -130,10 +130,10 @@ const WORKFLOW_ACCENTS: Readonly<
     dotBg: "bg-sage",
   },
   rooms: {
-    tabBorder: "border-slate-accent bg-surface text-fg gw-shadow-card",
-    textAccent: "text-slate-accent",
-    iconBg: "bg-slate-soft text-slate-accent",
-    dotBg: "bg-slate-accent",
+    tabBorder: "border-info bg-surface text-info-fg gw-shadow-card",
+    textAccent: "text-info-fg",
+    iconBg: "bg-info-soft text-info-fg",
+    dotBg: "bg-info",
   },
   matters: {
     tabBorder: "border-bronze bg-surface text-bronze-fg gw-shadow-card",
@@ -258,8 +258,8 @@ export function WorkflowShowcaseTabs() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
-            <div className="gw-dot-grid rounded-2xl border border-warm-border bg-warm-canvas p-4 sm:p-6">
+          <div className="min-w-0 lg:col-span-7">
+            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-5">
               {renderMockup(activeItem.id)}
             </div>
           </div>

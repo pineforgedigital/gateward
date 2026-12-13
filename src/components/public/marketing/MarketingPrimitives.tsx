@@ -6,7 +6,6 @@ import {
   buttonStyles,
   CheckIcon,
   ChevronRightIcon,
-  ShieldIcon,
 } from "@/components/ui";
 
 export interface BreadcrumbItem {
@@ -139,7 +138,7 @@ export function MarketingHero({
 
           {visual && (
             <div className="gw-animate-in gw-animate-delay-2 min-w-0 lg:col-span-6">
-              <div className="gw-float-gentle">{visual}</div>
+              {visual}
             </div>
           )}
         </div>
@@ -196,9 +195,7 @@ export function MarketingSection({
   const bgClass =
     tone === "white"
       ? "border-b border-border/80 bg-surface"
-      : tone === "warm"
-        ? "border-b border-warm-border/80 bg-warm-canvas"
-        : "border-b border-border/80 bg-canvas";
+      : "border-b border-border/80 bg-canvas";
 
   return (
     <section
@@ -210,12 +207,8 @@ export function MarketingSection({
           {(eyebrow || title || description) && (
             <div className="max-w-2xl space-y-2.5">
               {eyebrow && (
-                <p className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-accent"
-                  />
-                  <span>{eyebrow}</span>
+                <p className="text-xs font-semibold text-accent">
+                  {eyebrow}
                 </p>
               )}
               {title && (
@@ -261,7 +254,7 @@ export function FeatureSplit({
   return (
     <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
       <div
-        className={`space-y-4 lg:col-span-6 ${reverse ? "lg:order-2" : ""}`}
+        className={`min-w-0 space-y-4 lg:col-span-6 ${reverse ? "lg:order-2" : ""}`}
       >
         {eyebrow && (
           <p className="text-xs font-medium text-accent">{eyebrow}</p>
@@ -295,7 +288,7 @@ export function FeatureSplit({
         )}
       </div>
 
-      <div className={`lg:col-span-6 ${reverse ? "lg:order-1" : ""}`}>
+      <div className={`min-w-0 lg:col-span-6 ${reverse ? "lg:order-1" : ""}`}>
         {visual}
       </div>
     </div>
@@ -318,23 +311,19 @@ export function MarketingCtaBand({
   tertiaryCta,
 }: MarketingCtaBandProps) {
   return (
-    <section className="bg-warm-canvas">
+    <section className="bg-canvas">
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
         <RevealOnScroll>
-          <div className="rounded-3xl border border-warm-border bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-hero sm:px-12 sm:py-12">
+          <div className="rounded-2xl border border-accent/20 bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-hero sm:px-12 sm:py-12">
             <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-            <div className="max-w-xl space-y-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/20 bg-sage-soft px-3 py-1 text-xs font-medium text-sage-fg">
-                <ShieldIcon className="h-3.5 w-3.5" />
-                <span>Encrypted in your browser · Zero client sign-up</span>
-              </span>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
-                {title}
-              </h2>
-              <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
-                {description}
-              </p>
-            </div>
+              <div className="max-w-xl space-y-3">
+                <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                  {title}
+                </h2>
+                <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
+                  {description}
+                </p>
+              </div>
 
             <div className="flex shrink-0 flex-col items-start gap-3 lg:items-end">
               <div className="flex flex-wrap items-center gap-3">

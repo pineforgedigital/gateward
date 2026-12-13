@@ -95,7 +95,7 @@ export default async function ProductRoomsPage() {
           label: "How Gateward works",
         }}
         visual={
-          <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
+          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
             <RoomsMockup />
           </div>
         }
@@ -142,7 +142,7 @@ export default async function ProductRoomsPage() {
             "Signed deletion certificates can be checked offline in Verification Tools",
           ]}
           visual={
-            <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
+            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
               <RoomControlsMockup />
             </div>
           }

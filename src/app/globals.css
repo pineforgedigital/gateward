@@ -233,18 +233,18 @@
 .gw-hero-backdrop {
   background-image:
     radial-gradient(
-      56% 72% at 84% 6%,
-      rgba(79, 70, 229, 0.075),
+      56% 72% at 86% 6%,
+      rgba(79, 70, 229, 0.085),
       transparent 70%
     ),
     radial-gradient(
-      44% 58% at 12% 92%,
-      rgba(217, 119, 6, 0.06),
+      48% 60% at 10% 90%,
+      rgba(13, 148, 136, 0.055),
       transparent 68%
     ),
     radial-gradient(
-      36% 48% at 62% 76%,
-      rgba(13, 148, 136, 0.045),
+      36% 48% at 55% 40%,
+      rgba(37, 99, 235, 0.035),
       transparent 68%
     );
 }
@@ -258,29 +258,24 @@
 }
 
 .gw-cta-backdrop {
-  border-color: rgba(180, 83, 9, 0.16);
+  border-color: rgba(79, 70, 229, 0.18);
   background-image:
     radial-gradient(
       52% 95% at 100% 0%,
-      rgba(79, 70, 229, 0.08),
+      rgba(79, 70, 229, 0.095),
       transparent 66%
     ),
     radial-gradient(
       44% 75% at 0% 100%,
-      rgba(180, 83, 9, 0.07),
-      transparent 62%
-    ),
-    radial-gradient(
-      36% 60% at 35% 20%,
-      rgba(13, 148, 136, 0.045),
-      transparent 62%
+      rgba(13, 148, 136, 0.06),
+      transparent 64%
     );
 }
 
 .gw-shadow-hero {
   box-shadow:
-    0 4px 14px -2px rgba(10, 37, 64, 0.06),
-    0 22px 48px -12px rgba(79, 70, 229, 0.14);
+    0 4px 14px -2px rgba(15, 23, 42, 0.06),
+    0 18px 40px -12px rgba(79, 70, 229, 0.11);
 }
 
 .gw-card-lift {
@@ -291,11 +286,11 @@
 }
 
 .gw-card-lift:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   border-color: rgba(79, 70, 229, 0.35);
   box-shadow:
-    0 8px 20px -6px rgba(10, 37, 64, 0.08),
-    0 18px 38px -10px rgba(79, 70, 229, 0.12);
+    0 8px 20px -6px rgba(15, 23, 42, 0.08),
+    0 16px 34px -10px rgba(79, 70, 229, 0.11);
 }
 
 @keyframes gw-fade-up {

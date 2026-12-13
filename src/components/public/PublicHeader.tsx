@@ -307,7 +307,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               {openDropdown === "product" && (
                 <div
                   id="nav-dropdown-product"
-                  className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
+                  className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-xl border border-border bg-surface p-2 gw-shadow-elevated"
                 >
                   {PRODUCT_ITEMS.map((item) => {
                     const active = pathname === item.href;
@@ -370,7 +370,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               {openDropdown === "solutions" && (
                 <div
                   id="nav-dropdown-solutions"
-                  className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated"
+                  className="gw-animate-dropdown absolute top-full left-0 z-40 mt-2 w-80 rounded-xl border border-border bg-surface p-2 gw-shadow-elevated"
                 >
                   {SOLUTIONS_INDUSTRY_ITEMS.map((item) => {
                     const active = pathname === item.href;
@@ -477,7 +477,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
               {openDropdown === "security" && (
                 <div
                   id="nav-dropdown-security"
-                  className="gw-animate-dropdown absolute top-full right-0 z-40 mt-2 w-72 rounded-2xl border border-border bg-surface p-2 gw-shadow-elevated lg:left-0 lg:right-auto"
+                  className="gw-animate-dropdown absolute top-full right-0 z-40 mt-2 w-72 rounded-xl border border-border bg-surface p-2 gw-shadow-elevated lg:left-0 lg:right-auto"
                 >
                   {SECURITY_ITEMS.map((item) => {
                     const active = pathname === item.href;
