@@ -33,13 +33,13 @@ import { buildBrandAccentCss } from "@/lib/settings/branding";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward | Send and Collect Sensitive Client Files Privately",
+  title: "Gateward | Encrypted File & Secret Sharing in Your Browser",
   description:
-    "Lock files, secrets, and client intake documents inside your browser before upload. Clients open or submit in seconds with zero account signup, and everything auto-deletes on schedule.",
+    "Lock passwords, private files, and client intake documents inside your browser before upload. Recipients open or submit in seconds with zero account signup, and everything auto-deletes on schedule.",
   openGraph: {
-    title: "Gateward | Send and Collect Sensitive Client Files Privately",
+    title: "Gateward | Encrypted File & Secret Sharing in Your Browser",
     description:
-      "Browser-encrypted file transfers, zero-login client File Requests, two-way Client Rooms, and private Client Folders.",
+      "Browser-encrypted file transfers, zero-login File Requests, two-way Client Rooms, and private Client Folders.",
     type: "website",
   },
 };
@@ -112,7 +112,7 @@ function renderPillarBadge(icon: (typeof PRODUCT_PILLARS)[number]["icon"]) {
   }
   if (icon === "rooms") {
     return (
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-soft text-slate-accent">
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-soft text-info-fg">
         <MessageSquareLockIcon className="h-5 w-5" />
       </span>
     );
@@ -157,8 +157,8 @@ export default async function HomePage() {
       {/* Band 1: Split Crisp White Hero */}
       <MarketingHero
         eyebrow="Private client transfers & intake"
-        title="Send and collect sensitive client files without portals, passwords, or lingering copies."
-        description="Lock documents, credentials, and intake checklists inside your browser before anything is uploaded. Clients open or upload in seconds with zero account signup, and every file automatically deletes on schedule."
+        title="Share sensitive files, passwords, and client documents without lingering copies."
+        description="Lock files, passwords, bank details, and client checklists inside your browser before anything is uploaded. Recipients open or upload in seconds with zero account signup, and everything auto-deletes on schedule."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",
@@ -178,7 +178,7 @@ export default async function HomePage() {
             value: "Strictly inside your browser",
           },
           {
-            label: "Client experience",
+            label: "Recipient experience",
             value: "Zero sign-ups or app installs",
           },
           {
@@ -196,8 +196,8 @@ export default async function HomePage() {
       <MarketingSection
         tone="canvas"
         eyebrow="The Gateward workspace"
-        title="Four focused workflows for client-facing teams"
-        description="Use only what you need for each client transfer: outbound links, inbound document checklists, two-way exchange rooms, or organized Client Folders."
+        title="One workspace for everyday sharing and client workflows"
+        description="Use only what you need: quick encrypted links for passwords or private files, guided File Requests, two-way Client Rooms, or organized Client Folders."
       >
         <WorkflowShowcaseTabs />
 
@@ -238,9 +238,9 @@ export default async function HomePage() {
       {/* Band 4: Dual-Audience Trust Section */}
       <MarketingSection
         tone="canvas"
-        eyebrow="Radical honesty & verifiable proof"
-        title="Simple enough for every client. Verifiable by any auditor."
-        description="Gateward removes security theater for non-technical clients while letting security and compliance reviewers verify every cryptographic guarantee."
+        eyebrow="Privacy & verification"
+        title="Simple for everyday recipients. Verifiable for security teams."
+        description="Gateward keeps the surface calm and plain for non-technical recipients while letting security and compliance reviewers verify every cryptographic guarantee."
       >
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
@@ -317,7 +317,7 @@ export default async function HomePage() {
 
       {/* Band 5: Closing CTA Band */}
       <MarketingCtaBand
-        title="Start sending client files safely in under a minute"
+        title="Send your first encrypted link in under a minute"
         description="Core zero-knowledge protection, including passkey unlock, 6-digit email verification, Client Rooms, and signed deletion certificates, is built into every account."
         primaryCta={{
           href: session ? "/app/send" : "/signup",

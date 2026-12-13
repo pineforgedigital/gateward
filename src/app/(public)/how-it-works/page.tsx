@@ -164,8 +164,8 @@ export default async function HowItWorksPage() {
       <MarketingSection
         tone="canvas"
         eyebrow="Three-step lifecycle"
-        title="Zero friction for your client. Zero plaintext for Gateward."
-        description="Whether you are sending tax returns, collecting W-2s, or running a closing room, every transfer follows the same clean lifecycle."
+        title="Fast for recipients. Blind to our servers."
+        description="Whether you are sharing a password, sending tax returns, collecting W-2s, or running a closing room, every transfer follows the same clean lifecycle."
       >
         <ArchitectureDiagram />
 
@@ -327,7 +327,7 @@ export default async function HowItWorksPage() {
 
       <MarketingCtaBand
         title="Ready to try your first private transfer?"
-        description="Create a free account in seconds and run client transfers without portals or passwords."
+        description="Create a free account in seconds to share private links, passwords, and client files without portals or lingering copies."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Open workspace" : "Get started free",

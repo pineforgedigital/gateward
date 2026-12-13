@@ -26,7 +26,7 @@ interface PricingSectionProps {
 }
 
 const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
-  free: "Full browser-side encryption for individuals and occasional client transfers.",
+  free: "Full browser-side encryption for everyday personal sharing and occasional client transfers.",
   pro: "Unlimited File Requests & Client Rooms, Sign-Off Receipts, Redaction, Custom Branding & API.",
   team: "Team Approval, Audit Log exports, Custom Storage, Custom Domains & 3 team seats.",
 };
@@ -256,10 +256,10 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                 Pay for scale and team controls, never for encryption.
               </h1>
               <p className="mt-4 text-base leading-relaxed text-fg-secondary">
-                Every Gateward plan locks your files and messages strictly
-                inside your browser before upload. Paid plans unlock larger
-                files, 30-day retention, custom branding, Sign-Off Receipts, and
-                team governance.
+                Every Gateward plan locks your files, passwords, and messages
+                inside your browser before upload. Start free for everyday
+                private sharing, or upgrade for larger files, 30-day retention,
+                custom branding, Sign-Off Receipts, and team controls.
               </p>
             </div>
 

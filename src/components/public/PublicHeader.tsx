@@ -48,8 +48,8 @@ const PRODUCT_ITEMS: readonly DropdownItem[] = [
     href: "/product/rooms",
     label: "Client Rooms",
     description: "Temporary two-way encrypted workspaces",
-    icon: <MessageSquareLockIcon className="h-4 w-4 text-slate-accent" />,
-    iconToneClass: "bg-slate-soft",
+    icon: <MessageSquareLockIcon className="h-4 w-4 text-info-fg" />,
+    iconToneClass: "bg-info-soft",
   },
   {
     href: "/product/matters",

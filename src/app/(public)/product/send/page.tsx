@@ -85,7 +85,7 @@ export default async function ProductSendPage() {
         ]}
         eyebrow="Product · Outbound Transfers"
         title="Send sensitive files and passwords without inbox risk."
-        description="Start with one-click protection presets, strip camera metadata or redact scans in your browser, and deliver via private link or email with a 6-digit verification code."
+        description="Share passwords, bank details, or client packages with one-click presets. Strip camera metadata or redact scans in your browser, and deliver via private link or 6-digit email verification."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send a file now" : "Get started free",
@@ -104,7 +104,7 @@ export default async function ProductSendPage() {
       <MarketingSection
         tone="canvas"
         eyebrow="Built-in safeguards"
-        title="Complex protection behind a calm, three-preset composer"
+        title="Strong protection behind a calm, three-preset composer"
         description="Pick Quick send, High security, or Formal receipt, or customize download caps, scheduled embargoes, unviewed reminders, and multi-signer confirmations."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
