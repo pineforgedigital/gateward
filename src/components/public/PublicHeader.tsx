@@ -54,7 +54,7 @@ const PRODUCT_ITEMS: readonly DropdownItem[] = [
   {
     href: "/product/matters",
     label: "Client Folders",
-    description: "Organize client handoffs & close in one click",
+    description: "Organize client transfers & close in one click",
     icon: <FolderLockIcon className="h-4 w-4 text-bronze-fg" />,
     iconToneClass: "bg-bronze-soft",
   },
@@ -78,7 +78,7 @@ const SOLUTIONS_INDUSTRY_ITEMS: readonly DropdownItem[] = [
   {
     href: "/solutions/agencies",
     label: "Agencies & MSPs",
-    description: "Safer password, API key & deliverable handoffs",
+    description: "Safer password, API key & deliverable transfers",
     icon: <CodeIcon className="h-4 w-4 text-accent" />,
     iconToneClass: "bg-accent-soft",
   },
@@ -114,7 +114,7 @@ const SECURITY_ITEMS: readonly DropdownItem[] = [
   },
   {
     href: "/verify",
-    label: "Live Verify Lab",
+    label: "Verification Tools",
     description: "Test AES-256-GCM encryption & receipts locally",
     icon: <FileCheckIcon className="h-4 w-4 text-bronze-fg" />,
     iconToneClass: "bg-bronze-soft",
@@ -153,7 +153,7 @@ const MOBILE_SECTIONS = [
       { href: "/how-it-works", label: "How it works" },
       { href: "/pricing", label: "Pricing" },
       { href: "/security", label: "Security Architecture" },
-      { href: "/verify", label: "Live Verify Lab" },
+      { href: "/verify", label: "Verification Tools" },
       { href: "/help", label: "Help Center" },
       { href: "/docs", label: "Developer Docs" },
       { href: "/status", label: "System Status" },

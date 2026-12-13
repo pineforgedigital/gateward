@@ -482,7 +482,7 @@ export function MattersConsole({
                   maxLength={120}
                   value={clientNameInput}
                   onChange={(e) => setClientNameInput(e.target.value)}
-                  placeholder="e.g., Acme Corp — Q4 Tax Audit"
+                  placeholder="e.g., Acme Corp: Q4 Tax Audit"
                   wrapperClassName="sm:col-span-2"
                 />
 
@@ -524,7 +524,7 @@ export function MattersConsole({
                 <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-4">
                   <span className="text-xs text-muted">
                     {isUnlocked
-                      ? "Vault unlocked — ready to encrypt metadata locally."
+                      ? "Vault unlocked. Ready to encrypt metadata locally."
                       : "Vault unlock required to encrypt folder metadata."}
                   </span>
                   <Button
@@ -591,7 +591,7 @@ export function MattersConsole({
             <EmptyState
               icon={<FolderLockIcon className="h-5 w-5" />}
               title="No Client Folders match"
-              description="Create an encrypted Client Folder above to group transfers, File Requests, and Client Rooms under one lifecycle — or explore Request Templates to reuse intake checklists."
+              description="Create an encrypted Client Folder above to group transfers, File Requests, and Client Rooms under one lifecycle, or explore Request Templates to reuse intake checklists."
               action={
                 <Button
                   type="button"

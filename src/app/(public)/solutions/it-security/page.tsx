@@ -22,11 +22,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "IT & Security Teams — Gateward Solutions",
+  title: "IT & Security Teams | Gateward Solutions",
   description:
     "Enforce organization security policies, isolate encrypted data in your own Custom Storage S3 or Cloudflare R2 bucket, require Team Approval, and export offline auditor packs.",
   openGraph: {
-    title: "IT & Security Teams — Gateward Solutions",
+    title: "IT & Security Teams | Gateward Solutions",
     description:
       "Zero-knowledge client transfers with Custom Storage isolation, scoped API keys, HMAC webhooks, and verifiable audit chains.",
     type: "website",
@@ -136,7 +136,7 @@ export default async function ItSecuritySolutionsPage() {
           title="Audit trails and deletion receipts verifiable without trusting Gateward"
           description="Every transfer event, team role update, policy edit, and compliance pack export links into a tamper-evident activity chain backed by signed deletion receipts."
           bullets={[
-            "Raw IP addresses are never logged — only salted hashes in audit records",
+            "Raw IP addresses are never logged, only salted hashes in audit records",
             "Verified custom domains enforce strict per-tenant isolation in request middleware",
             "Outgoing webhook targets pass strict SSRF private-IP and redirect defenses",
             "gateward audit verify & gateward receipt verify validate evidence completely offline",
@@ -155,7 +155,7 @@ export default async function ItSecuritySolutionsPage() {
         description="Test live browser encryption framing, inspect our threat model, or read developer docs."
         primaryCta={{
           href: "/verify",
-          label: "Launch Live Verify Lab",
+          label: "Open Verification Tools",
         }}
         secondaryCta={{
           href: "/docs",

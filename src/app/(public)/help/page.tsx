@@ -12,13 +12,13 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Help Center — Gateward",
+  title: "Help Center | Gateward",
   description:
     "Plain-English answers for clients opening or uploading files, and for account owners setting up 3-tier recovery, team policies, custom domains, and deletion certificates.",
   openGraph: {
-    title: "Help Center — Gateward",
+    title: "Help Center | Gateward",
     description:
-      "Clear guides for both external clients and account owners — zero jargon required.",
+      "Clear guides for both external clients and account owners, with zero jargon required.",
     type: "website",
   },
 };
@@ -34,19 +34,19 @@ const CLIENT_TOPICS: readonly HelpTopic[] = [
   },
   {
     q: "Where do I get the separate passcode?",
-    a: "The sender chooses an extra passcode and shares it with you over a different channel — usually a phone call or text message. Be careful when typing it: after 5 incorrect guesses, Gateward permanently locks and deletes the transfer to keep your information safe.",
+    a: "The sender chooses an extra passcode and shares it with you over a different channel, usually a phone call or text message. Be careful when typing it: after 5 incorrect guesses, Gateward permanently locks and deletes the transfer to keep your information safe.",
   },
   {
     q: "How do I upload files into a document checklist?",
-    a: "Open the upload link (/u/...) your advisor or firm sent you — no login needed. Each requested document has its own slot (such as W-2 Statements or Photo ID). Drop your file directly onto the matching slot, fill out any optional intake questions, and click Encrypt & Upload.",
+    a: "Open the upload link (/u/...) your advisor or firm sent you, with no login needed. Each requested document has its own slot (such as W-2 Statements or Photo ID). Drop your file directly onto the matching slot, fill out any optional intake questions, and click Encrypt & Upload.",
   },
   {
     q: "How do I download multiple files at once as a ZIP?",
-    a: "When a transfer, File Request submission, or Client Room contains two or more files, click Download all as ZIP. Your browser decrypts each file and packages the ZIP archive strictly inside your own browser memory — Gateward never unpacks or compresses your files on a server.",
+    a: "When a transfer, File Request submission, or Client Room contains two or more files, click Download all as ZIP. Your browser decrypts each file and packages the ZIP archive strictly inside your own browser memory. Gateward never unpacks or compresses your files on a server.",
   },
   {
     q: "Can I scan paper forms with my phone instead of using a desktop scanner?",
-    a: "Yes. On desktop upload pages and inside Client Rooms, click Scan with phone QR. Point your phone camera at the QR code shown on screen, capture and crop your pages cleanly inside your phone browser, and send them straight into your upload slot — without saving unencrypted photos to Gateward.",
+    a: "Yes. On desktop upload pages and inside Client Rooms, click Scan with phone QR. Point your phone camera at the QR code shown on screen, capture and crop your pages cleanly inside your phone browser, and send them straight into your upload slot without saving unencrypted photos to Gateward.",
   },
   {
     q: "Why did a link stop working or say Deleted / Expired?",
@@ -57,7 +57,7 @@ const CLIENT_TOPICS: readonly HelpTopic[] = [
 const OWNER_TOPICS: readonly HelpTopic[] = [
   {
     q: "How does 3-tier password recovery work if I forget my password?",
-    a: "Because Gateward never stores a copy of your unlock keys, losing your password affects encrypted account keys unless you recover properly. Gateward supports three paths: (1) Passkey Reset — if you enrolled a biometric/hardware passkey, reset in one tap while preserving all encrypted Client Folder/transfer labels and inbox keys; (2) Recovery Key Reset — enter the Recovery Key you saved at sign-up to preserve everything; (3) Email Reset (last resort) — proves inbox ownership but rotates into fresh encryption keys, which means previously encrypted contact inbox drops and private dashboard labels cannot be recovered.",
+    a: "Because Gateward never stores a copy of your unlock keys, losing your password affects encrypted account keys unless you recover properly. Gateward supports three paths: (1) Passkey Reset: if you enrolled a biometric/hardware passkey, reset in one tap while preserving all encrypted Client Folder/transfer labels and inbox keys; (2) Recovery Key Reset: enter the Recovery Key you saved at sign-up to preserve everything; (3) Email Reset (last resort): proves inbox ownership but rotates into fresh encryption keys, which means previously encrypted contact inbox drops and private dashboard labels cannot be recovered.",
   },
   {
     q: "Can I pause a File Request, adjust expiration, or rotate a Client Room PIN?",
@@ -69,7 +69,7 @@ const OWNER_TOPICS: readonly HelpTopic[] = [
   },
   {
     q: "How do Verified Deletion & Sign-Off Receipts work?",
-    a: "Every transfer and Client Room keeps a tamper-evident activity chain and issues a signed receipt confirming creation, signed recipient confirmations (if enabled), and permanent deletion. Download any receipt or Auditor Compliance Pack JSON and verify it completely offline in Live Verify Lab (/verify) or via the gateward CLI.",
+    a: "Every transfer and Client Room keeps a tamper-evident activity chain and issues a signed receipt confirming creation, signed recipient confirmations (if enabled), and permanent deletion. Download any receipt or Auditor Compliance Pack JSON and verify it completely offline in Verification Tools (/verify) or via the gateward CLI.",
   },
   {
     q: "What do Organization Security Rules enforce?",
@@ -81,7 +81,7 @@ const OWNER_TOPICS: readonly HelpTopic[] = [
   },
   {
     q: "What happens when I click Close & burn on a Client Folder?",
-    a: "Closing and burning a Client Folder immediately closes the folder and permanently purges every active transfer, open File Request, and Client Room attached to it in one safe, repeatable sweep — while keeping tamper-evident audit records and deletion receipts available for verification.",
+    a: "Closing and burning a Client Folder immediately closes the folder and permanently purges every active transfer, open File Request, and Client Room attached to it in one safe, repeatable sweep, while keeping tamper-evident audit records and deletion receipts available for verification.",
   },
 ];
 

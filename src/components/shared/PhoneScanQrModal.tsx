@@ -24,7 +24,7 @@ export function PhoneScanQrModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      eyebrow="Phone handoff"
+      eyebrow="Phone transfer"
       title={title}
       description={description}
       size="sm"
@@ -53,7 +53,7 @@ export function PhoneScanQrModal({
         <AlertBanner variant="info">
           {hasSecretFragment
             ? "Generated locally in your browser. The encryption key inside # never leaves your device or touches external servers."
-            : "Generated 100% locally as a pure SVG in your browser — no QR tracking services or external requests."}
+            : "Generated 100% locally as a pure SVG in your browser, with no QR tracking services or external requests."}
         </AlertBanner>
       </div>
     </Modal>

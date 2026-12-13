@@ -16,11 +16,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "System Status — Gateward",
+  title: "System Status | Gateward",
   description:
     "Live operational status for Gateward web application, encrypted storage, background delivery, and email services.",
   openGraph: {
-    title: "System Status — Gateward",
+    title: "System Status | Gateward",
     description:
       "Check real-time availability and maintenance notices for Gateward.",
     type: "website",

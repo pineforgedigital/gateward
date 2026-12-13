@@ -123,7 +123,7 @@ export function OrgMembersTab({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-secondary">
             <span>
-              Works for existing Gateward users or new teammates — new users
+              Works for existing Gateward users or new teammates. New users
               receive a 14-day signup link.
             </span>
             {org.usedSeats >= org.seatAllowance && (

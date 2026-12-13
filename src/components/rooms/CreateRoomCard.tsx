@@ -323,7 +323,7 @@ export function CreateRoomCard({
         {createdShareUrl && (
           <AlertBanner
             variant="success"
-            title="Room created — share this private room link"
+            title="Room created. Share this private room link."
             action={
               <CopyButton
                 value={createdShareUrl}

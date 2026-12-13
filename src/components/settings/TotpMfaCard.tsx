@@ -555,7 +555,7 @@ export function TotpMfaCard({
           <KeyIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
           <span>
             WebAuthn Passkeys and Authenticator App codes protect your workspace
-            independently — having both enrolled keeps a backup if one device is
+            independently. Having both enrolled keeps a backup if one device is
             unavailable.
           </span>
         </p>

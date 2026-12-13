@@ -430,7 +430,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       orgLogoAlt: "{orgName} logo",
       orgLogoAltFallback: "Organization logo",
       encryptedTransferFallback: "Encrypted Transfer",
-      footerBrand: "Gateward — A Pineforge Digital product",
+      footerBrand: "Gateward by Pineforge Digital LLC",
       footerRetention: "Protected end-to-end · Automatically deletes on schedule",
       languageLabel: "Portal language",
       reportAbuse: "Report abuse",
@@ -482,28 +482,28 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         dropboxRef: " (Upload request ID: {id})",
         roomRef: " (Room ID: {id})",
         transferMissingKey:
-          'Hi — the Gateward link you shared{ref} looks incomplete because the secret key at the end of the URL (after "#") was cut off. Could you please resend the full link (including everything after "#")?',
+          'Hi, the Gateward link you shared{ref} looks incomplete because the secret key at the end of the URL (after "#") was cut off. Could you please resend the full link (including everything after "#")?',
         transferUnavailable:
-          "Hi — this Gateward delivery link{ref} is no longer available (it may have expired or already been opened). Could you please send a fresh link when you have a moment?",
+          "Hi, this Gateward delivery link{ref} is no longer available (it may have expired or already been opened). Could you please send a fresh link when you have a moment?",
         dropboxUnavailable:
-          "Hi — the Gateward upload portal{ref} is no longer accepting files (it may have expired, reached its limit, or been closed). Could you please send a fresh upload link?",
+          "Hi, the Gateward upload portal{ref} is no longer accepting files (it may have expired, reached its limit, or been closed). Could you please send a fresh upload link?",
         roomMissingKey:
-          'Hi — the Gateward client room link{ref} appears incomplete because the secret key after "#" was cut off. Could you please resend the full room link?',
+          'Hi, the Gateward client room link{ref} appears incomplete because the secret key after "#" was cut off. Could you please resend the full room link?',
         roomUnavailable:
-          "Hi — this Gateward client room{ref} is no longer available (it may have expired or been closed). Could you please share a new room link?",
+          "Hi, this Gateward client room{ref} is no longer available (it may have expired or been closed). Could you please share a new room link?",
       },
     },
     progress: {
-      offlineBadge: "Offline — waiting to reconnect",
+      offlineBadge: "Offline: waiting to reconnect",
       pausedBadge: "Paused",
       retryingBadge: "Retrying part {part} ({attempt}/{max})",
       slowConnectionBadge: "Slow connection",
       offlineAlert:
-        "Connection lost — your progress is safely paused in memory and will resume automatically as soon as your network reconnects.",
+        "Connection lost. Your progress is safely paused in memory and will resume automatically as soon as your network reconnects.",
       pausedHint:
         "Transfer paused. Keep this tab open and click Resume whenever you're ready to finish remaining parts.",
       slowHint:
-        "Slow network detected — large files stay encrypted in your browser while parts finish. Keep this tab open until complete.",
+        "Slow network detected. Large files stay encrypted in your browser while parts finish. Keep this tab open until complete.",
     },
     reveal: {
       gate: {
@@ -586,7 +586,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       payload: {
         verifiedBadge: "Verified end-to-end",
         deletedAfterViewing: "Deleted after viewing",
-        finalOpenDeleted: "Final open — now deleted",
+        finalOpenDeleted: "Final open (now deleted)",
         opensLeft: "{remaining} of {max} opens left",
         privateMessageTitle: "Private message",
         messageSize: "Message ({size})",
@@ -610,7 +610,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         badge: "Optional private reply",
         label: "Send a private confirmation note",
         hint: "Encrypted in your browser so only the sender can read it.",
-        placeholder: "Received cleanly — thank you.",
+        placeholder: "Received cleanly, thank you.",
         encryptingLabel: "Encrypting...",
         submitButton: "Send private note",
       },
@@ -642,7 +642,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
       conversionHook: {
         heading: "Need to send something back privately?",
-        body: "Create a free Gateward account to send files or passwords encrypted right in your browser—they expire automatically.",
+        body: "Create a free Gateward account to send files or passwords encrypted right in your browser. They expire automatically.",
         cta: "Create free link",
       },
     },
@@ -667,7 +667,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       teamSharedSingle: "Shared with {count} team member",
       teamSharedPlural: "Shared with {count} team members",
       introBeforeLimit:
-        "No account needed. Select files or scan pages below — everything is protected directly inside your browser before it uploads. Up to",
+        "No account needed. Select files or scan pages below. Everything is protected directly inside your browser before it uploads. Up to",
       introAfterLimit: ".",
       checklistHeading: "Requested documents checklist",
       checklistCounts: "{uploaded} of {total} uploaded · {approved} of {total} approved",
@@ -783,7 +783,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       uploadingFileProgress:
         "Encrypting & uploading {filename} (part {completed} of {total})...",
       dropzoneCaption:
-        "Drop files here or click to attach — encrypted inside your browser before upload.",
+        "Drop files here or click to attach. Encrypted inside your browser before upload.",
       uploadFilesButton: "Upload {count} files",
     },
     abuse: {
@@ -861,7 +861,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       orgLogoAlt: "Logotipo de {orgName}",
       orgLogoAltFallback: "Logotipo de la organización",
       encryptedTransferFallback: "Entrega cifrada",
-      footerBrand: "Gateward — Un producto de Pineforge Digital",
+      footerBrand: "Gateward de Pineforge Digital LLC",
       footerRetention:
         "Protegido de extremo a extremo · Se elimina automáticamente según lo programado",
       languageLabel: "Idioma del portal",
@@ -914,28 +914,28 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         dropboxRef: " (ID de solicitud de carga: {id})",
         roomRef: " (ID de la sala: {id})",
         transferMissingKey:
-          'Hola — el enlace de Gateward que compartiste{ref} parece estar incompleto porque se recortó la clave secreta al final de la URL (después de "#"). ¿Podrías reenviar el enlace completo (incluyendo todo después de "#")?',
+          'Hola, el enlace de Gateward que compartiste{ref} parece estar incompleto porque se recortó la clave secreta al final de la URL (después de "#"). ¿Podrías reenviar el enlace completo (incluyendo todo después de "#")?',
         transferUnavailable:
-          "Hola — este enlace de entrega de Gateward{ref} ya no está disponible (puede haber caducado o ya haberse abierto). ¿Podrías enviarme un enlace nuevo cuando tengas un momento?",
+          "Hola, este enlace de entrega de Gateward{ref} ya no está disponible (puede haber caducado o ya haberse abierto). ¿Podrías enviarme un enlace nuevo cuando tengas un momento?",
         dropboxUnavailable:
-          "Hola — el portal de carga de Gateward{ref} ya no acepta archivos (puede haber caducado, alcanzado su límite o haberse cerrado). ¿Podrías enviarme un nuevo enlace de carga?",
+          "Hola, el portal de carga de Gateward{ref} ya no acepta archivos (puede haber caducado, alcanzado su límite o haberse cerrado). ¿Podrías enviarme un nuevo enlace de carga?",
         roomMissingKey:
-          'Hola — el enlace a la sala de cliente de Gateward{ref} parece incompleto porque se recortó la clave secreta después de "#". ¿Podrías reenviar el enlace completo de la sala?',
+          'Hola, el enlace a la sala de cliente de Gateward{ref} parece incompleto porque se recortó la clave secreta después de "#". ¿Podrías reenviar el enlace completo de la sala?',
         roomUnavailable:
-          "Hola — esta sala de cliente de Gateward{ref} ya no está disponible (puede haber caducado o haberse cerrado). ¿Podrías compartir un nuevo enlace de sala?",
+          "Hola, esta sala de cliente de Gateward{ref} ya no está disponible (puede haber caducado o haberse cerrado). ¿Podrías compartir un nuevo enlace de sala?",
       },
     },
     progress: {
-      offlineBadge: "Sin conexión — esperando reconexión",
+      offlineBadge: "Sin conexión: esperando reconexión",
       pausedBadge: "En pausa",
       retryingBadge: "Reintentando parte {part} ({attempt}/{max})",
       slowConnectionBadge: "Conexión lenta",
       offlineAlert:
-        "Se perdió la conexión — tu progreso está guardado en memoria y se reanudará automáticamente en cuanto vuelva la red.",
+        "Se perdió la conexión. Tu progreso está guardado en memoria y se reanudará automáticamente en cuanto vuelva la red.",
       pausedHint:
         "Transferencia en pausa. Mantén esta pestaña abierta y pulsa Reanudar cuando quieras completar las partes restantes.",
       slowHint:
-        "Red lenta detectada — los archivos grandes permanecen cifrados en tu navegador mientras terminan las partes. Mantén esta pestaña abierta.",
+        "Red lenta detectada. Los archivos grandes permanecen cifrados en tu navegador mientras terminan las partes. Mantén esta pestaña abierta.",
     },
     reveal: {
       gate: {
@@ -1021,7 +1021,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       payload: {
         verifiedBadge: "Verificado de extremo a extremo",
         deletedAfterViewing: "Eliminado tras verlo",
-        finalOpenDeleted: "Última apertura — ya eliminada",
+        finalOpenDeleted: "Última apertura (ya eliminada)",
         opensLeft: "Quedan {remaining} de {max} aperturas",
         privateMessageTitle: "Mensaje privado",
         messageSize: "Mensaje ({size})",
@@ -1046,7 +1046,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         badge: "Respuesta privada opcional",
         label: "Enviar una nota privada de confirmación",
         hint: "Se cifra en tu navegador para que solo el remitente pueda leerla.",
-        placeholder: "Recibido correctamente — gracias.",
+        placeholder: "Recibido correctamente, gracias.",
         encryptingLabel: "Cifrando...",
         submitButton: "Enviar nota privada",
       },
@@ -1103,7 +1103,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       teamSharedSingle: "Compartido con {count} miembro del equipo",
       teamSharedPlural: "Compartido con {count} miembros del equipo",
       introBeforeLimit:
-        "No necesitas cuenta. Selecciona archivos o escanea páginas abajo — todo se cifra directamente en tu navegador antes de subirse. Hasta",
+        "No necesitas cuenta. Selecciona archivos o escanea páginas abajo. Todo se cifra directamente en tu navegador antes de subirse. Hasta",
       introAfterLimit: ".",
       checklistHeading: "Lista de documentos solicitados",
       checklistCounts:
@@ -1225,7 +1225,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       uploadingFileProgress:
         "Cifrando y subiendo {filename} (parte {completed} de {total})...",
       dropzoneCaption:
-        "Arrastra archivos aquí o haz clic para adjuntar — cifrados en tu navegador antes de subir.",
+        "Arrastra archivos aquí o haz clic para adjuntar. Cifrados en tu navegador antes de subir.",
       uploadFilesButton: "Subir {count} archivos",
     },
     abuse: {
@@ -1303,7 +1303,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       orgLogoAlt: "Logo de {orgName}",
       orgLogoAltFallback: "Logo de l'organisation",
       encryptedTransferFallback: "Transfert chiffré",
-      footerBrand: "Gateward — Un produit Pineforge Digital",
+      footerBrand: "Gateward par Pineforge Digital LLC",
       footerRetention:
         "Protégé de bout en bout · Suppression automatique programmée",
       languageLabel: "Langue du portail",
@@ -1356,28 +1356,28 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         dropboxRef: " (ID de demande de dépôt : {id})",
         roomRef: " (ID de l'espace : {id})",
         transferMissingKey:
-          'Bonjour — le lien Gateward que vous avez partagé{ref} semble incomplet car la clé secrète à la fin de l\'URL (après « # ») a été coupée. Pourriez-vous renvoyer le lien complet (avec tout ce qui suit « # ») ?',
+          'Bonjour, le lien Gateward que vous avez partagé{ref} semble incomplet car la clé secrète à la fin de l\'URL (après « # ») a été coupée. Pourriez-vous renvoyer le lien complet (avec tout ce qui suit « # ») ?',
         transferUnavailable:
-          "Bonjour — ce lien de livraison Gateward{ref} n'est plus disponible (il a peut-être expiré ou déjà été ouvert). Pourriez-vous m'envoyer un nouveau lien dès que possible ?",
+          "Bonjour, ce lien de livraison Gateward{ref} n'est plus disponible (il a peut-être expiré ou déjà été ouvert). Pourriez-vous m'envoyer un nouveau lien dès que possible ?",
         dropboxUnavailable:
-          "Bonjour — le portail de dépôt Gateward{ref} n'accepte plus de fichiers (il a peut-être expiré, atteint sa limite ou été fermé). Pourriez-vous m'envoyer un nouveau lien de dépôt ?",
+          "Bonjour, le portail de dépôt Gateward{ref} n'accepte plus de fichiers (il a peut-être expiré, atteint sa limite ou été fermé). Pourriez-vous m'envoyer un nouveau lien de dépôt ?",
         roomMissingKey:
-          'Bonjour — le lien vers l\'espace client Gateward{ref} semble incomplet car la clé secrète après « # » a été coupée. Pourriez-vous renvoyer le lien complet de l\'espace ?',
+          'Bonjour, le lien vers l\'espace client Gateward{ref} semble incomplet car la clé secrète après « # » a été coupée. Pourriez-vous renvoyer le lien complet de l\'espace ?',
         roomUnavailable:
-          "Bonjour — cet espace client Gateward{ref} n'est plus disponible (il a peut-être expiré ou été fermé). Pourriez-vous partager un nouveau lien ?",
+          "Bonjour, cet espace client Gateward{ref} n'est plus disponible (il a peut-être expiré ou été fermé). Pourriez-vous partager un nouveau lien ?",
       },
     },
     progress: {
-      offlineBadge: "Hors ligne — en attente de reconnexion",
+      offlineBadge: "Hors ligne : en attente de reconnexion",
       pausedBadge: "En pause",
       retryingBadge: "Nouvelle tentative partie {part} ({attempt}/{max})",
       slowConnectionBadge: "Connexion lente",
       offlineAlert:
-        "Connexion perdue — votre progression reste en sécurité en mémoire et reprendra automatiquement dès le retour du réseau.",
+        "Connexion perdue. Votre progression reste en sécurité en mémoire et reprendra automatiquement dès le retour du réseau.",
       pausedHint:
         "Transfert en pause. Gardez cet onglet ouvert et cliquez sur Reprendre lorsque vous êtes prêt.",
       slowHint:
-        "Réseau lent détecté — les fichiers volumineux restent chiffrés dans votre navigateur pendant l'envoi. Gardez cet onglet ouvert.",
+        "Réseau lent détecté. Les fichiers volumineux restent chiffrés dans votre navigateur pendant l'envoi. Gardez cet onglet ouvert.",
     },
     reveal: {
       gate: {
@@ -1463,7 +1463,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       payload: {
         verifiedBadge: "Vérifié de bout en bout",
         deletedAfterViewing: "Supprimé après lecture",
-        finalOpenDeleted: "Dernière ouverture — maintenant supprimé",
+        finalOpenDeleted: "Dernière ouverture (maintenant supprimé)",
         opensLeft: "{remaining} sur {max} ouvertures restantes",
         privateMessageTitle: "Message privé",
         messageSize: "Message ({size})",
@@ -1488,7 +1488,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
         badge: "Réponse privée facultative",
         label: "Envoyer une note de confirmation privée",
         hint: "Chiffrée dans votre navigateur afin que seul l'expéditeur puisse la lire.",
-        placeholder: "Bien reçu — merci.",
+        placeholder: "Bien reçu, merci.",
         encryptingLabel: "Chiffrement...",
         submitButton: "Envoyer la note privée",
       },
@@ -1521,7 +1521,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
       conversionHook: {
         heading: "Besoin de renvoyer quelque chose en privé ?",
-        body: "Créez un compte Gateward gratuit pour envoyer des fichiers ou mots de passe chiffrés dans votre navigateur — ils expirent automatiquement.",
+        body: "Créez un compte Gateward gratuit pour envoyer des fichiers ou mots de passe chiffrés dans votre navigateur. Ils expirent automatiquement.",
         cta: "Créer un lien gratuit",
       },
     },
@@ -1545,7 +1545,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       teamSharedSingle: "Partagé avec {count} membre de l'équipe",
       teamSharedPlural: "Partagé avec {count} membres de l'équipe",
       introBeforeLimit:
-        "Aucun compte requis. Sélectionnez des fichiers ou numérisez des pages ci-dessous — tout est chiffré dans votre navigateur avant l'envoi. Jusqu'à",
+        "Aucun compte requis. Sélectionnez des fichiers ou numérisez des pages ci-dessous. Tout est chiffré dans votre navigateur avant l'envoi. Jusqu'à",
       introAfterLimit: ".",
       checklistHeading: "Liste des documents demandés",
       checklistCounts:
@@ -1668,7 +1668,7 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       uploadingFileProgress:
         "Chiffrement et envoi de {filename} (partie {completed} sur {total})...",
       dropzoneCaption:
-        "Déposez des fichiers ici ou cliquez pour joindre — chiffrés dans votre navigateur avant l'envoi.",
+        "Déposez des fichiers ici ou cliquez pour joindre. Chiffrés dans votre navigateur avant l'envoi.",
       uploadFilesButton: "Envoyer {count} fichiers",
     },
     abuse: {

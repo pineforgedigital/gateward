@@ -111,7 +111,7 @@ describe("Section 1: 3-Step Email-OTP-First Signup", () => {
       firstName: "<Alice>",
       otpCode: "482910",
     });
-    expect(msg.subject).toBe("482910 — Verify your Gateward email");
+    expect(msg.subject).toBe("482910: Verify your Gateward email");
     expect(msg.html).toContain("&lt;Alice&gt;");
     expect(msg.html).not.toContain("<Alice>");
     expect(msg.html).toContain("482910");
@@ -228,7 +228,7 @@ describe("Section 1: 3-Step Email-OTP-First Signup", () => {
       subject: string;
     };
     expect(sentMsg.to).toBe("jordan@example.com");
-    expect(sentMsg.subject).toMatch(/^\d{6} — Verify your Gateward email$/);
+    expect(sentMsg.subject).toMatch(/^\d{6}: Verify your Gateward email$/);
   });
 
   it("Step 2 locks OTP after 5 incorrect attempts and issues a hashed token on valid OTP", async () => {

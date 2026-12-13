@@ -17,7 +17,7 @@ const ARCHITECTURE_STAGES = [
     step: "02",
     title: "Deliver through a blind ciphertext relay",
     summary:
-      "Gateward and your BYOS storage see only opaque ciphertext blobs and UUIDs — never plaintext files, secrets, or #fragment decryption keys.",
+      "Gateward and your BYOS storage see only opaque ciphertext blobs and UUIDs, never plaintext files, secrets, or #fragment decryption keys.",
     specs: [
       "URL #fragment keys never leave the client",
       "Split-Key Email unlocks KeyB after 6-digit OTP",
@@ -33,7 +33,7 @@ const ARCHITECTURE_STAGES = [
     specs: [
       "Ed25519 signed transfer & room receipts",
       "SHA-256 hash-chained audit & governance logs",
-      "Offline verification in CLI or Verify Lab",
+      "Offline verification in CLI or Verification Tools",
     ],
     icon: "file" as const,
   },

@@ -3,7 +3,7 @@ import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 
 export const metadata: Metadata = {
-  title: "Acceptable Use Policy — Gateward",
+  title: "Acceptable Use Policy | Gateward",
   description:
     "Prohibited conduct and platform security rules for the Gateward platform operated by Pineforge Digital LLC.",
 };

@@ -5,7 +5,7 @@ import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 import { LEGAL_CONTACT_EMAIL, LEGAL_PLATFORM_URL } from "@/lib/legal/config";
 
 export const metadata: Metadata = {
-  title: "Refund & Cancellation Policy — Gateward",
+  title: "Refund & Cancellation Policy | Gateward",
   description:
     "Subscription auto-renewal, self-service cancellation, upgrades, downgrades, and refund terms for Gateward.",
 };

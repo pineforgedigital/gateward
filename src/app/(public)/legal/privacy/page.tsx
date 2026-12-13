@@ -5,7 +5,7 @@ import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 import { LEGAL_CONTACT_EMAIL, LEGAL_PLATFORM_URL } from "@/lib/legal/config";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Gateward",
+  title: "Privacy Policy | Gateward",
   description:
     "What Gateward cannot see due to zero-knowledge encryption, what minimal operational metadata we process, subprocessors, retention, and privacy rights.",
 };
@@ -171,23 +171,23 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
             <strong>Railway</strong> (Application &amp; background worker
-            hosting — United States)
+            hosting, United States)
           </li>
           <li>
-            <strong>Supabase</strong> (Managed PostgreSQL database hosting —
+            <strong>Supabase</strong> (Managed PostgreSQL database hosting,
             United States)
           </li>
           <li>
             <strong>Cloudflare (R2 &amp; DNS/Edge)</strong> (Encrypted
-            ciphertext object storage &amp; edge security — Global/United States)
+            ciphertext object storage &amp; edge security, Global/United States)
           </li>
           <li>
             <strong>Resend</strong> (Transactional email delivery for OTPs,
-            notifications, and alerts — United States)
+            notifications, and alerts, United States)
           </li>
           <li>
-            <strong>Stripe</strong> (Subscription billing and payment processing
-            — United States)
+            <strong>Stripe</strong> (Subscription billing and payment
+            processing, United States)
           </li>
         </ul>
       </section>

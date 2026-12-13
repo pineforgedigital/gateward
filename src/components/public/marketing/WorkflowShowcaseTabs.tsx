@@ -37,7 +37,7 @@ const WORKFLOW_ITEMS: readonly WorkflowItem[] = [
     id: "send",
     tabLabel: "Send files & secrets",
     bestWhen: "Best when sending files, tax packages, or passwords out to a client",
-    title: "One-click encrypted handoffs with zero client signup",
+    title: "One-click encrypted transfers with zero client signup",
     description:
       "Share a private link or let Gateward email your client a 6-digit verification link. Strip camera metadata, redact sensitive areas on scans, watermark previews, and require Sign-Off Receipts.",
     highlights: [
@@ -84,7 +84,7 @@ const WORKFLOW_ITEMS: readonly WorkflowItem[] = [
   {
     id: "matters",
     tabLabel: "Client Folders",
-    bestWhen: "Best when organizing multiple handoffs across an entire client engagement",
+    bestWhen: "Best when organizing multiple transfers across an entire client engagement",
     title: "Keep client names private and close engagements in one click",
     description:
       "Group outbound transfers, File Requests, and Client Rooms under an encrypted Client Folder whose title Gateward never reads. Enforce org security rules, apply templates, and export offline-verifiable compliance packs.",

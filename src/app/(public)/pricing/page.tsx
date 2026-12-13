@@ -5,7 +5,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Pricing — Gateward",
+  title: "Pricing | Gateward",
   description:
     "Transparent SaaS pricing for Gateward zero-knowledge encrypted file & secret transfers.",
 };

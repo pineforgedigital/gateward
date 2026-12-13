@@ -4,7 +4,7 @@ import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 
 export const metadata: Metadata = {
-  title: "Data Processing Addendum — Gateward",
+  title: "Data Processing Addendum | Gateward",
   description:
     "Data Processing Addendum governing B2B Controller and Processor responsibilities under zero-knowledge encryption for Gateward.",
 };

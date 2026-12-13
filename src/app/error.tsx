@@ -60,7 +60,7 @@ export default function GlobalError({
       </main>
 
       <footer className="mx-auto w-full max-w-3xl border-t border-border/80 pt-6 text-xs text-muted">
-        Gateward — A Pineforge Digital product
+        Gateward by Pineforge Digital LLC
       </footer>
     </div>
   );

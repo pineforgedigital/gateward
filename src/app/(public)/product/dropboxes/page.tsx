@@ -22,11 +22,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "File Requests & Smart Intake — Gateward",
+  title: "File Requests & Smart Intake | Gateward",
   description:
     "Collect documents through zero-login branded upload links with checklist document slots, local QR phone scanning, Team Approval, and custom domains.",
   openGraph: {
-    title: "File Requests & Smart Intake — Gateward",
+    title: "File Requests & Smart Intake | Gateward",
     description:
       "Guided file requests that clients finish in seconds without creating an account.",
     type: "website",
@@ -38,7 +38,7 @@ const DROPBOX_FEATURES = [
     icon: InboxIcon,
     title: "Checklist-style named file slots",
     description:
-      "Spell out exactly what you need — W-2s, Photo ID, Operating Agreement — so clients drop each file into the right slot and watch live status.",
+      "Spell out exactly what you need (W-2s, Photo ID, Operating Agreement) so clients drop each file into the right slot and watch live status.",
   },
   {
     icon: CheckCircleIcon,
@@ -85,7 +85,7 @@ export default async function ProductDropboxesPage() {
         ]}
         eyebrow="Product · File Requests"
         title="Collect exact client documents without asking anyone to log in."
-        description="Send a guided upload checklist branded for your firm. Clients attach files or scan paper pages with their phone camera — locked directly to your account keys."
+        description="Send a guided upload checklist branded for your firm. Clients attach files or scan paper pages with their phone camera, locked directly to your account keys."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
           label: session ? "Create a File Request" : "Get started free",
@@ -134,9 +134,9 @@ export default async function ProductDropboxesPage() {
         <FeatureSplit
           eyebrow="Zero-knowledge collection"
           title="Encrypted straight to your account or team keys"
-          description="Client browsers lock each uploaded document directly to you — or across authorized team partners — so Gateward can never open an uploaded file, read an intake answer, or inspect an original filename."
+          description="Client browsers lock each uploaded document directly to you, or across authorized team partners, so Gateward can never open an uploaded file, read an intake answer, or inspect an original filename."
           bullets={[
-            "No external QR image APIs — phone QR codes render 100% locally in the browser",
+            "No external QR image APIs: phone QR codes render 100% locally in the browser",
             "Reused request templates stamp out standard tax, onboarding, or diligence checklists",
             "Pause or clone intake requests anytime without breaking completed submissions",
             "Automatic expiration timers ensure old uploads never linger past 7 days (Free) or 30 days (Pro & Team)",

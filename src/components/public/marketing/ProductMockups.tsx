@@ -141,7 +141,7 @@ export function SendMockup() {
           <p className="text-[11px] text-fg-secondary">Delete on open</p>
         </div>
         <div className="rounded-lg border border-border bg-surface-subtle px-2.5 py-2">
-          <p className="font-medium text-fg-secondary">Formal handoff</p>
+          <p className="font-medium text-fg-secondary">Formal receipt</p>
           <p className="text-[11px] text-muted">Signed receipt</p>
         </div>
       </div>
@@ -337,7 +337,7 @@ export function MattersMockup() {
           </span>
           <div>
             <p className="font-display text-sm font-semibold text-fg">
-              Acme Holdings — Q4 Audit
+              Acme Holdings: Q4 Audit
             </p>
             <p className="text-[11px] text-muted">
               Encrypted Client Folder label · Private to your team
@@ -425,7 +425,7 @@ export function DeletionCertificateMockup() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
-          <span>Verify offline in Live Verify Lab or CLI</span>
+          <span>Verify offline in Verification Tools or CLI</span>
         </span>
         <span
           aria-hidden="true"
@@ -482,7 +482,7 @@ export function ChecklistReviewMockup() {
             </span>
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-fg-secondary">
-            &ldquo;Edges are slightly cropped — please re-capture with all four
+            &ldquo;Edges are slightly cropped. Please re-capture with all four
             corners visible using Scan with phone QR.&rdquo;
           </p>
         </div>

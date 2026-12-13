@@ -207,7 +207,7 @@ export function BulkTransferConfigSection({
             (p) => p.burnAfterView || p.ttlSeconds <= activeMaxTtlSeconds,
           ).map((preset) => (
             <option key={preset.id} value={preset.id}>
-              {preset.label} — {preset.description}
+              {preset.label}: {preset.description}
             </option>
           ))}
         </Select>

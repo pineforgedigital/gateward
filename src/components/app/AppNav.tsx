@@ -701,7 +701,7 @@ export function AppShell({
 
         <footer className="border-t border-warm-border/80 px-4 py-5 text-xs text-muted sm:px-8">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
-            <span>Gateward — A Pineforge Digital product</span>
+            <span>Gateward by Pineforge Digital LLC</span>
             <span className="hidden sm:inline">
               Encrypted in your browser · Zero-knowledge boundary
             </span>

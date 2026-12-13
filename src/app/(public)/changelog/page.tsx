@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Changelog — Gateward",
+  title: "Changelog | Gateward",
   description:
     "Plain-English product updates covering Gateward's encryption workflows, client intake checklists, privacy redaction tools, compliance packs, and UX improvements.",
   openGraph: {
-    title: "Changelog — Gateward",
+    title: "Changelog | Gateward",
     description:
       "Follow what's shipped across Gateward's zero-knowledge transfer platform.",
     type: "website",
@@ -102,7 +102,7 @@ const RELEASES = [
   },
   {
     category: "Core platform",
-    title: "Team Approval, Custom Storage, Scoped API Keys, CLI & Live Verify Lab",
+    title: "Team Approval, Custom Storage, Scoped API Keys, CLI & Verification Tools",
     summary:
       "Foundation releases introducing browser-side encrypted transfers, 6-digit email verification, multi-file bundles, Team Approval thresholds, Custom Storage S3/R2 buckets, webhooks, CLI, and /verify.",
     highlights: [
@@ -122,7 +122,7 @@ export default async function ChangelogPage() {
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "Changelog" }]}
         eyebrow="Changelog"
         title="What we've shipped in Gateward."
-        description="Every release keeps core browser encryption untouched while making client handoffs simpler to run and easier to verify."
+        description="Every release keeps core browser encryption untouched while making client transfers simpler to run and easier to verify."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",
@@ -170,7 +170,7 @@ export default async function ChangelogPage() {
         <div className="mt-8 text-xs text-muted">
           Want to verify any of these cryptographic guarantees yourself? Visit{" "}
           <Link href="/verify" className="text-accent underline">
-            Live Verify Lab
+            Verification Tools
           </Link>{" "}
           or review{" "}
           <Link href="/docs" className="text-accent underline">

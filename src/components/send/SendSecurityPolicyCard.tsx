@@ -792,7 +792,7 @@ export function SendSecurityPolicyCard({
                   Custom private label (optional)
                 </p>
                 <p className="text-[11px] text-muted">
-                  Only visible in your own history — never shared with
+                  Only visible in your own history, never shared with
                   recipients or Gateward.
                 </p>
               </div>

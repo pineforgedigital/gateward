@@ -26,11 +26,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Contact Us — Gateward",
+  title: "Contact Us | Gateward",
   description:
     "Reach Gateward and Pineforge Digital LLC for team & custom domain inquiries, account support, security disclosures, or urgent abuse reports.",
   openGraph: {
-    title: "Contact Us — Gateward",
+    title: "Contact Us | Gateward",
     description:
       "Clear routing for team inquiries, product support, security reports, and abuse notices.",
     type: "website",
@@ -182,8 +182,8 @@ export default async function ContactPage() {
           title={`Published by ${LEGAL_ENTITY_NAME}`}
           className="mt-8"
         >
-          Gateward is an ephemeral encrypted file exchange built for active
-          short-lived handoffs. Please do not email confidential client payloads,
+          Gateward is a short-lived encrypted file exchange built for active
+          client transfers. Please do not email confidential client payloads,
           passwords, or URL <span className="font-mono">#fragment</span> unlock
           keys to support channels.
         </AlertBanner>
@@ -191,7 +191,7 @@ export default async function ContactPage() {
 
       <MarketingCtaBand
         title="Ready to send or collect files safely?"
-        description="Start free in under a minute — zero client account registration required."
+        description="Start free in under a minute with zero client account registration required."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",

@@ -132,7 +132,7 @@ export const STARTER_TEMPLATE_PRESETS: readonly StarterTemplatePreset[] = [
   },
   {
     slug: "agency-credential-handoff",
-    name: "Agency Credential Handoff",
+    name: "Agency Credential Transfer",
     description:
       "Single-view Delete after viewing link for .env files, API keys, and hosting credentials with passcode lock and watermarked preview.",
     category: "general",

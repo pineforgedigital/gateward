@@ -199,7 +199,7 @@ export function derivePublicStatusSnapshot(
     {
       id: "email",
       name: "Email",
-      description: "One-time verification codes and handoff notifications",
+      description: "One-time verification codes and transfer notifications",
       state: emailState,
       summary: emailSummary,
     },

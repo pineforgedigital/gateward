@@ -141,11 +141,11 @@ export function SendCompletedCard({
             </>
           ) : (
             <>
-              Protected handoff sent to{" "}
+              Protected transfer sent to{" "}
               <span className="font-mono font-semibold text-fg">
                 {completed.recipientEmail}
               </span>
-              . The email alone isn&apos;t enough — they&apos;ll confirm a
+              . The email alone isn&apos;t enough; they&apos;ll confirm a
               6-digit verification code sent to their inbox to open it.
             </>
           )}

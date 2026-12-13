@@ -210,7 +210,7 @@ export function renderContactDropNotificationEmail(
 
   return {
     to: params.to,
-    subject: `${orgTitle} — New encrypted drop from ${params.senderEmail}`,
+    subject: `${orgTitle}: New encrypted drop from ${params.senderEmail}`,
     html,
     text,
   };
@@ -282,7 +282,7 @@ export function renderSplitKeyHandoffEmail(
   });
 
   const text = [
-    `${orgTitle}: Encrypted handoff from ${params.senderEmail}`,
+    `${orgTitle}: Encrypted transfer from ${params.senderEmail}`,
     "",
     "Open the link below and confirm your email address with a 6-digit verification code to open:",
     safeHandoffUrl,
@@ -295,7 +295,7 @@ export function renderSplitKeyHandoffEmail(
 
   return {
     to: params.to,
-    subject: `${orgTitle} — Encrypted handoff from ${params.senderEmail}`,
+    subject: `${orgTitle}: Encrypted transfer from ${params.senderEmail}`,
     html,
     text,
   };
@@ -351,7 +351,7 @@ export function renderRevealOtpEmail(
 
   return {
     to: params.to,
-    subject: `${params.otpCode} — Your ${orgTitle} verification code`,
+    subject: `${params.otpCode}: Your ${orgTitle} verification code`,
     html,
     text,
   };
@@ -411,7 +411,7 @@ export function renderSignupOtpEmail(
 
   return {
     to: params.to,
-    subject: `${params.otpCode} — Verify your Gateward email`,
+    subject: `${params.otpCode}: Verify your Gateward email`,
     html,
     text,
   };
@@ -637,7 +637,7 @@ export function renderTransferViewedNotificationEmail(
 
   return {
     to: params.to,
-    subject: `Gateward — Transfer #${params.transferId.slice(0, 8)} was viewed`,
+    subject: `Gateward: Transfer #${params.transferId.slice(0, 8)} was viewed`,
     html,
     text,
   };
@@ -685,7 +685,7 @@ export function renderDropboxSubmissionNotificationEmail(
 
   return {
     to: params.to,
-    subject: `Gateward — New submission in ${params.dropboxTitle}`,
+    subject: `Gateward: New submission in ${params.dropboxTitle}`,
     html,
     text,
   };
@@ -733,7 +733,7 @@ export function renderRoomItemNotificationEmail(
 
   return {
     to: params.to,
-    subject: "Gateward — New item added to your Client Room",
+    subject: "Gateward: New item added to your Client Room",
     html,
     text,
   };
@@ -768,10 +768,10 @@ export function renderExpiryReminderEmail(params: {
       : null;
 
   const subject = isTransfer
-    ? "Gateward — Reminder: Unviewed private transfer expiring soon"
+    ? "Gateward: Reminder - Unviewed private transfer expiring soon"
     : checklistProgress
-      ? `Gateward — Reminder: ${checklistProgress.remainingRequired} of ${checklistProgress.totalRequired} requested items remaining`
-      : "Gateward — Reminder: File upload link expiring soon";
+      ? `Gateward: Reminder - ${checklistProgress.remainingRequired} of ${checklistProgress.totalRequired} requested items remaining`
+      : "Gateward: Reminder - File upload link expiring soon";
   const heading = isTransfer
     ? "Private delivery waiting to be opened"
     : checklistProgress
@@ -893,7 +893,7 @@ export function renderDropboxInviteEmail(params: {
 
   return {
     to: params.to,
-    subject: `Gateward — Secure file upload request: ${params.dropboxTitle}`,
+    subject: `Gateward: Secure file upload request: ${params.dropboxTitle}`,
     html,
     text: textLines.join("\n"),
   };
@@ -954,7 +954,7 @@ export function renderTransferBurnedNotificationEmail(
 
   return {
     to: params.to,
-    subject: `Gateward — Transfer #${params.transferId.slice(0, 8)} ${subjectTag}`,
+    subject: `Gateward: Transfer #${params.transferId.slice(0, 8)} ${subjectTag}`,
     html,
     text,
   };
@@ -1007,7 +1007,7 @@ export function renderAttestationCompletedNotificationEmail(
 
   return {
     to: params.to,
-    subject: `Gateward — Sign-Off Receipt recorded for transfer #${params.transferId.slice(0, 8)}`,
+    subject: `Gateward: Sign-Off Receipt recorded for transfer #${params.transferId.slice(0, 8)}`,
     html,
     text,
   };
@@ -1069,7 +1069,7 @@ export function renderExpirySummaryNotificationEmail(
 
   return {
     to: params.to,
-    subject: `Gateward — Reminder summary for ${params.targetKind} #${params.targetId.slice(0, 8)}`,
+    subject: `Gateward: Reminder summary for ${params.targetKind} #${params.targetId.slice(0, 8)}`,
     html,
     text,
   };
@@ -1170,7 +1170,7 @@ export function renderSentinelAlertEmail(
   return {
     to: params.to,
     subject: sanitizeEmailSubject(
-      `Gateward Sentinel [${params.severity.toUpperCase()}] — ${params.ruleKey ?? "Platform notice"}`,
+      `Gateward Sentinel [${params.severity.toUpperCase()}]: ${params.ruleKey ?? "Platform notice"}`,
     ),
     html,
     text,

@@ -17,13 +17,13 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Compare Gateward — Honest Alternatives Breakdown",
+  title: "Compare Gateward | Honest Alternatives Breakdown",
   description:
     "Compare Gateward side-by-side against email attachments, cloud drives (Google Drive & Dropbox), and traditional password-gated client portals.",
   openGraph: {
-    title: "Compare Gateward — Honest Alternatives Breakdown",
+    title: "Compare Gateward | Honest Alternatives Breakdown",
     description:
-      "When to keep email or cloud storage — and when browser-encrypted ephemeral handoffs belong in between.",
+      "When to keep email or cloud storage, and when browser-encrypted short-lived transfers belong in between.",
     type: "website",
   },
 };
@@ -31,17 +31,17 @@ export const metadata: Metadata = {
 const MATRIX_ROWS = [
   {
     criterion: "Browser-side encryption (server blind)",
-    gateward: "Yes — encrypted before upload",
-    email: "No — plaintext on mail relays",
-    drives: "No — provider holds keys",
-    portals: "Rarely — most decrypt server-side",
+    gateward: "Yes (encrypted before upload)",
+    email: "No (plaintext on mail relays)",
+    drives: "No (provider holds keys)",
+    portals: "Rarely (most decrypt server-side)",
   },
   {
     criterion: "Zero client account signup",
-    gateward: "Yes — link or 6-digit email code",
+    gateward: "Yes (link or 6-digit email code)",
     email: "Yes",
     drives: "Often requires Google/MS login",
-    portals: "No — forced portal registration",
+    portals: "No (forced portal registration)",
   },
   {
     criterion: "Auto-deletion lifecycle",
@@ -52,7 +52,7 @@ const MATRIX_ROWS = [
   },
   {
     criterion: "Bot-proof single-view links",
-    gateward: "Yes — explicit click POST gate",
+    gateward: "Yes (explicit click POST gate)",
     email: "No",
     drives: "No",
     portals: "No",
@@ -60,7 +60,7 @@ const MATRIX_ROWS = [
   {
     criterion: "Guided checklists & phone QR scan",
     gateward: "Built in on every File Request",
-    email: "No — messy reply chains",
+    email: "No (messy reply chains)",
     drives: "Unstructured folders only",
     portals: "Clunky upload forms",
   },
@@ -234,7 +234,7 @@ export default async function CompareHubPage() {
       </MarketingSection>
 
       <MarketingCtaBand
-        title="Ready to move sensitive client handoffs out of the inbox?"
+        title="Ready to move sensitive client transfers out of the inbox?"
         description="Launch your first browser-encrypted link, File Request, or Client Room free in under a minute."
         primaryCta={{
           href: session ? "/app" : "/signup",

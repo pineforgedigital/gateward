@@ -33,13 +33,13 @@ import { buildBrandAccentCss } from "@/lib/settings/branding";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward — Send and Collect Sensitive Client Files Privately",
+  title: "Gateward | Send and Collect Sensitive Client Files Privately",
   description:
     "Lock files, secrets, and client intake documents inside your browser before upload. Clients open or submit in seconds with zero account signup, and everything auto-deletes on schedule.",
   openGraph: {
-    title: "Gateward — Send and Collect Sensitive Client Files Privately",
+    title: "Gateward | Send and Collect Sensitive Client Files Privately",
     description:
-      "Browser-encrypted file handoffs, zero-login client File Requests, two-way Client Rooms, and private Client Folders.",
+      "Browser-encrypted file transfers, zero-login client File Requests, two-way Client Rooms, and private Client Folders.",
     type: "website",
   },
 };
@@ -49,7 +49,7 @@ const PRODUCT_PILLARS = [
     href: "/product/send",
     title: "Send files & secrets",
     description:
-      "Share encrypted magic links or 6-digit email verification handoffs. Includes local image redaction, watermarked previews, bulk client dispatch, and Sign-Off Receipts.",
+      "Share encrypted magic links or 6-digit email verification transfers. Includes local image redaction, watermarked previews, bulk client dispatch, and Sign-Off Receipts.",
     highlights: [
       "Split-key link + 6-digit email verification",
       "In-browser redaction & EXIF stripping",
@@ -61,7 +61,7 @@ const PRODUCT_PILLARS = [
     href: "/product/dropboxes",
     title: "File Requests",
     description:
-      "Collect tax packages, IDs, and diligence scans through zero-login /u/[id] upload links branded for your firm — complete with named document checklists and instant phone QR scanning.",
+      "Collect tax packages, IDs, and diligence scans through zero-login /u/[id] upload links branded for your firm, complete with named document checklists and instant phone QR scanning.",
     highlights: [
       "Checklist document slots with review & replacements",
       "Local QR phone-to-browser camera scanning",
@@ -156,8 +156,8 @@ export default async function HomePage() {
     <div>
       {/* Band 1: Split Crisp White Hero */}
       <MarketingHero
-        eyebrow="Private client handoffs & intake"
-        title="Send and collect sensitive client files — without portals, passwords, or lingering copies."
+        eyebrow="Private client transfers & intake"
+        title="Send and collect sensitive client files without portals, passwords, or lingering copies."
         description="Lock documents, credentials, and intake checklists inside your browser before anything is uploaded. Clients open or upload in seconds with zero account signup, and every file automatically deletes on schedule."
         primaryCta={{
           href: session ? "/app" : "/signup",
@@ -197,7 +197,7 @@ export default async function HomePage() {
         tone="canvas"
         eyebrow="The Gateward workspace"
         title="Four focused workflows for client-facing teams"
-        description="Use only what you need for each client handoff — outbound links, inbound document checklists, two-way exchange rooms, or organized Client Folders."
+        description="Use only what you need for each client transfer: outbound links, inbound document checklists, two-way exchange rooms, or organized Client Folders."
       >
         <WorkflowShowcaseTabs />
 
@@ -229,7 +229,7 @@ export default async function HomePage() {
       <MarketingSection
         tone="white"
         eyebrow="Interactive proof"
-        title="See what our servers actually receive — live in your browser"
+        title="See what our servers actually receive, live in your browser"
         description="Edit the sample filename or secret note below. Your browser encrypts it locally with native Web Crypto AES-256-GCM while keeping the unlock key strictly inside the #fragment."
       >
         <LiveZeroKnowledgeDemo />
@@ -252,12 +252,12 @@ export default async function HomePage() {
                 Plain-English privacy guarantee
               </p>
               <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
-                Built so we can&apos;t peek — even if asked
+                Built so we can&apos;t peek, even if asked
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
                 Your browser locks every file, filename, and secret note before
                 upload. Our servers only hold scrambled blocks until the timer
-                expires or you hit delete — then issue a signed deletion
+                expires or you hit delete, then issue a signed deletion
                 certificate confirming the data is gone.
               </p>
             </div>
@@ -288,7 +288,7 @@ export default async function HomePage() {
                 Cryptographic verification
               </p>
               <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
-                Don&apos;t take zero-knowledge claims on faith — verify live
+                Don&apos;t take zero-knowledge claims on faith. Verify live.
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
                 Inspect browser-side encryption live, trigger tamper detection,
@@ -302,7 +302,7 @@ export default async function HomePage() {
                 href="/verify"
                 className={buttonStyles({ variant: "primary", size: "md" })}
               >
-                Launch Live Verify Lab
+                Open Verification Tools
               </Link>
               <Link
                 href="/security"
@@ -318,7 +318,7 @@ export default async function HomePage() {
       {/* Band 5: Closing CTA Band */}
       <MarketingCtaBand
         title="Start sending client files safely in under a minute"
-        description="Core zero-knowledge protection — including passkey unlock, 6-digit email verification, Client Rooms, and signed deletion certificates — is built into every account."
+        description="Core zero-knowledge protection, including passkey unlock, 6-digit email verification, Client Rooms, and signed deletion certificates, is built into every account."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send a transfer" : "Get started free",

@@ -26,7 +26,7 @@ interface PricingSectionProps {
 }
 
 const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
-  free: "Full browser-side encryption for individuals and occasional client handoffs.",
+  free: "Full browser-side encryption for individuals and occasional client transfers.",
   pro: "Unlimited File Requests & Client Rooms, Sign-Off Receipts, Redaction, Custom Branding & API.",
   team: "Team Approval, Audit Log exports, Custom Storage, Custom Domains & 3 team seats.",
 };
@@ -50,7 +50,7 @@ const PRICING_FAQS = [
   },
   {
     q: "Why doesn't Gateward charge per recipient or client guest?",
-    a: "Recipients and clients never create accounts or need seats to download handoffs, complete File Request checklists, or join a Client Room. Only senders in your firm count toward seats.",
+    a: "Recipients and clients never create accounts or need seats to download transfers, complete File Request checklists, or join a Client Room. Only senders in your firm count toward seats.",
   },
   {
     q: "How do cancellations and billing cycles work?",
@@ -252,15 +252,8 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
 
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="gw-animate-in max-w-2xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent shadow-2xs">
-                <span
-                  aria-hidden="true"
-                  className="gw-status-dot h-2 w-2 rounded-full bg-accent text-accent"
-                />
-                <span>Transparent pricing</span>
-              </span>
-              <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
-                Pay for scale and team controls — never for encryption.
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
+                Pay for scale and team controls, never for encryption.
               </h1>
               <p className="mt-4 text-base leading-relaxed text-fg-secondary">
                 Every Gateward plan locks your files and messages strictly

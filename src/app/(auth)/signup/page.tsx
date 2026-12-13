@@ -8,7 +8,7 @@ import { query } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Create Account — Gateward",
+  title: "Create Account | Gateward",
   description:
     "Create a free Gateward zero-knowledge account to send encrypted files, create File Requests, and open Client Rooms.",
 };

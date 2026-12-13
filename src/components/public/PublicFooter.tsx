@@ -121,7 +121,7 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link href="/verify" className="hover:text-fg">
-                  Live Verify Lab
+                  Verification Tools
                 </Link>
               </li>
               <li>
@@ -197,7 +197,7 @@ export function PublicFooter() {
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg shadow-2xs">
               <ShieldIcon className="h-3 w-3" />
             </span>
-            <p>Gateward — A Pineforge Digital LLC product</p>
+            <p>Gateward by Pineforge Digital LLC</p>
           </div>
           <p className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
             <ShieldIcon className="h-3.5 w-3.5 text-sage" />

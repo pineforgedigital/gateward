@@ -49,7 +49,7 @@ export function PiiPreflightBanner({
           <p className="text-amber-900/90">
             {categorySummary.join(" · ")}
             {fileFindings.length > 0
-              ? ` — in ${fileFindings.map((f) => f.fileName).join(", ")}`
+              ? ` in ${fileFindings.map((f) => f.fileName).join(", ")}`
               : ""}
           </p>
           <p className="text-[11px] text-amber-800/80">

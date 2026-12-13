@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
 import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
-import { AlertBanner, Badge, buttonStyles, Card } from "@/components/ui";
+import { AlertBanner, buttonStyles, Card } from "@/components/ui";
 
 export const metadata: Metadata = {
-  title: "Security & Threat Model — Gateward",
+  title: "Security & Threat Model | Gateward",
   description:
     "Plain-English breakdown of Gateward's client-side Web Crypto architecture, security headers, and explicit threat-model boundaries.",
 };
@@ -123,17 +123,14 @@ export default function SecurityPage() {
       />
 
       <Card padding="lg" className="sm:p-10">
-        <Badge variant="accent" size="sm" dot>
-          Threat Model &amp; Cryptography
-        </Badge>
-        <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
-          How Gateward protects ephemeral handoffs
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+          How Gateward protects short-lived transfers
         </h1>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-fg-secondary">
           Gateward treats the server, PostgreSQL metadata store, and S3/R2
           object storage as an untrusted blind relay. All encryption and
           decryption execute locally inside your browser using native Web Crypto
-          primitives — plaintext files, original filenames, intake responses,
+          primitives: plaintext files, original filenames, intake responses,
           and decryption keys never cross our trust boundary.
         </p>
 
@@ -220,7 +217,7 @@ export default function SecurityPage() {
         </div>
 
         <AlertBanner variant="warning" className="mt-6">
-          Gateward is an ephemeral transfer platform and is{" "}
+          Gateward is a short-lived transfer platform and is{" "}
           <strong>not HIPAA-compliant</strong>; Protected Health Information
           (PHI) is prohibited. To report a security vulnerability or urgent abuse
           issue, contact{" "}

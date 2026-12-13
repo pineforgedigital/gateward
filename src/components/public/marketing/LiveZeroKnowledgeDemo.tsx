@@ -24,13 +24,13 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
     id: "tax",
     label: "Tax Return",
     filename: "2026_Tax_Return_Signed.pdf",
-    note: "Client EIN 84-2190482 — ready for final review before April 15 filing.",
+    note: "Client EIN 84-2190482, ready for final review before April 15 filing.",
   },
   {
     id: "secret",
     label: "API Secret",
     filename: "prod_billing_env_secrets.txt",
-    note: "STRIPE_WEBHOOK_SECRET=whsec_9f2a8c4e71b0d3a6 — rotate after deploy.",
+    note: "STRIPE_WEBHOOK_SECRET=whsec_9f2a8c4e71b0d3a6 (rotate after deploy).",
   },
   {
     id: "wire",
@@ -188,7 +188,7 @@ export function LiveZeroKnowledgeDemo() {
                     1. Inside your browser
                   </h3>
                   <p className="text-[11px] text-muted">
-                    Type anything below — Web Crypto encrypts locally in real time
+                    Type anything below. Web Crypto encrypts locally in real time.
                   </p>
                 </div>
               </div>
@@ -318,7 +318,7 @@ export function LiveZeroKnowledgeDemo() {
               href="/verify"
               className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
             >
-              <span>Inspect tamper &amp; receipt proofs in Verify Lab</span>
+              <span>Inspect tamper &amp; receipt proofs in Verification Tools</span>
               <ArrowRightIcon className="h-3.5 w-3.5" />
             </Link>
           </div>

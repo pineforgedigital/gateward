@@ -6,11 +6,11 @@ import { isRecipientLocale } from "@/lib/i18n/recipient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Report Abuse — Gateward",
+  title: "Report Abuse | Gateward",
   description:
     "Report a suspicious or abusive Gateward link without exposing decryption keys or revealing link existence.",
   openGraph: {
-    title: "Report Abuse — Gateward",
+    title: "Report Abuse | Gateward",
     description:
       "Submit a metadata-only trust and safety report for a Gateward transfer, File Request, or Client Room.",
     type: "website",

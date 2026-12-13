@@ -588,7 +588,7 @@ export function SignupForm({
                 {selectedInterval
                   ? ` (${selectedInterval === "yearly" ? "Yearly billing" : "Monthly billing"})`
                   : ""}{" "}
-                — you can complete billing in Billing right after creating your
+                . You can complete billing in Billing right after creating your
                 account.
               </AlertBanner>
             )}

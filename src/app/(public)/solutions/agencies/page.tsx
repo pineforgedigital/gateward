@@ -22,13 +22,13 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Dev Agencies, MSPs & Consultants — Gateward Solutions",
+  title: "Dev Agencies, MSPs & Consultants | Gateward Solutions",
   description:
     "Deliver API keys, .env secrets, and sensitive client assets via 6-digit email verification, single-view burn links, PII pre-flight warnings, and automated CLI workflows.",
   openGraph: {
-    title: "Dev Agencies, MSPs & Consultants — Gateward Solutions",
+    title: "Dev Agencies, MSPs & Consultants | Gateward Solutions",
     description:
-      "Keep credentials out of Slack, Jira, and email threads with self-destructing handoffs.",
+      "Keep credentials out of Slack, Jira, and email threads with self-destructing transfers.",
     type: "website",
   },
 };
@@ -44,7 +44,7 @@ const AGENCY_FEATURES = [
     icon: AlertTriangleIcon,
     title: "Local PII & secret pre-flight warnings",
     description:
-      "Before sending a text block or config file, Gateward scans inside your browser for private keys, tokens, SSNs, and cards — offering one-click masking.",
+      "Before sending a text block or config file, Gateward scans inside your browser for private keys, tokens, SSNs, and cards, offering one-click masking.",
   },
   {
     icon: SendIcon,
@@ -54,7 +54,7 @@ const AGENCY_FEATURES = [
   },
   {
     icon: EyeOffIcon,
-    title: "Redaction & EXIF scrub before handoff",
+    title: "Redaction & EXIF scrub before sending",
     description:
       "Mask tokens or customer rows on architecture screenshots locally on an HTML canvas before encrypting.",
   },
@@ -62,7 +62,7 @@ const AGENCY_FEATURES = [
     icon: BuildingIcon,
     title: "Branded client experience",
     description:
-      "Look polished at handoff: put your agency name, accent color, logo, and verified custom domain on every client delivery and intake link.",
+      "Look polished on every transfer: put your agency name, accent color, logo, and verified custom domain on every client delivery and intake link.",
   },
   {
     icon: CodeIcon,
@@ -85,7 +85,7 @@ export default async function AgenciesSolutionsPage() {
         ]}
         eyebrow="Solutions · Dev Agencies, MSPs & Consultants"
         title="Stop pasting production secrets into Slack and email threads."
-        description="Deliver .env bundles, admin credentials, and staging handoffs cleanly in seconds — automatically deleted after viewing and safe from chat link preview bots."
+        description="Deliver .env bundles, admin credentials, and staging access cleanly in seconds, automatically deleted after viewing and safe from chat link preview bots."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send a secret" : "Get started free",
@@ -105,7 +105,7 @@ export default async function AgenciesSolutionsPage() {
         tone="canvas"
         eyebrow="Fast & careful"
         title="Built for agencies handing off keys every week"
-        description="Replace ad-hoc screenshots and lingering Notion docs with self-destructing handoffs your clients can open on the first click."
+        description="Replace ad-hoc screenshots and lingering Notion docs with self-destructing transfers your clients can open on the first click."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {AGENCY_FEATURES.map((item) => {
@@ -139,7 +139,7 @@ export default async function AgenciesSolutionsPage() {
             "PEM private-key blocks mask completely end-to-end in PII pre-flight masking",
             "Optional 2FA passcode auto-burns on 5 wrong guesses",
             "gateward send --stdin --burn works directly in terminal workflows",
-            "Webhook alerts notify Ops channels the moment a credential handoff is opened",
+            "Webhook alerts notify Ops channels the moment a credential transfer is opened",
           ]}
           visual={
             <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">
@@ -151,7 +151,7 @@ export default async function AgenciesSolutionsPage() {
       </MarketingSection>
 
       <MarketingCtaBand
-        title="Ship safer client launches on your next project handoff"
+        title="Ship safer client launches on your next project transfer"
         description="Create a free account to start sending self-destructing credentials and bundles immediately."
         primaryCta={{
           href: session ? "/app/send" : "/signup",

@@ -334,7 +334,7 @@ export function useKeyRotationActions({
       setPrfConfirmPassword("");
       const clearedNote =
         (completeJson.cleared_prf_count ?? 0) > 0
-          ? ` ${completeJson.cleared_prf_count} Passkey Vault Unlock wrapper(s) were cleared for your new password — re-enable Passkey Vault Unlock in the Passkeys & PRF tab.`
+          ? ` ${completeJson.cleared_prf_count} Passkey Vault Unlock wrapper(s) were cleared for your new password. Re-enable Passkey Vault Unlock in the Passkeys & PRF tab.`
           : "";
       setPrfResetSuccess(
         `Password updated with zero data loss (${completeJson.rewrapped_label_count ?? 0} label(s) preserved, ${completeJson.revoked_other_sessions ?? 0} other session(s) signed out).${clearedNote}`,

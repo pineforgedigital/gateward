@@ -205,7 +205,7 @@ export function useTransferSubmission() {
         } | null;
         if (!res.ok) {
           throw new Error(
-            data?.error ?? "Failed to send handoff notification email.",
+            data?.error ?? "Failed to send transfer notification email.",
           );
         }
 

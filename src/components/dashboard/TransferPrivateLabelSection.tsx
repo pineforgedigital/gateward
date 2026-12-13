@@ -70,7 +70,7 @@ export function TransferPrivateLabelSection({
 
       {!item.canEditLabel ? (
         <p className="mt-2 text-xs text-muted">
-          Received from a verified contact — sender private labels are encrypted
+          Received from a verified contact. Sender private labels are encrypted
           exclusively under the sender&apos;s KEK.
         </p>
       ) : !isUnlocked ? (
@@ -100,7 +100,7 @@ export function TransferPrivateLabelSection({
             maxLength={TRANSFER_LABEL_MAX_CHARS}
             value={labelInput}
             onChange={(e) => onLabelInputChange(e.target.value)}
-            placeholder="e.g., Prod API Token — Acme"
+            placeholder="e.g., Prod API Token (Acme)"
           />
           <Input
             id="drawer-tags-input"

@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward vs. Traditional Client Portals — Honest Comparison",
+  title: "Gateward vs. Traditional Client Portals | Honest Comparison",
   description:
     "Traditional portals force clients to remember yet another password. Gateward gives clients guided checklists and two-way rooms with zero account creation.",
   openGraph: {
-    title: "Gateward vs. Traditional Client Portals — Honest Comparison",
+    title: "Gateward vs. Traditional Client Portals | Honest Comparison",
     description:
       "Compare legacy password-gated client portals with Gateward's accountless checklists, QR scanning, and zero-knowledge privacy.",
     type: "website",
@@ -26,7 +26,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Client onboarding experience",
     portals: "Invite email -> password creation -> MFA setup -> forgotten password resets",
-    gateward: "Zero account signup — click link or enter 6-digit email code",
+    gateward: "Zero account signup: click link or enter 6-digit email code",
   },
   {
     dimension: "Paper-to-digital scanning",
@@ -36,12 +36,12 @@ const COMPARISON_ROWS = [
   {
     dimension: "Vendor access to client files",
     portals: "Portal vendor stores plaintext or holds server decryption keys",
-    gateward: "Browser-only encryption — Gateward never holds unlock keys",
+    gateward: "Browser-only encryption (Gateward never holds unlock keys)",
   },
   {
     dimension: "Long-term tax/legal archiving",
     portals: "Designed for multi-year document retrieval & billing",
-    gateward: "Intentionally ephemeral (max 7d Free, 30d Pro/Team) so old liabilities disappear",
+    gateward: "Intentionally short-lived (max 7d Free, 30d Pro/Team) so old liabilities disappear",
   },
   {
     dimension: "Firm branding & domain",
@@ -120,7 +120,7 @@ export default async function CompareClientPortalsPage() {
               <li className="flex items-start gap-2.5">
                 <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
                 <span>
-                  End-of-engagement cleanup is automatic — reducing breach blast radius permanently.
+                  End-of-engagement cleanup is automatic, reducing breach blast radius permanently.
                 </span>
               </li>
             </ul>
@@ -167,7 +167,7 @@ export default async function CompareClientPortalsPage() {
 
       <MarketingCtaBand
         title="Send your first checklist upload link with zero client passwords"
-        description="Clients see your branding, slot list, and QR phone scanner immediately — and never get stuck on a login prompt."
+        description="Clients see your branding, slot list, and QR phone scanner immediately and never get stuck on a login prompt."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
           label: session ? "Create checklist File Request" : "Get started free",

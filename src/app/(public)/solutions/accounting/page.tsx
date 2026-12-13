@@ -23,11 +23,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "CPA, Tax & Bookkeeping Firms — Gateward Solutions",
+  title: "CPA, Tax & Bookkeeping Firms | Gateward Solutions",
   description:
     "Collect W-9s, K-1s, and tax packages through zero-login branded checklists with phone QR scanning, bulk tax-season dispatch, and automatic expiration.",
   openGraph: {
-    title: "CPA, Tax & Bookkeeping Firms — Gateward Solutions",
+    title: "CPA, Tax & Bookkeeping Firms | Gateward Solutions",
     description:
       "Higher client completion rates without forgotten portal passwords.",
     type: "website",
@@ -45,7 +45,7 @@ const ACCOUNTING_WORKFLOWS = [
     icon: FileCheckIcon,
     title: "Phone QR paper scanning",
     description:
-      "Older or non-technical clients don't need a flatbed scanner — they click Scan with phone, snap paper forms, crop edges cleanly, and submit.",
+      "Older or non-technical clients don't need a flatbed scanner. They click Scan with phone, snap paper forms, crop edges cleanly, and submit.",
   },
   {
     icon: SendIcon,
@@ -69,7 +69,7 @@ const ACCOUNTING_WORKFLOWS = [
     icon: CheckCircleIcon,
     title: "Automatic seasonal cleanup",
     description:
-      "Every transfer expires automatically in 1 hour up to 7 days on Free (or 30 days on Pro & Team) — reducing stale liability across thousands of client tax documents.",
+      "Every transfer expires automatically in 1 hour up to 7 days on Free (or 30 days on Pro & Team), reducing stale liability across thousands of client tax documents.",
   },
 ] as const;
 
@@ -85,7 +85,7 @@ export default async function AccountingSolutionsPage() {
           { label: "CPA & Tax Firms" },
         ]}
         eyebrow="Solutions · CPA, Tax & Bookkeeping"
-        title="Collect tax documents in seconds — without client portal passwords."
+        title="Collect tax documents in seconds without client portal passwords."
         description="Stop resetting portal logins all March and April. Give clients a branded upload checklist that works on any browser or phone, locked directly to your firm's keys."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
@@ -169,7 +169,7 @@ export default async function AccountingSolutionsPage() {
       </MarketingSection>
 
       <MarketingCtaBand
-        title="Spend tax season advising clients — not resetting passwords"
+        title="Spend tax season advising clients, not resetting passwords"
         description="Launch your first zero-login tax checklist free in under a minute."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",

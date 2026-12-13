@@ -268,7 +268,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
         </div>
         <CardTitle as="h1">Sign in to Gateward</CardTitle>
         <CardDescription>
-          Your password stays inside your browser — only a privacy-preserving
+          Your password stays inside your browser. Only a privacy-preserving
           proof reaches Gateward.
         </CardDescription>
       </CardHeader>

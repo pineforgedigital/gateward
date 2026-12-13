@@ -3,7 +3,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { VerifyEmailForm } from "@/components/auth/VerifyEmailForm";
 
 export const metadata: Metadata = {
-  title: "Verify Email — Gateward",
+  title: "Verify Email | Gateward",
   description: "Confirm your updated Gateward account email address.",
 };
 

@@ -26,7 +26,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolveCanonicalOrigin()),
-  title: "Gateward — Zero-Knowledge Encrypted Transfer",
+  title: "Gateward | Zero-Knowledge Encrypted Transfer",
   description:
     "Self-destructing, browser-encrypted file transfers, client File Requests, and Client Rooms.",
   twitter: {

@@ -22,11 +22,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Client Rooms — Gateward",
+  title: "Client Rooms | Gateward",
   description:
-    "Open temporary two-way encrypted Client Rooms where your team and clients exchange messages and files without creating accounts — then delete with a signed certificate.",
+    "Open temporary two-way encrypted Client Rooms where your team and clients exchange messages and files without creating accounts, then delete with a signed certificate.",
   openGraph: {
-    title: "Client Rooms — Gateward",
+    title: "Client Rooms | Gateward",
     description:
       "Temporary two-way encrypted Client Rooms with optional passcodes, phone document scanning, and verified deletion certificates.",
     type: "website",
@@ -50,7 +50,7 @@ const ROOM_BENEFITS = [
     icon: KeyIcon,
     title: "Optional passcode with 5-strike burn",
     description:
-      "Require a separate shared passcode before anyone — host or guest — can enter the room. Rotate PINs cleanly anytime without losing uploaded files.",
+      "Require a separate shared passcode before anyone (host or guest) can enter the room. Rotate PINs cleanly anytime without losing uploaded files.",
   },
   {
     icon: InboxIcon,
@@ -84,8 +84,8 @@ export default async function ProductRoomsPage() {
           { label: "Client Rooms" },
         ]}
         eyebrow="Product · Two-Way Collaboration"
-        title="Temporary two-way encrypted Client Rooms for active client handoffs."
-        description="When one-way links aren't enough, open an ephemeral Client Room. Trade encrypted notes and files back and forth without setting up a shared drive — then auto-delete everything cleanly."
+        title="Temporary two-way encrypted Client Rooms for active client exchanges."
+        description="When one-way links aren't enough, open a short-lived Client Room. Trade encrypted notes and files back and forth without setting up a shared drive, then auto-delete everything cleanly."
         primaryCta={{
           href: session ? "/app/rooms" : "/signup",
           label: session ? "Open Client Rooms" : "Get started free",
@@ -105,7 +105,7 @@ export default async function ProductRoomsPage() {
         tone="canvas"
         eyebrow="Designed for real engagements"
         title="A temporary deal room that leaves zero permanent footprint"
-        description="Perfect for wire verification, tax back-and-forth, credential rotation, and closing-day signatures — always scoped to a short countdown timer."
+        description="Perfect for wire verification, tax back-and-forth, credential rotation, and closing-day signatures, always scoped to a short countdown timer."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {ROOM_BENEFITS.map((item) => {
@@ -139,7 +139,7 @@ export default async function ProductRoomsPage() {
             "Included free on every account for personal or team workflows",
             "Rotate access PINs or pause new guest uploads without destroying existing items",
             "Memory keys wipe automatically when locking the room or closing the browser tab",
-            "Signed deletion certificates can be checked offline in Live Verify Lab",
+            "Signed deletion certificates can be checked offline in Verification Tools",
           ]}
           visual={
             <div className="gw-dot-grid rounded-3xl border border-warm-border bg-warm-canvas/85 p-4 sm:p-5">

@@ -20,11 +20,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Solutions by Industry — Gateward",
+  title: "Solutions by Industry | Gateward",
   description:
-    "Explore how CPA & tax firms, law firms, agencies, and IT security teams use Gateward for zero-login client handoffs, checklists, and verifiable deletion.",
+    "Explore how CPA & tax firms, law firms, agencies, and IT security teams use Gateward for zero-login client transfers, checklists, and verifiable deletion.",
   openGraph: {
-    title: "Solutions by Industry — Gateward",
+    title: "Solutions by Industry | Gateward",
     description:
       "Browser-encrypted workflows built for accounting, legal, consulting, and security teams.",
     type: "website",
@@ -61,7 +61,7 @@ const INDUSTRY_HUBS = [
   {
     href: "/solutions/agencies",
     segment: "Agencies, MSPs & Consultants",
-    headline: "Safer credential, .env & deliverable handoffs",
+    headline: "Safer credential, .env & deliverable transfers",
     summary:
       "Stop leaving database passwords and client IDs in Slack or email threads. Share 6-digit email-verified links with automatic self-destruct.",
     highlights: [
@@ -97,13 +97,13 @@ const COMPARE_LINKS = [
     href: "/compare/cloud-drives",
     title: "Gateward vs. Google Drive & Dropbox",
     description:
-      "Compare permanent shared folders with automatic-burn handoffs requiring zero client logins.",
+      "Compare permanent shared folders with auto-deleting transfers requiring zero client logins.",
   },
   {
     href: "/compare/client-portals",
     title: "Gateward vs. Traditional Client Portals",
     description:
-      "Understand when a permanent portal makes sense — and why password-free File Requests boost completion rates.",
+      "Understand when a permanent portal makes sense, and why password-free File Requests boost completion rates.",
   },
 ] as const;
 
@@ -147,7 +147,7 @@ export default async function SolutionsPage() {
           { label: "Solutions" },
         ]}
         eyebrow="Industry workflows"
-        title="Zero-knowledge handoffs built for client-facing teams."
+        title="Zero-knowledge transfers built for client-facing teams."
         description="Gateward removes sign-up friction for your external clients while keeping files, filenames, and Client Folder titles unreadable to our servers."
         primaryCta={{
           href: session ? "/app" : "/signup",
@@ -212,7 +212,7 @@ export default async function SolutionsPage() {
         tone="white"
         eyebrow="Honest comparisons"
         title="How Gateward compares to what you use today"
-        description="Gateward is an ephemeral armored truck — not a general-purpose cloud drive. Compare trade-offs openly before switching."
+        description="Gateward is a short-lived armored courier, not a general-purpose cloud drive. Compare trade-offs openly before switching."
       >
         <div className="grid gap-5 md:grid-cols-3">
           {COMPARE_LINKS.map((cmp) => (
@@ -250,14 +250,14 @@ export default async function SolutionsPage() {
           </Link>{" "}
           or test cryptography live inside{" "}
           <Link href="/verify" className="text-accent underline">
-            Live Verify Lab
+            Verification Tools
           </Link>
           .
         </AlertBanner>
       </MarketingSection>
 
       <MarketingCtaBand
-        title="Put zero-login encrypted handoffs in front of your next client"
+        title="Put zero-login encrypted transfers in front of your next client"
         description="Start free or set up a Team workspace with custom branding, Client Folders, and verified domains."
         primaryCta={{
           href: session ? "/app" : "/signup",

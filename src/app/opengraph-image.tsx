@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Gateward — Send and Collect Sensitive Client Files Privately";
+export const alt = "Gateward | Send and Collect Sensitive Client Files Privately";
 export const size = {
   width: 1200,
   height: 630,

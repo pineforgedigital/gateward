@@ -13,11 +13,11 @@ import { WEBHOOK_EVENTS } from "@/lib/webhooks/validation";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Developer Docs — API Keys, Webhooks, CLI & BYOS — Gateward",
+  title: "Developer Docs | API Keys, Webhooks, CLI & BYOS | Gateward",
   description:
     "Grounded technical reference for Gateward scoped API keys (gw_live_*), HMAC-SHA-256 webhook verification, the zero-knowledge CLI, BYOS S3/R2 buckets, and offline Ed25519 receipts.",
   openGraph: {
-    title: "Developer Docs — API Keys, Webhooks, CLI & BYOS — Gateward",
+    title: "Developer Docs | API Keys, Webhooks, CLI & BYOS | Gateward",
     description:
       "Exact scopes, HMAC signature verification, CLI commands, and offline compliance verification.",
     type: "website",
@@ -106,7 +106,7 @@ export default async function DocsPage() {
           { label: "Developer Docs" },
         ]}
         eyebrow="Developer documentation"
-        title="Automate zero-knowledge handoffs without weakening the trust boundary."
+        title="Automate zero-knowledge transfers without weakening the trust boundary."
         description="All payloads still encrypt and decrypt strictly client-side when driven by our CLI or API. Servers manage metadata, signed receipts, and presigned storage URLs."
         primaryCta={{
           href: session ? "/app/developer" : "/signup",
@@ -114,7 +114,7 @@ export default async function DocsPage() {
         }}
         secondaryCta={{
           href: "/verify",
-          label: "Live Verify Lab",
+          label: "Verification Tools",
         }}
       />
 
@@ -350,20 +350,20 @@ export default async function DocsPage() {
             </h3>
             <ul className="mt-3 space-y-2 text-xs text-fg-secondary">
               <li>
-                <span className="font-medium text-fg">Wire format</span> — Native{" "}
+                <span className="font-medium text-fg">Wire format:</span> Native{" "}
                 <span className="font-mono text-fg">AES-256-GCM</span> 5 MiB chunks and{" "}
                 <span className="font-mono text-fg">HKDF-SHA-256</span> matching{" "}
                 <span className="font-mono text-fg">docs/PROTOCOL.md</span> v1/v2.
               </li>
               <li>
-                <span className="font-medium text-fg">RAM-only keys</span> —{" "}
+                <span className="font-medium text-fg">RAM-only keys:</span>{" "}
                 <span className="font-mono text-fg">MTK</span>, plaintext, and generated{" "}
                 <span className="font-mono text-fg">#fragment</span> links never touch{" "}
                 <span className="font-mono text-fg">storage.local</span> and are zeroized in{" "}
                 <span className="font-mono text-fg">try / finally</span>.
               </li>
               <li>
-                <span className="font-medium text-fg">Minimal permissions</span> — Uses only{" "}
+                <span className="font-medium text-fg">Minimal permissions:</span> Uses only{" "}
                 <span className="font-mono text-fg">storage</span>,{" "}
                 <span className="font-mono text-fg">contextMenus</span>, and{" "}
                 <span className="font-mono text-fg">clipboardWrite</span> with zero{" "}
@@ -403,21 +403,21 @@ export default async function DocsPage() {
             </h3>
             <ul className="mt-3 space-y-2 text-xs text-fg-secondary">
               <li>
-                <span className="font-mono font-medium text-fg">endpoint</span> — HTTPS S3 or Cloudflare R2 endpoint URL
+                <span className="font-mono font-medium text-fg">endpoint</span>: HTTPS S3 or Cloudflare R2 endpoint URL
               </li>
               <li>
-                <span className="font-mono font-medium text-fg">region</span> — Bucket region identifier (e.g.{" "}
+                <span className="font-mono font-medium text-fg">region</span>: Bucket region identifier (e.g.{" "}
                 <span className="font-mono">auto</span> or{" "}
                 <span className="font-mono">us-east-1</span>)
               </li>
               <li>
-                <span className="font-mono font-medium text-fg">bucket</span> — DNS-compatible bucket name
+                <span className="font-mono font-medium text-fg">bucket</span>: DNS-compatible bucket name
               </li>
               <li>
                 <span className="font-mono font-medium text-fg">
                   force_path_style
                 </span>{" "}
-                — Path-style routing flag (default <span className="font-mono">true</span>)
+                : Path-style routing flag (default <span className="font-mono">true</span>)
               </li>
               <li>
                 <span className="font-mono font-medium text-fg">
@@ -489,7 +489,7 @@ export default async function DocsPage() {
             <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
               Exports <span className="font-mono">gateward-compliance-pack-v1</span> JSON bundles (up to 2,000 events and 500 attestations) verifiable offline in{" "}
               <Link href="/verify" className="text-accent underline">
-                Live Verify Lab
+                Verification Tools
               </Link>
               .
             </p>
@@ -499,10 +499,10 @@ export default async function DocsPage() {
 
       <MarketingCtaBand
         title="Inspect signatures and cipher framing interactively"
-        description="Launch our browser-only Verify Lab or generate scoped API keys in your workspace."
+        description="Open our browser-only Verification Tools or generate scoped API keys in your workspace."
         primaryCta={{
           href: "/verify",
-          label: "Launch Live Verify Lab",
+          label: "Open Verification Tools",
         }}
         secondaryCta={{
           href: session ? "/app/developer" : "/signup",

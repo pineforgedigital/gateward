@@ -480,7 +480,7 @@ export function useBulkDispatch({
     abortControllerRef.current = null;
     setIsRunning(false);
     setRunSummary(
-      `Dispatched ${successCount} of ${targetRows.length} recipient${targetRows.length === 1 ? "" : "s"}${failureCount > 0 ? ` (${failureCount} failed — you can retry failed rows below)` : ""}.`,
+      `Dispatched ${successCount} of ${targetRows.length} recipient${targetRows.length === 1 ? "" : "s"}${failureCount > 0 ? ` (${failureCount} failed; you can retry failed rows below)` : ""}.`,
     );
     void fetchBatches();
   }

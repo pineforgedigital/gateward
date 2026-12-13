@@ -22,11 +22,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Client Folders, Policies & Compliance Packs — Gateward",
+  title: "Client Folders, Policies & Compliance Packs | Gateward",
   description:
     "Organize transfers, File Requests, and Client Rooms under private encrypted folders with reusable templates, org security rules, Close & burn, and auditor compliance packs.",
   openGraph: {
-    title: "Client Folders, Policies & Compliance Packs — Gateward",
+    title: "Client Folders, Policies & Compliance Packs | Gateward",
     description:
       "Privacy-first organization for client engagements, policy guardrails, and offline-verifiable compliance proof.",
     type: "website",
@@ -44,7 +44,7 @@ const MATTER_CAPABILITIES = [
     icon: InboxIcon,
     title: "Reusable request templates",
     description:
-      "Save standardized presets — retention windows, passcode rules, intake questions, and document checklist slots — so staff launch consistent requests in one click.",
+      "Save standardized presets (retention windows, passcode rules, intake questions, and document checklist slots) so staff launch consistent requests in one click.",
   },
   {
     icon: ShieldIcon,
@@ -84,7 +84,7 @@ export default async function ProductMattersPage() {
           { label: "Client Folders" },
         ]}
         eyebrow="Product · Governance & Organization"
-        title="Organize every client engagement — without exposing client names."
+        title="Organize every client engagement without exposing client names."
         description="Group deliveries, File Requests, and Client Rooms under private encrypted Client Folders, enforce team-wide security policies, and prove cleanup with offline compliance packs."
         primaryCta={{
           href: session ? "/app/matters" : "/signup",
@@ -134,7 +134,7 @@ export default async function ProductMattersPage() {
         <FeatureSplit
           eyebrow="End-of-engagement certainty"
           title="Close, burn, and verify every record offline"
-          description="Auditors and compliance leads do not need live server access or plaintext visibility to confirm your retention rules were followed. Drop any exported Compliance Pack JSON into Live Verify Lab to verify every signature and hash chain locally."
+          description="Auditors and compliance leads do not need live server access or plaintext visibility to confirm your retention rules were followed. Drop any exported Compliance Pack JSON into Verification Tools to verify every signature and hash chain locally."
           bullets={[
             "Folder titles and notes unlock only inside your browser",
             "Templates automatically clamp to stricter organization security policies",

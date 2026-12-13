@@ -3,7 +3,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 
 export const metadata: Metadata = {
-  title: "Sign in — Gateward",
+  title: "Sign in | Gateward",
   description:
     "Sign in to your Gateward zero-knowledge workspace using a passkey or split-key password.",
 };

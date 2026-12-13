@@ -412,7 +412,7 @@ export function TransfersDashboard({
       <SectionHeader
         eyebrow="Workspace overview"
         title="Active & recent transfers"
-        description="Track client handoffs, decrypt private labels in your browser, download signed receipts, or delete links immediately."
+        description="Track client transfers, decrypt private labels in your browser, download signed receipts, or delete links immediately."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link

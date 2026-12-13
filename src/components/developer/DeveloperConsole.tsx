@@ -423,7 +423,7 @@ export function DeveloperConsole({
             {newToken && (
               <AlertBanner
                 variant="success"
-                title="Copy this API key now — it will never be shown again"
+                title="Copy this API key now. It will never be shown again."
                 action={
                   <CopyButton
                     value={newToken}
@@ -589,7 +589,7 @@ export function DeveloperConsole({
             {newSigningSecret && (
               <AlertBanner
                 variant="success"
-                title="Copy this webhook signing secret now — it will never be displayed again"
+                title="Copy this webhook signing secret now. It will never be displayed again."
                 action={
                   <CopyButton
                     value={newSigningSecret}

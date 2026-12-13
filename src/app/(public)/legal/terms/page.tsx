@@ -5,7 +5,7 @@ import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 import { LEGAL_CONTACT_EMAIL, LEGAL_PLATFORM_URL } from "@/lib/legal/config";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Gateward",
+  title: "Terms of Service | Gateward",
   description:
     "Terms of Service governing access to and use of the Gateward zero-knowledge platform operated by Pineforge Digital LLC.",
 };

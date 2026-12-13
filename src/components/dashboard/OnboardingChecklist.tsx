@@ -262,7 +262,7 @@ export function OnboardingChecklist({
                 Open a Client Room
               </span>
               <span className="mt-0.5 block text-muted">
-                Two-way encrypted space for back-and-forth handoffs
+                Two-way encrypted space for back-and-forth exchanges
               </span>
             </Link>
             <Link

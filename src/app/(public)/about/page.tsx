@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "About Gateward — Philosophy & Radical Honesty",
+  title: "About Gateward | Philosophy & Radical Honesty",
   description:
-    "Why Gateward is built like an ephemeral armored truck rather than a permanent vault — pairing strict client-side cryptography with calm plain-English workflows.",
+    "Why Gateward is built as a short-lived armored courier rather than a permanent vault, pairing strict client-side cryptography with calm plain-English workflows.",
   openGraph: {
-    title: "About Gateward — Philosophy & Radical Honesty",
+    title: "About Gateward | Philosophy & Radical Honesty",
     description:
       "Complex cryptographic guarantees underneath, calm simplicity on the surface. A Pineforge Digital LLC product.",
     type: "website",
@@ -29,7 +29,7 @@ const PRINCIPLES = [
       "Clients shouldn't need cryptography training just to return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and clients clear, human workflows.",
   },
   {
-    title: "An ephemeral armored truck — never a permanent vault",
+    title: "A short-lived armored courier, never a permanent vault",
     description:
       "Most security headaches happen because old attachments and shared folders outlive their purpose by years. Every delivery, File Request, and Client Room in Gateward auto-deletes on schedule (up to 7 days on Free or 30 days on Pro & Team).",
   },
@@ -96,8 +96,8 @@ export default async function AboutPage() {
         description="Gateward is engineered as a standalone zero-knowledge transfer platform with open architectural documentation."
       >
         <AlertBanner variant="info" title="Clear compliance scope">
-          Gateward is an ephemeral encrypted transfer platform built for active
-          short-lived handoffs (up to 7 days on Free, or 30 days on Pro &amp;
+          Gateward is a short-lived encrypted transfer platform built for active
+          client exchanges (up to 7 days on Free, or 30 days on Pro &amp;
           Team). It is intentionally not a
           long-term password manager and is{" "}
           <strong>not HIPAA-compliant</strong>; Protected Health Information
@@ -140,7 +140,7 @@ export default async function AboutPage() {
 
       <MarketingCtaBand
         title="See the philosophy in action"
-        description="Create a free account to test encrypted handoffs, checklists, and Client Rooms in under a minute."
+        description="Create a free account to test encrypted transfers, checklists, and Client Rooms in under a minute."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",

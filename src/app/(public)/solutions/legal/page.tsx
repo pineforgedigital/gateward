@@ -22,11 +22,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Law Firms & Legal Operations — Gateward Solutions",
+  title: "Law Firms & Legal Operations | Gateward Solutions",
   description:
     "Protect client confidentiality with private encrypted Client Folders, sequential multi-party Sign-Off Receipts, closing Client Rooms, and verified deletion certificates.",
   openGraph: {
-    title: "Law Firms & Legal Operations — Gateward Solutions",
+    title: "Law Firms & Legal Operations | Gateward Solutions",
     description:
       "Ephemeral zero-knowledge transfers and verifiable closing cleanup built for legal teams.",
     type: "website",
@@ -84,8 +84,8 @@ export default async function LegalSolutionsPage() {
           { label: "Law Firms & Legal" },
         ]}
         eyebrow="Solutions · Law Firms & Legal Ops"
-        title="Confidential closing rooms and Client Folder handoffs with provable cleanup."
-        description="Exchange diligence packages, settlement instructions, and signed documents with multi-party Sign-Off Receipts — then Close & burn the entire engagement when done."
+        title="Confidential closing rooms and Client Folder transfers with provable cleanup."
+        description="Exchange diligence packages, settlement instructions, and signed documents with multi-party Sign-Off Receipts, then Close & burn the entire engagement when done."
         primaryCta={{
           href: session ? "/app/matters" : "/signup",
           label: session ? "Open Client Folders" : "Get started free",

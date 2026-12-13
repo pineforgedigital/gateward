@@ -292,9 +292,9 @@ export function CreateDropboxCard({
                 >
                   {opt.label}
                   {lockedByPlan
-                    ? " — Pro/Team"
+                    ? " (Pro/Team)"
                     : lockedByPolicy
-                      ? " — Org policy"
+                      ? " (Org policy)"
                       : ""}
                 </option>
               );
@@ -344,7 +344,7 @@ export function CreateDropboxCard({
                         disabled={lockedByPlan}
                       >
                         {opt.label}
-                        {lockedByPlan ? " — Pro/Team" : ""}
+                        {lockedByPlan ? " (Pro/Team)" : ""}
                       </option>
                     );
                   })}

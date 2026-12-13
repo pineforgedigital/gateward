@@ -215,7 +215,7 @@ export function ChecklistSlotsBuilder({
                         label="Download rename pattern (optional, browser-only)"
                         placeholder="{matter}_{slot}_{date}_{index}"
                         error={!renameCheck.ok ? renameCheck.error : undefined}
-                        hint="Tokens: {matter}, {slot}, {dropbox}, {date}, {index}, {orig}. Use tokens only — avoid client names."
+                        hint="Tokens: {matter}, {slot}, {dropbox}, {date}, {index}, {orig}. Use tokens only and avoid client names."
                         className="py-1.5 font-mono text-xs"
                       />
                     </div>

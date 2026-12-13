@@ -20,11 +20,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "How Gateward Works — Plain-English Zero-Knowledge Transfers",
+  title: "How Gateward Works | Plain-English Zero-Knowledge Transfers",
   description:
     "See how Gateward locks files inside your browser, lets clients open or upload with zero account signup, and proves permanent deletion with signed certificates.",
   openGraph: {
-    title: "How Gateward Works — Plain-English Zero-Knowledge Transfers",
+    title: "How Gateward Works | Plain-English Zero-Knowledge Transfers",
     description:
       "3-step lifecycle, honest transparency table of what Gateward never sees vs. sees temporarily, and a 30-second DevTools verification guide.",
     type: "website",
@@ -38,7 +38,7 @@ const LIFECYCLE_STEPS = [
     summary:
       "When you choose a file or type a secret note, your browser generates a fresh encryption key and scrambles both the file contents and original filename before a single byte leaves your device.",
     detail:
-      "Gateward receives only unrecognizable encrypted blocks — never your files, filenames, passwords, or unlock keys.",
+      "Gateward receives only unrecognizable encrypted blocks, never your files, filenames, passwords, or unlock keys.",
   },
   {
     step: "Step 02",
@@ -52,7 +52,7 @@ const LIFECYCLE_STEPS = [
     step: "Step 03",
     title: "Permanently deleted with a verified certificate",
     summary:
-      "Every transfer, File Request, and Client Room has a strict countdown timer — from a single view up to 7 days on Free (or 30 days on Pro & Team). You can also delete immediately at any time.",
+      "Every transfer, File Request, and Client Room has a strict countdown timer, from a single view up to 7 days on Free (or 30 days on Pro & Team). You can also delete immediately at any time.",
     detail:
       "When an item burns or expires, Gateward purges the encrypted chunks and signs a tamper-proof deletion certificate you can verify offline.",
   },
@@ -96,15 +96,15 @@ const DOES_SEE_ITEMS = [
   },
   {
     item: "Recipient delivery & reminder email addresses",
-    retention: "Automatically scrubbed from the database right after email handoff or when the transfer opens or burns.",
+    retention: "Automatically scrubbed from the database right after email delivery or when the transfer opens or burns.",
   },
   {
     item: "Salted one-way hashes of IP addresses",
-    retention: "Used for rate limiting and audit verification — raw IP addresses are never stored in audit logs.",
+    retention: "Used for rate limiting and audit verification. Raw IP addresses are never stored in audit logs.",
   },
   {
     item: "Generic portal titles & checklist slot names",
-    retention: "Shown on public upload links so clients know what document goes in each slot — keep these free of sensitive PII.",
+    retention: "Shown on public upload links so clients know what document goes in each slot. Keep these free of sensitive PII.",
   },
 ] as const;
 
@@ -119,7 +119,7 @@ const DEVTOOLS_STEPS = [
     num: "02",
     title: "Watch the /api/transfers/init & S3 upload requests",
     detail:
-      "Inspect the outgoing request payloads: you will only see random byte buffers, chunk counts, and a SHA-256 verification metadata blob — never your secret text or filename.",
+      "Inspect the outgoing request payloads: you will only see random byte buffers, chunk counts, and a SHA-256 verification metadata blob, never your secret text or filename.",
   },
   {
     num: "03",
@@ -131,7 +131,7 @@ const DEVTOOLS_STEPS = [
     num: "04",
     title: "Verify certificates & audit chains offline",
     detail:
-      "Download any Verified Deletion Certificate or Compliance Pack JSON and drop it into Gateward's browser-only Verify Lab to confirm every signature locally.",
+      "Download any Verified Deletion Certificate or Compliance Pack JSON and drop it into Gateward's browser-only Verification Tools to confirm every signature locally.",
   },
 ] as const;
 
@@ -143,8 +143,8 @@ export default async function HowItWorksPage() {
       <MarketingHero
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "How it works" }]}
         eyebrow="How Gateward works"
-        title="An ephemeral armored truck for sensitive client work."
-        description="Password managers and permanent cloud folders are built to keep files forever. Gateward is built to move sensitive documents from A to B safely — then delete every trace on schedule."
+        title="A short-lived armored courier for sensitive client work."
+        description="Password managers and permanent cloud folders are built to keep files forever. Gateward is built to move sensitive documents from A to B safely, then delete every trace on schedule."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send a file now" : "Get started free",
@@ -165,7 +165,7 @@ export default async function HowItWorksPage() {
         tone="canvas"
         eyebrow="Three-step lifecycle"
         title="Zero friction for your client. Zero plaintext for Gateward."
-        description="Whether you are sending tax returns, collecting W-2s, or running a closing room, every handoff follows the same clean lifecycle."
+        description="Whether you are sending tax returns, collecting W-2s, or running a closing room, every transfer follows the same clean lifecycle."
       >
         <ArchitectureDiagram />
 
@@ -313,7 +313,7 @@ export default async function HowItWorksPage() {
             href="/verify"
             className={buttonStyles({ variant: "primary", size: "md" })}
           >
-            Open Live Verify Lab
+            Open Verification Tools
           </Link>
           <Link
             href="/security"
@@ -327,7 +327,7 @@ export default async function HowItWorksPage() {
 
       <MarketingCtaBand
         title="Ready to try your first private transfer?"
-        description="Create a free account in seconds and experience client handoffs without portals or passwords."
+        description="Create a free account in seconds and run client transfers without portals or passwords."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Open workspace" : "Get started free",

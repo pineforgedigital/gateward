@@ -106,7 +106,7 @@ const PRESET_CARDS: readonly {
   },
   {
     key: "formal_handoff",
-    title: "Formal handoff",
+    title: "Formal receipt",
     subtitle: "Sign-Off Receipt + watermark",
   },
 ];

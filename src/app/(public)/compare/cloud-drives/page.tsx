@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward vs. Google Drive & Dropbox — Honest Comparison",
+  title: "Gateward vs. Google Drive & Dropbox | Honest Comparison",
   description:
-    "Cloud drives excel at long-term team storage. Gateward is built for temporary, browser-encrypted handoffs with zero client login and automatic deletion.",
+    "Cloud drives excel at long-term team storage. Gateward is built for temporary, browser-encrypted transfers with zero client login and automatic deletion.",
   openGraph: {
-    title: "Gateward vs. Google Drive & Dropbox — Honest Comparison",
+    title: "Gateward vs. Google Drive & Dropbox | Honest Comparison",
     description:
       "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and File Requests.",
     type: "website",
@@ -26,7 +26,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Core purpose",
     drives: "Permanent team workspace and real-time file co-editing",
-    gateward: "Temporary encrypted handoffs & client document collection",
+    gateward: "Temporary encrypted transfers & client document collection",
   },
   {
     dimension: "Server-side encryption privacy",
@@ -83,7 +83,7 @@ export default async function CompareCloudDrivesPage() {
         tone="canvas"
         eyebrow="Different tools for different jobs"
         title="When to keep a cloud drive vs. use Gateward"
-        description="You shouldn't replace Google Drive with Gateward — you should stop leaving tax IDs and credentials in shared Drive links."
+        description="You shouldn't replace Google Drive with Gateward; you should stop leaving tax IDs and credentials in shared Drive links."
       >
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
@@ -120,7 +120,7 @@ export default async function CompareCloudDrivesPage() {
               <li className="flex items-start gap-2.5">
                 <CheckIcon className="mt-1 h-4 w-4 shrink-0 text-accent" />
                 <span>
-                  Ensuring temporary handoffs self-destruct cleanly instead of lingering with stale link permissions.
+                  Ensuring temporary transfers self-destruct cleanly instead of lingering with stale link permissions.
                 </span>
               </li>
             </ul>
@@ -167,7 +167,7 @@ export default async function CompareCloudDrivesPage() {
 
       <MarketingCtaBand
         title="Stop leaving sensitive client links open in shared folders"
-        description="Switch client handoffs to zero-login transfers that delete themselves on schedule."
+        description="Switch client transfers to zero-login links that delete themselves on schedule."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
           label: session ? "Open File Requests" : "Get started free",

@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward vs. Email Attachments — Honest Comparison",
+  title: "Gateward vs. Email Attachments | Honest Comparison",
   description:
     "When plain email works well, where sensitive email attachments break down, and how Gateward keeps files locked and auto-deleted.",
   openGraph: {
-    title: "Gateward vs. Email Attachments — Honest Comparison",
+    title: "Gateward vs. Email Attachments | Honest Comparison",
     description:
       "Compare standard email attachments against browser-encrypted links, 6-digit email codes, and automatic self-destruct.",
     type: "website",
@@ -50,7 +50,7 @@ const COMPARISON_ROWS = [
   },
   {
     dimension: "Everyday conversation & scheduling",
-    email: "Universal standard — keep using email for scheduling",
+    email: "Universal standard (keep using email for scheduling)",
     gateward: "Built specifically for sensitive files, IDs, tax docs & keys",
   },
 ] as const;
@@ -114,7 +114,7 @@ export default async function CompareEmailPage() {
 
           <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
             <h3 className="font-display text-lg font-semibold text-fg">
-              Where sensitive email handoffs break down
+              Where sensitive email attachments break down
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
               <li className="flex items-start gap-2.5">
@@ -179,7 +179,7 @@ export default async function CompareEmailPage() {
 
       <MarketingCtaBand
         title="Pair your regular email with 6-digit code file protection"
-        description="Send an email notification through Gateward — only verified recipients unlock the encrypted files, and everything deletes on schedule."
+        description="Send an email notification through Gateward. Only verified recipients unlock the encrypted files, and everything deletes on schedule."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send with Gateward" : "Get started free",

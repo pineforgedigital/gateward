@@ -69,7 +69,7 @@ export interface TrustBarItem {
 
 interface MarketingHeroProps {
   readonly breadcrumbs?: readonly BreadcrumbItem[];
-  readonly eyebrow: string;
+  readonly eyebrow?: string;
   readonly title: string;
   readonly description: string;
   readonly primaryCta: HeroCta;
@@ -87,7 +87,6 @@ const TRUST_DOT_CLASSES = [
 
 export function MarketingHero({
   breadcrumbs,
-  eyebrow,
   title,
   description,
   primaryCta,
@@ -112,16 +111,7 @@ export function MarketingHero({
                 className="gw-animate-in mb-4"
               />
             )}
-            <div className="gw-animate-in">
-              <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent shadow-2xs">
-                <span
-                  aria-hidden="true"
-                  className="gw-status-dot h-2 w-2 rounded-full bg-accent text-accent"
-                />
-                <span>{eyebrow}</span>
-              </span>
-            </div>
-            <h1 className="gw-animate-in gw-animate-delay-1 mt-4 font-display text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
+            <h1 className="gw-animate-in gw-animate-delay-1 font-display text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
               {title}
             </h1>
             <p className="gw-animate-in gw-animate-delay-2 mt-5 max-w-xl text-base leading-relaxed text-fg-secondary">

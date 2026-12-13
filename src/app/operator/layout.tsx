@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: {
     default: "Gateward Sentinel",
-    template: "%s — Gateward Sentinel",
+    template: "%s | Gateward Sentinel",
   },
   description: "Metadata-only platform security, health, and site controls.",
   robots: { index: false, follow: false },

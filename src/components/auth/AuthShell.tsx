@@ -65,7 +65,7 @@ export function AuthShell({
       >
         <span className="inline-flex items-center gap-1.5">
           <ShieldIcon className="h-3.5 w-3.5 text-sage" />
-          <span>Gateward — A Pineforge Digital product</span>
+          <span>Gateward by Pineforge Digital LLC</span>
         </span>
         <nav
           aria-label="Legal and security links"
