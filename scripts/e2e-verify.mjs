@@ -1179,7 +1179,7 @@ async function main() {
     assert.ok(uHtml.includes("Acme Audit Group"));
     assert.ok(
       uHtml.includes(
-        `<style nonce="${uNonce}">:root { --brand-accent: #0F766E; --color-accent: #0F766E; }</style>`,
+        `<style nonce="${uNonce}">:root { --brand-accent: #0F766E; --color-accent: #0F766E; --brand-accent-hover: #0D6861; --color-accent-hover: #0D6861; --brand-accent-fg: #FFFFFF; --color-accent-fg: #FFFFFF; }</style>`,
       ),
     );
 

@@ -143,7 +143,7 @@ export default async function HowItWorksPage() {
       <MarketingHero
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "How it works" }]}
         eyebrow="How Gateward works"
-        title="A short-lived armored courier for sensitive client work."
+        title="How Gateward moves sensitive files without leaving copies behind."
         description="Password managers and permanent cloud folders are built to keep files forever. Gateward is built to move sensitive documents from A to B safely, then delete every trace on schedule."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
