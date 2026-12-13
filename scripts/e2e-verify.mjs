@@ -2941,7 +2941,7 @@ async function main() {
       ["/docs", "Scoped developer API keys"],
       ["/about", "Complex engine, simple surface"],
       ["/changelog", "Auditor Compliance Packs"],
-      ["/verify", "Cryptographic Inspector Lab"],
+      ["/verify", "Cryptographic Verification Tools"],
     ]) {
       const pubR1 = await fetch(`${BASE_URL}${pubPath}`);
       const pubR2 = await fetch(`${BASE_URL}${pubPath}`);
