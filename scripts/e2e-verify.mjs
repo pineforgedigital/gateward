@@ -1670,7 +1670,7 @@ async function main() {
 
     const handoffEmail = await waitForMailpitMessage(
       bobBundle.email,
-      "Encrypted handoff",
+      "Encrypted transfer",
     );
     const keyAMatch = String(handoffEmail.Text ?? "").match(
       new RegExp(`/d/${splitEmailId}#([A-Za-z0-9_-]+)`),
@@ -8941,7 +8941,7 @@ async function main() {
       const row1 = dispatchedRows[0];
       const row2 = dispatchedRows[1];
       const row3 = dispatchedRows[2];
-      const handoff1 = await waitForMailpitMessage(row1.email, "Encrypted handoff");
+      const handoff1 = await waitForMailpitMessage(row1.email, "Encrypted transfer");
       const keyAMatch1 = String(handoff1.Text ?? "").match(
         new RegExp(`/d/${row1.tid}#([A-Za-z0-9_-]+)`),
       );
