@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  ArrowRightIcon,
   CheckCircleIcon,
   CheckIcon,
   EyeIcon,
@@ -65,95 +64,78 @@ function BrowserWindowFrame({
 export function HomepageHandoffMockup() {
   return (
     <BrowserWindowFrame
-      url="gateward.dev/d/8f3a9c2e#key"
-      badge="Zero client signup"
+      url="gateward.dev/app/send"
+      badge="Encrypted in browser"
       badgeTone="success"
     >
-      <div className="space-y-3">
-        <div className="rounded-xl border border-border bg-canvas p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <SendIcon className="h-3.5 w-3.5" />
-              </span>
-              <div>
-                <p className="text-xs font-semibold text-fg">
-                  1. Locked inside your browser
-                </p>
-                <p className="text-[11px] text-muted">
-                  Encrypted before leaving Chrome
-                </p>
-              </div>
+      <div className="grid gap-4 sm:grid-cols-[124px_1fr]">
+        <div className="hidden space-y-1 border-r border-border pr-3 text-[11px] sm:block">
+          <p className="px-2 py-1 font-semibold text-muted">Workspace</p>
+          <div className="flex items-center gap-2 rounded-lg bg-accent-soft px-2 py-1.5 font-semibold text-accent">
+            <SendIcon className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Send</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5 font-medium text-fg-secondary">
+            <InboxIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
+            <span className="truncate">Requests</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5 font-medium text-fg-secondary">
+            <MessageSquareLockIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
+            <span className="truncate">Rooms</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5 font-medium text-fg-secondary">
+            <FolderLockIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
+            <span className="truncate">Folders</span>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <div>
+              <p className="text-xs font-semibold text-fg">
+                Ready to share privately
+              </p>
+              <p className="text-[11px] text-muted">
+                Locked locally with AES-256-GCM before upload
+              </p>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success-fg">
+            <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+              24h auto-delete
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3 py-2.5 text-xs">
+            <div className="min-w-0">
+              <p className="truncate font-medium text-fg">
+                2026_Tax_Return_Package.pdf
+              </p>
+              <p className="text-[11px] text-muted">18.4 MB · Key stays in link</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
+              Locked
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-accent/25 bg-accent-soft/45 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 truncate font-mono text-[11px] text-fg-secondary">
+                gateward.dev/d/8f3a…#9kP2…
+              </span>
               <span
                 aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-success"
-              />
-              <span>AES-256-GCM</span>
-            </span>
-          </div>
-
-          <div className="mt-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
-              <span className="min-w-0 break-all font-medium text-fg">
-                2026_Tax_Return_Package.pdf
-              </span>
-              <span className="shrink-0 text-muted">18.4 MB</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">
-                <KeyIcon className="h-3 w-3" />
-                <span>24-hour auto-delete</span>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 font-medium text-fg-secondary border border-border">
-                <LockIcon className="h-3 w-3" />
-                <span>6-digit email code</span>
+                className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg"
+              >
+                Copy link
               </span>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center justify-center gap-2 text-[11px] font-medium text-fg-secondary">
-          <span className="h-px flex-1 bg-border" />
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft/60 px-3 py-0.5 text-accent">
-            <span>Recipient opens link</span>
-            <ArrowRightIcon className="h-3 w-3" />
-          </span>
-          <span className="h-px flex-1 bg-border" />
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-fg">
-                <CheckCircleIcon className="h-3.5 w-3.5" />
-              </span>
-              <div>
-                <p className="text-xs font-semibold text-fg">
-                  2. Opened in seconds
-                </p>
-                <p className="text-[11px] text-muted">
-                  No password registration or app install
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent">
-              No account needed
-            </span>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-subtle px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-[11px] text-fg-secondary">
             <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-              <FileCheckIcon className="h-3.5 w-3.5 shrink-0 text-success" />
-              <span>Decrypted locally · Safe preview</span>
+              <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-success" />
+              <span>Recipient opens in Chrome · 6-digit email code</span>
             </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-accent-fg"
-            >
-              Save file
-            </span>
+            <span className="font-medium text-accent">Zero signup</span>
           </div>
         </div>
       </div>
@@ -171,7 +153,7 @@ export function SendMockup() {
       badge="Passcode + Watermark"
       badgeTone="accent"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
         <div>
           <p className="font-display text-sm font-semibold text-fg">
             Send files or credentials
@@ -179,6 +161,12 @@ export function SendMockup() {
           <p className="text-xs text-muted">
             One-click protection presets · Locked locally
           </p>
+        </div>
+        <div className="inline-flex rounded-lg border border-border bg-surface-subtle p-0.5 text-[11px] font-medium">
+          <span className="rounded-md bg-surface px-2.5 py-1 text-fg shadow-2xs">
+            Upload files
+          </span>
+          <span className="px-2.5 py-1 text-muted">Secret note</span>
         </div>
       </div>
 
@@ -229,9 +217,14 @@ export function SendMockup() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <CheckIcon className="h-3.5 w-3.5 text-success" />
-          <span>Signed delivery confirmation (2 of 2 signers)</span>
+          <span>24h auto-delete · Signed receipt</span>
         </span>
-        <span className="font-mono text-fg-secondary">/d/7a9f…</span>
+        <span
+          aria-hidden="true"
+          className="shrink-0 rounded-md bg-accent px-3 py-1.5 font-semibold text-accent-fg"
+        >
+          Create private link
+        </span>
       </div>
     </BrowserWindowFrame>
   );
@@ -247,7 +240,7 @@ export function DropboxMockup() {
       badge="2 of 3 team approval"
       badgeTone="accent"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sage text-accent-fg">
             <InboxIcon className="h-4 w-4" />
@@ -257,10 +250,17 @@ export function DropboxMockup() {
               2026 Client Tax Intake
             </p>
             <p className="text-[11px] text-muted">
-              No client login · Branded upload link
+              Miller Advisory · No client login
             </p>
           </div>
         </div>
+        <span className="text-[11px] font-medium text-sage-fg">
+          2 of 3 uploaded
+        </span>
+      </div>
+
+      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+        <div className="h-full w-2/3 rounded-full bg-sage" />
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
@@ -336,9 +336,9 @@ export function RoomsMockup() {
       </div>
 
       <div className="mt-4 space-y-2.5 text-xs">
-        <div className="rounded-xl bg-surface-subtle p-3">
+        <div className="mr-6 rounded-xl border border-info/20 bg-info-soft/45 p-3">
           <div className="flex items-center justify-between text-[11px] text-muted">
-            <span className="font-medium text-accent">Partner (Host)</span>
+            <span className="font-semibold text-info-fg">Partner (Host)</span>
             <span>2m ago</span>
           </div>
           <p className="mt-1 text-fg">
@@ -347,12 +347,12 @@ export function RoomsMockup() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-canvas p-3">
+        <div className="ml-6 rounded-xl border border-border bg-canvas p-3">
           <div className="flex items-center justify-between text-[11px] text-muted">
-            <span className="font-medium text-fg">Client (No account)</span>
+            <span className="font-semibold text-fg">Client (No account)</span>
             <span>Just now</span>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-subtle px-2.5 py-1.5">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5">
             <span className="min-w-0 break-all font-mono text-[11px] text-fg">
               Signed_Settlement_Statement.pdf
             </span>
@@ -363,6 +363,16 @@ export function RoomsMockup() {
               Save file
             </span>
           </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-2 text-[11px] text-muted">
+          <span>Write an encrypted note…</span>
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md bg-accent px-2.5 py-1 font-medium text-accent-fg"
+          >
+            Send
+          </span>
         </div>
       </div>
 
@@ -403,7 +413,22 @@ export function MattersMockup() {
         </div>
       </div>
 
-      <div className="mt-4 space-y-2 text-xs">
+      <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-xl border border-border bg-canvas px-2 py-2">
+          <p className="font-display text-sm font-semibold text-fg">3</p>
+          <p className="text-[11px] text-muted">Transfers</p>
+        </div>
+        <div className="rounded-xl border border-border bg-canvas px-2 py-2">
+          <p className="font-display text-sm font-semibold text-fg">1</p>
+          <p className="text-[11px] text-muted">File Request</p>
+        </div>
+        <div className="rounded-xl border border-border bg-canvas px-2 py-2">
+          <p className="font-display text-sm font-semibold text-fg">1</p>
+          <p className="text-[11px] text-muted">Client Room</p>
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">3 outbound transfers</span>
           <span className="shrink-0 font-medium text-fg">Passcode + Watermark</span>
@@ -661,7 +686,22 @@ export function CompliancePackMockup() {
         </div>
       </div>
 
-      <div className="mt-4 space-y-2 text-xs">
+      <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-xl border border-border bg-canvas px-2 py-2">
+          <p className="font-display text-sm font-semibold text-fg">3</p>
+          <p className="text-[11px] text-muted">Transfers</p>
+        </div>
+        <div className="rounded-xl border border-border bg-canvas px-2 py-2">
+          <p className="font-display text-sm font-semibold text-fg">1</p>
+          <p className="text-[11px] text-muted">File Request</p>
+        </div>
+        <div className="rounded-xl border border-border bg-canvas px-2 py-2">
+          <p className="font-display text-sm font-semibold text-fg">1</p>
+          <p className="text-[11px] text-muted">Client Room</p>
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2.5">
           <span className="text-fg-secondary">Member Passkey / TOTP MFA</span>
           <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">

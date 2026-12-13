@@ -172,7 +172,10 @@ export default async function CompareHubPage() {
                     {row.criterion}
                   </td>
                   <td className="bg-accent-soft/20 px-5 py-3.5 font-medium text-fg">
-                    {row.gateward}
+                    <span className="inline-flex items-start gap-2">
+                      <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                      <span>{row.gateward}</span>
+                    </span>
                   </td>
                   <td className="px-5 py-3.5 text-fg-secondary">{row.email}</td>
                   <td className="px-5 py-3.5 text-fg-secondary">{row.drives}</td>

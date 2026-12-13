@@ -199,6 +199,35 @@ export default async function HomePage() {
         title="One workspace for everyday sharing and client workflows"
         description="Use only what you need: quick encrypted links for passwords or private files, guided File Requests, two-way Client Rooms, or organized Client Folders."
       >
+        <div className="mb-8 grid gap-4 md:grid-cols-2">
+          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-accent bg-surface p-6 gw-shadow-card">
+            <p className="text-xs font-semibold text-accent">
+              Everyday personal sharing
+            </p>
+            <h3 className="mt-1.5 font-display text-lg font-semibold text-fg">
+              Send passwords, bank details, and private files cleanly
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+              Skip leaving logins or tax PDFs in text messages and email
+              history. Create a burn-after-viewing link or 24-hour transfer in
+              seconds with zero recipient signup.
+            </p>
+          </div>
+          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-sage bg-surface p-6 gw-shadow-card">
+            <p className="text-xs font-semibold text-sage-fg">
+              Clients &amp; teams
+            </p>
+            <h3 className="mt-1.5 font-display text-lg font-semibold text-fg">
+              Collect checklists and run private client exchanges
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+              Send branded File Requests with document slots and phone QR
+              scanning, collaborate in two-way Client Rooms, and close Client
+              Folders with verifiable deletion receipts.
+            </p>
+          </div>
+        </div>
+
         <WorkflowShowcaseTabs />
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -5,7 +5,7 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { AlertBanner, CheckIcon } from "@/components/ui";
+import { AlertBanner } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -24,25 +24,44 @@ export const metadata: Metadata = {
 
 const PRINCIPLES = [
   {
+    step: "01",
+    badgeClass: "bg-accent-soft text-accent",
+    borderClass: "border-t-accent",
     title: "Complex engine, simple surface",
     description:
-      "Clients shouldn't need cryptography training just to return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and clients clear, human workflows.",
+      "Recipients shouldn't need cryptography training just to open a password or return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and recipients clear, human workflows.",
   },
   {
+    step: "02",
+    badgeClass: "bg-sage-soft text-sage-fg",
+    borderClass: "border-t-sage",
     title: "Auto-deleting by design, never a permanent archive",
     description:
       "Most security headaches happen because old attachments and shared folders outlive their purpose by years. Every delivery, File Request, and Client Room in Gateward auto-deletes on schedule (up to 7 days on Free or 30 days on Pro & Team).",
   },
   {
+    step: "03",
+    badgeClass: "bg-info-soft text-info-fg",
+    borderClass: "border-t-info",
     title: "Core security is never paywalled",
     description:
       "Every Free account receives full browser encryption, passkey unlock, 6-digit email verification, Client Rooms, and Verified Deletion Certificates. Paid plans scale file size limits, retention limits, branding, and team governance.",
   },
   {
+    step: "04",
+    badgeClass: "bg-bronze-soft text-bronze-fg",
+    borderClass: "border-t-bronze",
     title: "Clear boundaries, verifiable claims",
     description:
       "No software solves every threat. We document what Gateward never sees, what minimal metadata exists temporarily, what threats remain out of scope (like malware on a local device), and invite anyone to verify proofs offline.",
   },
+] as const;
+
+const COMPANY_FACTS = [
+  { label: "Publisher", value: "Pineforge Digital LLC" },
+  { label: "Encryption", value: "Web Crypto AES-256-GCM" },
+  { label: "Recipient signup", value: "Never required" },
+  { label: "Auto-delete", value: "1 open, or 1h to 30d" },
 ] as const;
 
 export default async function AboutPage() {
@@ -65,6 +84,28 @@ export default async function AboutPage() {
         }}
       />
 
+      <section className="border-b border-border/80 bg-surface">
+        <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
+          {COMPANY_FACTS.map((fact, idx) => (
+            <div
+              key={fact.label}
+              className={
+                idx === 0
+                  ? "lg:pr-6"
+                  : idx === COMPANY_FACTS.length - 1
+                    ? "lg:pl-6"
+                    : "lg:px-6"
+              }
+            >
+              <p className="text-xs font-medium text-muted">{fact.label}</p>
+              <p className="mt-1 font-display text-sm font-semibold text-fg">
+                {fact.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <MarketingSection
         tone="canvas"
         eyebrow="Product philosophy"
@@ -75,13 +116,19 @@ export default async function AboutPage() {
           {PRINCIPLES.map((item) => (
             <div
               key={item.title}
-              className="rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+              className={`rounded-2xl border border-border border-t-2 ${item.borderClass} bg-surface p-7 gw-shadow-card`}
             >
-              <h3 className="flex items-center gap-2 font-display text-lg font-semibold text-fg">
-                <CheckIcon className="h-4 w-4 shrink-0 text-accent" />
-                <span>{item.title}</span>
-              </h3>
-              <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
+              <div className="flex items-center gap-3">
+                <span
+                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${item.badgeClass}`}
+                >
+                  {item.step}
+                </span>
+                <h3 className="font-display text-lg font-semibold text-fg">
+                  {item.title}
+                </h3>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
                 {item.description}
               </p>
             </div>
