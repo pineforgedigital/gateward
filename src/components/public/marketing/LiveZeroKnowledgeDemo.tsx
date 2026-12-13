@@ -176,7 +176,7 @@ export function LiveZeroKnowledgeDemo() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Left: Browser side (Plaintext + #fragment key) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
@@ -253,7 +253,7 @@ export function LiveZeroKnowledgeDemo() {
         </div>
 
         {/* Right: Server side (Blind ciphertext only) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-warm-border bg-warm-canvas p-6">
+        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-warm-border bg-warm-canvas p-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border pb-4">
               <div className="flex items-center gap-2.5">

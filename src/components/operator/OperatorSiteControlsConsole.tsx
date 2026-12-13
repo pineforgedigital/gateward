@@ -217,10 +217,33 @@ export function OperatorSiteControlsConsole({
     key: string,
     payload: UpdateSystemSettingsInput,
     successTitle: string,
+    options?: { skipStepUpCheck?: boolean },
   ): Promise<boolean> {
     setSavingControl(key);
     setControlError(null);
     try {
+      const requiresStepUp =
+        payload.maintenance_mode !== undefined ||
+        payload.maintenance_scope !== undefined ||
+        payload.maintenance_starts_at !== undefined ||
+        payload.maintenance_ends_at !== undefined ||
+        payload.maintenance_auto_end !== undefined ||
+        payload.signups_paused !== undefined ||
+        payload.guest_uploads_paused !== undefined ||
+        payload.workspace_writes_paused !== undefined ||
+        payload.api_keys_paused !== undefined ||
+        payload.non_critical_emails_paused !== undefined ||
+        payload.pow_strict_mode !== undefined;
+
+      if (requiresStepUp && !options?.skipStepUpCheck) {
+        const verified = await ensureStepUpReady();
+        if (!verified) {
+          setPendingStepUpAction({ kind: "patch", key, payload, successTitle });
+          setStepUpOpen(true);
+          return false;
+        }
+      }
+
       const res = await fetch("/api/operator/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -1364,6 +1387,7 @@ export function OperatorSiteControlsConsole({
               pending.key,
               pending.payload,
               pending.successTitle,
+              { skipStepUpCheck: true },
             );
           } else if (pending.kind === "confirm_enable_maintenance") {
             await handleConfirmEnableMaintenance({ skipStepUpCheck: true });

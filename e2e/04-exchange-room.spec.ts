@@ -26,7 +26,7 @@ test.describe("Flow 4: Exchange Room Guest Unlock (/r/[id]#<roomKey>)", () => {
     await page.getByRole("button", { name: /Create private room/i }).click();
 
     await expect(
-      page.getByText(/Room created — share this private room link/i),
+      page.getByText(/Room created\. Share this private room link/i),
     ).toBeVisible({ timeout: 20_000 });
 
     const shareUrlText = await page

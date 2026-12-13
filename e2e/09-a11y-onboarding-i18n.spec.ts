@@ -37,7 +37,7 @@ test.describe("M24B: WCAG AA Accessibility, Starter Packs, & Recipient i18n", ()
       page.getByRole("link", { name: /Request files from a client/i }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: /Open a Client Room/i }),
+      page.getByRole("link", { name: /Open a Client Room/i }).first(),
     ).toBeVisible();
 
     // 3. CommandPaletteModal traps Tab/Shift+Tab and restores focus on Escape

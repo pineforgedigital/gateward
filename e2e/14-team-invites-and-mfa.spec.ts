@@ -153,7 +153,7 @@ test.describe("Team Unregistered Invites, Extra Seats & TOTP MFA Browser Lifecyc
 
     await signUpViaUi(page, email, password);
 
-    await page.goto("/app/settings?tab=security");
+    await page.goto("/app/settings?tab=passkeys");
     await page
       .getByRole("button", { name: /Set up authenticator app/i })
       .click();

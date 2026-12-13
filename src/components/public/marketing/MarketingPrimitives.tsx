@@ -104,7 +104,7 @@ export function MarketingHero({
               : "max-w-3xl"
           }
         >
-          <div className={visual ? "lg:col-span-6" : undefined}>
+          <div className={visual ? "min-w-0 lg:col-span-6" : "min-w-0"}>
             {breadcrumbs && breadcrumbs.length > 0 && (
               <MarketingBreadcrumbs
                 items={breadcrumbs}
@@ -138,7 +138,7 @@ export function MarketingHero({
           </div>
 
           {visual && (
-            <div className="gw-animate-in gw-animate-delay-2 lg:col-span-6">
+            <div className="gw-animate-in gw-animate-delay-2 min-w-0 lg:col-span-6">
               <div className="gw-float-gentle">{visual}</div>
             </div>
           )}

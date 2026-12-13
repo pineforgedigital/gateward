@@ -186,7 +186,10 @@ test.describe("Flow 15: Gateward Sentinel Lifecycle, Triage Suppression & Step-U
       .locator("#sentinel-containment-rule-filter")
       .selectOption("transfer.velocity_spike");
     await expect(
-      opPage.getByText(/Transfer creation velocity spike/i).first(),
+      opPage
+        .locator("h1, h2, h3, h4, p, span, td")
+        .filter({ hasText: /Transfer creation velocity spike/i })
+        .first(),
     ).toBeVisible();
 
     await opPage.getByRole("button", { name: /^Add note$/i }).first().click();

@@ -45,6 +45,9 @@ test.describe("Flow 7: M23 In-Browser Document Power Tools & Hardened Viewing", 
     await page.getByRole("button", { name: /Package as redacted PDF/i }).click();
     const redactionCanvas = page.getByTestId("multipage-redaction-canvas");
     await expect(redactionCanvas).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByText(/Decoding page 1 locally in RAM/i),
+    ).toBeHidden({ timeout: 15_000 });
 
     // Draw a redaction box on page 1
     const box = await redactionCanvas.boundingBox();

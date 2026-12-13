@@ -8,7 +8,11 @@ import {
   checkOrgCreateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import {
+  getEffectiveOrgSeatAllowance,
+  MAX_EXTRA_TEAM_SEATS,
+  normalizePlanTier,
+} from "@/lib/entitlements/plans";
 import { loadUserOrganizationsWorkspace } from "@/lib/orgs/queries";
 import { createOrgSchema, slugifyOrgName } from "@/lib/orgs/validation";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -130,8 +134,19 @@ export async function POST(request: Request): Promise<Response> {
       );
       const ownerMember = memberRes.rows[0]!;
 
+      const extraSeatsRes = await client.query<{ extra_team_seats: number }>(
+        `SELECT extra_team_seats FROM users WHERE id = $1 LIMIT 1`,
+        [session.user.id],
+      );
+      const extraSeats = Math.max(
+        0,
+        Math.min(
+          MAX_EXTRA_TEAM_SEATS,
+          extraSeatsRes.rows[0]?.extra_team_seats ?? 0,
+        ),
+      );
       const ownerTier = normalizePlanTier(session.user.planTier);
-      const seatAllowance = getPlanLimits(ownerTier).teamSeatAllowance;
+      const seatAllowance = getEffectiveOrgSeatAllowance(ownerTier, extraSeats);
 
       return {
         id: org.id,
