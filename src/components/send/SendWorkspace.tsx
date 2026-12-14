@@ -51,6 +51,7 @@ export function SendWorkspace({
       ariaLabel="Transfer creation mode"
       value={activeTab}
       onChange={(next) => setActiveTab(next === "bulk" ? "bulk" : "single")}
+      wrap
       items={[
         {
           id: "single",

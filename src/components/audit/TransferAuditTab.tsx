@@ -178,25 +178,27 @@ export function TransferAuditTab({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              <label htmlFor="audit-from-date">From (UTC):</label>
-              <input
-                id="audit-from-date"
-                type="date"
-                value={fromDate}
-                onChange={(e) => onFromDateChange(e.target.value)}
-                className="rounded-lg border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
-              />
-              <label htmlFor="audit-to-date" className="ml-2">
-                To (UTC):
-              </label>
-              <input
-                id="audit-to-date"
-                type="date"
-                value={toDate}
-                onChange={(e) => onToDateChange(e.target.value)}
-                className="rounded-lg border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
-              />
+            <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <label htmlFor="audit-from-date">From (UTC):</label>
+                <input
+                  id="audit-from-date"
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => onFromDateChange(e.target.value)}
+                  className="rounded-lg border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                />
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <label htmlFor="audit-to-date">To (UTC):</label>
+                <input
+                  id="audit-to-date"
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => onToDateChange(e.target.value)}
+                  className="rounded-lg border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                />
+              </span>
               {(searchQuery ||
                 eventTypeFilter !== "all" ||
                 scopeFilter !== "all" ||

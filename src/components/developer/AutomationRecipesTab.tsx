@@ -101,6 +101,33 @@ export function AutomationRecipesTab({
           </div>
         </div>
 
+        <div className="rounded-xl border border-info/30 bg-info-soft/35 p-4 text-xs leading-relaxed text-fg-secondary space-y-1.5">
+          <p className="font-semibold text-fg">
+            Direct paste vs. small relay
+          </p>
+          <p>
+            <strong className="font-semibold text-fg">
+              Direct paste (Zapier Catch Hook &amp; n8n):
+            </strong>{" "}
+            Paste your webhook URL straight into Gateward&apos;s{" "}
+            <strong className="font-semibold text-fg">
+              Webhooks &amp; Deliveries
+            </strong>{" "}
+            tab.
+          </p>
+          <p>
+            <strong className="font-semibold text-fg">
+              Requires a small relay (Slack &amp; Microsoft Teams):
+            </strong>{" "}
+            Slack Incoming Webhooks and Teams Workflows expect a formatted chat
+            payload rather than raw signed JSON, so point Gateward at a tiny
+            relay (for example, a Cloudflare Worker, Vercel Edge Function, or
+            Zapier/n8n formatter step) that checks{" "}
+            <code className="font-mono text-fg">X-Gateward-Signature</code>{" "}
+            using the snippet below before posting to chat.
+          </p>
+        </div>
+
         <div
           role="group"
           aria-label="Automation recipe templates"

@@ -87,6 +87,30 @@ const API_SCOPE_DESCRIPTIONS: Record<ApiKeyScope, string> = {
   "orgs:manage": "Manage team settings",
 };
 
+const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEventType, string> = {
+  "transfer.created": "Transfer created",
+  "transfer.revealed": "Transfer opened by recipient",
+  "transfer.burned": "Transfer deleted",
+  "transfer.pin_locked": "Transfer locked after failed passcodes",
+  "dropbox.submission_received": "File Request upload received",
+  "dropbox.slot_reviewed": "Checklist file approved or replacement requested",
+  "org.member_revoked": "Team member removed",
+  "room.created": "Client Room created",
+  "room.item_added": "Note or file added to Client Room",
+  "room.burned": "Client Room closed & deleted",
+  "matter.created": "Client Folder created",
+  "matter.burned": "Client Folder closed & deleted",
+  "portal.updated": "Branded portal settings updated",
+  "transfer.attested": "Recipient signed delivery confirmation",
+  "reminder.sent": "Expiry or checklist reminder sent",
+  "batch.created": "Bulk dispatch batch sent",
+  "batch.revoked": "Bulk dispatch batch revoked",
+  "compliance.pack_exported": "Auditor compliance pack exported",
+};
+
+const API_CURL_QUICK_TEST = `curl -s https://gateward.dev/api/transfers \\
+  -H "Authorization: Bearer gw_live_your_key_here"`;
+
 const CLI_SNIPPETS = [
   {
     title: "Configure endpoint and scoped API key",
@@ -97,7 +121,7 @@ const CLI_SNIPPETS = [
     command: "gateward send ./quarterly-audit.pdf --ttl 24h --burn-after-view",
   },
   {
-    title: "Upload an encrypted file directly to an inbound dropbox",
+    title: "Upload an encrypted file directly to an inbound File Request",
     command: "gateward dropbox upload <dropbox-id> ./tax-return.pdf",
   },
   {
@@ -542,7 +566,7 @@ export function DeveloperConsole({
             </Button>
           </form>
 
-          <div className="space-y-2 border-t border-border pt-4">
+            <div className="space-y-2 border-t border-border pt-4">
             {loading ? (
               <p className="text-xs text-muted">Loading API keys...</p>
             ) : keys.length === 0 ? (
@@ -602,6 +626,33 @@ export function DeveloperConsole({
               ))
             )}
           </div>
+
+          <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-fg">
+                  How to use an API key (5-second test)
+                </p>
+                <p className="mt-0.5 text-xs text-fg-secondary">
+                  Send your token in the{" "}
+                  <code className="font-mono text-fg">Authorization</code>{" "}
+                  header, store it in your CI secret manager or shell
+                  environment (never commit keys to git), and grant only the
+                  scopes a script needs.
+                </p>
+              </div>
+              <CopyButton
+                value={API_CURL_QUICK_TEST}
+                label="Copy curl test"
+                copiedLabel="Copied"
+                size="sm"
+                onError={setError}
+              />
+            </div>
+            <pre className="overflow-x-auto rounded-lg border border-border bg-surface p-3 font-mono text-xs text-accent">
+              {API_CURL_QUICK_TEST}
+            </pre>
+          </div>
         </CardContent>
       </Card>
     ),
@@ -628,6 +679,33 @@ export function DeveloperConsole({
         </CardHeader>
 
         <CardContent className="space-y-6">
+          <div className="rounded-xl border border-border bg-canvas p-4 text-xs leading-relaxed text-fg-secondary space-y-1.5">
+            <p className="font-semibold text-fg">
+              Setup tips before registering an endpoint
+            </p>
+            <ul className="list-disc space-y-1 pl-4">
+              <li>
+                Use a public <code className="font-mono text-fg">https://</code>{" "}
+                URL (localhost and internal private network addresses are blocked
+                automatically).
+              </li>
+              <li>
+                Copy your signing secret right after saving, since Gateward shows
+                it once.
+              </li>
+              <li>
+                Verify <code className="font-mono text-fg">X-Gateward-Signature</code>{" "}
+                and <code className="font-mono text-fg">X-Gateward-Timestamp</code>{" "}
+                before handling events; non-2xx responses retry automatically.
+              </li>
+              <li>
+                Use <strong className="font-semibold text-fg">Send Test Event</strong>{" "}
+                on any registered webhook below to inspect live headers, signed
+                payloads, and HTTP responses.
+              </li>
+            </ul>
+          </div>
+
           {newSigningSecret && (
             <AlertBanner
               variant="success"
@@ -677,21 +755,33 @@ export function DeveloperConsole({
               </Select>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {WEBHOOK_EVENTS.map((ev) => (
-                <div
-                  key={ev}
-                  className="rounded-lg border border-border bg-canvas px-3 py-2"
-                >
-                  <Checkbox
-                    label={
-                      <span className="font-mono text-xs text-fg">{ev}</span>
-                    }
-                    checked={selectedEvents.includes(ev)}
-                    onChange={() => toggleEvent(ev)}
-                  />
-                </div>
-              ))}
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-fg-secondary">
+                Choose which events trigger notifications
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {WEBHOOK_EVENTS.map((ev) => (
+                  <div
+                    key={ev}
+                    className="rounded-lg border border-border bg-canvas px-3 py-2.5"
+                  >
+                    <Checkbox
+                      label={
+                        <span className="flex flex-col">
+                          <span className="text-xs font-medium text-fg">
+                            {WEBHOOK_EVENT_DESCRIPTIONS[ev]}
+                          </span>
+                          <span className="font-mono text-[11px] text-muted">
+                            {ev}
+                          </span>
+                        </span>
+                      }
+                      checked={selectedEvents.includes(ev)}
+                      onChange={() => toggleEvent(ev)}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
 
             <Button
@@ -899,29 +989,53 @@ export function DeveloperConsole({
               Read full CLI &amp; API documentation
             </Link>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {CLI_SNIPPETS.map((snippet) => (
-              <div
-                key={snippet.title}
-                className="min-w-0 space-y-2 rounded-lg border border-border bg-canvas p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-fg">
-                    {snippet.title}
-                  </p>
-                  <CopyButton
-                    value={snippet.command}
-                    label="Copy Command"
-                    copiedLabel="Copied"
-                    size="sm"
-                    onError={setError}
-                  />
+          <CardContent className="space-y-4">
+            <div className="rounded-xl border border-border bg-canvas p-4 text-xs leading-relaxed text-fg-secondary space-y-1.5">
+              <p className="font-semibold text-fg">Before you start</p>
+              <ol className="list-decimal space-y-1 pl-4">
+                <li>
+                  Create a scoped token in the{" "}
+                  <strong className="font-semibold text-fg">API Keys</strong> tab
+                  (<code className="font-mono text-fg">transfers:write</code> +{" "}
+                  <code className="font-mono text-fg">transfers:read</code>).
+                </li>
+                <li>
+                  Confirm the CLI is installed in your shell with{" "}
+                  <code className="font-mono text-fg">gateward --version</code>{" "}
+                  (see <Link href="/docs" className="font-medium text-accent underline underline-offset-2 hover:text-accent-hover">/docs</Link> for install and build steps).
+                </li>
+                <li>
+                  Export <code className="font-mono text-fg">GATEWARD_URL</code>{" "}
+                  and <code className="font-mono text-fg">GATEWARD_API_KEY</code>{" "}
+                  below, then run your first local encryption command.
+                </li>
+              </ol>
+            </div>
+
+            <div className="space-y-3">
+              {CLI_SNIPPETS.map((snippet) => (
+                <div
+                  key={snippet.title}
+                  className="min-w-0 space-y-2 rounded-lg border border-border bg-canvas p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-fg">
+                      {snippet.title}
+                    </p>
+                    <CopyButton
+                      value={snippet.command}
+                      label="Copy Command"
+                      copiedLabel="Copied"
+                      size="sm"
+                      onError={setError}
+                    />
+                  </div>
+                  <pre className="overflow-x-auto font-mono text-xs text-accent">
+                    {snippet.command}
+                  </pre>
                 </div>
-                <pre className="overflow-x-auto font-mono text-xs text-accent">
-                  {snippet.command}
-                </pre>
-              </div>
-            ))}
+              ))}
+            </div>
           </CardContent>
         </Card>
 
@@ -929,9 +1043,14 @@ export function DeveloperConsole({
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Zero-Knowledge Browser Extension (MV3)</CardTitle>
-              <Badge variant="info" size="sm">
-                Chrome · Edge · Firefox
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="neutral" size="sm">
+                  Developer preview (source repo)
+                </Badge>
+                <Badge variant="info" size="sm">
+                  Chrome · Edge · Firefox
+                </Badge>
+              </div>
             </div>
             <CardDescription>
               Encrypt notes, highlighted text, or up to 50 files directly in

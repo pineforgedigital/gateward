@@ -70,13 +70,13 @@ export function TransferAuditTimelineSection({
       </div>
 
       {isLoadingAudit ? (
-        <p className="rounded-lg border border-warm-border bg-warm-canvas p-4 text-xs text-muted">
+        <p className="rounded-lg border border-border bg-canvas p-4 text-xs text-muted">
           Loading transfer lifecycle events...
         </p>
       ) : auditError ? (
         <AlertBanner variant="danger">{auditError}</AlertBanner>
       ) : auditEvents.length === 0 ? (
-        <p className="rounded-lg border border-warm-border bg-warm-canvas p-4 text-xs text-muted">
+        <p className="rounded-lg border border-border bg-canvas p-4 text-xs text-muted">
           No audit events recorded for this transfer yet.
         </p>
       ) : (
@@ -84,7 +84,7 @@ export function TransferAuditTimelineSection({
           {auditEvents.map((ev) => (
             <li
               key={ev.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2.5 text-xs"
             >
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">

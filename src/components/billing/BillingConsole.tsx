@@ -323,7 +323,13 @@ export function BillingConsole({
               />
             </div>
             <p className="text-xs text-muted">
-              Plan updated {new Date(planUpdatedAt).toLocaleString()}
+              Plan updated{" "}
+              {new Date(planUpdatedAt).toLocaleDateString("en-US", {
+                timeZone: "UTC",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
             </p>
           </div>
         </CardContent>

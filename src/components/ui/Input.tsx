@@ -118,7 +118,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       : undefined;
 
   const control = (
-    <div className="relative">
+    <div className={label || labelAction || hint || error ? "relative" : `relative ${wrapperClassName}`.trim()}>
       <input
         ref={ref}
         id={fieldId}

@@ -245,7 +245,7 @@ export function SendSecurityPolicyCard({
                       ? preset.burnAfterView
                         ? "cursor-pointer border-warning bg-warning/10 text-warning-fg"
                         : "cursor-pointer border-accent bg-accent/10 text-accent"
-                      : "cursor-pointer border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                      : "cursor-pointer border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-xs font-semibold">
@@ -281,7 +281,7 @@ export function SendSecurityPolicyCard({
       </fieldset>
 
       {quickSecretMode ? (
-        <div className="space-y-4 rounded-lg border border-warm-border bg-warm-canvas p-4">
+        <div className="space-y-4 rounded-lg border border-border bg-canvas p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-fg-secondary">
               Streamlined secret options (24h default, burn-after-view to 7d)
@@ -369,7 +369,7 @@ export function SendSecurityPolicyCard({
                   ? "cursor-not-allowed border-border/60 bg-surface/50 text-muted opacity-60"
                   : deliveryChannel === "magic_link"
                     ? "cursor-pointer border-accent bg-accent/10 text-fg"
-                    : "cursor-pointer border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                    : "cursor-pointer border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
               }`}
             >
               <div className="text-xs font-semibold text-accent">
@@ -386,7 +386,7 @@ export function SendSecurityPolicyCard({
               className={`cursor-pointer rounded-lg border px-4 py-3 text-left transition-colors ${
                 deliveryChannel === "email"
                   ? "border-accent bg-accent/10 text-fg"
-                  : "border-warm-border bg-warm-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                  : "border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
               }`}
             >
               <div className="text-xs font-semibold text-accent">
@@ -459,7 +459,7 @@ export function SendSecurityPolicyCard({
           )}
         </fieldset>
 
-        <div className="rounded-lg border border-warm-border bg-warm-canvas">
+        <div className="rounded-lg border border-border bg-canvas">
           <button
             type="button"
             aria-expanded={showMoreOptions}
@@ -493,7 +493,7 @@ export function SendSecurityPolicyCard({
           </button>
 
           {showMoreOptions && (
-            <div className="space-y-5 border-t border-warm-border p-4">
+            <div className="space-y-5 border-t border-border p-4">
               <SendPresetsBar
                 activePreset={activeScenarioPreset}
                 disabled={isSubmitting}

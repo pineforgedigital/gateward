@@ -40,7 +40,7 @@ export function SendCompletedCard({
 
   return (
     <Card padding="lg" className="gw-animate-panel space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warm-border/80 pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
         <div>
           <p className="text-xs font-medium text-accent">
             {completed.channel === "magic_link"
@@ -112,7 +112,7 @@ export function SendCompletedCard({
           </div>
 
           {emailReadyBlock && (
-            <details className="rounded-lg border border-warm-border bg-warm-canvas px-4 py-3">
+            <details className="rounded-lg border border-border bg-canvas px-4 py-3">
               <summary className="cursor-pointer text-xs font-medium text-fg-secondary hover:text-fg">
                 Preview email-ready message snippet
               </summary>
@@ -161,7 +161,7 @@ export function SendCompletedCard({
         </AlertBanner>
       )}
 
-      <dl className="grid gap-3 rounded-lg border border-warm-border bg-warm-canvas p-4 text-xs sm:grid-cols-2">
+      <dl className="grid gap-3 rounded-lg border border-border bg-canvas p-4 text-xs sm:grid-cols-2">
         <div>
           <dt className="font-medium text-muted">Delivery ID</dt>
           <dd className="mt-1 font-mono text-fg">{completed.transferUuid}</dd>
