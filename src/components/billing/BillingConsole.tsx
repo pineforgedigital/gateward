@@ -454,14 +454,6 @@ export function BillingConsole({
                 {statusMessage}
               </AlertBanner>
             )}
-            {statusMessage && (
-              <AlertBanner
-                variant="success"
-                onDismiss={() => setStatusMessage(null)}
-              >
-                {statusMessage}
-              </AlertBanner>
-            )}
 
             <div className="grid gap-4 md:grid-cols-3">
               {PLAN_TIERS.map((tier) => {
