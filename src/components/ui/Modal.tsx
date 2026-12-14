@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { CloseIcon } from "@/components/ui/icons";
 import { useDialogFocusTrap } from "@/lib/ui/focus-trap";
 
@@ -64,7 +65,7 @@ export function Modal({
     }
   }
 
-  return (
+  const modalContent = (
     <div
       className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-fg/30 p-4 backdrop-blur-xs`}
       onClick={handleBackdropClick}
@@ -120,4 +121,8 @@ export function Modal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

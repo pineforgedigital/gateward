@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ClipboardCountdownPill } from "@/components/shared/ClipboardCountdownPill";
 import { FenceViewCanvas } from "@/components/shared/FenceViewCanvas";
 import { WatermarkSvgOverlay } from "@/components/shared/WatermarkSvgOverlay";
@@ -151,9 +152,9 @@ export function FilePreviewModal({
 
   const { classification } = previewData;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -208,7 +209,7 @@ export function FilePreviewModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-6">
+        <div className="min-h-0 flex-1 overflow-auto p-6">
           {classification.kind === "text" && previewData.lines && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -344,4 +345,8 @@ export function FilePreviewModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

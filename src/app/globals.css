@@ -358,7 +358,7 @@
 }
 
 .gw-animate-in {
-  animation: gw-fade-up 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: gw-fade-up 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .gw-animate-delay-1 {
@@ -374,7 +374,7 @@
 }
 
 .gw-animate-panel {
-  animation: gw-panel-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: gw-panel-in 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes gw-drawer-in-right {

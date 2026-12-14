@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { CloseIcon } from "@/components/ui/icons";
 import { useDialogFocusTrap } from "@/lib/ui/focus-trap";
 
@@ -52,7 +53,7 @@ export function Drawer({
     return null;
   }
 
-  return (
+  const drawerContent = (
     <div
       className={`fixed inset-0 z-50 flex bg-fg/30 backdrop-blur-xs ${
         side === "left" ? "justify-start" : "justify-end"
@@ -110,4 +111,8 @@ export function Drawer({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(drawerContent, document.body)
+    : drawerContent;
 }
