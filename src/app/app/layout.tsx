@@ -24,6 +24,7 @@ interface UserVaultKeyRow {
   kdf_salt: Buffer | null;
   encrypted_private_key: Buffer;
   vault_auto_lock_minutes: number | null;
+  tour_completed_at: Date | null;
 }
 
 interface PrfPasskeyRow {
@@ -73,7 +74,7 @@ export default async function AuthenticatedAppLayout({
   ] = await Promise.all([
     cookies(),
     query<UserVaultKeyRow>(
-      `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes
+      `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes, tour_completed_at
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -178,6 +179,7 @@ export default async function AuthenticatedAppLayout({
         isOperator={isVerifiedOperatorSession(session)}
         mfaRequiredOrgNames={mfaRequiredOrgs.map((o) => o.name)}
         initialSidebar={initialSidebar}
+        initialTourCompleted={Boolean(keyRow?.tour_completed_at)}
         announcementBanner={
           isAnnouncementActive(systemSettings, "workspace")
             ? systemSettings.announcementBanner

@@ -1,3 +1,8 @@
+import {
+  resolveNotificationOrigin,
+  sendOperatorUserNotificationEmail,
+} from "@/lib/email/notifications";
+import { renderOperatorAccountDeletedEmail } from "@/lib/email/templates";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import {
   deleteOperatorUser,
@@ -60,7 +65,14 @@ export async function DELETE(
       operatorUserId: auth.session.user.id,
       ipHash: hashClientIp(request),
     });
-    return jsonNoStore(result);
+    const origin = resolveNotificationOrigin(request);
+    const emailNotified = await sendOperatorUserNotificationEmail(
+      renderOperatorAccountDeletedEmail({
+        to: result.deleted_email,
+        contactUrl: `${origin}/contact`,
+      }),
+    );
+    return jsonNoStore({ ...result, email_notified: emailNotified });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);

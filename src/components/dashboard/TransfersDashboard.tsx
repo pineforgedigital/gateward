@@ -8,7 +8,6 @@ import {
   OnboardingChecklist,
   type OnboardingChecklistStatus,
 } from "@/components/dashboard/OnboardingChecklist";
-import { WorkspaceOnboardingTour } from "@/components/dashboard/WorkspaceOnboardingTour";
 import { TransferDetailDrawer } from "@/components/dashboard/TransferDetailDrawer";
 import {
   AlertBanner,
@@ -157,30 +156,32 @@ export function TransfersDashboard({
   const [tourCompleted, setTourCompleted] = useState<boolean>(
     onboardingStatus ? Boolean(onboardingStatus.tourCompleted) : true,
   );
-  const [tourReplayKey, setTourReplayKey] = useState(0);
 
   function handleReplayTour() {
     setTourCompleted(false);
-    setTourReplayKey((k) => k + 1);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("gw:replay-tour"));
+    }
   }
 
   useEffect(() => {
-    function onReplayEvent() {
-      handleReplayTour();
+    function onTourCompleted() {
+      setTourCompleted(true);
     }
-    window.addEventListener("gw:replay-tour", onReplayEvent);
+    window.addEventListener("gw:tour-completed", onTourCompleted);
 
     let replayTimer: number | null = null;
     const url = new URL(window.location.href);
     if (url.searchParams.get("tour") === "1") {
       replayTimer = window.setTimeout(() => {
-        handleReplayTour();
+        setTourCompleted(false);
+        window.dispatchEvent(new CustomEvent("gw:replay-tour"));
         router.replace("/app", { scroll: false });
       }, 0);
     }
 
     return () => {
-      window.removeEventListener("gw:replay-tour", onReplayEvent);
+      window.removeEventListener("gw:tour-completed", onTourCompleted);
       if (replayTimer !== null) {
         window.clearTimeout(replayTimer);
       }
@@ -514,14 +515,6 @@ export function TransfersDashboard({
             </Link>
           </div>
         </AlertBanner>
-      )}
-
-      {onboardingStatus && (
-        <WorkspaceOnboardingTour
-          key={tourReplayKey}
-          initialCompleted={tourCompleted}
-          onTourCompleted={() => setTourCompleted(true)}
-        />
       )}
 
       {showFirstRunPicker ? (

@@ -5,6 +5,9 @@ import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { hashOpaqueToken } from "@/lib/auth/tokens";
 import { signupSchema } from "@/lib/auth/validation";
+import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
+import { resolveNotificationOrigin } from "@/lib/email/notifications";
+import { renderWelcomeAccountEmail } from "@/lib/email/templates";
 import { LEGAL_TERMS_VERSION } from "@/lib/legal/config";
 import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import {
@@ -332,6 +335,16 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const session = await createSession(createdUser.id, request);
+  const origin = resolveNotificationOrigin(request);
+  void sendEmailWithRetryFallback(
+    renderWelcomeAccountEmail({
+      to: createdUser.email,
+      firstName: createdUser.first_name,
+      workspaceUrl: `${origin}/app`,
+      helpUrl: `${origin}/help`,
+    }),
+  ).catch(() => undefined);
+
   const response = jsonNoStore(
     {
       user: {

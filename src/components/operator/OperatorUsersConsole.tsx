@@ -212,6 +212,7 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        email_notified?: boolean;
         code?: string;
         error?: string;
       } | null;
@@ -228,7 +229,10 @@ export function OperatorUsersConsole({
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to verify email.");
       }
-      toast.success("Email marked verified", user.email);
+      toast.success(
+        "Email marked verified",
+        `${user.email}${payload.email_notified ? " (notification email sent)" : ""}`,
+      );
       await refreshCurrentPage();
     } catch (err) {
       setErrorBanner(
@@ -252,6 +256,7 @@ export function OperatorUsersConsole({
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
         revoked_count?: number;
+        email_notified?: boolean;
         error?: string;
       } | null;
       if (!res.ok || !payload?.ok) {
@@ -259,7 +264,7 @@ export function OperatorUsersConsole({
       }
       toast.success(
         "Sessions revoked",
-        `Revoked ${payload.revoked_count ?? 0} active session(s) for ${user.email}.`,
+        `Revoked ${payload.revoked_count ?? 0} active session(s) for ${user.email}.${payload.email_notified ? " Notification email sent." : ""}`,
       );
       await refreshCurrentPage();
     } catch (err) {
@@ -283,12 +288,16 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        email_notified?: boolean;
         error?: string;
       } | null;
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Unable to unsuspend user.");
       }
-      toast.success("User unsuspended", user.email);
+      toast.success(
+        "User unsuspended",
+        `${user.email}${payload.email_notified ? " (notification email sent)" : ""}`,
+      );
       await refreshCurrentPage();
     } catch (err) {
       setErrorBanner(
@@ -343,6 +352,7 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        email_notified?: boolean;
         code?: string;
         error?: string;
       } | null;
@@ -362,7 +372,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         overrideTier === "" ? "Plan override cleared" : "Plan override saved",
-        overrideUser.email,
+        `${overrideUser.email}${payload.email_notified ? " (notification email sent)" : ""}`,
       );
       setOverrideUser(null);
       await refreshCurrentPage();
@@ -401,6 +411,7 @@ export function OperatorUsersConsole({
       );
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        email_notified?: boolean;
         code?: string;
         error?: string;
       } | null;
@@ -420,7 +431,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         "Account suspended",
-        `${suspendUser.email} sessions revoked and blocked from login.`,
+        `${suspendUser.email} sessions revoked and blocked from login.${payload.email_notified ? " Notification email sent." : ""}`,
       );
       setSuspendUser(null);
       await refreshCurrentPage();
@@ -466,6 +477,7 @@ export function OperatorUsersConsole({
         purged_transfers?: number;
         purged_rooms?: number;
         closed_dropboxes?: number;
+        email_notified?: boolean;
         error?: string;
         code?: string;
       } | null;
@@ -480,7 +492,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         "User deleted & storage purged",
-        `Removed ${deleteUser.email} (${payload.purged_transfers ?? 0} transfers, ${payload.purged_rooms ?? 0} rooms, ${payload.closed_dropboxes ?? 0} file requests).`,
+        `Removed ${deleteUser.email} (${payload.purged_transfers ?? 0} transfers, ${payload.purged_rooms ?? 0} rooms, ${payload.closed_dropboxes ?? 0} file requests).${payload.email_notified ? " Notification email sent." : ""}`,
       );
       setDeleteUser(null);
       await fetchUsers({
@@ -544,7 +556,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         "Authenticator MFA reset",
-        `Cleared TOTP for ${resetMfaUser.email} (${payload.revoked_sessions ?? 0} sessions & ${payload.revoked_api_keys ?? 0} API keys revoked).`,
+        `Cleared TOTP for ${resetMfaUser.email} (${payload.revoked_sessions ?? 0} sessions & ${payload.revoked_api_keys ?? 0} API keys revoked).${payload.email_notified ? " Notification email sent." : ""}`,
       );
       setResetMfaUser(null);
       await fetchUsers({

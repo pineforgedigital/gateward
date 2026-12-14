@@ -247,6 +247,7 @@ export function DropboxesConsole({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
+              data-tour-target={showCreateForm ? undefined : "page-dropboxes"}
               variant={showCreateForm ? "secondary" : "primary"}
               size="sm"
               onClick={() => setShowCreateForm((prev) => !prev)}
@@ -277,7 +278,10 @@ export function DropboxesConsole({
       />
 
       {showCreateForm && (
-        <div className="gw-animate-panel">
+        <div
+          data-tour-target="page-dropboxes"
+          className="gw-animate-panel rounded-xl"
+        >
           <CreateDropboxCard
         title={ws.title}
         onTitleChange={ws.setTitle}

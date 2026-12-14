@@ -7,6 +7,7 @@ import { CommandPaletteModal } from "@/components/app/CommandPaletteModal";
 import { KeyboardShortcutsModal } from "@/components/app/KeyboardShortcutsModal";
 import { SignOutButton } from "@/components/app/SignOutButton";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { WorkspaceOnboardingTour } from "@/components/dashboard/WorkspaceOnboardingTour";
 import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
 import {
   AlertBanner,
@@ -50,6 +51,7 @@ interface NavItem {
   icon: (className: string) => ReactNode;
   iconAccentClass?: string;
   inactiveIconAccentClass?: string;
+  tourTargetId?: string;
 }
 
 const CORE_NAV_ITEMS: readonly NavItem[] = [
@@ -60,6 +62,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <LayoutDashboardIcon className={cls} />,
     iconAccentClass: "text-accent",
     inactiveIconAccentClass: "text-accent/75",
+    tourTargetId: "nav-overview",
   },
   {
     href: "/app/send",
@@ -68,6 +71,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <SendIcon className={cls} />,
     iconAccentClass: "text-accent",
     inactiveIconAccentClass: "text-accent/75",
+    tourTargetId: "nav-send",
   },
   {
     href: "/app/dropboxes",
@@ -76,6 +80,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <InboxIcon className={cls} />,
     iconAccentClass: "text-sage-fg",
     inactiveIconAccentClass: "text-sage-fg/75",
+    tourTargetId: "nav-dropboxes",
   },
   {
     href: "/app/rooms",
@@ -84,6 +89,7 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
     iconAccentClass: "text-info-fg",
     inactiveIconAccentClass: "text-info-fg/75",
+    tourTargetId: "nav-rooms",
   },
 ];
 
@@ -131,6 +137,7 @@ const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
     label: "Settings",
     exact: false,
     icon: (cls) => <SettingsIcon className={cls} />,
+    tourTargetId: "nav-settings",
   },
   {
     href: "/app/developer",
@@ -195,6 +202,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
     return (
       <button
         type="button"
+        data-tour-target="vault-status"
         onClick={() => {
           lockKeys();
           toast.info(
@@ -216,6 +224,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
   return (
     <button
       type="button"
+      data-tour-target="vault-status"
       onClick={openUnlockModal}
       disabled={!canUnlock}
       title={
@@ -250,6 +259,7 @@ interface AppShellProps {
   isOperator?: boolean;
   mfaRequiredOrgNames?: readonly string[];
   initialSidebar?: SidebarPreference;
+  initialTourCompleted?: boolean;
   announcementBanner?: string | null;
   announcementLevel?: AnnouncementLevel;
   announcementCtaLabel?: string | null;
@@ -264,6 +274,7 @@ export function AppShell({
   isOperator = false,
   mfaRequiredOrgNames = [],
   initialSidebar = "expanded",
+  initialTourCompleted = true,
   announcementBanner = null,
   announcementLevel = "info",
   announcementCtaLabel = null,
@@ -274,6 +285,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tourSplashOpen, setTourSplashOpen] = useState(!initialTourCompleted);
   const [sidebarPref, setSidebarPref] =
     useState<SidebarPreference>(initialSidebar);
 
@@ -350,6 +362,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              data-tour-target={!isCompactRail ? item.tourTargetId : undefined}
               aria-current={active ? "page" : undefined}
               title={isCompactRail ? item.label : undefined}
               onClick={onNavigate}
@@ -382,12 +395,20 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-fg md:flex-row">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
+      <div
+        aria-hidden={tourSplashOpen || undefined}
+        className={`flex min-h-screen min-w-0 flex-1 flex-col transition-all duration-300 md:flex-row ${
+          tourSplashOpen
+            ? "pointer-events-none select-none opacity-55 blur-sm"
+            : ""
+        }`}
       >
-        Skip to main content
-      </a>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
       {/* Desktop Left Sidebar Rail */}
       <aside
         className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-border md:bg-surface md:transition-[width] md:duration-150 ${
@@ -779,6 +800,7 @@ export function AppShell({
           </div>
         </footer>
       </div>
+      </div>
 
       <CommandPaletteModal
         isOpen={commandPaletteOpen}
@@ -789,6 +811,11 @@ export function AppShell({
       <KeyboardShortcutsModal
         isOpen={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+      />
+
+      <WorkspaceOnboardingTour
+        initialCompleted={initialTourCompleted}
+        onSplashOpenChange={setTourSplashOpen}
       />
     </div>
   );

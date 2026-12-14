@@ -1,3 +1,8 @@
+import {
+  resolveNotificationOrigin,
+  sendOperatorUserNotificationEmail,
+} from "@/lib/email/notifications";
+import { renderOperatorPlanUpdatedEmail } from "@/lib/email/templates";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import {
   OperatorActionError,
@@ -62,7 +67,17 @@ export async function POST(
       operatorUserId: auth.session.user.id,
       ipHash: hashClientIp(request),
     });
-    return jsonNoStore({ ok: true, user });
+    const origin = resolveNotificationOrigin(request);
+    const emailNotified = await sendOperatorUserNotificationEmail(
+      renderOperatorPlanUpdatedEmail({
+        to: user.email,
+        effectivePlanTier: user.effective_plan_tier,
+        overrideTier: user.plan_override_tier,
+        expiresAt: user.plan_override_expires_at,
+        billingUrl: `${origin}/app/billing`,
+      }),
+    );
+    return jsonNoStore({ ok: true, user, email_notified: emailNotified });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);

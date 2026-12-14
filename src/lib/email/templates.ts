@@ -2,6 +2,7 @@ import {
   DEFAULT_BRAND_ACCENT_HEX,
   sanitizeBrandAccentHex,
 } from "@/lib/settings/branding";
+import type { PlanTier } from "@/lib/entitlements/plans";
 import { sanitizeEmailSubject, type EmailMessage } from "./mailer";
 
 const DEFAULT_BRAND_ACCENT = DEFAULT_BRAND_ACCENT_HEX;
@@ -1227,6 +1228,375 @@ export function renderOperatorTotpResetEmail(params: {
     subject: sanitizeEmailSubject(
       "Gateward security notice: Authenticator app MFA was reset",
     ),
+    html,
+    text,
+  };
+}
+
+function formatPlanTierDisplayName(tier: PlanTier): string {
+  switch (tier) {
+    case "pro":
+      return "Pro";
+    case "team":
+      return "Team";
+    case "free":
+      return "Free";
+  }
+}
+
+export function renderOperatorAccountDeletedEmail(params: {
+  to: string;
+  contactUrl: string;
+}): EmailMessage {
+  const safeContactUrl = assertSafeHttpUrl(params.contactUrl);
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Update",
+    heading: "Your Gateward account has been deleted",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        Your Gateward account and its associated encrypted transfers, File Requests, and Client Rooms have been permanently deleted.
+      </p>
+      <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.5;color:#475569;">
+        <strong>What changed:</strong> Active sign-in sessions were ended, stored ciphertext was purged, and any active billing subscription was cancelled.
+      </div>
+      <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#475569;">
+        If you have any questions about this account removal, please contact our team.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeContactUrl,
+        label: "Contact Support",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Automated account notice from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    "Your Gateward account has been deleted.",
+    "",
+    "Your Gateward account and its associated encrypted transfers, File Requests, and Client Rooms have been permanently deleted.",
+    "Active sign-in sessions were ended, stored ciphertext was purged, and any active billing subscription was cancelled.",
+    "",
+    `Contact Support: ${safeContactUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject("Your Gateward account has been deleted"),
+    html,
+    text,
+  };
+}
+
+export function renderOperatorPlanUpdatedEmail(params: {
+  to: string;
+  effectivePlanTier: PlanTier;
+  overrideTier: PlanTier | null;
+  expiresAt: string | null;
+  billingUrl: string;
+}): EmailMessage {
+  const safeBillingUrl = assertSafeHttpUrl(params.billingUrl);
+  const effectiveLabel = formatPlanTierDisplayName(params.effectivePlanTier);
+  const overrideLabel = params.overrideTier
+    ? formatPlanTierDisplayName(params.overrideTier)
+    : null;
+  const formattedExpiry = params.expiresAt
+    ? formatExpiryUtc(params.expiresAt)
+    : null;
+
+  const subject = overrideLabel
+    ? `Your Gateward plan has been updated to ${overrideLabel}`
+    : "Your Gateward plan has been updated";
+  const heading = overrideLabel
+    ? `Your plan is now set to ${overrideLabel}`
+    : `Your workspace plan is now ${effectiveLabel}`;
+
+  const introLine = overrideLabel
+    ? `An authorized Gateward administrator has approved a ${overrideLabel} plan access update for your account.`
+    : `An authorized Gateward administrator has updated your account back to your standard ${effectiveLabel} plan.`;
+
+  const detailLine =
+    overrideLabel && formattedExpiry
+      ? `Your active ${overrideLabel} access is active through ${formattedExpiry}.`
+      : `Your current active plan tier is ${effectiveLabel}.`;
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Plan Update",
+    heading,
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        ${escapeHtml(introLine)}
+      </p>
+      <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#EEF2FF;border:1px solid #C7D2FE;border-radius:8px;font-size:13px;line-height:1.5;color:#312E81;">
+        <strong>Plan status:</strong> ${escapeHtml(detailLine)}
+      </div>
+      <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#475569;">
+        Open Billing in your Gateward workspace to review your updated limits, storage allowances, and features.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeBillingUrl,
+        label: "View Plan & Billing",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Automated account notice from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    `${heading}.`,
+    "",
+    introLine,
+    detailLine,
+    "",
+    `View Plan & Billing: ${safeBillingUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject(subject),
+    html,
+    text,
+  };
+}
+
+export function renderOperatorAccountSuspendedEmail(params: {
+  to: string;
+  contactUrl: string;
+}): EmailMessage {
+  const safeContactUrl = assertSafeHttpUrl(params.contactUrl);
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Security Notice",
+    heading: "Your Gateward account has been suspended",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        Access to your Gateward account has been temporarily suspended by an administrator.
+      </p>
+      <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:13px;line-height:1.5;color:#92400E;">
+        <strong>What changed:</strong> Active sign-in sessions and API keys were immediately signed out while your account remains suspended.
+      </div>
+      <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#475569;">
+        If you believe this happened in error or want to request a review, contact our team below.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeContactUrl,
+        label: "Contact Support",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Always-on account security notification from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    "Your Gateward account has been suspended.",
+    "",
+    "Access to your Gateward account has been temporarily suspended by an administrator.",
+    "Active sign-in sessions and API keys were immediately signed out.",
+    "",
+    `Contact Support: ${safeContactUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject("Your Gateward account has been suspended"),
+    html,
+    text,
+  };
+}
+
+export function renderOperatorAccountRestoredEmail(params: {
+  to: string;
+  loginUrl: string;
+}): EmailMessage {
+  const safeLoginUrl = assertSafeHttpUrl(params.loginUrl);
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Update",
+    heading: "Your Gateward account has been restored",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        The temporary suspension on your Gateward account has been lifted. Your account is active and ready to sign in.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeLoginUrl,
+        label: "Sign in to Gateward",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Automated account notice from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    "Your Gateward account has been restored.",
+    "",
+    "The temporary suspension on your Gateward account has been lifted. Your account is active and ready to sign in.",
+    "",
+    `Sign in to Gateward: ${safeLoginUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject("Your Gateward account has been restored"),
+    html,
+    text,
+  };
+}
+
+export function renderOperatorSessionsRevokedEmail(params: {
+  to: string;
+  loginUrl: string;
+}): EmailMessage {
+  const safeLoginUrl = assertSafeHttpUrl(params.loginUrl);
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Security Notice",
+    heading: "Your Gateward sessions were signed out",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        As a security precaution, an authorized Gateward administrator signed out all active sessions and revoked active API keys on your account.
+      </p>
+      <p style="margin:0 0 18px 0;font-size:13px;line-height:1.6;color:#475569;">
+        Your password, recovery key, and browser encryption keys were not modified. Sign back in when you are ready to continue.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeLoginUrl,
+        label: "Sign back in",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Always-on account security notification from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    "Your Gateward sessions were signed out.",
+    "",
+    "As a security precaution, an authorized Gateward administrator signed out all active sessions and revoked active API keys on your account.",
+    "Your password, recovery key, and browser encryption keys were not modified.",
+    "",
+    `Sign back in: ${safeLoginUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject("Your Gateward sessions were signed out"),
+    html,
+    text,
+  };
+}
+
+export function renderOperatorEmailVerifiedEmail(params: {
+  to: string;
+  workspaceUrl: string;
+}): EmailMessage {
+  const safeWorkspaceUrl = assertSafeHttpUrl(params.workspaceUrl);
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Account Update",
+    heading: "Your email address has been verified",
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        An authorized Gateward administrator verified your email address, so your workspace and delivery features are ready to use.
+      </p>
+      ${renderPrimaryCtaButton({
+        href: safeWorkspaceUrl,
+        label: "Open Workspace",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}`,
+    footerNote:
+      "Automated account notice from Gateward. Cannot be disabled via email preferences.",
+  });
+
+  const text = [
+    "Your Gateward email address has been verified.",
+    "",
+    "An authorized Gateward administrator verified your email address, so your workspace and delivery features are ready to use.",
+    "",
+    `Open Workspace: ${safeWorkspaceUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject("Your Gateward email address has been verified"),
+    html,
+    text,
+  };
+}
+
+export function renderWelcomeAccountEmail(params: {
+  to: string;
+  firstName?: string | null;
+  workspaceUrl: string;
+  helpUrl: string;
+}): EmailMessage {
+  const safeWorkspaceUrl = assertSafeHttpUrl(params.workspaceUrl);
+  const safeHelpUrl = assertSafeHttpUrl(params.helpUrl);
+  const cleanFirstName = params.firstName?.trim() ?? "";
+  const heading = cleanFirstName
+    ? `Welcome to Gateward, ${cleanFirstName}`
+    : "Welcome to Gateward";
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Welcome to Gateward",
+    heading,
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
+        Your zero-knowledge Gateward workspace is ready. Every file, note, and label is encrypted inside your browser before it leaves your device.
+      </p>
+      <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.6;color:#475569;">
+        <strong>Quick ways to get started:</strong><br />
+        &bull; <strong>Send:</strong> Share files, passwords, or notes with auto-deleting links or 6-digit email verification.<br />
+        &bull; <strong>File Requests:</strong> Collect client documents or phone camera scans without requiring logins.<br />
+        &bull; <strong>Client Rooms:</strong> Open a temporary two-way encrypted room to work through active files together.
+      </div>
+      <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:13px;line-height:1.5;color:#92400E;">
+        <strong>Keep your Recovery Key safe:</strong> Gateward cannot reset your encrypted account keys without your Recovery Key or an enrolled passkey. Store the key file you downloaded in a safe place.
+      </div>
+      ${renderPrimaryCtaButton({
+        href: safeWorkspaceUrl,
+        label: "Open Workspace",
+        accentHex: DEFAULT_BRAND_ACCENT,
+      })}
+      <p style="margin:14px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;">
+        Have questions? Visit our <a href="${safeHelpUrl}" style="color:#4F46E5;text-decoration:underline;">Help Center</a> anytime.
+      </p>`,
+    footerNote:
+      "You are receiving this because you created a new Gateward account.",
+  });
+
+  const text = [
+    `${heading}.`,
+    "",
+    "Your zero-knowledge Gateward workspace is ready. Every file, note, and label is encrypted inside your browser before it leaves your device.",
+    "",
+    "Quick ways to get started:",
+    "- Send: Share files, passwords, or notes with auto-deleting links or 6-digit email verification.",
+    "- File Requests: Collect client documents or phone camera scans without requiring logins.",
+    "- Client Rooms: Open a temporary two-way encrypted room to work through active files together.",
+    "",
+    "Important: Keep the Recovery Key you downloaded at signup in a safe place.",
+    "",
+    `Open Workspace: ${safeWorkspaceUrl}`,
+    `Help Center: ${safeHelpUrl}`,
+  ].join("\n");
+
+  return {
+    to: params.to,
+    subject: sanitizeEmailSubject("Welcome to Gateward"),
     html,
     text,
   };

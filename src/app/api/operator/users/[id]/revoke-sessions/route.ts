@@ -1,3 +1,8 @@
+import {
+  resolveNotificationOrigin,
+  sendOperatorUserNotificationEmail,
+} from "@/lib/email/notifications";
+import { renderOperatorSessionsRevokedEmail } from "@/lib/email/templates";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import {
   OperatorActionError,
@@ -35,7 +40,14 @@ export async function POST(
       operatorUserId: auth.session.user.id,
       ipHash: hashClientIp(request),
     });
-    return jsonNoStore({ ok: true, ...result });
+    const origin = resolveNotificationOrigin(request);
+    const emailNotified = await sendOperatorUserNotificationEmail(
+      renderOperatorSessionsRevokedEmail({
+        to: result.email,
+        loginUrl: `${origin}/login`,
+      }),
+    );
+    return jsonNoStore({ ok: true, ...result, email_notified: emailNotified });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);

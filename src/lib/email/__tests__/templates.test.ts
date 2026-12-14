@@ -7,12 +7,19 @@ import {
   renderDropboxSubmissionNotificationEmail,
   renderEmailChangeVerificationEmail,
   renderExpiryReminderEmail,
+  renderOperatorAccountDeletedEmail,
+  renderOperatorAccountRestoredEmail,
+  renderOperatorAccountSuspendedEmail,
+  renderOperatorEmailVerifiedEmail,
+  renderOperatorPlanUpdatedEmail,
+  renderOperatorSessionsRevokedEmail,
   renderOrgInviteEmail,
   renderPasswordResetEmail,
   renderRevealOtpEmail,
   renderRoomItemNotificationEmail,
   renderSplitKeyHandoffEmail,
   renderTransferViewedNotificationEmail,
+  renderWelcomeAccountEmail,
 } from "@/lib/email/templates";
 
 const LEGACY_DARK_COLORS = ["#09090B", "#111114", "#18181B", "#27272A"];
@@ -171,5 +178,97 @@ describe("email templates, Crisp Light styling & XSS escaping", () => {
         resetUrl: "javascript:alert(1)",
       }),
     ).toThrow();
+  });
+
+  it("renders Crisp Light Sentinel operator user notification emails cleanly", () => {
+    const deletedMsg = renderOperatorAccountDeletedEmail({
+      to: "user@example.com",
+      contactUrl: "https://gateward.dev/contact",
+    });
+    assertCrispLightHtml(deletedMsg.html);
+    expect(deletedMsg.subject).toBe("Your Gateward account has been deleted");
+    expect(deletedMsg.html).toContain("https://gateward.dev/contact");
+    expect(deletedMsg.text).toContain("permanently deleted");
+
+    const promotedMsg = renderOperatorPlanUpdatedEmail({
+      to: "user@example.com",
+      effectivePlanTier: "pro",
+      overrideTier: "pro",
+      expiresAt: "2026-12-31T23:59:00.000Z",
+      billingUrl: "https://gateward.dev/app/billing",
+    });
+    assertCrispLightHtml(promotedMsg.html);
+    expect(promotedMsg.subject).toBe(
+      "Your Gateward plan has been updated to Pro",
+    );
+    expect(promotedMsg.html).toContain("2026-12-31 23:59 UTC");
+    expect(promotedMsg.html).toContain("https://gateward.dev/app/billing");
+
+    const clearedPlanMsg = renderOperatorPlanUpdatedEmail({
+      to: "user@example.com",
+      effectivePlanTier: "free",
+      overrideTier: null,
+      expiresAt: null,
+      billingUrl: "https://gateward.dev/app/billing",
+    });
+    assertCrispLightHtml(clearedPlanMsg.html);
+    expect(clearedPlanMsg.subject).toBe("Your Gateward plan has been updated");
+    expect(clearedPlanMsg.text).toContain("standard Free plan");
+
+    const suspendedMsg = renderOperatorAccountSuspendedEmail({
+      to: "user@example.com",
+      contactUrl: "https://gateward.dev/contact",
+    });
+    assertCrispLightHtml(suspendedMsg.html);
+    expect(suspendedMsg.subject).toBe("Your Gateward account has been suspended");
+
+    const restoredMsg = renderOperatorAccountRestoredEmail({
+      to: "user@example.com",
+      loginUrl: "https://gateward.dev/login",
+    });
+    assertCrispLightHtml(restoredMsg.html);
+    expect(restoredMsg.subject).toBe("Your Gateward account has been restored");
+    expect(restoredMsg.html).toContain("https://gateward.dev/login");
+
+    const revokedMsg = renderOperatorSessionsRevokedEmail({
+      to: "user@example.com",
+      loginUrl: "https://gateward.dev/login",
+    });
+    assertCrispLightHtml(revokedMsg.html);
+    expect(revokedMsg.subject).toBe("Your Gateward sessions were signed out");
+
+    const verifiedMsg = renderOperatorEmailVerifiedEmail({
+      to: "user@example.com",
+      workspaceUrl: "https://gateward.dev/app",
+    });
+    assertCrispLightHtml(verifiedMsg.html);
+    expect(verifiedMsg.subject).toBe(
+      "Your Gateward email address has been verified",
+    );
+    expect(verifiedMsg.html).toContain("https://gateward.dev/app");
+  });
+
+  it("renders Crisp Light welcome email with escaped firstName and safe links", () => {
+    const personalized = renderWelcomeAccountEmail({
+      to: "alex@example.com",
+      firstName: `<script>Alex</script>`,
+      workspaceUrl: "https://gateward.dev/app",
+      helpUrl: "https://gateward.dev/help",
+    });
+    assertCrispLightHtml(personalized.html);
+    expect(personalized.subject).toBe("Welcome to Gateward");
+    expect(personalized.html).not.toContain("<script>");
+    expect(personalized.html).toContain("&lt;script&gt;Alex&lt;/script&gt;");
+    expect(personalized.html).toContain("https://gateward.dev/app");
+    expect(personalized.html).toContain("https://gateward.dev/help");
+    expect(personalized.text).toContain("Recovery Key");
+
+    const generic = renderWelcomeAccountEmail({
+      to: "user@example.com",
+      firstName: null,
+      workspaceUrl: "https://gateward.dev/app",
+      helpUrl: "https://gateward.dev/help",
+    });
+    expect(generic.html).toContain(">Welcome to Gateward<");
   });
 });

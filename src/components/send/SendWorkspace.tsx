@@ -47,49 +47,51 @@ export function SendWorkspace({
   const limits = getPlanLimits(planTier);
 
   return (
-    <Tabs
-      ariaLabel="Transfer creation mode"
-      value={activeTab}
-      onChange={(next) => setActiveTab(next === "bulk" ? "bulk" : "single")}
-      wrap
-      items={[
-        {
-          id: "single",
-          label: "Single transfer",
-          content: (
-            <SendTransferForm
-              acceptedContacts={acceptedContacts}
-              initialMatters={initialMatters}
-              initialTemplates={transferTemplates}
-              policiesSummary={policiesSummary}
-              initialTemplateId={initialTemplateId}
-              initialMatterId={initialMatterId}
-              planTier={planTier}
-            />
-          ),
-        },
-        {
-          id: "bulk",
-          label: "Bulk dispatch",
-          badge: (
-            <Badge size="sm" variant="neutral">
-              Up to {limits.maxBatchRecipients}
-            </Badge>
-          ),
-          content: (
-            <BulkDispatchTab
-              planTier={planTier}
-              initialMatters={initialMatters}
-              transferTemplates={transferTemplates}
-              dropboxTemplates={dropboxTemplates}
-              initialDropboxes={initialDropboxes}
-              orgOptions={orgOptions}
-              policiesSummary={policiesSummary}
-              initialMatterId={initialMatterId}
-            />
-          ),
-        },
-      ]}
-    />
+    <div data-tour-target="page-send" className="rounded-xl">
+      <Tabs
+        ariaLabel="Transfer creation mode"
+        value={activeTab}
+        onChange={(next) => setActiveTab(next === "bulk" ? "bulk" : "single")}
+        wrap
+        items={[
+          {
+            id: "single",
+            label: "Single transfer",
+            content: (
+              <SendTransferForm
+                acceptedContacts={acceptedContacts}
+                initialMatters={initialMatters}
+                initialTemplates={transferTemplates}
+                policiesSummary={policiesSummary}
+                initialTemplateId={initialTemplateId}
+                initialMatterId={initialMatterId}
+                planTier={planTier}
+              />
+            ),
+          },
+          {
+            id: "bulk",
+            label: "Bulk dispatch",
+            badge: (
+              <Badge size="sm" variant="neutral">
+                Up to {limits.maxBatchRecipients}
+              </Badge>
+            ),
+            content: (
+              <BulkDispatchTab
+                planTier={planTier}
+                initialMatters={initialMatters}
+                transferTemplates={transferTemplates}
+                dropboxTemplates={dropboxTemplates}
+                initialDropboxes={initialDropboxes}
+                orgOptions={orgOptions}
+                policiesSummary={policiesSummary}
+                initialMatterId={initialMatterId}
+              />
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }

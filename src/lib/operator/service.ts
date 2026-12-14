@@ -1715,6 +1715,7 @@ export async function setOperatorUserPlanOverride(params: {
   ipHash: string;
 }): Promise<{
   id: string;
+  email: string;
   plan_tier: PlanTier;
   effective_plan_tier: PlanTier;
   plan_override_tier: PlanTier | null;
@@ -1727,6 +1728,7 @@ export async function setOperatorUserPlanOverride(params: {
   return withTransaction(async (client) => {
     const res = await client.query<{
       id: string;
+      email: string;
       plan_tier: string;
       plan_override_tier: string | null;
       plan_override_expires_at: Date | null;
@@ -1740,6 +1742,7 @@ export async function setOperatorUserPlanOverride(params: {
        WHERE id = $1
        RETURNING
          id,
+         email,
          plan_tier,
          plan_override_tier,
          plan_override_expires_at,
@@ -1769,6 +1772,7 @@ export async function setOperatorUserPlanOverride(params: {
 
     return {
       id: row.id,
+      email: row.email,
       plan_tier: normalizePlanTier(row.plan_tier),
       effective_plan_tier: resolveEffectivePlanTier(
         row.plan_tier,
@@ -1791,15 +1795,16 @@ export async function revokeOperatorUserSessions(params: {
   currentSessionId: string;
   operatorUserId: string;
   ipHash: string;
-}): Promise<{ id: string; revoked_count: number }> {
+}): Promise<{ id: string; email: string; revoked_count: number }> {
   const { targetUserId, currentSessionId, operatorUserId, ipHash } = params;
 
   return withTransaction(async (client) => {
-    const userRes = await client.query<{ id: string }>(
-      `SELECT id FROM users WHERE id = $1 LIMIT 1`,
+    const userRes = await client.query<{ id: string; email: string }>(
+      `SELECT id, email FROM users WHERE id = $1 LIMIT 1`,
       [targetUserId],
     );
-    if (!userRes.rows[0]) {
+    const userRow = userRes.rows[0];
+    if (!userRow) {
       throw new OperatorActionError(404, "User not found.");
     }
 
@@ -1839,7 +1844,7 @@ export async function revokeOperatorUserSessions(params: {
       ipHash,
     });
 
-    return { id: targetUserId, revoked_count: revokedCount };
+    return { id: targetUserId, email: userRow.email, revoked_count: revokedCount };
   });
 }
 
@@ -1848,7 +1853,12 @@ export async function suspendOperatorUser(params: {
   reason: string;
   operatorUserId: string;
   ipHash: string;
-}): Promise<{ id: string; suspended_at: string; suspended_reason: string }> {
+}): Promise<{
+  id: string;
+  email: string;
+  suspended_at: string;
+  suspended_reason: string;
+}> {
   const { targetUserId, reason, operatorUserId, ipHash } = params;
 
   if (targetUserId === operatorUserId) {
@@ -1919,6 +1929,7 @@ export async function suspendOperatorUser(params: {
 
     return {
       id: row.id,
+      email: target.email,
       suspended_at: row.suspended_at.toISOString(),
       suspended_reason: row.suspended_reason,
     };
@@ -2033,20 +2044,21 @@ export async function unsuspendOperatorUser(params: {
   targetUserId: string;
   operatorUserId: string;
   ipHash: string;
-}): Promise<{ id: string; suspended_at: null }> {
+}): Promise<{ id: string; email: string; suspended_at: null }> {
   const { targetUserId, operatorUserId, ipHash } = params;
 
   return withTransaction(async (client) => {
-    const res = await client.query<{ id: string }>(
+    const res = await client.query<{ id: string; email: string }>(
       `UPDATE users
        SET suspended_at = NULL,
            suspended_reason = NULL,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING id`,
+       RETURNING id, email`,
       [targetUserId],
     );
-    if (!res.rows[0]) {
+    const row = res.rows[0];
+    if (!row) {
       throw new OperatorActionError(404, "User not found.");
     }
 
@@ -2060,7 +2072,7 @@ export async function unsuspendOperatorUser(params: {
       ipHash,
     });
 
-    return { id: targetUserId, suspended_at: null };
+    return { id: targetUserId, email: row.email, suspended_at: null };
   });
 }
 
@@ -2073,6 +2085,7 @@ export async function deleteOperatorUser(params: {
 }): Promise<{
   ok: true;
   deleted_user_id: string;
+  deleted_email: string;
   purged_transfers: number;
   purged_rooms: number;
   closed_dropboxes: number;
@@ -2367,6 +2380,7 @@ export async function deleteOperatorUser(params: {
     return {
       ok: true,
       deleted_user_id: targetUserId,
+      deleted_email: targetUser.email,
       purged_transfers: transferIds.length,
       purged_rooms: purgedRoomsRes.rowCount ?? 0,
       closed_dropboxes: closedDropboxesRes.rowCount ?? 0,

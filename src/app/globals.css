@@ -520,3 +520,12 @@
     box-shadow: none !important;
   }
 }
+
+.gw-tour-spotlight {
+  position: relative;
+  z-index: 30;
+  border-radius: 10px;
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.16);
+}

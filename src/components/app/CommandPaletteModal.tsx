@@ -264,7 +264,6 @@ function CommandPaletteInner({
           if (typeof window !== "undefined") {
             window.dispatchEvent(new CustomEvent("gw:replay-tour"));
           }
-          router.push("/app?tour=1");
         },
       },
       ...(onOpenShortcuts

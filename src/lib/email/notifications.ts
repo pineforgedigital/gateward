@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
+import type { EmailMessage } from "@/lib/email/mailer";
 import { getSystemSettings } from "@/lib/operator/settings";
 import {
   renderAttestationCompletedNotificationEmail,
@@ -25,7 +26,8 @@ export type SecurityCriticalEmailKind =
   | "split_key_handoff"
   | "org_invite"
   | "contact_drop"
-  | "operator_totp_reset";
+  | "operator_totp_reset"
+  | "operator_account_action";
 
 export interface UserNotificationPreferences {
   readonly notify_on_transfer_viewed: boolean;
@@ -79,6 +81,7 @@ const SECURITY_CRITICAL_EMAIL_KINDS: ReadonlySet<SecurityCriticalEmailKind> =
     "org_invite",
     "contact_drop",
     "operator_totp_reset",
+    "operator_account_action",
   ]);
 
 /**
@@ -88,6 +91,21 @@ export function isSecurityEmailAlwaysEnabled(
   kind: SecurityCriticalEmailKind,
 ): boolean {
   return SECURITY_CRITICAL_EMAIL_KINDS.has(kind);
+}
+
+/**
+ * Dispatches an always-on notification email for an approved Sentinel operator account action.
+ * Never throws so SMTP blips or retry queue errors cannot roll back an operator action response.
+ */
+export async function sendOperatorUserNotificationEmail(
+  message: EmailMessage,
+): Promise<boolean> {
+  try {
+    const result = await sendEmailWithRetryFallback(message);
+    return Boolean(result.delivered || result.queuedForRetry);
+  } catch {
+    return false;
+  }
 }
 
 export const NOTIFICATION_FANOUT_CONCURRENCY = 5;

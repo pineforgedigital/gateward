@@ -1101,6 +1101,7 @@ export function RoomsConsole({
         actions={
           <Button
             type="button"
+            data-tour-target={showCreateForm ? undefined : "page-rooms"}
             variant={showCreateForm ? "secondary" : "primary"}
             size="sm"
             onClick={() => setShowCreateForm((prev) => !prev)}
@@ -1120,7 +1121,10 @@ export function RoomsConsole({
       )}
 
       {showCreateForm && (
-        <div className="gw-animate-panel">
+        <div
+          data-tour-target="page-rooms"
+          className="gw-animate-panel rounded-xl"
+        >
           <CreateRoomCard
         titleInput={titleInput}
         onTitleChange={setTitleInput}

@@ -34,9 +34,13 @@ vi.mock("@/lib/db", () => ({
   withTransaction: mockWithTransaction,
 }));
 
-vi.mock("@/lib/email/mailer", () => ({
-  sendEmail: mockSendEmail,
-}));
+vi.mock("@/lib/email/mailer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email/mailer")>();
+  return {
+    ...actual,
+    sendEmail: mockSendEmail,
+  };
+});
 
 vi.mock("@/lib/operator/auth", () => ({
   getEffectiveSystemSettingsForRequest: mockGetEffectiveSystemSettings,

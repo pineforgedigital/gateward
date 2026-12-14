@@ -138,11 +138,13 @@ export function SettingsConsole({
   ];
 
   return (
-    <Tabs
-      items={tabItems}
-      defaultValue={initialTab}
-      ariaLabel="Account Settings Sections"
-      wrap
-    />
+    <div data-tour-target="page-settings" className="rounded-xl">
+      <Tabs
+        items={tabItems}
+        defaultValue={initialTab}
+        ariaLabel="Account Settings Sections"
+        wrap
+      />
+    </div>
   );
 }

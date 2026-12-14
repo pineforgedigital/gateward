@@ -15,60 +15,61 @@ export interface TourStep {
   readonly title: string;
   readonly summary: string;
   readonly bullets: readonly string[];
+  readonly visualKind?: "encryption-flow";
   readonly highlights?: readonly TourHighlight[];
-  readonly cta?: {
-    readonly label: string;
-    readonly href: string;
-  };
-  readonly secondaryCta?: {
-    readonly label: string;
-    readonly href: string;
-  };
+}
+
+export interface InteractiveTourStep extends TourStep {
+  readonly section: "optional";
+  readonly route: string;
+  readonly targetId: string;
+  readonly mobileTargetId?: string;
+  readonly nextActionLabel: string;
 }
 
 export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
   {
-    id: "browser-protection",
+    id: "welcome-protection",
     section: "required",
-    eyebrow: "Part 1 · Essentials",
-    title: "How Gateward protects your files",
+    eyebrow: "Welcome to Gateward · 1 of 3",
+    title: "Your files lock before they leave your browser",
     summary:
-      "Every file, note, and title is encrypted inside your browser memory before anything uploads.",
+      "Gateward encrypts every file, note, and label inside your device memory so only the intended recipients can ever open them.",
+    visualKind: "encryption-flow",
     bullets: [
-      "Your unlock key stays inside the #fragment of the share link, which browsers never send to servers.",
-      "Gateward only stores encrypted bytes and metadata timelines, never plaintext filenames or messages.",
-      "Even if someone intercepts an email notification, they still need the separate link or 6-digit verification code.",
+      "Your share key stays inside the #fragment of the link, which web servers never receive.",
+      "No plaintext filenames, secrets, or keys are readable by Gateward or stored on disk.",
     ],
   },
   {
-    id: "four-tools",
+    id: "core-workflows",
     section: "required",
-    eyebrow: "Part 1 · Essentials",
-    title: "Four ways to work with clients and teammates",
+    eyebrow: "Core workflows · 2 of 3",
+    title: "Four ways to exchange files with clients and teammates",
     summary:
-      "Pick the workflow that matches what you need to share or collect right now.",
+      "Recipients never need a login or app install to open a file or upload requested documents back to you.",
     bullets: [
-      "Clients never have to create an account or install software to open links or send documents back.",
+      "Choose the workflow below that matches how you are working together today.",
     ],
     highlights: [
       {
         label: "Send",
-        detail: "Push files, passwords, or notes with a private link or email verification code.",
+        detail: "Share files or secrets via private link or 6-digit email verification.",
         tone: "accent",
       },
       {
         label: "File Requests",
-        detail: "Collect documents into a structured checklist or phone camera upload link.",
+        detail: "Collect client documents using guided checklists or phone camera uploads.",
         tone: "sage",
       },
       {
         label: "Client Rooms",
-        detail: "Open a short-lived two-way space to trade notes and files back and forth.",
+        detail: "Open a temporary two-way encrypted room to trade notes and files.",
         tone: "info",
       },
       {
         label: "Client Folders",
-        detail: "Group transfers and requests by client or matter, then close and delete in one click.",
+        detail: "Keep a client's transfers and requests grouped, then close and delete together.",
         tone: "bronze",
       },
     ],
@@ -76,73 +77,93 @@ export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
   {
     id: "auto-delete-vault",
     section: "required",
-    eyebrow: "Part 1 · Essentials",
-    title: "Auto-delete timers and Vault Unlock",
+    eyebrow: "Safety & Recovery · 3 of 3",
+    title: "Auto-delete countdowns and your personal Vault",
     summary:
-      "Gateward never acts as a permanent drive. Every transfer runs on an automatic countdown.",
+      "Nothing lingers on Gateward forever. Every delivery runs on an automatic timer, and your private keys stay protected by your Vault.",
     bullets: [
-      "Default transfers auto-delete in 24 hours (or set 1 hour up to 7 to 30 days depending on your plan).",
-      "Turn on Burn after viewing to permanently delete a secret or file the moment your recipient opens it.",
-      "Click Unlock Vault anytime in the top bar to decrypt private labels and incoming client uploads in browser RAM.",
+      "Links auto-delete in 24 hours by default (configurable from Delete after 1 view up to 7 or 30 days).",
+      "Click Unlock Vault in the top bar anytime to view private file labels and open incoming client uploads.",
+      "Keep your downloaded Recovery Key and consider adding a passkey in Settings so you never lose access.",
     ],
   },
 ] as const;
 
-export const OPTIONAL_TOUR_STEPS: readonly TourStep[] = [
+export const OPTIONAL_TOUR_STEPS: readonly InteractiveTourStep[] = [
   {
-    id: "extra-controls",
+    id: "tour-overview",
     section: "optional",
-    eyebrow: "Part 2 · Optional tips",
-    title: "Add passcodes, watermarks, and delivery proof",
+    eyebrow: "Interactive Tour · Stop 1 of 5",
+    title: "Your workspace home and Vault",
     summary:
-      "Layer stronger controls onto sensitive financial, legal, or credential transfers.",
+      "Overview tracks every active link and your 3 Getting Started steps. Click Unlock Vault in the top bar anytime you want to decrypt private labels in memory.",
     bullets: [
-      "Require a 6-character passcode (locks and permanently deletes after 5 wrong guesses).",
-      "Watermark image and PDF previews, enable Privacy Curtain against shoulder-surfing, or collect signed delivery receipts.",
-      "Use Quick Secret mode or photo redaction directly inside Send before encrypting.",
+      "The vault locks automatically when you step away or click Lock Vault.",
     ],
-    cta: {
-      label: "Explore Send options",
-      href: "/app/send",
-    },
+    route: "/app",
+    targetId: "vault-status",
+    mobileTargetId: "vault-status",
+    nextActionLabel: "Go to Send",
   },
   {
-    id: "checklists-portals",
+    id: "tour-send",
     section: "optional",
-    eyebrow: "Part 2 · Optional tips",
-    title: "Collect exact documents with branded portals",
+    eyebrow: "Interactive Tour · Stop 2 of 5",
+    title: "Send encrypted files or secrets",
     summary:
-      "Guide clients through multi-item checklists under your own logo, colors, or custom domain.",
+      "Pick files or paste a password, choose Private link or Send via email, and set an auto-delete window or optional passcode.",
     bullets: [
-      "Add accepted-format hints (such as PDF-only W-2 or photo ID) and local auto-rename rules per checklist slot.",
-      "Enable automated 48h and 24h expiry reminders so clients finish checklists without manual chasing.",
-      "Customize your firm portal slug or domain under Settings -> Branding.",
+      "You can also redact sensitive images or bundle multi-page PDFs right in the browser before uploading.",
     ],
-    cta: {
-      label: "Open File Requests",
-      href: "/app/dropboxes",
-    },
-    secondaryCta: {
-      label: "Customize branding",
-      href: "/app/settings?tab=branding",
-    },
+    route: "/app/send",
+    targetId: "nav-send",
+    mobileTargetId: "page-send",
+    nextActionLabel: "Go to File Requests",
   },
   {
-    id: "integrations-extension",
+    id: "tour-dropboxes",
     section: "optional",
-    eyebrow: "Part 2 · Optional tips",
-    title: "Automate workflows and share from your toolbar",
+    eyebrow: "Interactive Tour · Stop 3 of 5",
+    title: "Collect client files with zero login",
     summary:
-      "Connect Gateward events to your team chat or automate transfers from scripts.",
+      "Create a File Request link or document checklist. Clients upload straight from desktop or take a photo directly with their phone camera.",
     bullets: [
-      "Pick a ready-made Automation Recipe for Slack, Microsoft Teams, Zapier, or n8n with HMAC-signed webhooks.",
-      "Generate scoped API keys with plain-English permissions for the CLI or CI runners.",
-      "Send encrypted snippets or up to 50 files directly from your browser toolbar using the Gateward extension.",
+      "Turn on automated reminders so unfinished client checklists nudge recipients before expiring.",
     ],
-    cta: {
-      label: "Open API & Integrations",
-      href: "/app/developer",
-    },
+    route: "/app/dropboxes",
+    targetId: "nav-dropboxes",
+    mobileTargetId: "page-dropboxes",
+    nextActionLabel: "Go to Client Rooms",
+  },
+  {
+    id: "tour-rooms",
+    section: "optional",
+    eyebrow: "Interactive Tour · Stop 4 of 5",
+    title: "Two-way encrypted Client Rooms",
+    summary:
+      "Share one room link when a project needs back-and-forth notes, questions, and multiple file drops before closing cleanly.",
+    bullets: [
+      "Click Download all as ZIP to package shared room files locally inside your browser.",
+    ],
+    route: "/app/rooms",
+    targetId: "nav-rooms",
+    mobileTargetId: "page-rooms",
+    nextActionLabel: "Go to Settings",
+  },
+  {
+    id: "tour-settings",
+    section: "optional",
+    eyebrow: "Interactive Tour · Stop 5 of 5",
+    title: "Security, branding, and quick shortcuts",
+    summary:
+      "Add passkeys or an authenticator app, customize your firm logo and portal colors, or press Ctrl+K anytime to jump across Gateward.",
+    bullets: [
+      "Press ? anywhere in the workspace whenever you want to check keyboard shortcuts.",
+    ],
+    route: "/app/settings",
+    targetId: "nav-settings",
+    mobileTargetId: "page-settings",
+    nextActionLabel: "Finish & return to Overview",
   },
 ] as const;
 
@@ -168,4 +189,9 @@ export function advanceOptionalStep(currentIndex: number): {
     return { phase: "completed", stepIndex: 0 };
   }
   return { phase: "optional", stepIndex: Math.max(0, currentIndex + 1) };
+}
+
+export function findInteractiveStepIndexForRoute(pathname: string): number {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  return OPTIONAL_TOUR_STEPS.findIndex((step) => step.route === normalized);
 }

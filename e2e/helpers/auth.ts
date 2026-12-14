@@ -100,6 +100,18 @@ export async function signUpViaUi(
   await page.waitForURL(/\/app(?:\?.*)?$/, { timeout: 30_000 });
   await expect(page).toHaveURL(/\/app/);
 
+  const welcomeSplash = page.getByTestId("welcome-tour-splash");
+  if ((await welcomeSplash.count()) > 0) {
+    await expect(welcomeSplash).toBeVisible({ timeout: 10_000 });
+    await welcomeSplash.getByRole("button", { name: /^Next$/i }).click();
+    await welcomeSplash.getByRole("button", { name: /^Next$/i }).click();
+    await welcomeSplash.getByRole("button", { name: /^Continue$/i }).click();
+    await welcomeSplash
+      .getByRole("button", { name: /Skip to workspace/i })
+      .click();
+    await expect(welcomeSplash).toHaveCount(0, { timeout: 10_000 });
+  }
+
   return {
     email,
     firstName,
