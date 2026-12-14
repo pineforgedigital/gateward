@@ -157,18 +157,32 @@ export function WorkspaceOnboardingTour({
     }
 
     let highlightedNodes: HTMLElement[] = [];
+    let observer: MutationObserver | null = null;
+    let settledTimer: number | null = null;
 
-    function applySpotlight() {
+    function isNodeVisible(node: HTMLElement): boolean {
+      if (!node.isConnected) return false;
+      const rects = node.getClientRects();
+      if (rects.length === 0) return false;
+      const rect = rects[0];
+      return Boolean(rect && rect.width > 0 && rect.height > 0);
+    }
+
+    function clearSpotlight() {
       for (const prev of highlightedNodes) {
         prev.classList.remove("gw-tour-spotlight");
       }
       highlightedNodes = [];
+    }
+
+    function applySpotlight(): boolean {
+      clearSpotlight();
 
       const primaryNodes = Array.from(
         document.querySelectorAll<HTMLElement>(
           `[data-tour-target="${activeStep!.targetId}"]`,
         ),
-      ).filter((node) => node.offsetParent !== null);
+      ).filter(isNodeVisible);
 
       const fallbackNodes =
         primaryNodes.length === 0 && activeStep!.mobileTargetId
@@ -176,7 +190,7 @@ export function WorkspaceOnboardingTour({
               document.querySelectorAll<HTMLElement>(
                 `[data-tour-target="${activeStep!.mobileTargetId}"]`,
               ),
-            ).filter((node) => node.offsetParent !== null)
+            ).filter(isNodeVisible)
           : [];
 
       highlightedNodes =
@@ -189,15 +203,33 @@ export function WorkspaceOnboardingTour({
       if (firstVisible && typeof firstVisible.scrollIntoView === "function") {
         firstVisible.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
+      return highlightedNodes.length > 0;
     }
 
-    applySpotlight();
-    window.addEventListener("resize", applySpotlight);
+    if (!applySpotlight() && typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(() => {
+        if (applySpotlight()) {
+          observer?.disconnect();
+          observer = null;
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      settledTimer = window.setTimeout(() => {
+        applySpotlight();
+      }, 250);
+    }
+
+    const handleResize = () => {
+      applySpotlight();
+    };
+    window.addEventListener("resize", handleResize);
     return () => {
-      window.removeEventListener("resize", applySpotlight);
-      for (const node of highlightedNodes) {
-        node.classList.remove("gw-tour-spotlight");
+      window.removeEventListener("resize", handleResize);
+      observer?.disconnect();
+      if (settledTimer !== null) {
+        window.clearTimeout(settledTimer);
       }
+      clearSpotlight();
     };
   }, [phase, stepIndex, pathname]);
 
@@ -348,6 +380,7 @@ export function WorkspaceOnboardingTour({
                     variant="primary"
                     size="sm"
                     disabled={saving}
+                    rightIcon={<ArrowRightIcon className="h-3.5 w-3.5 shrink-0" />}
                     onClick={() => {
                       setPhase("optional");
                       setStepIndex(0);
@@ -364,8 +397,7 @@ export function WorkspaceOnboardingTour({
                       }
                     }}
                   >
-                    <span>Start interactive tour (5 stops)</span>
-                    <ArrowRightIcon className="h-3.5 w-3.5" />
+                    Start interactive tour (5 stops)
                   </Button>
                 </div>
               </div>
@@ -471,18 +503,16 @@ export function WorkspaceOnboardingTour({
                     type="button"
                     variant="primary"
                     size="sm"
+                    rightIcon={<ArrowRightIcon className="h-3.5 w-3.5 shrink-0" />}
                     onClick={() => {
                       const next = advanceRequiredStep(stepIndex);
                       setPhase(next.phase);
                       setStepIndex(next.stepIndex);
                     }}
                   >
-                    <span>
-                      {stepIndex + 1 >= REQUIRED_TOUR_STEPS.length
-                        ? "Continue"
-                        : "Next"}
-                    </span>
-                    <ArrowRightIcon className="h-3.5 w-3.5" />
+                    {stepIndex + 1 >= REQUIRED_TOUR_STEPS.length
+                      ? "Continue"
+                      : "Next"}
                   </Button>
                 </div>
               </div>
@@ -585,6 +615,7 @@ export function WorkspaceOnboardingTour({
           size="sm"
           loading={saving}
           loadingLabel="Finishing..."
+          rightIcon={<ArrowRightIcon className="h-3.5 w-3.5 shrink-0" />}
           onClick={() => {
             const next = advanceOptionalStep(stepIndex);
             if (next.phase === "completed") {
@@ -606,8 +637,7 @@ export function WorkspaceOnboardingTour({
             }
           }}
         >
-          <span>{activeInteractiveStep.nextActionLabel}</span>
-          <ArrowRightIcon className="h-3.5 w-3.5" />
+          {activeInteractiveStep.nextActionLabel}
         </Button>
       </div>
     </aside>

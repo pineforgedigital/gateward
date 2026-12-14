@@ -221,20 +221,21 @@ export function PublicDropboxUploader({
             </p>
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="hidden sm:inline-flex"
-            onClick={() =>
-              uploader.openQrForSlot(
-                uploader.selectedSlot?.slotKey,
-                uploader.selectedSlot?.label,
-              )
-            }
-          >
-            {t.common.scanWithPhone}
-          </Button>
+          <div className="hidden sm:inline-flex">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                uploader.openQrForSlot(
+                  uploader.selectedSlot?.slotKey,
+                  uploader.selectedSlot?.label,
+                )
+              }
+            >
+              {t.common.scanWithPhone}
+            </Button>
+          </div>
         </div>
 
         {uploader.hasChecklist && (
