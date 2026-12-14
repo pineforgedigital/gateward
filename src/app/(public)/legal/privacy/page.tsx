@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
-import { LEGAL_CONTACT_EMAIL, LEGAL_PLATFORM_URL } from "@/lib/legal/config";
+import {
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_MAILING_ADDRESS_DISPLAY,
+  LEGAL_PLATFORM_URL,
+} from "@/lib/legal/config";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Gateward",
@@ -13,12 +17,13 @@ export const metadata: Metadata = {
 const SECTIONS: readonly LegalSectionAnchor[] = [
   { id: "zero-knowledge-boundary", label: "1. Zero-Knowledge Boundary" },
   { id: "information-collected", label: "2. Information We Collect" },
-  { id: "how-we-use", label: "3. How We Use Information" },
-  { id: "subprocessors", label: "4. Subprocessors & Infrastructure" },
-  { id: "retention", label: "5. Retention & Deletion" },
-  { id: "rights", label: "6. Your Privacy Rights" },
-  { id: "children", label: "7. Children's Privacy" },
-  { id: "contact", label: "8. Contact Information" },
+  { id: "how-we-use", label: "3. Legal Bases & Use" },
+  { id: "subprocessors", label: "4. Subprocessors & Disclosures" },
+  { id: "international-transfers", label: "5. International Transfers" },
+  { id: "retention", label: "6. Retention & Deletion" },
+  { id: "rights", label: "7. Your Privacy Rights" },
+  { id: "children", label: "8. Children's Privacy" },
+  { id: "contact", label: "9. Contact Information" },
 ];
 
 export default function PrivacyPolicyPage() {
@@ -128,41 +133,55 @@ export default function PrivacyPolicyPage() {
             stripped prior to transmission), report category, optional reporter
             contact email, and resolution notes.
           </li>
+          <li>
+            <strong>2.6 Cookies &amp; Browser Local Storage:</strong> Gateward
+            uses strictly necessary <span className="font-mono text-fg">HttpOnly</span>{" "}
+            session, CSRF, and operator step-up cookies to authenticate accounts
+            and protect forms, plus local browser storage (such as{" "}
+            <span className="font-mono text-fg">gw_recipient_locale</span>) to
+            remember chosen recipient language preferences. We do not set
+            third-party advertising cookies, behavioral trackers, or cross-site
+            analytics profiles.
+          </li>
         </ul>
       </section>
 
       <section id="how-we-use" className="scroll-mt-24 space-y-2.5">
         <h2 className="text-base font-semibold text-fg">
-          3. How We Use Information
+          3. How We Use Information &amp; Legal Bases (GDPR / UK GDPR)
         </h2>
-        <p>We use collected metadata strictly to:</p>
+        <p>We process collected operational metadata strictly on the following legal bases:</p>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            Provide, maintain, and deliver encrypted transfers, File Requests,
-            Client Rooms, and notifications.
+            <strong>Performance of a Contract:</strong> To create and deliver
+            encrypted transfers, File Requests, Client Rooms, notifications, and
+            paid workspaces requested by you or your Organization.
           </li>
           <li>
-            Authenticate logins, verify signup OTPs, and enforce subscription
-            quotas and TTL expiration/reaper purges.
-          </li>
-          <li>
-            Detect, investigate, and block spam, malware distribution,
+            <strong>Legitimate Interests:</strong> To authenticate logins,
+            enforce rate limits, detect and block spam, malware distribution,
             brute-force attacks, and platform abuse via Gateward Sentinel.
           </li>
           <li>
-            Process subscription billing, prevent fraud, and comply with legal
-            obligations.
+            <strong>Legal Obligations:</strong> To process tax and billing
+            records, respond to valid DMCA notices, and comply with mandatory
+            law enforcement reporting requirements (such as NCMEC).
+          </li>
+          <li>
+            <strong>Consent:</strong> Where expressly requested for optional
+            preferences or disclosures not required to operate the core Service.
           </li>
         </ul>
         <p>
-          We do not sell, rent, or trade your personal information, and we do
-          not use third-party advertising trackers or behavioral ad networks.
+          We do not sell, rent, or &ldquo;share&rdquo; (for cross-context
+          behavioral advertising) your personal information, and we do not use
+          third-party ad networks.
         </p>
       </section>
 
       <section id="subprocessors" className="scroll-mt-24 space-y-2.5">
         <h2 className="text-base font-semibold text-fg">
-          4. Subprocessors &amp; Infrastructure Providers
+          4. Subprocessors, BYOS Storage &amp; Legal Disclosures
         </h2>
         <p>
           We rely on trusted infrastructure providers to operate Gateward, bound
@@ -190,11 +209,47 @@ export default function PrivacyPolicyPage() {
             processing, United States)
           </li>
         </ul>
+        <p>
+          <strong>Bring Your Own Storage (BYOS):</strong> When a Team workspace
+          connects its own S3 or Cloudflare R2 bucket, that external storage
+          provider acts as your Organization&apos;s own processor rather than
+          Pineforge Digital&apos;s subprocessor.
+        </p>
+        <p>
+          <strong>Law Enforcement &amp; Legal Process:</strong> We may disclose
+          unencrypted account or operational metadata only when required by a
+          valid subpoena, court order, or statutory obligation (or to prevent
+          imminent harm). Because Gateward is zero-knowledge, we cannot decrypt
+          file payloads, notes, or <span className="font-mono text-fg">#fragment</span>{" "}
+          keys in response to any request.
+        </p>
+      </section>
+
+      <section id="international-transfers" className="scroll-mt-24 space-y-2.5">
+        <h2 className="text-base font-semibold text-fg">
+          5. International Data Transfers
+        </h2>
+        <p>
+          Gateward&apos;s primary application and database infrastructure is
+          hosted in the United States. If you access the Service from the
+          European Economic Area (EEA), the United Kingdom, or Switzerland,
+          operational metadata transferred to the United States is protected by
+          appropriate safeguards, including the European Commission&apos;s
+          Standard Contractual Clauses (SCCs) and the UK International Data
+          Transfer Addendum incorporated into our{" "}
+          <Link
+            href="/legal/dpa"
+            className="text-accent underline hover:text-accent-hover"
+          >
+            Data Processing Addendum
+          </Link>
+          .
+        </p>
       </section>
 
       <section id="retention" className="scroll-mt-24 space-y-2.5">
         <h2 className="text-base font-semibold text-fg">
-          5. Data Retention &amp; Cryptographic Deletion
+          6. Data Retention &amp; Cryptographic Deletion
         </h2>
         <ul className="list-disc space-y-2 pl-5">
           <li>
@@ -220,7 +275,7 @@ export default function PrivacyPolicyPage() {
 
       <section id="rights" className="scroll-mt-24 space-y-2.5">
         <h2 className="text-base font-semibold text-fg">
-          6. Your Privacy Rights
+          7. Your Privacy Rights
         </h2>
         <p>
           Depending on your jurisdiction (including the GDPR/UK GDPR and U.S.
@@ -229,7 +284,8 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
             <strong>Access &amp; Export:</strong> Request a machine-readable JSON
-            export of your account and operational metadata.
+            export of your account and operational metadata (also available
+            self-service in Account Settings).
           </li>
           <li>
             <strong>Correction:</strong> Update your first name, last name, or
@@ -240,12 +296,19 @@ export default function PrivacyPolicyPage() {
             files at any time.
           </li>
           <li>
-            <strong>Objection / Restriction:</strong> Contact us regarding
-            automated security flags or processing inquiries.
+            <strong>Objection, Restriction &amp; Non-Discrimination:</strong>{" "}
+            Contact us regarding automated security flags or processing
+            inquiries. We will never discriminate against you for exercising
+            your statutory privacy rights. Because Gateward does not sell or
+            share personal data for targeted advertising or respond to cross-site
+            ad signals, Do Not Track and Global Privacy Control signals operate
+            with zero ad tracking by default.
           </li>
         </ul>
         <p>
-          To exercise any privacy right, contact{" "}
+          We respond to verified privacy requests within thirty (30) days (or
+          up to forty-five (45) days where permitted by law, with notice). To
+          exercise any privacy right, contact{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
             className="text-accent underline hover:text-accent-hover"
@@ -265,7 +328,7 @@ export default function PrivacyPolicyPage() {
 
       <section id="children" className="scroll-mt-24 space-y-2.5">
         <h2 className="text-base font-semibold text-fg">
-          7. Children&apos;s Privacy
+          8. Children&apos;s Privacy
         </h2>
         <p>
           Gateward is not directed to individuals under 18 years of age, and we
@@ -277,7 +340,7 @@ export default function PrivacyPolicyPage() {
 
       <section id="contact" className="scroll-mt-24 space-y-2.5">
         <h2 className="text-base font-semibold text-fg">
-          8. Contact Information
+          9. Contact Information
         </h2>
         <div className="rounded-lg border border-border bg-surface-subtle p-4 text-xs text-fg-secondary">
           <p className="font-semibold text-fg">Pineforge Digital LLC</p>
@@ -291,7 +354,7 @@ export default function PrivacyPolicyPage() {
             </a>
             )
           </p>
-          <p className="mt-0.5">Wisconsin, United States</p>
+          <p className="mt-0.5">{LEGAL_MAILING_ADDRESS_DISPLAY}</p>
         </div>
       </section>
     </LegalDocumentLayout>

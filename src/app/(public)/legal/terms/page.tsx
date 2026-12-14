@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
-import { LEGAL_CONTACT_EMAIL, LEGAL_PLATFORM_URL } from "@/lib/legal/config";
+import {
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_MAILING_ADDRESS_DISPLAY,
+  LEGAL_PLATFORM_URL,
+} from "@/lib/legal/config";
 
 export const metadata: Metadata = {
   title: "Terms of Service | Gateward",
@@ -93,6 +97,26 @@ export default function TermsOfServicePage() {
             is not liable for any loss or damage arising from your failure to
             safeguard your credentials.
           </li>
+          <li>
+            <strong>1.4 Accountless Recipients &amp; Guests:</strong> Any person
+            who accesses an encrypted transfer link (<span className="font-mono text-fg">/d/[id]</span>),
+            submits files to a File Request (<span className="font-mono text-fg">/u/[id]</span>),
+            participates in a Client Room (<span className="font-mono text-fg">/r/[id]</span>),
+            or visits a Branded Firm Portal (<span className="font-mono text-fg">/p/[slug]</span>)
+            without creating an account agrees to be bound by these Terms and
+            our Acceptable Use Policy as a Guest or Recipient.
+          </li>
+          <li>
+            <strong>1.5 Organization Accounts &amp; Admin Authority:</strong>{" "}
+            When you create or join an Organization workspace (such as on the
+            Team plan), the Organization Owner and designated administrators
+            control organization-owned Client Folders, security policy
+            enforcement (such as mandatory Passkey/TOTP MFA or TTL caps), custom
+            domains, custom storage buckets, branded portals, and member access.
+            Administrators may suspend or remove your Organization membership,
+            and Organization-level security policies automatically override less
+            restrictive personal defaults for shared workflows.
+          </li>
         </ul>
       </section>
 
@@ -120,6 +144,28 @@ export default function TermsOfServicePage() {
             irrecoverable. Pineforge Digital bears zero liability for data
             rendered inaccessible due to lost credentials or keys.
           </li>
+          <li>
+            <strong>2.3 No HIPAA Compliance &amp; Regulated Data Exclusion:</strong>{" "}
+            GATEWARD IS NOT A HIPAA-COMPLIANT PLATFORM, AND PINEFORGE DIGITAL LLC
+            DOES NOT ACT AS A BUSINESS ASSOCIATE OR SIGN BUSINESS ASSOCIATE
+            AGREEMENTS (&ldquo;BAAs&rdquo;). You agree not to upload, store,
+            request, or transmit Protected Health Information (&ldquo;PHI&rdquo;)
+            subject to the Health Insurance Portability and Accountability Act
+            (&ldquo;HIPAA&rdquo;), payment card primary account numbers governed
+            by PCI-DSS, or technical data controlled under ITAR or EAR export
+            regulations.
+          </li>
+          <li>
+            <strong>2.4 Sign-Off Receipts &amp; Compliance Packs Disclaimer:</strong>{" "}
+            Ed25519 shredding receipts, Sign-Off Receipts, visual signature
+            stamps, hash-chained audit logs, and Auditor Compliance Packs verify
+            cryptographic integrity and recorded platform events strictly at the
+            time of issuance. Pineforge Digital LLC does not provide legal, tax,
+            or compliance advice and does not warrant that platform receipts or
+            signature stamps satisfy statutory electronic signature formalities
+            (such as ESIGN, UETA, or eIDAS) where independent legal verification
+            is required.
+          </li>
         </ul>
       </section>
 
@@ -143,11 +189,15 @@ export default function TermsOfServicePage() {
             .
           </li>
           <li>
-            <strong>3.2 Payment Processing:</strong> Paid subscriptions are billed
-            in advance on a recurring monthly or annual basis through our
-            third-party payment processor, Stripe. By providing a payment method,
-            you authorize us and Stripe to charge all applicable subscription fees
-            and taxes.
+            <strong>3.2 Payment Processing &amp; Price Changes:</strong> Paid
+            subscriptions are billed in advance on a recurring monthly or annual
+            basis through our third-party payment processor, Stripe (including
+            Team base seats and any added extra seats, billed at the published
+            per-seat rate). By providing a payment method, you authorize us and
+            Stripe to charge all applicable subscription fees and taxes. We may
+            change recurring subscription pricing upon at least thirty (30)
+            days&apos; advance notice by email or within the Service before your
+            next renewal period.
           </li>
           <li>
             <strong>3.3 Automatic Renewal &amp; Cancellation:</strong>{" "}
@@ -173,6 +223,17 @@ export default function TermsOfServicePage() {
             securing, paying for, and maintaining your external storage provider.
             Pineforge Digital is not responsible for availability, data loss, or
             third-party fees incurred on your BYOS infrastructure.
+          </li>
+          <li>
+            <strong>3.5 Custom Domains, Branded Portals, Webhooks, API &amp; CLI:</strong>{" "}
+            If you configure a verified custom domain, Branded Firm Portal logo
+            or styling, webhook endpoint, developer API key, or CLI integration,
+            you represent that you own or have legal authority to use the
+            associated domain name and trademarks, and you are responsible for
+            securing your API credentials and receiving webhook infrastructure.
+            We reserve the right to disable custom domains, webhooks, or API keys
+            that fail security checks, target restricted internal networks
+            (SSRF), or facilitate abuse.
           </li>
         </ul>
       </section>
@@ -244,6 +305,13 @@ export default function TermsOfServicePage() {
             Pineforge Digital LLC and its licensors, protected by United States
             and international copyright, trademark, and trade secret laws.
           </li>
+          <li>
+            <strong>6.3 Feedback:</strong> If you submit suggestions, bug
+            reports, or feature ideas regarding the Service (&ldquo;Feedback&rdquo;),
+            you grant Pineforge Digital LLC a perpetual, irrevocable,
+            worldwide, royalty-free license to use and incorporate such Feedback
+            without restriction or compensation.
+          </li>
         </ul>
       </section>
 
@@ -286,6 +354,33 @@ export default function TermsOfServicePage() {
             <strong>7.2 Repeat Infringers:</strong> We maintain a strict policy
             of terminating, in appropriate circumstances, Accounts of users who
             are repeat infringers.
+          </li>
+          <li>
+            <strong>7.3 Counter-Notification Procedure (17 U.S.C. § 512(g)):</strong>{" "}
+            If you believe a transfer or File Request was disabled by mistake or
+            misidentification, you may submit a written counter-notification to
+            our Designated Copyright Agent containing: (a) your physical or
+            electronic signature; (b) identification of the material removed and
+            its former transfer or portal UUID; (c) a statement under penalty of
+            perjury that you have a good-faith belief the removal resulted from
+            mistake or misidentification; and (d) your name, address, telephone
+            number, and consent to the jurisdiction of the Federal District Court
+            for the Eastern District of Wisconsin (or your judicial district if
+            inside the United States) and acceptance of service of process from
+            the original complainant.
+          </li>
+          <li>
+            <strong>7.4 Designated Copyright Agent:</strong> DMCA notices and
+            counter-notifications should be directed to: Designated Copyright
+            Agent, Pineforge Digital LLC, {LEGAL_MAILING_ADDRESS_DISPLAY};
+            Email:{" "}
+            <a
+              href={`mailto:${LEGAL_CONTACT_EMAIL}`}
+              className="text-accent underline hover:text-accent-hover"
+            >
+              {LEGAL_CONTACT_EMAIL}
+            </a>{" "}
+            (Subject line: DMCA Notice).
           </li>
         </ul>
       </section>
@@ -384,6 +479,21 @@ export default function TermsOfServicePage() {
             County, Wisconsin, or seek injunctive relief in court to prevent
             unauthorized use or abuse of the Service.
           </li>
+          <li>
+            <strong>11.4 30-Day Arbitration Opt-Out:</strong> You may opt out of
+            binding individual arbitration and the class action waiver by emailing{" "}
+            <a
+              href={`mailto:${LEGAL_CONTACT_EMAIL}`}
+              className="text-accent underline hover:text-accent-hover"
+            >
+              {LEGAL_CONTACT_EMAIL}
+            </a>{" "}
+            with your account email and a clear written opt-out statement within
+            thirty (30) days of first creating an Account or accepting these
+            Terms. If you opt out, disputes remain governed by Wisconsin law and
+            must be brought exclusively in state or federal courts serving Kenosha
+            County, Wisconsin.
+          </li>
         </ul>
       </section>
 
@@ -391,42 +501,75 @@ export default function TermsOfServicePage() {
         <h2 className="text-base font-semibold text-fg">
           12. Modifications &amp; General Provisions
         </h2>
-        <p>
-          We may update these Terms from time to time. Material changes will be
-          notified via email or prominent notice within the Service at least
-          fourteen (14) days prior to taking effect. Your continued use of the
-          Service after the effective date constitutes acceptance of the revised
-          Terms. These Terms, together with the{" "}
-          <Link
-            href="/legal/privacy"
-            className="text-accent underline hover:text-accent-hover"
-          >
-            Privacy Policy
-          </Link>
-          ,{" "}
-          <Link
-            href="/legal/acceptable-use"
-            className="text-accent underline hover:text-accent-hover"
-          >
-            Acceptable Use Policy
-          </Link>
-          ,{" "}
-          <Link
-            href="/legal/refunds"
-            className="text-accent underline hover:text-accent-hover"
-          >
-            Refund &amp; Cancellation Policy
-          </Link>
-          , and{" "}
-          <Link
-            href="/legal/dpa"
-            className="text-accent underline hover:text-accent-hover"
-          >
-            Data Processing Addendum
-          </Link>{" "}
-          (where applicable), constitute the entire agreement between you and
-          Pineforge Digital LLC.
-        </p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong>12.1 Modifications:</strong> We may update these Terms from
+            time to time. Material changes will be notified via email or
+            prominent notice within the Service at least fourteen (14) days
+            prior to taking effect. Your continued use of the Service after the
+            effective date constitutes acceptance of the revised Terms.
+          </li>
+          <li>
+            <strong>12.2 Export Control &amp; Sanctions Compliance:</strong> You
+            may not access or use the Service in violation of United States
+            export laws or economic sanctions administered by OFAC, and you
+            represent that you are not located in a sanctioned jurisdiction or on
+            any restricted-party list.
+          </li>
+          <li>
+            <strong>12.3 Assignment:</strong> You may not assign these Terms
+            without our prior written consent. Pineforge Digital LLC may freely
+            assign these Terms in connection with a merger, acquisition,
+            corporate reorganization, or sale of substantially all assets.
+          </li>
+          <li>
+            <strong>12.4 Force Majeure:</strong> Neither party is liable for
+            delays or failures caused by events beyond reasonable control,
+            including upstream cloud or network failures, natural disasters,
+            war, strikes, or government actions.
+          </li>
+          <li>
+            <strong>12.5 Severability &amp; No Waiver:</strong> If any provision
+            of these Terms is held unenforceable, that provision is limited to
+            the minimum extent necessary and all other provisions remain in full
+            force. Failure to enforce any right is not a waiver of that right.
+          </li>
+          <li>
+            <strong>12.6 Survival &amp; Entire Agreement:</strong> Sections
+            concerning zero-knowledge disclaimers, intellectual property,
+            warranties, limitation of liability, indemnification, and dispute
+            resolution survive termination. These Terms, together with the{" "}
+            <Link
+              href="/legal/privacy"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Privacy Policy
+            </Link>
+            ,{" "}
+            <Link
+              href="/legal/acceptable-use"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Acceptable Use Policy
+            </Link>
+            ,{" "}
+            <Link
+              href="/legal/refunds"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Refund &amp; Cancellation Policy
+            </Link>
+            , and{" "}
+            <Link
+              href="/legal/dpa"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Data Processing Addendum
+            </Link>{" "}
+            (where applicable), constitute the entire agreement between you and
+            Pineforge Digital LLC.
+          </li>
+        </ul>
       </section>
     </LegalDocumentLayout>
   );

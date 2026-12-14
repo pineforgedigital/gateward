@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
+import { LEGAL_CONTACT_EMAIL, LEGAL_SECURITY_EMAIL } from "@/lib/legal/config";
 
 export const metadata: Metadata = {
   title: "Acceptable Use Policy | Gateward",
@@ -16,6 +18,9 @@ const SECTIONS: readonly LegalSectionAnchor[] = [
   { id: "intimate-doxxing", label: "5. Non-Consensual & Doxxing" },
   { id: "ip-infringement", label: "6. IP Infringement" },
   { id: "platform-abuse", label: "7. Platform & Infrastructure Abuse" },
+  { id: "regulated-data", label: "8. Prohibited Regulated Data" },
+  { id: "spam", label: "9. Unsolicited Messaging & Spam" },
+  { id: "enforcement", label: "10. Reporting & Enforcement" },
 ];
 
 export default function AcceptableUsePolicyPage() {
@@ -133,6 +138,76 @@ export default function AcceptableUsePolicyPage() {
             from Pineforge Digital LLC.
           </li>
         </ul>
+      </section>
+
+      <section id="regulated-data" className="scroll-mt-24 space-y-2">
+        <h2 className="text-base font-semibold text-fg">
+          8. Prohibited Regulated Data (HIPAA PHI &amp; Restricted Records)
+        </h2>
+        <p>
+          Gateward is not a HIPAA-compliant service and Pineforge Digital LLC
+          does not sign Business Associate Agreements. You may not upload,
+          request, store, or transmit Protected Health Information (PHI) subject
+          to HIPAA, raw payment card numbers governed by PCI-DSS, or defense
+          technical data controlled under ITAR or EAR.
+        </p>
+      </section>
+
+      <section id="spam" className="scroll-mt-24 space-y-2">
+        <h2 className="text-base font-semibold text-fg">
+          9. Unsolicited Bulk Messaging &amp; Automated Reminder Abuse
+        </h2>
+        <p>
+          Features such as Bulk Client Dispatch (CSV), outbound email
+          notifications, and File Request automated expiry reminders may only be
+          sent to recipients with whom you have an existing relationship or clear
+          consent. Sending unsolicited commercial email, phishing lures, or spam
+          in violation of CAN-SPAM, CASL, GDPR, or similar laws is strictly
+          prohibited.
+        </p>
+      </section>
+
+      <section id="enforcement" className="scroll-mt-24 space-y-2.5">
+        <h2 className="text-base font-semibold text-fg">
+          10. Security Research, Reporting &amp; Enforcement
+        </h2>
+        <p>
+          Suspected abusive links, phishing transfers, or AUP violations can be
+          submitted metadata-only via{" "}
+          <Link
+            href="/report"
+            className="text-accent underline hover:text-accent-hover"
+          >
+            /report
+          </Link>{" "}
+          (which strips <span className="font-mono text-fg">#fragment</span> keys
+          locally before transmission) or emailed to{" "}
+          <a
+            href={`mailto:${LEGAL_SECURITY_EMAIL}`}
+            className="text-accent underline hover:text-accent-hover"
+          >
+            {LEGAL_SECURITY_EMAIL}
+          </a>
+          . Good-faith security researchers should coordinate responsible
+          disclosure via{" "}
+          <a
+            href={`mailto:${LEGAL_SECURITY_EMAIL}`}
+            className="text-accent underline hover:text-accent-hover"
+          >
+            {LEGAL_SECURITY_EMAIL}
+          </a>{" "}
+          and review{" "}
+          <span className="font-mono text-fg">/.well-known/security.txt</span>{" "}
+          before testing. If you believe an automated or manual enforcement action
+          was taken in error, contact{" "}
+          <a
+            href={`mailto:${LEGAL_CONTACT_EMAIL}`}
+            className="text-accent underline hover:text-accent-hover"
+          >
+            {LEGAL_CONTACT_EMAIL}
+          </a>
+          .
+        </p>
       </section>
     </LegalDocumentLayout>
   );

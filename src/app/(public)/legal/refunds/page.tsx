@@ -109,12 +109,14 @@ export default function RefundAndCancellationPolicyPage() {
             downgrade to the Free tier.
           </li>
           <li>
-            <strong>Data Retention Upon Downgrade:</strong> Before your paid
-            billing period ends, you are responsible for downloading any
-            encrypted files or reducing stored volume to fit within Free tier
-            storage and TTL limits. Objects exceeding Free tier retention
-            windows or quotas after downgrade may be automatically expired and
-            purged.
+            <strong>Effect of Downgrade on Existing &amp; New Items:</strong>{" "}
+            Existing encrypted transfers, File Requests, and Client Rooms
+            continue running until their scheduled expiration or manual burn.
+            However, creating new outbound links, File Requests, Client Rooms,
+            or Client Folders is capped at Free tier allowances until active counts
+            and payload sizes fit within Free tier limits, and you are
+            responsible for downloading any files you wish to keep before their
+            expiration timer completes.
           </li>
         </ul>
       </section>
@@ -125,16 +127,19 @@ export default function RefundAndCancellationPolicyPage() {
         </h2>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            <strong>Upgrades:</strong> If you upgrade to a higher-tier plan
-            mid-cycle, the upgrade takes effect immediately and Stripe will
-            charge a prorated amount covering the remainder of your current
-            billing cycle.
+            <strong>Upgrades &amp; Extra Team Seats:</strong> If you upgrade to a
+            higher-tier plan or add extra Team seats (+$9/extra seat per month)
+            mid-cycle, the change takes effect immediately and Stripe charges a
+            prorated amount covering the remainder of your current billing cycle.
           </li>
           <li>
-            <strong>Downgrades:</strong> If you downgrade to a lower-tier paid
-            plan, the change takes effect at the start of your next billing
-            cycle. We do not issue partial refunds or credits for the remaining
-            days of a higher-tier cycle.
+            <strong>Downgrades, Seat Reductions &amp; Price Changes:</strong>{" "}
+            If you downgrade to a lower-tier paid plan or remove extra Team seats,
+            the change takes effect at the start of your next billing cycle. We
+            do not issue partial refunds or credits for the remaining days of a
+            higher-tier or extra-seat cycle. We will provide at least thirty (30)
+            days&apos; advance email notice before any recurring subscription
+            price increase takes effect.
           </li>
         </ul>
       </section>

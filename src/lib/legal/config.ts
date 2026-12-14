@@ -9,6 +9,8 @@ export interface LegalDocumentMeta {
 export const LEGAL_ENTITY_NAME = "Pineforge Digital LLC";
 export const LEGAL_ENTITY_JURISDICTION =
   "a Wisconsin limited liability company";
+export const LEGAL_MAILING_ADDRESS_DISPLAY =
+  "21700 107th ST, Bristol, WI 53104, United States";
 export const LEGAL_PLATFORM_NAME = "Gateward";
 export const LEGAL_PLATFORM_URL = "https://gateward.dev";
 export const LEGAL_CONTACT_EMAIL = "contact@gateward.dev";
