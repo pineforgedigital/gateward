@@ -470,12 +470,20 @@ export function AppShell({
           >
             <SignOutButton compact={collapsed} />
             {!collapsed && (
-              <Link
-                href="/security"
-                className="text-xs text-muted transition-colors hover:text-fg"
-              >
-                Security
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/"
+                  className="text-xs text-muted transition-colors hover:text-fg"
+                >
+                  Home
+                </Link>
+                <Link
+                  href="/security"
+                  className="text-xs text-muted transition-colors hover:text-fg"
+                >
+                  Security
+                </Link>
+              </div>
             )}
           </div>
         </div>
@@ -518,13 +526,22 @@ export function AppShell({
             </div>
             <div className="flex items-center justify-between gap-2">
               <SignOutButton />
-              <Link
-                href="/security"
-                onClick={() => setMobileOpen(false)}
-                className="text-xs text-muted hover:text-fg"
-              >
-                Security
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/"
+                  onClick={() => setMobileOpen(false)}
+                  className="text-xs text-muted hover:text-fg"
+                >
+                  Home
+                </Link>
+                <Link
+                  href="/security"
+                  onClick={() => setMobileOpen(false)}
+                  className="text-xs text-muted hover:text-fg"
+                >
+                  Security
+                </Link>
+              </div>
             </div>
           </div>
         }
@@ -714,11 +731,25 @@ export function AppShell({
         </div>
 
         <footer className="border-t border-border px-4 py-5 text-xs text-muted sm:px-8">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4">
             <span>Gateward by Pineforge Digital LLC</span>
-            <span className="hidden sm:inline">
-              Encrypted in your browser · Zero-knowledge boundary
-            </span>
+            <nav
+              aria-label="Public site links"
+              className="flex flex-wrap items-center gap-4"
+            >
+              <Link href="/" className="transition-colors hover:text-fg">
+                Main site
+              </Link>
+              <Link href="/help" className="transition-colors hover:text-fg">
+                Help
+              </Link>
+              <Link href="/docs" className="transition-colors hover:text-fg">
+                Docs
+              </Link>
+              <Link href="/security" className="transition-colors hover:text-fg">
+                Security
+              </Link>
+            </nav>
           </div>
         </footer>
       </div>
