@@ -17,6 +17,7 @@
     "test:browser": "playwright test",
     "test:browser:dev": "node scripts/run-playwright-dev.mjs",
     "ext:check": "node scripts/verify-extension.mjs",
+    "extension:pack": "node scripts/pack-extension.mjs",
     "env:check": "node scripts/env-check.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "db:verify": "node scripts/verify-schema.mjs",

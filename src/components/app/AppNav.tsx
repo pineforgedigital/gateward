@@ -18,6 +18,7 @@ import {
   FileCheckIcon,
   FingerprintIcon,
   FolderLockIcon,
+  GatewardLogo,
   InboxIcon,
   LayoutDashboardIcon,
   LockIcon,
@@ -378,9 +379,7 @@ export function AppShell({
               className="flex items-center gap-2.5 rounded-lg py-0.5"
               title="Gateward Workspace Overview"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
-                <ShieldIcon className="h-3.5 w-3.5" />
-              </span>
+              <GatewardLogo className="h-7 w-7 shrink-0" />
               {!collapsed && (
                 <span className="font-display text-base font-semibold tracking-tight text-fg">
                   Gateward
@@ -593,9 +592,7 @@ export function AppShell({
                   <MenuIcon className="h-4 w-4" />
                 </button>
                 <Link href="/app" className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg">
-                    <ShieldIcon className="h-3 w-3" />
-                  </span>
+                  <GatewardLogo className="h-6 w-6 shrink-0" />
                   <span className="font-display text-sm font-semibold tracking-tight text-fg">
                     Gateward
                   </span>

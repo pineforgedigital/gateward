@@ -1,4 +1,9 @@
 import { ImageResponse } from "next/og";
+import {
+  GATEWARD_LOGO_INDIGO_LEFT_PATH,
+  GATEWARD_LOGO_INDIGO_RIGHT_PATH,
+  GATEWARD_LOGO_NAVY_PATH,
+} from "@/components/ui/GatewardLogo";
 
 export const alt = "Gateward | Send and Collect Sensitive Client Files Privately";
 export const size = {
@@ -14,20 +19,28 @@ export default function Image() {
         <div tw="flex h-full w-full flex-col justify-between rounded-3xl border border-[#e3e8ee] bg-white p-14 shadow-sm">
           <div tw="flex items-center justify-between">
             <div tw="flex items-center">
-              <div tw="flex h-12 w-12 items-center justify-center rounded-xl bg-[#4f46e5] text-white">
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-                </svg>
-              </div>
+              <svg
+                width="48"
+                height="48"
+                viewBox="0 0 64 64"
+                fill="none"
+              >
+                <rect
+                  x="1.5"
+                  y="1.5"
+                  width="61"
+                  height="61"
+                  rx="14"
+                  fill="#FFFFFF"
+                  stroke="#E2E8F0"
+                  strokeWidth="1.5"
+                />
+                <g transform="translate(6.4 6.4) scale(0.8)">
+                  <path d={GATEWARD_LOGO_INDIGO_LEFT_PATH} fill="#4F46E5" />
+                  <path d={GATEWARD_LOGO_INDIGO_RIGHT_PATH} fill="#4F46E5" />
+                  <path d={GATEWARD_LOGO_NAVY_PATH} fill="#0A2540" />
+                </g>
+              </svg>
               <span tw="ml-4 text-3xl font-bold tracking-tight text-[#0a2540]">
                 Gateward
               </span>

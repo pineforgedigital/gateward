@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ShieldIcon } from "@/components/ui";
+import { GatewardLogo, ShieldIcon } from "@/components/ui";
 import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_DOCUMENTS,
@@ -194,9 +194,7 @@ export function PublicFooter() {
 
         <div className="mt-10 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg shadow-2xs">
-              <ShieldIcon className="h-3 w-3" />
-            </span>
+            <GatewardLogo className="h-6 w-6 shrink-0" />
             <p>Gateward by Pineforge Digital LLC</p>
           </div>
           <p className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">

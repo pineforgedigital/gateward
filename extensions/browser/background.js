@@ -72,8 +72,17 @@ function registerContextMenu() {
 const extApi = getExtApi();
 
 if (extApi?.runtime?.onInstalled) {
-  extApi.runtime.onInstalled.addListener(() => {
+  extApi.runtime.onInstalled.addListener((details) => {
     registerContextMenu();
+    if (
+      details?.reason === "install" &&
+      extApi.tabs?.create &&
+      extApi.runtime?.getURL
+    ) {
+      Promise.resolve(
+        extApi.tabs.create({ url: extApi.runtime.getURL("welcome.html") }),
+      ).catch(() => undefined);
+    }
   });
 }
 

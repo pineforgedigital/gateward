@@ -12,6 +12,7 @@ import {
   Drawer,
   FileCheckIcon,
   FolderLockIcon,
+  GatewardLogo,
   InboxIcon,
   MenuIcon,
   MessageSquareLockIcon,
@@ -266,9 +267,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link href="/" className="group flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs transition-transform duration-150 group-hover:scale-105">
-              <ShieldIcon className="h-3.5 w-3.5" />
-            </span>
+            <GatewardLogo className="h-7 w-7 shrink-0 transition-transform duration-150 group-hover:scale-105" />
             <span className="font-display text-base font-semibold tracking-tight text-fg">
               Gateward
             </span>

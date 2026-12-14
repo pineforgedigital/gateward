@@ -62,4 +62,8 @@ export {
   type ToastInput,
   type ToastVariant,
 } from "@/components/ui/ToastProvider";
+export {
+  GatewardLogo,
+  type GatewardLogoProps,
+} from "@/components/ui/GatewardLogo";
 export * from "@/components/ui/icons";

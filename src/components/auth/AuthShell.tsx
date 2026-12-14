@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ShieldIcon } from "@/components/ui";
+import { GatewardLogo, ShieldIcon } from "@/components/ui";
 
 export interface AuthShellProps {
   secondaryLinkHref: string;
@@ -18,7 +18,7 @@ export function AuthShell({
   const containerWidth = maxWidth === "lg" ? "max-w-2xl" : "max-w-lg";
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-warm-canvas gw-hero-backdrop px-4 py-8 text-fg sm:px-6 sm:py-10">
+    <div className="flex min-h-screen flex-col justify-between bg-canvas gw-hero-backdrop px-4 py-8 text-fg sm:px-6 sm:py-10">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
@@ -31,9 +31,7 @@ export function AuthShell({
       >
         <div className="flex items-center gap-3">
           <Link href="/" className="group flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs transition-transform duration-150 group-hover:scale-105">
-              <ShieldIcon className="h-3.5 w-3.5" />
-            </span>
+            <GatewardLogo className="h-7 w-7 shrink-0 transition-transform duration-150 group-hover:scale-105" />
             <span className="font-display text-base font-semibold tracking-tight text-fg">
               Gateward
             </span>
@@ -61,10 +59,10 @@ export function AuthShell({
       </main>
 
       <footer
-        className={`mx-auto flex w-full ${containerWidth} flex-wrap items-center justify-between gap-3 border-t border-warm-border/80 pt-5 text-xs text-muted`}
+        className={`mx-auto flex w-full ${containerWidth} flex-wrap items-center justify-between gap-3 border-t border-border pt-5 text-xs text-muted`}
       >
-        <span className="inline-flex items-center gap-1.5">
-          <ShieldIcon className="h-3.5 w-3.5 text-sage" />
+        <span className="inline-flex items-center gap-2">
+          <GatewardLogo className="h-4 w-4 shrink-0" />
           <span>Gateward by Pineforge Digital LLC</span>
         </span>
         <nav

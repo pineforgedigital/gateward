@@ -13,6 +13,7 @@ import {
   EyeIcon,
   FileCheckIcon,
   FolderLockIcon,
+  GatewardLogo,
   LayoutDashboardIcon,
   LockIcon,
   LogOutIcon,
@@ -322,7 +323,7 @@ export function OperatorShell({
             <MenuIcon className="h-5 w-5" />
           </Button>
           <div className="flex items-center gap-2">
-            <ShieldIcon className="h-5 w-5 text-accent" />
+            <GatewardLogo className="h-6 w-6 shrink-0" />
             <span className="font-display text-sm font-semibold tracking-tight text-fg">
               Gateward Sentinel
             </span>
@@ -355,9 +356,7 @@ export function OperatorShell({
         <aside className="hidden w-64 shrink-0 border-r border-warm-border/80 bg-surface px-4 py-6 lg:flex lg:flex-col">
           <div className="mb-6 flex items-center justify-between gap-2 px-1">
             <Link href="/operator" className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <ShieldIcon className="h-4 w-4" />
-              </div>
+              <GatewardLogo className="h-7 w-7 shrink-0" />
               <span className="font-display text-sm font-semibold tracking-tight text-fg">
                 Gateward Sentinel
               </span>

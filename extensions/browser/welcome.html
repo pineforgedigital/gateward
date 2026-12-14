@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome to Gateward Extension</title>
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="topbar">
+        <div class="brand">
+          <img
+            src="icons/icon.svg"
+            alt="Gateward"
+            width="28"
+            height="28"
+            class="brand-icon"
+          />
+          <div>
+            <p class="brand-name">Gateward</p>
+            <p class="brand-sub">Browser Companion · v1.0.0</p>
+          </div>
+        </div>
+        <span class="badge">Zero-knowledge encryption</span>
+      </header>
+
+      <section class="hero">
+        <h1>Set up Gateward in under a minute</h1>
+        <p class="hero-copy">
+          Encrypt passwords, sensitive notes, or up to 50 files directly in your
+          browser memory and copy a short-lived share link in one click. Files
+          and keys stay inside your browser before uploading.
+        </p>
+        <div class="hero-actions">
+          <button id="open-api-keys-btn" type="button" class="btn btn-primary">
+            Open API &amp; Integrations on gateward.dev
+          </button>
+          <a
+            href="https://gateward.dev/help"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-secondary"
+          >
+            Read Help Center
+          </a>
+        </div>
+      </section>
+
+      <section class="steps-grid" aria-label="Setup steps">
+        <article class="step-card">
+          <span class="step-num">1</span>
+          <h2>Pin Gateward to your toolbar</h2>
+          <p>
+            Click the puzzle-piece Extensions icon at the top right of your
+            browser and click the <strong>Pin</strong> icon next to
+            <strong>Gateward</strong> so it stays one click away.
+          </p>
+        </article>
+
+        <article class="step-card">
+          <span class="step-num">2</span>
+          <h2>Create a scoped API key</h2>
+          <p>
+            Click <strong>Open API &amp; Integrations</strong> above, switch to
+            the <strong>API Keys</strong> tab, keep <code>transfers:write</code>
+            and <code>transfers:read</code> checked, and copy your new
+            <code>gw_live_...</code> token.
+          </p>
+        </article>
+
+        <article class="step-card">
+          <span class="step-num">3</span>
+          <h2>Paste your key and start sharing</h2>
+          <p>
+            Click your pinned Gateward icon, paste your <code>gw_live_...</code>
+            key into the setup screen, and click <strong>Save &amp; connect</strong>.
+            You are ready to encrypt immediately.
+          </p>
+        </article>
+      </section>
+
+      <section class="info-grid">
+        <article class="info-card">
+          <h3>Quick right-click shortcut</h3>
+          <p>
+            Highlight any text on a webpage, right-click, and choose
+            <strong>Encrypt selection with Gateward</strong>. The text opens in
+            the popup strictly in memory (never saved to disk), ready for you to
+            turn into an auto-deleting share link.
+          </p>
+        </article>
+
+        <article class="info-card">
+          <h3>Zero-knowledge storage hygiene</h3>
+          <p>
+            Only your server origin (default <code>https://gateward.dev</code>)
+            and your scoped <code>gw_live_...</code> API key are stored locally
+            in browser extension storage. Plaintext, filenames, and decryption
+            keys are wiped from memory right after sharing.
+          </p>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span>Gateward by Pineforge Digital LLC</span>
+        <span class="footer-links">
+          <a
+            href="https://gateward.dev/security"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Security
+          </a>
+          <a
+            href="https://gateward.dev/legal/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Privacy Policy
+          </a>
+        </span>
+      </footer>
+    </main>
+
+    <script type="module" src="welcome.js"></script>
+  </body>
+</html>

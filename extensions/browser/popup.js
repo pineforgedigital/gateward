@@ -39,7 +39,14 @@ const el = {
   errorMessage: document.getElementById("error-message"),
   dismissErrorBtn: document.getElementById("dismiss-error-btn"),
   encryptView: document.getElementById("encrypt-view"),
+  onboardingView: document.getElementById("onboarding-view"),
   settingsView: document.getElementById("settings-view"),
+  onboardingOpenKeysBtn: document.getElementById("onboarding-open-keys-btn"),
+  onboardingGuideBtn: document.getElementById("onboarding-guide-btn"),
+  onboardingApiKeyInput: document.getElementById("onboarding-api-key-input"),
+  onboardingOriginInput: document.getElementById("onboarding-origin-input"),
+  onboardingConnectBtn: document.getElementById("onboarding-connect-btn"),
+  onboardingStatus: document.getElementById("onboarding-status"),
   tabSecret: document.getElementById("tab-secret"),
   tabFiles: document.getElementById("tab-files"),
   panelSecret: document.getElementById("panel-secret"),
@@ -47,6 +54,7 @@ const el = {
   selectionNotice: document.getElementById("selection-notice"),
   clearSecretBtn: document.getElementById("clear-secret-btn"),
   secretTextarea: document.getElementById("secret-textarea"),
+  fileDropzone: document.getElementById("file-dropzone"),
   fileInput: document.getElementById("file-input"),
   fileSummary: document.getElementById("file-summary"),
   clearFilesBtn: document.getElementById("clear-files-btn"),
@@ -73,8 +81,10 @@ const el = {
   openDevConsoleBtn: document.getElementById("open-dev-console-btn"),
   saveSettingsBtn: document.getElementById("save-settings-btn"),
   testConnectionBtn: document.getElementById("test-connection-btn"),
+  settingsWelcomeBtn: document.getElementById("settings-welcome-btn"),
   settingsStatus: document.getElementById("settings-status"),
   wipeSettingsBtn: document.getElementById("wipe-settings-btn"),
+  openWelcomeBtn: document.getElementById("open-welcome-btn"),
 };
 
 function formatBytes(bytes) {
@@ -113,6 +123,51 @@ function clearSettingsStatus() {
   el.settingsStatus.className = "banner hidden";
 }
 
+function setStatusBanner(bannerEl, message, variant) {
+  bannerEl.textContent = message;
+  bannerEl.className = "banner";
+  if (variant === "success") {
+    bannerEl.classList.add("banner-success");
+  } else if (variant === "error") {
+    bannerEl.classList.add("banner-error");
+  } else {
+    bannerEl.classList.add("banner-warn");
+  }
+}
+
+function clearStatusBanner(bannerEl) {
+  bannerEl.textContent = "";
+  bannerEl.className = "banner hidden";
+}
+
+function openExternalUrl(url) {
+  const api = getExtApi();
+  if (api?.tabs?.create) {
+    void api.tabs.create({ url });
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+function openSetupGuide() {
+  const api = getExtApi();
+  if (api?.runtime?.getURL) {
+    openExternalUrl(api.runtime.getURL("welcome.html"));
+  } else {
+    openExternalUrl("welcome.html");
+  }
+}
+
+function openDeveloperConsole(originCandidate) {
+  let targetOrigin = state.settings.serverOrigin;
+  try {
+    targetOrigin = normalizeServerOrigin(originCandidate);
+  } catch {
+    targetOrigin = state.settings.serverOrigin;
+  }
+  openExternalUrl(`${targetOrigin}/app/developer`);
+}
+
 function clearCorsRetryState() {
   if (state.pendingCorsRetry?.resumeState?.mtk) {
     zeroBytes(state.pendingCorsRetry.resumeState.mtk);
@@ -144,30 +199,49 @@ function scrubAllEphemeralState() {
 
 function renderHeaderState() {
   const configured = Boolean(state.settings.apiKey);
-  el.statusSubtitle.textContent = state.settings.serverOrigin;
+  el.statusSubtitle.textContent = configured
+    ? state.settings.serverOrigin
+    : "Setup required";
 
   if (configured) {
     el.connectionPill.textContent = "Ready";
     el.connectionPill.className = "pill pill-ready";
     el.bannerUnconfigured.classList.add("hidden");
   } else {
-    el.connectionPill.textContent = "Not connected";
+    el.connectionPill.textContent = "Setup needed";
     el.connectionPill.className = "pill pill-muted";
-    el.bannerUnconfigured.classList.remove("hidden");
+    el.bannerUnconfigured.classList.add("hidden");
   }
 }
 
 function switchView(view) {
-  const showSettings = view === "settings";
-  el.encryptView.classList.toggle("hidden", showSettings);
-  el.settingsView.classList.toggle("hidden", !showSettings);
+  const configured = Boolean(state.settings.apiKey);
+  const resolvedView =
+    view === "settings"
+      ? "settings"
+      : configured
+        ? "encrypt"
+        : "onboarding";
+
+  el.onboardingView.classList.toggle("hidden", resolvedView !== "onboarding");
+  el.encryptView.classList.toggle("hidden", resolvedView !== "encrypt");
+  el.settingsView.classList.toggle("hidden", resolvedView !== "settings");
+
+  const showSettings = resolvedView === "settings";
   el.settingsToggleBtn.setAttribute("aria-expanded", String(showSettings));
-  el.settingsToggleBtn.textContent = showSettings ? "Encrypt" : "Settings";
+  el.settingsToggleBtn.textContent = showSettings
+    ? configured
+      ? "Encrypt"
+      : "Setup"
+    : "Settings";
   clearError();
   if (showSettings) {
     el.serverOriginInput.value = state.settings.serverOrigin;
     el.apiKeyInput.value = state.settings.apiKey;
     clearSettingsStatus();
+  } else if (resolvedView === "onboarding") {
+    el.onboardingOriginInput.value = state.settings.serverOrigin;
+    clearStatusBanner(el.onboardingStatus);
   }
 }
 
@@ -230,6 +304,7 @@ async function ensureOriginPermission(origin) {
 function setBusy(busy) {
   state.busy = busy;
   el.encryptBtn.disabled = busy;
+  el.onboardingConnectBtn.disabled = busy;
   el.saveSettingsBtn.disabled = busy;
   el.testConnectionBtn.disabled = busy;
   el.wipeSettingsBtn.disabled = busy;
@@ -368,7 +443,25 @@ async function consumePendingSelection() {
 async function initPopup() {
   state.settings = await loadSettings();
   renderHeaderState();
-  await consumePendingSelection();
+  if (state.settings.apiKey) {
+    switchView("encrypt");
+    await consumePendingSelection();
+  } else {
+    switchView("onboarding");
+  }
+}
+
+function applySelectedFiles(fileList) {
+  clearError();
+  const picked = Array.from(fileList ?? []);
+  if (picked.length > MAX_BUNDLE_FILES) {
+    showError(`Select at most ${MAX_BUNDLE_FILES} files per bundle.`);
+    el.fileInput.value = "";
+    state.selectedFiles = [];
+  } else {
+    state.selectedFiles = picked;
+  }
+  renderSelectedFiles();
 }
 
 el.settingsToggleBtn.addEventListener("click", () => {
@@ -380,8 +473,74 @@ el.openSettingsInlineBtn.addEventListener("click", () => switchView("settings"))
 el.backToEncryptBtn.addEventListener("click", () => switchView("encrypt"));
 el.dismissErrorBtn.addEventListener("click", clearError);
 
+el.onboardingOpenKeysBtn.addEventListener("click", () => {
+  openDeveloperConsole(el.onboardingOriginInput.value);
+});
+
+el.onboardingGuideBtn.addEventListener("click", openSetupGuide);
+el.settingsWelcomeBtn.addEventListener("click", openSetupGuide);
+el.openWelcomeBtn.addEventListener("click", openSetupGuide);
+
+el.onboardingConnectBtn.addEventListener("click", () => {
+  void (async () => {
+    clearStatusBanner(el.onboardingStatus);
+    setBusy(true);
+    try {
+      const rawOrigin = el.onboardingOriginInput.value.trim() || DEFAULT_SERVER_ORIGIN;
+      const origin = normalizeServerOrigin(rawOrigin);
+      const apiKey = el.onboardingApiKeyInput.value.trim();
+      if (!apiKey || !isValidApiKeyFormat(apiKey)) {
+        setStatusBanner(
+          el.onboardingStatus,
+          "Enter a valid scoped API key starting with gw_live_.",
+          "error",
+        );
+        return;
+      }
+
+      const granted = await ensureOriginPermission(origin);
+      if (!granted) {
+        setStatusBanner(
+          el.onboardingStatus,
+          `Permission for ${origin} is required to connect.`,
+          "error",
+        );
+        return;
+      }
+
+      state.settings = await saveSettings({ serverOrigin: origin, apiKey });
+      const check = await testConnection({ serverOrigin: origin, apiKey });
+      if (!check.ok) {
+        setStatusBanner(el.onboardingStatus, check.message, "error");
+        renderHeaderState();
+        return;
+      }
+
+      el.onboardingApiKeyInput.value = "";
+      renderHeaderState();
+      switchView("encrypt");
+      await consumePendingSelection();
+    } catch (err) {
+      setStatusBanner(
+        el.onboardingStatus,
+        err instanceof Error ? err.message : "Failed to connect extension.",
+        "error",
+      );
+    } finally {
+      setBusy(false);
+    }
+  })();
+});
+
 el.tabSecret.addEventListener("click", () => switchMode("secret"));
 el.tabFiles.addEventListener("click", () => switchMode("files"));
+
+el.secretTextarea.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !state.busy) {
+    event.preventDefault();
+    void runTransfer();
+  }
+});
 
 el.clearSecretBtn.addEventListener("click", () => {
   el.secretTextarea.value = "";
@@ -389,16 +548,24 @@ el.clearSecretBtn.addEventListener("click", () => {
 });
 
 el.fileInput.addEventListener("change", () => {
-  clearError();
-  const picked = Array.from(el.fileInput.files ?? []);
-  if (picked.length > MAX_BUNDLE_FILES) {
-    showError(`Select at most ${MAX_BUNDLE_FILES} files per bundle.`);
-    el.fileInput.value = "";
-    state.selectedFiles = [];
-  } else {
-    state.selectedFiles = picked;
+  applySelectedFiles(el.fileInput.files);
+});
+
+el.fileDropzone.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  el.fileDropzone.classList.add("is-dragover");
+});
+
+el.fileDropzone.addEventListener("dragleave", () => {
+  el.fileDropzone.classList.remove("is-dragover");
+});
+
+el.fileDropzone.addEventListener("drop", (event) => {
+  event.preventDefault();
+  el.fileDropzone.classList.remove("is-dragover");
+  if (event.dataTransfer?.files?.length) {
+    applySelectedFiles(event.dataTransfer.files);
   }
-  renderSelectedFiles();
 });
 
 el.clearFilesBtn.addEventListener("click", () => {
@@ -460,19 +627,7 @@ el.resetResultBtn.addEventListener("click", () => {
 });
 
 el.openDevConsoleBtn.addEventListener("click", () => {
-  let targetOrigin = state.settings.serverOrigin;
-  try {
-    targetOrigin = normalizeServerOrigin(el.serverOriginInput.value);
-  } catch {
-    targetOrigin = state.settings.serverOrigin;
-  }
-  const targetUrl = `${targetOrigin}/app/developer`;
-  const api = getExtApi();
-  if (api?.tabs?.create) {
-    void api.tabs.create({ url: targetUrl });
-  } else {
-    window.open(targetUrl, "_blank", "noopener,noreferrer");
-  }
+  openDeveloperConsole(el.serverOriginInput.value);
 });
 
 el.saveSettingsBtn.addEventListener("click", () => {
@@ -558,6 +713,8 @@ el.wipeSettingsBtn.addEventListener("click", () => {
       };
       el.serverOriginInput.value = DEFAULT_SERVER_ORIGIN;
       el.apiKeyInput.value = "";
+      el.onboardingOriginInput.value = DEFAULT_SERVER_ORIGIN;
+      el.onboardingApiKeyInput.value = "";
       scrubAllEphemeralState();
       renderHeaderState();
       setSettingsStatus(

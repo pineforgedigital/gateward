@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useOptionalRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
-import { Badge, ShieldIcon } from "@/components/ui";
+import { Badge, GatewardLogo } from "@/components/ui";
 import { formatRecipientMessage, RECIPIENT_MESSAGES } from "@/lib/i18n/recipient";
 import type { BrandingConfig } from "@/lib/settings/branding";
 
@@ -46,9 +46,7 @@ export function BrandedPortalHeader({
               />
             </>
           ) : (
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
-              <ShieldIcon className="h-3.5 w-3.5" />
-            </span>
+            <GatewardLogo className="h-7 w-7 shrink-0" />
           )}
 
           <div className="min-w-0">
@@ -63,9 +61,7 @@ export function BrandedPortalHeader({
         </div>
       ) : (
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
-            <ShieldIcon className="h-3.5 w-3.5" />
-          </span>
+          <GatewardLogo className="h-7 w-7 shrink-0" />
           <span className="font-display text-base font-semibold tracking-tight text-fg">
             Gateward
           </span>

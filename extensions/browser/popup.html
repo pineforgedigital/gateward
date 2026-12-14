@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Gateward — Zero-Knowledge Share</title>
+    <title>Gateward: Private File &amp; Secret Share</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -20,7 +20,7 @@
           <div>
             <h1 class="brand-title">Gateward</h1>
             <p id="status-subtitle" class="brand-subtitle">
-              Zero-knowledge encryption
+              Client-side encryption
             </p>
           </div>
         </div>
@@ -39,7 +39,7 @@
       </header>
 
       <div id="banner-unconfigured" class="banner banner-warn hidden" role="status">
-        <span>Connect your scoped API key in Settings to start encrypting.</span>
+        <span>Connect an API key to encrypt and share links.</span>
         <button id="open-settings-inline-btn" type="button" class="link-btn">
           Open settings
         </button>
@@ -56,6 +56,99 @@
           Dismiss
         </button>
       </div>
+
+      <!-- First-Run Guided Onboarding View -->
+      <section
+        id="onboarding-view"
+        class="card hidden"
+        aria-label="Connect Gateward account"
+      >
+        <div class="setup-intro">
+          <h2 class="section-title">Connect your Gateward account</h2>
+          <p class="muted-text">
+            Set up once in under a minute. Your notes and files stay inside your
+            browser before uploading.
+          </p>
+        </div>
+
+        <ol class="setup-steps">
+          <li>
+            <span class="setup-num">1</span>
+            <span>
+              Click <strong>Get API key</strong> below to open
+              <strong>API &amp; Integrations</strong> on <code>gateward.dev</code>.
+            </span>
+          </li>
+          <li>
+            <span class="setup-num">2</span>
+            <span>
+              Under <strong>API Keys</strong>, keep <code>transfers:write</code> and
+              <code>transfers:read</code> checked and copy your new
+              <code>gw_live_...</code> token.
+            </span>
+          </li>
+          <li>
+            <span class="setup-num">3</span>
+            <span>Paste it below and click <strong>Save &amp; connect</strong>.</span>
+          </li>
+        </ol>
+
+        <div class="btn-row">
+          <button
+            id="onboarding-open-keys-btn"
+            type="button"
+            class="btn btn-secondary"
+          >
+            Get API key on gateward.dev
+          </button>
+          <button
+            id="onboarding-guide-btn"
+            type="button"
+            class="btn btn-ghost"
+          >
+            Full setup guide
+          </button>
+        </div>
+
+        <div class="field-group">
+          <label for="onboarding-api-key-input" class="field-label">
+            Paste API key
+          </label>
+          <input
+            id="onboarding-api-key-input"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            class="input mono-input"
+            placeholder="gw_live_..."
+          />
+        </div>
+
+        <details class="advanced-details">
+          <summary>Using a custom or self-hosted Gateward server?</summary>
+          <div class="advanced-body">
+            <label for="onboarding-origin-input" class="field-label">
+              Gateward server URL
+            </label>
+            <input
+              id="onboarding-origin-input"
+              type="url"
+              class="input mono-input"
+              placeholder="https://gateward.dev"
+            />
+          </div>
+        </details>
+
+        <button
+          id="onboarding-connect-btn"
+          type="button"
+          class="btn btn-primary btn-full"
+        >
+          Save &amp; connect
+        </button>
+
+        <div id="onboarding-status" class="banner hidden" role="status"></div>
+      </section>
 
       <!-- Quick Encrypt View -->
       <section id="encrypt-view" class="card" aria-label="Quick encrypt">
@@ -94,15 +187,18 @@
             id="secret-textarea"
             class="textarea"
             rows="5"
-            placeholder="Paste an API token, recovery note, or sensitive snippet..."
+            placeholder="Paste a password, API token, or private note..."
           ></textarea>
+          <p class="help-line">
+            Press Ctrl+Enter (Cmd+Enter on Mac) to encrypt immediately.
+          </p>
         </div>
 
         <div id="panel-files" class="panel hidden">
           <label for="file-input" class="field-label">
-            Select up to 50 files (5 MiB AES-GCM chunks)
+            Select or drop up to 50 files
           </label>
-          <div class="file-picker-box">
+          <div id="file-dropzone" class="file-picker-box">
             <input id="file-input" type="file" multiple class="file-input" />
             <div class="file-picker-meta">
               <span id="file-summary" class="muted-text">
@@ -133,7 +229,7 @@
             <input id="burn-checkbox" type="checkbox" class="checkbox" />
             <span>
               <strong>Burn after viewing</strong>
-              <span class="help-line">Destroy after first reveal</span>
+              <span class="help-line">Deletes after first open</span>
             </span>
           </label>
         </div>
@@ -191,7 +287,7 @@
         >
           <p class="result-title">Encrypted locally &amp; link copied</p>
           <p class="muted-text">
-            Your decryption key lives only in the #fragment below and was cleared
+            Your unlock key lives only in the #fragment below and was cleared
             from input memory.
           </p>
           <input
@@ -243,8 +339,8 @@
             placeholder="https://gateward.dev"
           />
           <p class="help-line">
-            Default is https://gateward.dev (use http://localhost:3000 for local
-            dev).
+            Default is https://gateward.dev. Only change this if your team runs
+            a custom Gateward domain.
           </p>
         </div>
 
@@ -261,9 +357,9 @@
             placeholder="gw_live_..."
           />
           <p class="help-line">
-            Create one in Gateward under Developer settings.
+            Create or rotate keys under API &amp; Integrations.
             <button id="open-dev-console-btn" type="button" class="link-btn">
-              Open Developer settings
+              Open API &amp; Integrations
             </button>
           </p>
         </div>
@@ -279,6 +375,9 @@
           >
             Test connection
           </button>
+          <button id="settings-welcome-btn" type="button" class="btn btn-ghost">
+            Setup guide
+          </button>
         </div>
 
         <div id="settings-status" class="banner hidden" role="status"></div>
@@ -289,7 +388,7 @@
           <div>
             <p class="wipe-title">Zero-knowledge storage hygiene</p>
             <p class="help-line">
-              Only your server URL and API key are saved locally. Keys and
+              Only your server URL and API key are stored locally. Keys and
               plaintext never touch disk.
             </p>
           </div>
@@ -300,7 +399,10 @@
       </section>
 
       <footer class="footer">
-        <span>AES-256-GCM · HKDF-SHA-256 · Web Crypto API</span>
+        <span>AES-256-GCM · Right-click selected text to encrypt</span>
+        <button id="open-welcome-btn" type="button" class="link-btn">
+          Setup guide
+        </button>
       </footer>
     </main>
 
