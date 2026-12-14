@@ -325,6 +325,42 @@ export function SendTransferForm({
             )
           )}
 
+          <div className="rounded-xl border border-border bg-canvas px-4 py-3 text-xs text-fg-secondary">
+            <p className="font-semibold text-fg">What your recipient will see</p>
+            <p className="mt-1 leading-relaxed">
+              {form.deliveryChannel === "email"
+                ? form.matchedContact
+                  ? "Delivered directly to your verified contact (no link password to share)."
+                  : "Opens only after verifying a 6-digit email code (no account signup required)."
+                : "Opens directly from the private link with no account signup required."}{" "}
+              {form.selectedPreset.burnAfterView
+                ? "Automatically deletes immediately after 1 open."
+                : `Automatically deletes after ${form.selectedPreset.label.toLowerCase()}${
+                    form.maxDownloads && form.maxDownloads > 1
+                      ? ` or ${form.maxDownloads} opens`
+                      : form.maxDownloads === 1
+                        ? " or 1 open"
+                        : ""
+                  }.`}{" "}
+              {(() => {
+                const extras: string[] = [];
+                if (form.pinEnabled) extras.push("passcode lock");
+                if (form.watermarkPreview) extras.push("watermarked preview");
+                if (form.requireFenceView) extras.push("Privacy Curtain");
+                if (form.requireAttestation) {
+                  extras.push(
+                    `Sign-Off Receipt (${form.requiredAttestationCount} ${
+                      form.requiredAttestationCount === 1 ? "signer" : "signers"
+                    })`,
+                  );
+                }
+                return extras.length > 0
+                  ? `Extra protections active: ${extras.join(", ")}.`
+                  : "";
+              })()}
+            </p>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
             <span className="text-xs text-muted">
               {form.plannedChunks > 0

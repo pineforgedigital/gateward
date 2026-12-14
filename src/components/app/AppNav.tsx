@@ -80,9 +80,12 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     label: "Client Rooms",
     exact: false,
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
-    iconAccentClass: "text-slate-accent",
-    inactiveIconAccentClass: "text-slate-accent/75",
+    iconAccentClass: "text-info-fg",
+    inactiveIconAccentClass: "text-info-fg/75",
   },
+];
+
+const ORGANIZE_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/matters",
     label: "Client Folders",
@@ -91,14 +94,20 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     iconAccentClass: "text-bronze-fg",
     inactiveIconAccentClass: "text-bronze-fg/75",
   },
-];
-
-const ACTIVITY_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/contacts",
     label: "Contacts",
     exact: false,
     icon: (cls) => <UsersIcon className={cls} />,
+  },
+];
+
+const TEAM_COMPLIANCE_NAV_ITEMS: readonly NavItem[] = [
+  {
+    href: "/app/team",
+    label: "Team",
+    exact: false,
+    icon: (cls) => <BuildingIcon className={cls} />,
   },
   {
     href: "/app/audit",
@@ -108,13 +117,7 @@ const ACTIVITY_NAV_ITEMS: readonly NavItem[] = [
   },
 ];
 
-const ADMIN_NAV_ITEMS: readonly NavItem[] = [
-  {
-    href: "/app/team",
-    label: "Team",
-    exact: false,
-    icon: (cls) => <BuildingIcon className={cls} />,
-  },
+const ACCOUNT_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/app/billing",
     label: "Billing",
@@ -122,23 +125,24 @@ const ADMIN_NAV_ITEMS: readonly NavItem[] = [
     icon: (cls) => <CreditCardIcon className={cls} />,
   },
   {
-    href: "/app/developer",
-    label: "Developer",
-    exact: false,
-    icon: (cls) => <CodeIcon className={cls} />,
-  },
-  {
     href: "/app/settings",
     label: "Settings",
     exact: false,
     icon: (cls) => <SettingsIcon className={cls} />,
   },
+  {
+    href: "/app/developer",
+    label: "API & Integrations",
+    exact: false,
+    icon: (cls) => <CodeIcon className={cls} />,
+  },
 ];
 
 const ALL_NAV_ITEMS: readonly NavItem[] = [
   ...CORE_NAV_ITEMS,
-  ...ACTIVITY_NAV_ITEMS,
-  ...ADMIN_NAV_ITEMS,
+  ...ORGANIZE_NAV_ITEMS,
+  ...TEAM_COMPLIANCE_NAV_ITEMS,
+  ...ACCOUNT_NAV_ITEMS,
 ];
 
 const OPERATOR_NAV_ITEMS: readonly NavItem[] = [
@@ -329,7 +333,7 @@ export function AppShell({
               } ${
                 active
                   ? "bg-accent-soft font-medium text-accent"
-                  : "font-normal text-fg-secondary hover:bg-warm-canvas hover:text-fg"
+                  : "font-normal text-fg-secondary hover:bg-surface-subtle hover:text-fg"
               }`}
             >
               {item.icon(
@@ -350,7 +354,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-warm-canvas text-fg md:flex-row">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-fg md:flex-row">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
@@ -359,7 +363,7 @@ export function AppShell({
       </a>
       {/* Desktop Left Sidebar Rail */}
       <aside
-        className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-warm-border/80 md:bg-surface md:transition-[width] md:duration-150 ${
+        className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-border md:bg-surface md:transition-[width] md:duration-150 ${
           collapsed ? "md:w-16" : "md:w-64"
         }`}
       >
@@ -413,10 +417,15 @@ export function AppShell({
             </div>
           )}
 
-          <nav aria-label="Workspace navigation" className="space-y-6">
+          <nav aria-label="Workspace navigation" className="space-y-5">
             {renderNavGroup("Core", CORE_NAV_ITEMS, collapsed)}
-            {renderNavGroup("Activity", ACTIVITY_NAV_ITEMS, collapsed)}
-            {renderNavGroup("Admin", ADMIN_NAV_ITEMS, collapsed)}
+            {renderNavGroup("Organize", ORGANIZE_NAV_ITEMS, collapsed)}
+            {renderNavGroup(
+              "Team & Compliance",
+              TEAM_COMPLIANCE_NAV_ITEMS,
+              collapsed,
+            )}
+            {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, collapsed)}
             {isOperator &&
               renderNavGroup("Safety", OPERATOR_NAV_ITEMS, collapsed)}
           </nav>
@@ -424,7 +433,7 @@ export function AppShell({
 
         <div className="space-y-3 border-t border-border p-3.5">
           {!collapsed && (
-            <div className="min-w-0 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5">
+            <div className="min-w-0 rounded-lg border border-border bg-canvas px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-medium text-muted">
                   Signed in
@@ -539,10 +548,16 @@ export function AppShell({
             {renderNavGroup("Core", CORE_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
-            {renderNavGroup("Activity", ACTIVITY_NAV_ITEMS, false, () =>
+            {renderNavGroup("Organize", ORGANIZE_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
-            {renderNavGroup("Admin", ADMIN_NAV_ITEMS, false, () =>
+            {renderNavGroup(
+              "Team & Compliance",
+              TEAM_COMPLIANCE_NAV_ITEMS,
+              false,
+              () => setMobileOpen(false),
+            )}
+            {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, false, () =>
               setMobileOpen(false),
             )}
             {isOperator &&
@@ -562,14 +577,16 @@ export function AppShell({
             ctaLabel={announcementCtaLabel}
             ctaHref={announcementCtaHref}
           />
-          <header className="sticky top-0 z-30 border-b border-warm-border/80 bg-surface/90 backdrop-blur-md">
+          <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   aria-expanded={mobileOpen}
-                  aria-label="Open navigation menu"
+                  aria-label={
+                    mobileOpen ? "Close navigation menu" : "Open navigation menu"
+                  }
                   onClick={() => setMobileOpen(true)}
                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
                 >
@@ -699,7 +716,7 @@ export function AppShell({
           </main>
         </div>
 
-        <footer className="border-t border-warm-border/80 px-4 py-5 text-xs text-muted sm:px-8">
+        <footer className="border-t border-border px-4 py-5 text-xs text-muted sm:px-8">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
             <span>Gateward by Pineforge Digital LLC</span>
             <span className="hidden sm:inline">

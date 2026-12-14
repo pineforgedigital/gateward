@@ -83,6 +83,15 @@ export function SendPayloadComposer({
             onChange={onFilesChange}
             onValidationError={onValidationError}
           />
+          {selectedFiles.some((file) =>
+            /^image\/(png|jpeg|webp)$/i.test(file.type),
+          ) && (
+            <p className="text-xs text-fg-secondary">
+              Tip: Click <span className="font-medium text-fg">Redact</span> on
+              any attached photo above to black out sensitive numbers or strip
+              camera metadata before upload.
+            </p>
+          )}
         </div>
       )}
     </div>

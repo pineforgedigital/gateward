@@ -87,9 +87,9 @@ export function VaultUnlockModal({
     <Modal
       isOpen={isOpen}
       onClose={handleDismiss}
-      eyebrow="Workspace key vault"
-      title="Unlock workspace keys"
-      description="Unlock your private workspace keys locally in this browser. Your keys never leave your device and clear automatically when you lock or leave."
+      eyebrow="Private access"
+      title="Unlock private titles & files"
+      description="Enter your account password or use a passkey to open encrypted folder titles and received files in this browser. Your keys never leave your device."
       preventClose={busy}
       size="md"
     >
