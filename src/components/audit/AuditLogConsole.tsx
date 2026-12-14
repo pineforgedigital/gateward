@@ -211,6 +211,7 @@ export function AuditLogConsole({
         items={tabItems}
         defaultValue="transfer"
         ariaLabel="Audit and Compliance Views"
+        wrap
       />
     </div>
   );

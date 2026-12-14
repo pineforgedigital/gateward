@@ -101,7 +101,7 @@ export function RevealGateCard({
         ) : null}
 
         {isSplitKey && (
-          <div className="space-y-4 rounded-xl border border-warm-border bg-warm-canvas p-5">
+          <div className="space-y-4 rounded-xl border border-border bg-canvas p-5">
             <div className="space-y-2">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">

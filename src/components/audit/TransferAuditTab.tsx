@@ -185,7 +185,7 @@ export function TransferAuditTab({
                 type="date"
                 value={fromDate}
                 onChange={(e) => onFromDateChange(e.target.value)}
-                className="rounded-lg border border-warm-border bg-warm-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                className="rounded-lg border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
               />
               <label htmlFor="audit-to-date" className="ml-2">
                 To (UTC):
@@ -195,7 +195,7 @@ export function TransferAuditTab({
                 type="date"
                 value={toDate}
                 onChange={(e) => onToDateChange(e.target.value)}
-                className="rounded-lg border border-warm-border bg-warm-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                className="rounded-lg border border-border bg-canvas px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
               />
               {(searchQuery ||
                 eventTypeFilter !== "all" ||
@@ -250,69 +250,113 @@ export function TransferAuditTab({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-warm-border bg-warm-canvas text-xs font-medium text-muted">
-                  <th className="px-4 py-3">Seq</th>
-                  <th className="px-4 py-3">Event</th>
-                  <th className="px-4 py-3">Transfer</th>
-                  <th className="px-4 py-3">Chain</th>
-                  <th className="px-4 py-3">IP hash</th>
-                  <th className="px-4 py-3">Verification hash</th>
-                  <th className="px-4 py-3">Timestamp (UTC)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filteredEvents.map((row) => {
-                  const dec = row.transfer_id
-                    ? visibleLabels[row.transfer_id]
-                    : undefined;
-                  return (
-                    <tr key={row.id} className="hover:bg-elevated/40">
-                      <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
-                        #{row.seq}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+          <>
+            <div className="divide-y divide-border md:hidden">
+              {filteredEvents.map((row) => {
+                const dec = row.transfer_id
+                  ? visibleLabels[row.transfer_id]
+                  : undefined;
+                return (
+                  <div key={row.id} className="min-w-0 space-y-2 p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-muted">#{row.seq}</span>
                         <EventBadge eventType={row.event_type} />
-                      </td>
-                      <td className="px-4 py-3">
-                        {dec ? (
-                          <div>
-                            <p className="font-medium text-fg">{dec.label}</p>
-                            <p className="font-mono text-[11px] text-muted">
-                              {row.transfer_id}
-                            </p>
-                          </div>
-                        ) : (
-                          <span className="font-mono text-fg-secondary">
-                            {row.transfer_id ?? "—"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono whitespace-nowrap">
-                        <Badge
-                          variant={row.is_own_chain ? "accent" : "neutral"}
-                          size="sm"
-                        >
-                          {row.is_own_chain ? "My Chain" : "Peer Chain"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
-                        {row.ip_hash_prefix}
-                      </td>
-                      <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
-                        {row.event_hash.slice(0, 12)}…
-                      </td>
-                      <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
-                        {row.created_at}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                      <Badge
+                        variant={row.is_own_chain ? "accent" : "neutral"}
+                        size="sm"
+                      >
+                        {row.is_own_chain ? "My Chain" : "Peer Chain"}
+                      </Badge>
+                    </div>
+                    {dec ? (
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-medium text-fg">{dec.label}</p>
+                        <p className="break-all font-mono text-[11px] text-muted">
+                          {row.transfer_id}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="break-all font-mono text-fg-secondary">
+                        {row.transfer_id ?? "-"}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                      <span className="font-mono">
+                        Hash {row.event_hash.slice(0, 12)}…
+                      </span>
+                      <span className="font-mono">{row.created_at}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
+                    <th className="px-4 py-3">Seq</th>
+                    <th className="px-4 py-3">Event</th>
+                    <th className="px-4 py-3">Transfer</th>
+                    <th className="px-4 py-3">Chain</th>
+                    <th className="px-4 py-3">IP hash</th>
+                    <th className="px-4 py-3">Verification hash</th>
+                    <th className="px-4 py-3">Timestamp (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredEvents.map((row) => {
+                    const dec = row.transfer_id
+                      ? visibleLabels[row.transfer_id]
+                      : undefined;
+                    return (
+                      <tr key={row.id} className="hover:bg-elevated/40">
+                        <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
+                          #{row.seq}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <EventBadge eventType={row.event_type} />
+                        </td>
+                        <td className="px-4 py-3">
+                          {dec ? (
+                            <div>
+                              <p className="font-medium text-fg">{dec.label}</p>
+                              <p className="font-mono text-[11px] text-muted">
+                                {row.transfer_id}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="font-mono text-fg-secondary">
+                              {row.transfer_id ?? "-"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono whitespace-nowrap">
+                          <Badge
+                            variant={row.is_own_chain ? "accent" : "neutral"}
+                            size="sm"
+                          >
+                            {row.is_own_chain ? "My Chain" : "Peer Chain"}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
+                          {row.ip_hash_prefix}
+                        </td>
+                        <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
+                          {row.event_hash.slice(0, 12)}…
+                        </td>
+                        <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
+                          {row.created_at}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
     </div>

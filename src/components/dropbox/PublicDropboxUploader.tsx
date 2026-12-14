@@ -223,7 +223,7 @@ export function PublicDropboxUploader({
         )}
 
         {uploader.intakeFields.length > 0 && (
-          <div className="space-y-4 rounded-xl border border-warm-border bg-warm-canvas p-4">
+          <div className="space-y-4 rounded-xl border border-border bg-canvas p-4">
             <p className="text-xs font-semibold text-fg-secondary">
               {d.intakeHeading}
             </p>

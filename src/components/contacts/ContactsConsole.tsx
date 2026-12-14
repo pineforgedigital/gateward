@@ -886,7 +886,7 @@ export function ContactsConsole({
 
       <Card>
         <CardContent className="space-y-5">
-          <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+          <div className="rounded-lg border border-border bg-canvas p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted">
                 Your public verification fingerprint ({workspace.myEmail})
@@ -948,6 +948,7 @@ export function ContactsConsole({
         value={activeTab}
         onChange={(nextId) => setActiveTab(nextId as ContactsTabId)}
         ariaLabel="Contacts Workspace Sections"
+        wrap
       />
 
       <ConfirmModal

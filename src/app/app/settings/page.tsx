@@ -228,7 +228,7 @@ export default async function SettingsPage({
         description="Manage your email address, vault auto-lock preferences, passkeys, Emergency Kit recovery keys, active sessions, and custom client portal branding."
       />
 
-      <Card padding="sm" className="border-warm-border">
+      <Card padding="sm" className="border-border">
         <CardContent className="space-y-4">
           <dl className="grid gap-4 sm:grid-cols-3">
             {displayName && (
@@ -253,14 +253,14 @@ export default async function SettingsPage({
             </div>
           </dl>
 
-          <details className="rounded-lg border border-warm-border bg-warm-canvas px-4 py-2.5">
+          <details className="rounded-lg border border-border bg-canvas px-4 py-2.5">
             <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-fg-secondary hover:text-fg">
               <span>Public Key Fingerprint</span>
               <span className="font-mono text-[11px] text-muted">
                 {fingerprint.slice(0, 16)}…
               </span>
             </summary>
-            <div className="mt-3 space-y-2 border-t border-warm-border pt-3">
+            <div className="mt-3 space-y-2 border-t border-border pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-muted">
                   Share this fingerprint so contacts can verify your encryption key out-of-band.

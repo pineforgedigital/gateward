@@ -73,7 +73,7 @@ function PortalShellInner({
         </main>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-3xl flex-col gap-3 border-t border-warm-border/80 pt-6 text-xs text-muted">
+      <footer className="mx-auto flex w-full max-w-3xl flex-col gap-3 border-t border-border pt-6 text-xs text-muted">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>{t.shell.footerBrand}</span>
           <div className="flex flex-wrap items-center gap-3">

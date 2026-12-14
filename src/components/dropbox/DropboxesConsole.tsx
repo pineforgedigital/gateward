@@ -431,6 +431,7 @@ export function DropboxesConsole({
         value={ws.activeTab}
         onChange={(nextId) => ws.setActiveTab(nextId as DropboxTabId)}
         ariaLabel="File Request Sections"
+        wrap
       />
 
       <ChecklistReplacementModal

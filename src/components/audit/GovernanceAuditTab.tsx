@@ -151,44 +151,66 @@ export function GovernanceAuditTab({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
-                  <th scope="col" className="px-4 py-3">Seq</th>
-                  <th scope="col" className="px-4 py-3">Event</th>
-                  <th scope="col" className="px-4 py-3">Target</th>
-                  <th scope="col" className="px-4 py-3">IP hash</th>
-                  <th scope="col" className="px-4 py-3">Verification hash</th>
-                  <th scope="col" className="px-4 py-3">Timestamp (UTC)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {govEvents.map((ev) => (
-                  <tr key={ev.id} className="hover:bg-elevated/40">
-                    <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
-                      #{ev.seq}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <Badge variant="info">{ev.event_type}</Badge>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-fg-secondary">
-                      {ev.target_id ?? "—"}
-                    </td>
-                    <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
-                      {ev.ip_hash_prefix}
-                    </td>
-                    <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
-                      {ev.event_hash.slice(0, 12)}…
-                    </td>
-                    <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
-                      {ev.created_at}
-                    </td>
+          <>
+            <div className="divide-y divide-border md:hidden">
+              {govEvents.map((ev) => (
+                <div key={ev.id} className="min-w-0 space-y-2 p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-muted">#{ev.seq}</span>
+                    <Badge variant="info">{ev.event_type}</Badge>
+                  </div>
+                  <p className="break-all font-mono text-fg-secondary">
+                    Target: {ev.target_id ?? "-"}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                    <span className="font-mono">
+                      Hash {ev.event_hash.slice(0, 12)}…
+                    </span>
+                    <span className="font-mono">{ev.created_at}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
+                    <th scope="col" className="px-4 py-3">Seq</th>
+                    <th scope="col" className="px-4 py-3">Event</th>
+                    <th scope="col" className="px-4 py-3">Target</th>
+                    <th scope="col" className="px-4 py-3">IP hash</th>
+                    <th scope="col" className="px-4 py-3">Verification hash</th>
+                    <th scope="col" className="px-4 py-3">Timestamp (UTC)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {govEvents.map((ev) => (
+                    <tr key={ev.id} className="hover:bg-elevated/40">
+                      <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
+                        #{ev.seq}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Badge variant="info">{ev.event_type}</Badge>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-fg-secondary">
+                        {ev.target_id ?? "-"}
+                      </td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
+                        {ev.ip_hash_prefix}
+                      </td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
+                        {ev.event_hash.slice(0, 12)}…
+                      </td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
+                        {ev.created_at}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
     </div>

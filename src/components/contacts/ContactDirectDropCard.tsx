@@ -346,7 +346,7 @@ export function ContactDirectDropCard({
           )}
 
           {keysUnlocked && decryptedBundle && (
-            <div className="space-y-3 rounded-lg border border-accent/40 bg-warm-canvas p-4">
+            <div className="space-y-3 rounded-lg border border-accent/40 bg-canvas p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-xs text-accent">
@@ -446,7 +446,7 @@ export function ContactDirectDropCard({
           />
 
           {keysUnlocked && revealedSecret && (
-            <div className="space-y-3 rounded-lg border border-accent/40 bg-warm-canvas p-4">
+            <div className="space-y-3 rounded-lg border border-accent/40 bg-canvas p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs text-accent">
                   Decrypted Secret from{" "}

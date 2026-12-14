@@ -162,7 +162,7 @@ export function OrgDomainsPanel({
   if (!loaded) {
     return (
       <div
-        className="space-y-3 rounded-lg border border-warm-border bg-warm-canvas p-4"
+        className="space-y-3 rounded-lg border border-border bg-canvas p-4"
         aria-busy="true"
       >
         <span className="sr-only">Loading custom domains...</span>
@@ -173,7 +173,7 @@ export function OrgDomainsPanel({
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-warm-border bg-warm-canvas p-4">
+    <div className="space-y-4 rounded-lg border border-border bg-canvas p-4">
       <div className="space-y-1">
         <p className="text-xs font-semibold text-accent">
           Custom domains (isolated client portals)
@@ -267,7 +267,7 @@ export function OrgDomainsPanel({
                 )}
               </div>
               {domain.status === "pending" && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2">
                   <p className="font-mono text-[11px] text-muted break-all">
                     TXT Record: {domain.txtRecordName} ={" "}
                     {domain.verificationToken}

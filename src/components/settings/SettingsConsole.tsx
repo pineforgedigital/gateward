@@ -142,6 +142,7 @@ export function SettingsConsole({
       items={tabItems}
       defaultValue={initialTab}
       ariaLabel="Account Settings Sections"
+      wrap
     />
   );
 }

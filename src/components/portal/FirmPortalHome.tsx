@@ -271,7 +271,7 @@ export function FirmPortalHome({
               {portal.listedDropboxes.map((box) => (
                 <div
                   key={box.id}
-                  className="gw-card-lift flex flex-col justify-between gap-4 rounded-xl border border-warm-border bg-warm-canvas p-4"
+                  className="gw-card-lift flex flex-col justify-between gap-4 rounded-xl border border-border bg-canvas p-4"
                 >
                   <div className="space-y-1.5">
                     <h2 className="font-display text-sm font-semibold text-fg">
@@ -376,7 +376,7 @@ export function FirmPortalHome({
             {portal.memberFingerprints.map((fp, idx) => (
               <div
                 key={`${fp.role}-${fp.keyVersion}-${idx}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2 text-xs"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
               >
                 <Badge variant="neutral" size="sm">
                   {fp.role} · v{fp.keyVersion}

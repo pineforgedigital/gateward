@@ -406,7 +406,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
         </div>
 
         {!isUnlocked && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border/80 bg-warm-canvas px-4 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2 text-xs">
             <span className="text-muted">
               Unlock vault to search private Client Folders in your browser.
             </span>

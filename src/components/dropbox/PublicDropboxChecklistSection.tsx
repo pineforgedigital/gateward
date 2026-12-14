@@ -46,7 +46,7 @@ export function PublicDropboxChecklistSection({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4">
+    <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-fg">

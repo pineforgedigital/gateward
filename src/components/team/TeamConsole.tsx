@@ -268,6 +268,7 @@ export function TeamConsole({
                     items={orgTabs}
                     defaultValue="members"
                     ariaLabel={`${org.name} controls`}
+                    wrap
                   />
                 </CardContent>
               </Card>

@@ -783,6 +783,7 @@ export function MattersConsole({
         items={tabItems}
         value={activeTab}
         onChange={(id) => setActiveTab(id as "matters" | "templates")}
+        wrap
       />
 
       <MatterDetailDrawer

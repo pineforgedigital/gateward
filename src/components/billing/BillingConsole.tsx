@@ -256,7 +256,7 @@ export function BillingConsole({
       <Card>
         <CardContent className="space-y-6">
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+            <div className="rounded-lg border border-border bg-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Max transfer size
               </dt>
@@ -264,7 +264,7 @@ export function BillingConsole({
                 {formatBytes(limits.maxTransferSizeBytes)}
               </dd>
             </div>
-            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+            <div className="rounded-lg border border-border bg-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Max retention window
               </dt>
@@ -272,7 +272,7 @@ export function BillingConsole({
                 {`${Math.round(limits.maxTtlSeconds / 86_400)} days`}
               </dd>
             </div>
-            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+            <div className="rounded-lg border border-border bg-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Custom branding
               </dt>
@@ -280,7 +280,7 @@ export function BillingConsole({
                 {limits.customBranding ? "Enabled" : "Pro / Team"}
               </dd>
             </div>
-            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+            <div className="rounded-lg border border-border bg-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Team seat allowance
               </dt>
@@ -291,7 +291,7 @@ export function BillingConsole({
                   : ""}
               </dd>
             </div>
-            <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+            <div className="rounded-lg border border-border bg-canvas p-4">
               <dt className="text-xs font-medium text-muted">
                 Active storage
               </dt>
@@ -344,7 +344,7 @@ export function BillingConsole({
               Automatically disabled in production unless explicitly opted in.
             </AlertBanner>
 
-            <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-warm-border bg-warm-canvas p-4">
+            <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border bg-canvas p-4">
               <div>
                 <p className="text-xs font-semibold text-fg">
                   Team extra seats add-on (+$9/mo per seat)
@@ -419,7 +419,7 @@ export function BillingConsole({
                     className={`flex flex-col justify-between rounded-lg border p-4 ${
                       planTier === tier
                         ? "border-accent bg-accent/10"
-                        : "border-warm-border bg-warm-canvas"
+                        : "border-border bg-canvas"
                     }`}
                   >
                     <div>
@@ -534,7 +534,7 @@ export function BillingConsole({
                 Stripe charge active.
               </AlertBanner>
             ) : (
-              <div className="grid gap-4 rounded-lg border border-warm-border bg-warm-canvas p-4 sm:grid-cols-2">
+              <div className="grid gap-4 rounded-lg border border-border bg-canvas p-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold text-fg">
                     Billing interval
