@@ -17,6 +17,7 @@ import {
   LockIcon,
   MessageSquareLockIcon,
   Modal,
+  SendIcon,
 } from "@/components/ui";
 import { formatBytes } from "@/lib/transfers/format";
 
@@ -54,6 +55,8 @@ interface RoomWorkspacePanelProps {
   onUploadFile: () => void;
   onUploadCapturedFiles?: (files: File[]) => void;
   onDownloadFile: (item: DecryptedRoomItemView) => void;
+  onDownloadAllFilesZip?: () => void;
+  zipProgressLabel?: string | null;
   onToggleGuestUploadsPaused?: (roomId: string, paused: boolean) => void;
   onRotateRoomPin?: (roomId: string, newPin: string) => Promise<void>;
   onCloseWorkspace: () => void;
@@ -71,6 +74,8 @@ export function RoomWorkspacePanel({
   onUploadFile,
   onUploadCapturedFiles,
   onDownloadFile,
+  onDownloadAllFilesZip,
+  zipProgressLabel = null,
   onToggleGuestUploadsPaused,
   onRotateRoomPin,
   onCloseWorkspace,
@@ -94,26 +99,52 @@ export function RoomWorkspacePanel({
     }
   }
 
+  const fileItems = openedRoom.items.filter((item) => item.kind === "file");
+
   return (
-    <Card className="border-accent/40">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div className="space-y-1">
+    <Card className="min-w-0 border-info/35 shadow-sm">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-medium text-accent">
-              Unlocked room · <span className="font-mono text-muted">{openedRoom.roomId}</span>
-            </p>
+            <Badge variant="info" size="sm" dot>
+              Open room
+            </Badge>
+            <span className="font-mono text-[11px] text-muted">
+              {openedRoom.roomId.slice(0, 8)}
+            </span>
+            {openedRoom.pinRequired && (
+              <Badge variant="neutral" size="sm">
+                Passcode required
+              </Badge>
+            )}
             {openedRoom.guestUploadsPaused && (
               <Badge variant="warning" size="sm">
                 Guest uploads paused
               </Badge>
             )}
           </div>
-          <CardTitle>{openedRoom.title}</CardTitle>
+          <CardTitle className="break-words">{openedRoom.title}</CardTitle>
           {openedRoom.description && (
-            <p className="text-xs text-muted">{openedRoom.description}</p>
+            <p className="text-xs leading-relaxed text-fg-secondary">
+              {openedRoom.description}
+            </p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {fileItems.length > 0 && onDownloadAllFilesZip && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={Boolean(zipProgressLabel)}
+              loadingLabel={zipProgressLabel ?? "Packaging ZIP..."}
+              disabled={isRoomBusy}
+              onClick={onDownloadAllFilesZip}
+              leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+            >
+              Download all as ZIP ({fileItems.length})
+            </Button>
+          )}
           {onToggleGuestUploadsPaused && (
             <Button
               type="button"
@@ -174,118 +205,155 @@ export function RoomWorkspacePanel({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {openedRoom.items.length === 0 ? (
-          <EmptyState
-            icon={<MessageSquareLockIcon className="h-5 w-5" />}
-            title="No encrypted items posted yet"
-            description="Post a host reply note or upload an encrypted file below."
-          />
-        ) : (
-          <div className="space-y-2.5">
-            {openedRoom.items.map((item) => (
-              <div
-                key={item.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3.5 text-xs ${
-                  item.authorRole === "host"
-                    ? "border-accent/25 bg-accent-soft/25"
-                    : "border-warm-border bg-warm-canvas"
-                }`}
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      variant={item.authorRole === "host" ? "accent" : "sage"}
-                      size="sm"
-                    >
-                      {item.authorRole === "host" ? "Host" : "Guest"}
-                    </Badge>
-                    <Badge variant="neutral" size="sm">
-                      {item.kind === "file" ? "File" : "Note"}
-                    </Badge>
-                    <span className="font-mono text-[11px] text-muted">
-                      {formatBytes(item.originalSizeBytes)}
-                    </span>
-                  </div>
-                  {item.kind === "note" ? (
-                    <p className="whitespace-pre-wrap text-fg">
-                      {item.noteText}
-                    </p>
-                  ) : (
-                    <p className="truncate font-mono text-fg">
-                      {item.filename}
-                    </p>
-                  )}
-                </div>
-                {item.kind === "file" && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isRoomBusy}
-                    onClick={() => onDownloadFile(item)}
-                    leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
-                  >
-                    Unlock &amp; save
-                  </Button>
-                )}
-              </div>
-            ))}
+        <div className="rounded-xl border border-border bg-canvas p-3.5 sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
+            <p className="text-xs font-semibold text-fg-secondary">
+              Encrypted conversation ({openedRoom.items.length}{" "}
+              {openedRoom.items.length === 1 ? "item" : "items"})
+            </p>
+            <span className="text-[11px] text-muted">
+              Host replies align right · Client items align left
+            </span>
           </div>
-        )}
 
-        <form onSubmit={onPostNote} className="flex flex-wrap items-center gap-2">
-          <Input
-            type="text"
-            value={noteInput}
-            onChange={(e) => onNoteInputChange(e.target.value)}
-            placeholder="Write encrypted host reply..."
-            aria-label="Write encrypted host reply"
-            wrapperClassName="min-w-60 flex-1"
-            className="text-xs"
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={isRoomBusy || !noteInput.trim()}
+          {openedRoom.items.length === 0 ? (
+            <EmptyState
+              icon={<MessageSquareLockIcon className="h-5 w-5" />}
+              title="No encrypted items posted yet"
+              description="Post a reply note or upload a file below to start the conversation."
+            />
+          ) : (
+            <div className="space-y-3">
+              {openedRoom.items.map((item) => {
+                const isHost = item.authorRole === "host";
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col ${isHost ? "items-end" : "items-start"}`}
+                  >
+                    <div
+                      className={`w-full max-w-full rounded-xl border p-3.5 text-xs shadow-2xs sm:max-w-[85%] ${
+                        isHost
+                          ? "border-accent/25 bg-accent-soft/45"
+                          : "border-border bg-surface"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={isHost ? "accent" : "info"}
+                            size="sm"
+                          >
+                            {isHost ? "You (Host)" : "Client"}
+                          </Badge>
+                          <span className="text-[11px] text-muted">
+                            {item.kind === "file" ? "File" : "Note"} ·{" "}
+                            {formatBytes(item.originalSizeBytes)}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-muted">
+                          {new Date(item.createdAt).toLocaleTimeString([], {
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+
+                      {item.kind === "note" ? (
+                        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg">
+                          {item.noteText}
+                        </p>
+                      ) : (
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/90 px-3 py-2.5">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="break-all font-mono text-xs font-medium text-fg">
+                              {item.filename}
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              {formatBytes(item.originalSizeBytes)}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="w-full sm:w-auto"
+                            disabled={isRoomBusy}
+                            onClick={() => onDownloadFile(item)}
+                            leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                          >
+                            Unlock &amp; save
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-4 rounded-xl border border-border bg-surface p-4">
+          <form
+            onSubmit={onPostNote}
+            className="flex flex-col gap-2 sm:flex-row sm:items-center"
           >
-            Send Note
-          </Button>
-        </form>
+            <Input
+              type="text"
+              value={noteInput}
+              onChange={(e) => onNoteInputChange(e.target.value)}
+              placeholder="Write an encrypted reply for your client..."
+              aria-label="Write encrypted host reply"
+              wrapperClassName="min-w-0 flex-1"
+              className="text-sm"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              className="w-full sm:w-auto"
+              disabled={isRoomBusy || !noteInput.trim()}
+              leftIcon={<SendIcon className="h-3.5 w-3.5" />}
+            >
+              Send Note
+            </Button>
+          </form>
 
-        <div className="space-y-3 border-t border-border pt-4">
-          <MultiFileDropzone
-            inputId={`room-upload-${openedRoom.roomId}`}
-            files={selectedFile ? [selectedFile] : []}
-            maxTotalBytes={100 * 1024 * 1024}
-            maxFiles={1}
-            disabled={isRoomBusy}
-            onChange={(nextFiles) =>
-              onSelectedFileChange(nextFiles[nextFiles.length - 1] ?? null)
-            }
-            caption="Select or drop a file to encrypt before adding it to this Client Room."
-          />
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {onUploadCapturedFiles && (
+          <div className="space-y-3 border-t border-border pt-4">
+            <MultiFileDropzone
+              inputId={`room-upload-${openedRoom.roomId}`}
+              files={selectedFile ? [selectedFile] : []}
+              maxTotalBytes={100 * 1024 * 1024}
+              maxFiles={1}
+              disabled={isRoomBusy}
+              onChange={(nextFiles) =>
+                onSelectedFileChange(nextFiles[nextFiles.length - 1] ?? null)
+              }
+              caption="Select or drop a file to encrypt in your browser before adding it to this room."
+            />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {onUploadCapturedFiles && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isRoomBusy}
+                  onClick={() => setShowCaptureModal(true)}
+                >
+                  Take photo / scan pages
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="secondary"
+                variant="primary"
                 size="sm"
-                disabled={isRoomBusy}
-                onClick={() => setShowCaptureModal(true)}
+                disabled={isRoomBusy || !selectedFile}
+                onClick={onUploadFile}
               >
-                Take photo / scan pages
+                Encrypt &amp; Upload File
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              disabled={isRoomBusy || !selectedFile}
-              onClick={onUploadFile}
-            >
-              Encrypt &amp; Upload File
-            </Button>
+            </div>
           </div>
         </div>
       </CardContent>

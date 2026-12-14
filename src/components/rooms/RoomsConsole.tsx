@@ -56,6 +56,7 @@ import {
   type RequestTemplateItem,
 } from "@/lib/templates/validation";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
+import { buildStoreZip, type StoreZipEntry } from "@/lib/transfers/zip";
 
 interface RoomsConsoleProps {
   readonly userId: string;
@@ -169,6 +170,7 @@ export function RoomsConsole({
   const [noteInput, setNoteInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isRoomBusy, setIsRoomBusy] = useState(false);
+  const [zipProgressLabel, setZipProgressLabel] = useState<string | null>(null);
 
   useEffect(() => {
     openedRoomRef.current = openedRoom;
@@ -760,63 +762,99 @@ export function RoomsConsole({
     await handleUploadHostFiles([selectedFile]);
   }
 
-  async function handleDownloadRoomFile(item: DecryptedRoomItemView) {
-    if (!openedRoom || isRoomBusy) return;
-    setIsRoomBusy(true);
-    setErrorMsg(null);
+  async function decryptRoomFileBytes(
+    room: OpenedRoomState,
+    item: DecryptedRoomItemView,
+  ): Promise<{
+    bytes: Uint8Array<ArrayBuffer>;
+    mimeType: string;
+    filename: string;
+  }> {
+    const res = await fetch(
+      `/api/rooms/${room.roomId}/items/${item.id}/download`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(err?.error ?? "Unable to fetch file download URLs.");
+    }
+    const data = (await res.json()) as {
+      encrypted_metadata: string;
+      download_urls: string[];
+    };
+    const subkeys = await deriveRoomItemKeys(
+      room.roomKey,
+      room.roomId,
+      item.id,
+      room.pinKey,
+    );
+    const itemMeta = await decryptRoomItemMetadata(
+      decodeBase64Url(data.encrypted_metadata),
+      subkeys.itemMetaKey,
+      room.roomId,
+      item.id,
+    );
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    let totalBytes = 0;
     try {
-      const res = await fetch(
-        `/api/rooms/${openedRoom.roomId}/items/${item.id}/download`,
-        { cache: "no-store" },
-      );
-      if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(err?.error ?? "Unable to fetch file download URLs.");
-      }
-      const data = (await res.json()) as {
-        encrypted_metadata: string;
-        download_urls: string[];
-      };
-      const subkeys = await deriveRoomItemKeys(
-        openedRoom.roomKey,
-        openedRoom.roomId,
-        item.id,
-        openedRoom.pinKey,
-      );
-      const itemMeta = await decryptRoomItemMetadata(
-        decodeBase64Url(data.encrypted_metadata),
-        subkeys.itemMetaKey,
-        openedRoom.roomId,
-        item.id,
-      );
-      const parts: Uint8Array<ArrayBuffer>[] = [];
       for (let i = 0; i < data.download_urls.length; i++) {
         const chunkRes = await fetch(data.download_urls[i]!);
         if (!chunkRes.ok) {
           throw new Error(`Failed to fetch encrypted chunk ${i + 1}.`);
         }
         const cipher = new Uint8Array(await chunkRes.arrayBuffer());
-        const plain = await decryptChunk({
-          ciphertext: cipher,
-          payloadKey: subkeys.itemPayloadKey,
-          transferUuid: item.id,
-          chunkIndex: i,
-          isLastChunk: i === data.download_urls.length - 1,
-        });
+        let plain: Uint8Array<ArrayBuffer>;
+        try {
+          plain = await decryptChunk({
+            ciphertext: cipher,
+            payloadKey: subkeys.itemPayloadKey,
+            transferUuid: item.id,
+            chunkIndex: i,
+            isLastChunk: i === data.download_urls.length - 1,
+          });
+        } finally {
+          cipher.fill(0);
+        }
         parts.push(plain);
+        totalBytes += plain.byteLength;
       }
 
-      const blob = new Blob(parts, {
-        type:
+      const combined = new Uint8Array(new ArrayBuffer(totalBytes));
+      let offset = 0;
+      for (const part of parts) {
+        combined.set(part, offset);
+        offset += part.byteLength;
+      }
+
+      return {
+        bytes: combined,
+        mimeType:
           "mimeType" in itemMeta ? itemMeta.mimeType : "application/octet-stream",
-      });
+        filename:
+          ("filename" in itemMeta && itemMeta.filename) ||
+          item.filename ||
+          "exchange-file",
+      };
+    } finally {
       for (const p of parts) p.fill(0);
+    }
+  }
+
+  async function handleDownloadRoomFile(item: DecryptedRoomItemView) {
+    if (!openedRoom || isRoomBusy) return;
+    setIsRoomBusy(true);
+    setErrorMsg(null);
+    let decryptedBytes: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      const decrypted = await decryptRoomFileBytes(openedRoom, item);
+      decryptedBytes = decrypted.bytes;
+      const blob = new Blob([decrypted.bytes], { type: decrypted.mimeType });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = item.filename ?? "exchange-file";
+      anchor.download = decrypted.filename;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -826,6 +864,65 @@ export function RoomsConsole({
         err instanceof Error ? err.message : "Failed to decrypt file.",
       );
     } finally {
+      decryptedBytes?.fill(0);
+      setIsRoomBusy(false);
+    }
+  }
+
+  async function handleDownloadAllFilesZip() {
+    if (!openedRoom || isRoomBusy) return;
+    const fileItems = openedRoom.items.filter((item) => item.kind === "file");
+    if (fileItems.length === 0) return;
+
+    setIsRoomBusy(true);
+    setErrorMsg(null);
+    const entries: StoreZipEntry[] = [];
+    let zipBytes: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      for (let i = 0; i < fileItems.length; i++) {
+        const item = fileItems[i]!;
+        setZipProgressLabel(
+          `Decrypting file ${i + 1} of ${fileItems.length}...`,
+        );
+        const decrypted = await decryptRoomFileBytes(openedRoom, item);
+        entries.push({
+          name: decrypted.filename,
+          data: decrypted.bytes,
+          modifiedAt: new Date(item.createdAt),
+        });
+      }
+      setZipProgressLabel("Packaging ZIP locally...");
+      zipBytes = buildStoreZip(entries);
+      const blob = new Blob([zipBytes], { type: "application/zip" });
+      const slug =
+        openedRoom.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || `room-${openedRoom.roomId.slice(0, 8)}`;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${slug}-files.zip`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      toast.success(
+        "ZIP downloaded",
+        `Packaged ${fileItems.length} ${fileItems.length === 1 ? "file" : "files"} locally in your browser.`,
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Failed to package Client Room files into ZIP.",
+      );
+    } finally {
+      for (const entry of entries) {
+        entry.data.fill(0);
+      }
+      zipBytes?.fill(0);
+      setZipProgressLabel(null);
       setIsRoomBusy(false);
     }
   }
@@ -1094,6 +1191,8 @@ export function RoomsConsole({
           onUploadFile={() => void handleUploadHostFile()}
           onUploadCapturedFiles={(files) => void handleUploadHostFiles(files)}
           onDownloadFile={(item) => void handleDownloadRoomFile(item)}
+          onDownloadAllFilesZip={() => void handleDownloadAllFilesZip()}
+          zipProgressLabel={zipProgressLabel}
           onToggleGuestUploadsPaused={(id, paused) =>
             void handleToggleGuestUploadsPaused(id, paused)
           }

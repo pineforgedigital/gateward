@@ -136,7 +136,7 @@ export function RoomsListPanel({
               search them privately.
             </AlertBanner>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warm-border bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -155,10 +155,10 @@ export function RoomsListPanel({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setStatusFilter(chip.id)}
-                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                       active
                         ? "border-accent bg-accent-soft text-accent"
-                        : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                        : "border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
                     }`}
                   >
                     {chip.label}
@@ -166,7 +166,7 @@ export function RoomsListPanel({
                 );
               })}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               {hasOrgRooms && (
                 <Select
                   aria-label="Filter rooms by scope"
@@ -221,7 +221,7 @@ export function RoomsListPanel({
                 return (
             <Card key={room.id}>
               <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="space-y-1.5">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge
                       status={
@@ -246,11 +246,11 @@ export function RoomsListPanel({
                         </Badge>
                       )}
                     {decrypted ? (
-                      <span className="font-display text-sm font-semibold text-fg">
+                      <span className="break-words font-display text-sm font-semibold text-fg">
                         {decrypted.title}
                       </span>
                     ) : (
-                      <span className="font-mono text-fg">{room.id}</span>
+                      <span className="break-all font-mono text-fg">{room.id}</span>
                     )}
                     {room.pin_required && (
                       <Badge variant="warning" size="sm">

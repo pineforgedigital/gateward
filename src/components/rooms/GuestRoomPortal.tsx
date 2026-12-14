@@ -48,6 +48,7 @@ import {
   TransferTelemetryTracker,
 } from "@/lib/transfers/resilient-transfer";
 import { uploadEncryptedChunksParallel } from "@/lib/transfers/uploader";
+import { buildStoreZip, type StoreZipEntry } from "@/lib/transfers/zip";
 
 interface GuestRoomPortalProps {
   readonly roomId: string;
@@ -402,11 +403,6 @@ export function GuestRoomPortal({
         setErrorMsg(rRef.current.sessionExpiredNotice);
         return;
       }
-      if (res.status === 401) {
-        setRoomToken(null);
-        setErrorMsg(r.sessionExpiredNotice);
-        return;
-      }
       if (!res.ok) {
         const err = (await res.json().catch(() => null)) as {
           error?: string;
@@ -711,16 +707,20 @@ export function GuestRoomPortal({
     await handleUploadFiles(selectedFiles);
   }
 
-  async function handleDownloadFile(item: GuestItemView) {
-    if (!fragmentKey || !roomToken || isBusy) return;
-    setIsBusy(true);
-    setErrorMsg(null);
+  async function fetchAndDecryptGuestFile(
+    item: GuestItemView,
+    options?: {
+      onChunkProgress?: (completed: number, total: number, telemetry: TransferTelemetrySnapshot) => void;
+    },
+  ): Promise<{
+    bytes: Uint8Array<ArrayBuffer>;
+    mimeType: string;
+    filename: string;
+  } | null> {
+    if (!fragmentKey || !roomToken) return null;
     const controller = new TransferController();
     const parts: Uint8Array<ArrayBuffer>[] = [];
-    setProgress({
-      label: `Downloading & decrypting ${item.filename ?? "file"}...`,
-      indeterminate: true,
-    });
+    let totalBytes = 0;
     try {
       const res = await fetch(
         `/api/rooms/${roomId}/items/${item.id}/download`,
@@ -731,12 +731,12 @@ export function GuestRoomPortal({
       );
       if (res.status === 410) {
         setGone(true);
-        return;
+        return null;
       }
       if (res.status === 401) {
         setRoomToken(null);
         setErrorMsg(rRef.current.sessionExpiredNotice);
-        return;
+        return null;
       }
       if (!res.ok) {
         throw new Error("Unable to fetch file download URLs.");
@@ -765,15 +765,14 @@ export function GuestRoomPortal({
 
       for (let i = 0; i < data.download_urls.length; i++) {
         const url = data.download_urls[i]!;
-        setProgress({
-          label: `Downloading & decrypting part ${i + 1} of ${totalChunks}...`,
-          value: i,
-          max: totalChunks,
-          telemetry: tracker.snapshot({
+        options?.onChunkProgress?.(
+          i,
+          totalChunks,
+          tracker.snapshot({
             paused: controller.isPaused(),
             offline: controller.isOffline(),
           }),
-        });
+        );
         const cipher = await fetchChunkWithRetry({
           url,
           chunkIndex: i,
@@ -807,43 +806,145 @@ export function GuestRoomPortal({
           cipher.fill(0);
         }
         parts.push(plain);
+        totalBytes += plain.byteLength;
         tracker.recordChunk(plain.byteLength, i + 1);
-        setProgress({
-          label: `Decrypted part ${i + 1} of ${totalChunks}`,
-          value: i + 1,
-          max: totalChunks,
-          telemetry: tracker.snapshot({
+        options?.onChunkProgress?.(
+          i + 1,
+          totalChunks,
+          tracker.snapshot({
             paused: controller.isPaused(),
             offline: controller.isOffline(),
           }),
-        });
+        );
       }
 
-      const blob = new Blob(parts, {
-        type:
+      const combined = new Uint8Array(new ArrayBuffer(totalBytes));
+      let offset = 0;
+      for (const p of parts) {
+        combined.set(p, offset);
+        offset += p.byteLength;
+      }
+
+      return {
+        bytes: combined,
+        mimeType:
           "mimeType" in itemMeta ? itemMeta.mimeType : "application/octet-stream",
+        filename:
+          ("filename" in itemMeta && itemMeta.filename) ||
+          item.filename ||
+          "exchange-file",
+      };
+    } finally {
+      controller.dispose();
+      for (const p of parts) p.fill(0);
+    }
+  }
+
+  function triggerBlobDownload(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    activeDownloadUrlsRef.current.add(url);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    const timerId = window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      activeDownloadUrlsRef.current.delete(url);
+      revokeTimersRef.current.delete(timerId);
+    }, 10_000);
+    revokeTimersRef.current.add(timerId);
+  }
+
+  async function handleDownloadFile(item: GuestItemView) {
+    if (!fragmentKey || !roomToken || isBusy) return;
+    setIsBusy(true);
+    setErrorMsg(null);
+    setProgress({
+      label: `Downloading & decrypting ${item.filename ?? "file"}...`,
+      indeterminate: true,
+    });
+    let fileBytes: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      const decrypted = await fetchAndDecryptGuestFile(item, {
+        onChunkProgress: (completed, total, telemetry) => {
+          setProgress({
+            label:
+              completed === 0
+                ? `Downloading & decrypting part 1 of ${total}...`
+                : `Decrypted part ${completed} of ${total}`,
+            value: completed,
+            max: total,
+            telemetry,
+          });
+        },
       });
-      const url = URL.createObjectURL(blob);
-      activeDownloadUrlsRef.current.add(url);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = item.filename ?? "exchange-file";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      const timerId = window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-        activeDownloadUrlsRef.current.delete(url);
-        revokeTimersRef.current.delete(timerId);
-      }, 10_000);
-      revokeTimersRef.current.add(timerId);
+      if (!decrypted) return;
+      fileBytes = decrypted.bytes;
+      triggerBlobDownload(
+        new Blob([decrypted.bytes], { type: decrypted.mimeType }),
+        decrypted.filename,
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to decrypt file.",
       );
     } finally {
-      controller.dispose();
-      for (const p of parts) p.fill(0);
+      fileBytes?.fill(0);
+      setProgress(null);
+      setIsBusy(false);
+    }
+  }
+
+  async function handleDownloadAllFilesZip() {
+    if (!fragmentKey || !roomToken || isBusy) return;
+    const fileItems = items.filter((item) => item.kind === "file");
+    if (fileItems.length === 0) return;
+
+    setIsBusy(true);
+    setErrorMsg(null);
+    const entries: StoreZipEntry[] = [];
+    let zipBytes: Uint8Array<ArrayBuffer> | null = null;
+    try {
+      for (let i = 0; i < fileItems.length; i++) {
+        const item = fileItems[i]!;
+        setProgress({
+          label: `${r.zipBuildingLabel} (${i + 1}/${fileItems.length})`,
+          value: i,
+          max: fileItems.length,
+        });
+        const decrypted = await fetchAndDecryptGuestFile(item);
+        if (!decrypted) return;
+        entries.push({
+          name: decrypted.filename,
+          data: decrypted.bytes,
+        });
+      }
+      setProgress({
+        label: r.zipBuildingLabel,
+        value: fileItems.length,
+        max: fileItems.length,
+      });
+      zipBytes = buildStoreZip(entries);
+      const slug =
+        (roomTitle ?? "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || `room-${roomId.slice(0, 8)}`;
+      triggerBlobDownload(
+        new Blob([zipBytes], { type: "application/zip" }),
+        `${slug}-files.zip`,
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to package room archive.",
+      );
+    } finally {
+      for (const entry of entries) {
+        entry.data.fill(0);
+      }
+      zipBytes?.fill(0);
       setProgress(null);
       setIsBusy(false);
     }
@@ -985,16 +1086,18 @@ export function GuestRoomPortal({
     );
   }
 
+  const fileItems = items.filter((item) => item.kind === "file");
+
   return (
-    <Card padding="lg" className="space-y-6">
+    <Card padding="lg" className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="accent" size="sm" dot>
+            <Badge variant="info" size="sm" dot>
               {r.headerBadge}
             </Badge>
             {pinRequired && (
-              <Badge variant="info" size="sm">
+              <Badge variant="accent" size="sm">
                 <LockIcon className="mr-1 inline h-3 w-3" />
                 {r.pinVerifiedBadge}
               </Badge>
@@ -1005,7 +1108,7 @@ export function GuestRoomPortal({
               </Badge>
             )}
           </div>
-          <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+          <h1 className="mt-3 break-words font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
             {roomTitle}
           </h1>
           {roomDescription && (
@@ -1054,80 +1157,103 @@ export function GuestRoomPortal({
         />
       )}
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-border bg-canvas p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
           <p className="text-xs font-semibold text-fg-secondary">
             {formatRecipientMessage(r.sharedHeading, { count: items.length })}
           </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            loading={isRefreshing}
-            loadingLabel={r.refreshingLabel}
-            disabled={isBusy}
-            onClick={() => void handleRefreshRoom()}
-          >
-            {r.refreshButton}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {fileItems.length > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => void handleDownloadAllFilesZip()}
+                leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+              >
+                {r.downloadAllAsZip}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              loading={isRefreshing}
+              loadingLabel={r.refreshingLabel}
+              disabled={isBusy}
+              onClick={() => void handleRefreshRoom()}
+            >
+              {r.refreshButton}
+            </Button>
+          </div>
         </div>
 
         {items.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border-strong bg-warm-canvas px-4 py-6 text-center text-xs text-muted">
+          <div className="rounded-xl border border-dashed border-border-strong bg-surface px-4 py-6 text-center text-xs text-muted">
             {r.emptyItems}
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs ${
-                  item.authorRole === "host"
-                    ? "border-warm-border bg-warm-canvas"
-                    : "border-accent/25 bg-accent-soft/45"
-                }`}
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      variant={item.authorRole === "host" ? "neutral" : "accent"}
-                      size="sm"
-                    >
-                      {item.authorRole === "host" ? r.hostBadge : r.guestBadge}
-                    </Badge>
-                    <span className="text-[11px] text-muted">
-                      #{item.seq} ·{" "}
-                      {item.kind === "file" ? r.fileLabel : r.noteLabel} ·{" "}
-                      {formatBytes(item.originalSizeBytes)}
-                    </span>
-                  </div>
-
-                  {item.kind === "note" ? (
-                    <p className="leading-relaxed break-words whitespace-pre-wrap text-fg">
-                      {item.noteText}
-                    </p>
-                  ) : (
-                    <p className="truncate font-mono font-medium text-fg">
-                      {item.filename}
-                    </p>
-                  )}
-                </div>
-
-                {item.kind === "file" && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    disabled={isBusy}
-                    onClick={() => void handleDownloadFile(item)}
-                    leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+          <div className="space-y-3">
+            {items.map((item) => {
+              const isGuest = item.authorRole === "guest";
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-col ${isGuest ? "items-end" : "items-start"}`}
+                >
+                  <div
+                    className={`w-full max-w-full rounded-xl border p-3.5 text-xs shadow-2xs sm:max-w-[85%] ${
+                      isGuest
+                        ? "border-accent/25 bg-accent-soft/45"
+                        : "border-border bg-surface"
+                    }`}
                   >
-                    {t.common.download}
-                  </Button>
-                )}
-              </div>
-            ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={isGuest ? "accent" : "info"}
+                        size="sm"
+                      >
+                        {item.authorRole === "host" ? r.hostBadge : r.guestBadge}
+                      </Badge>
+                      <span className="text-[11px] text-muted">
+                        #{item.seq} ·{" "}
+                        {item.kind === "file" ? r.fileLabel : r.noteLabel} ·{" "}
+                        {formatBytes(item.originalSizeBytes)}
+                      </span>
+                    </div>
+
+                    {item.kind === "note" ? (
+                      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-fg">
+                        {item.noteText}
+                      </p>
+                    ) : (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/90 px-3 py-2.5">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="break-all font-mono text-xs font-medium text-fg">
+                            {item.filename}
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            {formatBytes(item.originalSizeBytes)}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="w-full sm:w-auto"
+                          disabled={isBusy}
+                          onClick={() => void handleDownloadFile(item)}
+                          leftIcon={<DownloadIcon className="h-3.5 w-3.5" />}
+                        >
+                          {t.common.download}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -1137,12 +1263,12 @@ export function GuestRoomPortal({
           <p>{r.uploadsPausedBannerBody}</p>
         </AlertBanner>
       ) : (
-        <>
+        <div className="space-y-4 rounded-xl border border-border bg-surface p-4">
           <form
             onSubmit={handlePostNote}
-            className="flex flex-col gap-2 border-t border-border pt-5 sm:flex-row sm:items-end"
+            className="flex flex-col gap-2 sm:flex-row sm:items-end"
           >
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <Input
                 id="guest-room-note"
                 type="text"
@@ -1164,7 +1290,7 @@ export function GuestRoomPortal({
             </Button>
           </form>
 
-          <div className="space-y-3 rounded-xl border border-warm-border bg-warm-canvas p-4">
+          <div className="space-y-3 border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-fg-secondary">
                 {r.shareFileLabel}
@@ -1211,7 +1337,7 @@ export function GuestRoomPortal({
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
 
       <SecurityDetailsDisclosure

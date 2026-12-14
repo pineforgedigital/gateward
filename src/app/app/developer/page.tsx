@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DeveloperConsole } from "@/components/developer/DeveloperConsole";
 import { SectionHeader } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
@@ -24,9 +25,17 @@ export default async function DeveloperPage() {
     <div className="space-y-6">
       <SectionHeader
         as="h1"
-        eyebrow="Developer Platform"
-        title="API Keys & Signed Webhooks"
-        description="Generate scoped tokens for automated CLI transfers and register HMAC-SHA-256 webhook endpoints with strict SSRF protection."
+        eyebrow="Integrations & automation"
+        title="API & Integrations"
+        description="Connect Gateward to Slack, Microsoft Teams, Zapier, or your own scripts without exposing files or keys."
+        actions={
+          <Link
+            href="/docs"
+            className="inline-flex items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+          >
+            Full API &amp; CLI docs
+          </Link>
+        }
       />
 
       <DeveloperConsole organizations={orgsRes.rows} />

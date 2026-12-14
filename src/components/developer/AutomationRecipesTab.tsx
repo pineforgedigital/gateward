@@ -76,6 +76,31 @@ export function AutomationRecipesTab({
       </CardHeader>
 
       <CardContent className="mt-5 space-y-6">
+        <div className="grid gap-3 rounded-xl border border-border bg-canvas p-4 sm:grid-cols-3">
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-semibold text-accent">1. Pick a recipe</p>
+            <p className="text-xs leading-relaxed text-fg-secondary">
+              Choose Slack, Microsoft Teams, Zapier, or n8n below.
+            </p>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-semibold text-accent">
+              2. Paste your webhook URL
+            </p>
+            <p className="text-xs leading-relaxed text-fg-secondary">
+              Click &quot;Pre-fill webhook events&quot; and paste your endpoint URL.
+            </p>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-semibold text-accent">
+              3. Click Send Test Event
+            </p>
+            <p className="text-xs leading-relaxed text-fg-secondary">
+              Verify the signed event arrives cleanly with HTTP 200.
+            </p>
+          </div>
+        </div>
+
         <div
           role="group"
           aria-label="Automation recipe templates"
@@ -111,7 +136,7 @@ export function AutomationRecipesTab({
           })}
         </div>
 
-        <div className="rounded-xl border border-border bg-surface-subtle p-5 space-y-5">
+        <div className="min-w-0 space-y-5 rounded-xl border border-border bg-canvas p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -137,7 +162,7 @@ export function AutomationRecipesTab({
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <div className="space-y-2.5">
+            <div className="min-w-0 space-y-2.5">
               <h4 className="text-sm font-semibold text-fg">Setup steps</h4>
               <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-fg-secondary">
                 {selected.setupSteps.map((step) => (
@@ -146,7 +171,7 @@ export function AutomationRecipesTab({
               </ol>
             </div>
 
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3">
               <h4 className="text-sm font-semibold text-fg">
                 Recommended event subscriptions
               </h4>
@@ -172,7 +197,7 @@ export function AutomationRecipesTab({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-fg">
                   Sample signed headers
@@ -207,7 +232,7 @@ export function AutomationRecipesTab({
               </pre>
             </div>
 
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-fg">
                   Sample metadata-only event payload
@@ -244,7 +269,7 @@ export function AutomationRecipesTab({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-fg">
                   Downstream payload mapping template
@@ -279,7 +304,7 @@ export function AutomationRecipesTab({
               </pre>
             </div>
 
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-fg">
                   HMAC-SHA-256 signature verification
