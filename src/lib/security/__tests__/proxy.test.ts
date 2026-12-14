@@ -56,4 +56,43 @@ describe("Gateward security & tenant proxy middleware", () => {
       }
     }
   });
+
+  it("includes virtual-hosted bucket origin from S3_PUBLIC_ENDPOINT + S3_BUCKET in connect-src even on /login", async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevEndpoint = process.env.S3_PUBLIC_ENDPOINT;
+    const prevBucket = process.env.S3_BUCKET;
+
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.S3_PUBLIC_ENDPOINT =
+      "https://eac468f9dc6c1fe3d730e46c371ad5d9.r2.cloudflarestorage.com";
+    process.env.S3_BUCKET = "gateward-transfers";
+
+    try {
+      const request = new NextRequest("https://gateward.dev/login", {
+        method: "GET",
+        headers: { host: "gateward.dev" },
+      });
+      const response = await proxy(request);
+      const csp = response.headers.get("content-security-policy") ?? "";
+      expect(csp).toContain(
+        "https://eac468f9dc6c1fe3d730e46c371ad5d9.r2.cloudflarestorage.com",
+      );
+      expect(csp).toContain(
+        "https://gateward-transfers.eac468f9dc6c1fe3d730e46c371ad5d9.r2.cloudflarestorage.com",
+      );
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV =
+        prevNodeEnv;
+      if (prevEndpoint === undefined) {
+        delete process.env.S3_PUBLIC_ENDPOINT;
+      } else {
+        process.env.S3_PUBLIC_ENDPOINT = prevEndpoint;
+      }
+      if (prevBucket === undefined) {
+        delete process.env.S3_BUCKET;
+      } else {
+        process.env.S3_BUCKET = prevBucket;
+      }
+    }
+  });
 });

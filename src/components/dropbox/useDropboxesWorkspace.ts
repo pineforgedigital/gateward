@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
   normalizeChecklistDraftsToPayload,
@@ -67,6 +67,7 @@ export function useDropboxesWorkspace({
   planTier,
 }: UseDropboxesWorkspaceParams) {
   const toast = useToast();
+  const lastRefreshMsRef = useRef(0);
   const matchedInitMatter = initialMatterId
     ? initialMatters.find(
         (m) => m.id === initialMatterId && m.status === "active",
@@ -133,6 +134,47 @@ export function useDropboxesWorkspace({
     InboundTransferSummaryItem[]
   >(initialInboundTransfers);
   const [nowMs, setNowMs] = useState(initialNowMs);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function refreshOnReturn() {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastRefreshMsRef.current < 3_000) return;
+      lastRefreshMsRef.current = now;
+      try {
+        const res = await fetch("/api/dropboxes", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => null)) as {
+          dropboxes?: DropboxSummaryItem[];
+          inbound_transfers?: InboundTransferSummaryItem[];
+        } | null;
+        if (cancelled || !data) return;
+        if (Array.isArray(data.dropboxes)) {
+          setDropboxes(data.dropboxes);
+        }
+        if (Array.isArray(data.inbound_transfers)) {
+          setInboundTransfers(data.inbound_transfers);
+        }
+        setNowMs(Date.now());
+      } catch {
+        // Ignore transient background refresh errors cleanly
+      }
+    }
+
+    function handleReturn() {
+      void refreshOnReturn();
+    }
+
+    document.addEventListener("visibilitychange", handleReturn);
+    window.addEventListener("focus", handleReturn);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleReturn);
+      window.removeEventListener("focus", handleReturn);
+    };
+  }, []);
 
   const [title, setTitle] = useState(matchedInitTemplate?.name ?? "");
   const [maxSizeBytes, setMaxSizeBytes] = useState<number>(

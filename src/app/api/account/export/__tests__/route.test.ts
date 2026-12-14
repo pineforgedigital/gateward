@@ -113,5 +113,16 @@ describe("GET /api/account/export", () => {
     expect(bodyText).not.toContain("encrypted_private_key");
     expect(bodyText).not.toContain("recovery_encrypted_private_key");
     expect(insertGovernanceAuditMock).toHaveBeenCalledTimes(1);
+
+    const workspaceCountsCall = queryMock.mock.calls.find(
+      (call) =>
+        typeof call[0] === "string" && call[0].includes("AS matters_count"),
+    );
+    expect(workspaceCountsCall?.[0]).toContain(
+      "FROM matters WHERE creator_user_id = $1",
+    );
+    expect(workspaceCountsCall?.[0]).toContain(
+      "FROM contacts WHERE user_id = $1",
+    );
   });
 });

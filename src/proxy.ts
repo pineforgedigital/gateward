@@ -17,6 +17,7 @@ import {
   generateNonce,
   resolveAdditionalStorageOrigins,
   resolveStorageOrigin,
+  resolveVirtualHostedStorageOrigin,
 } from "@/lib/security/csp";
 import { isDevLoopbackStorageAllowed } from "@/lib/security/ssrf";
 
@@ -38,6 +39,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     process.env.BYOS_ALLOWED_STORAGE_ORIGINS,
     isDev,
   );
+  const virtualHostedStorageOrigin = resolveVirtualHostedStorageOrigin(
+    process.env.S3_PUBLIC_ENDPOINT,
+    process.env.S3_BUCKET,
+    isDev,
+  );
+  if (virtualHostedStorageOrigin) {
+    additionalConnectOrigins.push(virtualHostedStorageOrigin);
+  }
   const allowLoopbackStorage = isDevLoopbackStorageAllowed();
   if (allowLoopbackStorage) {
     additionalConnectOrigins.push("http://localhost:9000", "http://127.0.0.1:9000");

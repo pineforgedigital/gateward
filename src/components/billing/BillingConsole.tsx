@@ -452,7 +452,7 @@ export function BillingConsole({
                         </li>
                         <li>
                           Branding &amp; Audit Export:{" "}
-                          {info.customBranding ? "Included" : "—"}
+                          {info.customBranding ? "Included" : "–"}
                         </li>
                       </ul>
                     </div>
@@ -523,56 +523,72 @@ export function BillingConsole({
               </AlertBanner>
             )}
 
-            <div className="grid gap-4 rounded-lg border border-warm-border bg-warm-canvas p-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-fg">Billing interval</p>
-                <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
-                  <button
-                    type="button"
-                    aria-pressed={billingInterval === "monthly"}
-                    onClick={() => setBillingInterval("monthly")}
-                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
-                      billingInterval === "monthly"
-                        ? "bg-accent text-accent-fg"
-                        : "text-fg-secondary hover:text-fg"
-                    }`}
+            {planTier === "team" && !hasBillingCustomer ? (
+              <AlertBanner
+                variant="info"
+                title="Active via account entitlement override"
+              >
+                Your workspace currently has full Team plan entitlements (
+                {effectiveSeatAllowance} seats, 5.0 GiB transfers, 30-day
+                retention, custom branding, and audit exports) with no recurring
+                Stripe charge active.
+              </AlertBanner>
+            ) : (
+              <div className="grid gap-4 rounded-lg border border-warm-border bg-warm-canvas p-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-fg">
+                    Billing interval
+                  </p>
+                  <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
+                    <button
+                      type="button"
+                      aria-pressed={billingInterval === "monthly"}
+                      onClick={() => setBillingInterval("monthly")}
+                      className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
+                        billingInterval === "monthly"
+                          ? "bg-accent text-accent-fg"
+                          : "text-fg-secondary hover:text-fg"
+                      }`}
+                    >
+                      Monthly
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={billingInterval === "annual"}
+                      onClick={() => setBillingInterval("annual")}
+                      className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
+                        billingInterval === "annual"
+                          ? "bg-accent text-accent-fg"
+                          : "text-fg-secondary hover:text-fg"
+                      }`}
+                    >
+                      Annual (save on Pro)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="w-full sm:w-60 sm:justify-self-end">
+                  <Select
+                    id="stripe-extra-team-seats"
+                    label="Extra Team seats (+$9/mo each)"
+                    value={String(selectedExtraSeats)}
+                    onChange={(e) =>
+                      setSelectedExtraSeats(
+                        Number.parseInt(e.target.value, 10) || 0,
+                      )
+                    }
                   >
-                    Monthly
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={billingInterval === "annual"}
-                    onClick={() => setBillingInterval("annual")}
-                    className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors ${
-                      billingInterval === "annual"
-                        ? "bg-accent text-accent-fg"
-                        : "text-fg-secondary hover:text-fg"
-                    }`}
-                  >
-                    Annual (save on Pro)
-                  </button>
+                    {EXTRA_SEAT_OPTIONS.map((count) => (
+                      <option key={count} value={String(count)}>
+                        {count === 0
+                          ? "0 extra seats (3 included)"
+                          : `+${count} extra (${3 + count} seats)`}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
               </div>
-
-              <div className="w-full sm:justify-self-end sm:w-60">
-                <Select
-                  id="stripe-extra-team-seats"
-                  label="Extra Team seats (+$9/mo each)"
-                  value={String(selectedExtraSeats)}
-                  onChange={(e) =>
-                    setSelectedExtraSeats(Number.parseInt(e.target.value, 10) || 0)
-                  }
-                >
-                  {EXTRA_SEAT_OPTIONS.map((count) => (
-                    <option key={count} value={String(count)}>
-                      {count === 0
-                        ? "0 extra seats (3 included)"
-                        : `+${count} extra (${3 + count} seats)`}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
+            )}
 
             <div className="flex flex-wrap gap-3">
               {planTier === "free" && (

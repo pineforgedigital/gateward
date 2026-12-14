@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   AlertBanner,
@@ -69,8 +68,6 @@ export function SignupForm({
   invitedOrg = null,
   inviteExpiredOrInvalid = false,
 }: SignupFormProps = {}) {
-  const router = useRouter();
-
   // Step 1: Name & Email
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -472,10 +469,14 @@ export function SignupForm({
 
       setSignupVerificationToken(null);
       const joinedTeam = (signupJson?.joined_organizations?.length ?? 0) > 0;
-      router.push(
-        joinedTeam ? "/app/team" : selectedPlan ? "/app/billing" : "/app",
+      const nextPath = joinedTeam
+        ? "/app/team"
+        : selectedPlan
+          ? "/app/billing"
+          : "/app";
+      window.location.assign(
+        new URL(nextPath, window.location.origin).toString(),
       );
-      router.refresh();
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Failed to complete signup.",

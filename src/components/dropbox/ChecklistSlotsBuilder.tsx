@@ -3,7 +3,10 @@
 import { useState } from "react";
 import type { ChecklistSlotDraft } from "@/components/dropbox/types";
 import { Button, Checkbox, Input, PlusIcon, Textarea } from "@/components/ui";
-import { EXTENSION_PRESETS } from "@/lib/dropboxes/format-hints";
+import {
+  EXTENSION_PRESETS,
+  normalizeAcceptedExtensions,
+} from "@/lib/dropboxes/format-hints";
 import { validateRenamePattern } from "@/lib/dropboxes/rename-pattern";
 import { MAX_CHECKLIST_SLOTS } from "@/lib/dropboxes/validation";
 
@@ -15,6 +18,25 @@ interface ChecklistSlotsBuilderProps {
   onRemove: (index: number) => void;
   title?: string;
   helperText?: string;
+}
+
+function parseExtensionTokens(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return normalizeAcceptedExtensions(raw.split(/[\s,;]+/));
+}
+
+function toggleExtensionPresetList(
+  rawInput: string | undefined,
+  presetExtensions: readonly string[],
+): string {
+  const current = parseExtensionTokens(rawInput);
+  const currentSet = new Set(current);
+  const allSelected = presetExtensions.every((ext) => currentSet.has(ext));
+  if (allSelected) {
+    const removeSet = new Set(presetExtensions);
+    return current.filter((ext) => !removeSet.has(ext)).join(", ");
+  }
+  return normalizeAcceptedExtensions([...current, ...presetExtensions]).join(", ");
 }
 
 export function ChecklistSlotsBuilder({
@@ -178,21 +200,37 @@ export function ChecklistSlotsBuilder({
                         className="py-1.5 font-mono text-xs"
                       />
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {EXTENSION_PRESETS.map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() =>
-                              onUpdate(idx, {
-                                acceptedExtensionsInput:
-                                  preset.extensions.join(", "),
-                              })
-                            }
-                            className="cursor-pointer rounded border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-fg-secondary transition-colors hover:border-accent hover:text-fg"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
+                        {EXTENSION_PRESETS.map((preset) => {
+                          const currentSet = new Set(
+                            parseExtensionTokens(slot.acceptedExtensionsInput),
+                          );
+                          const isPresetActive = preset.extensions.every((ext) =>
+                            currentSet.has(ext),
+                          );
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              aria-pressed={isPresetActive}
+                              onClick={() =>
+                                onUpdate(idx, {
+                                  acceptedExtensionsInput:
+                                    toggleExtensionPresetList(
+                                      slot.acceptedExtensionsInput,
+                                      preset.extensions,
+                                    ),
+                                })
+                              }
+                              className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                isPresetActive
+                                  ? "border-accent bg-accent-soft text-accent"
+                                  : "border-border bg-surface-subtle text-fg-secondary hover:border-accent hover:text-fg"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
                       </div>
                       <Checkbox
                         label="Block non-matching formats strictly"

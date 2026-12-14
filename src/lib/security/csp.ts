@@ -45,6 +45,40 @@ export function resolveStorageOrigin(
   }
 }
 
+const BUCKET_NAME_RE = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/i;
+
+/**
+ * Derives the virtual-hosted S3/R2 bucket origin (e.g. `https://<bucket>.<account>.r2.cloudflarestorage.com`)
+ * so CSP `connect-src` allows presigned browser PUT/GET requests even before entering `/app`.
+ */
+export function resolveVirtualHostedStorageOrigin(
+  endpoint: string | undefined,
+  bucket: string | undefined,
+  isDev: boolean,
+): string | null {
+  const baseOrigin = resolveStorageOrigin(endpoint, isDev);
+  const cleanBucket = bucket?.trim();
+  if (!baseOrigin || !cleanBucket || !BUCKET_NAME_RE.test(cleanBucket)) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(baseOrigin);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) ||
+      host.includes(":") ||
+      host.startsWith(`${cleanBucket.toLowerCase()}.`)
+    ) {
+      return null;
+    }
+    return `${parsed.protocol}//${cleanBucket}.${parsed.host}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Parses comma-separated validated origins for BYOS CSP `connect-src`.
  */

@@ -209,8 +209,8 @@ export async function GET(request: Request): Promise<Response> {
          (SELECT COUNT(*)::text FROM transfers WHERE sender_id = $1) AS transfers_count,
          (SELECT COUNT(*)::text FROM dropboxes WHERE owner_id = $1) AS dropboxes_count,
          (SELECT COUNT(*)::text FROM exchange_rooms WHERE creator_user_id = $1) AS rooms_count,
-         (SELECT COUNT(*)::text FROM matters WHERE owner_id = $1) AS matters_count,
-         (SELECT COUNT(*)::text FROM contacts WHERE owner_id = $1) AS contacts_count`,
+         (SELECT COUNT(*)::text FROM matters WHERE creator_user_id = $1) AS matters_count,
+         (SELECT COUNT(*)::text FROM contacts WHERE user_id = $1) AS contacts_count`,
       [userId],
     ),
     query<TransferExportRow>(

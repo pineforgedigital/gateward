@@ -5,7 +5,6 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertBanner,
@@ -35,8 +34,6 @@ export interface LoginFormProps {
 }
 
 export function LoginForm({ initialEmail = "" }: LoginFormProps) {
-  const router = useRouter();
-
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(
@@ -104,8 +101,9 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
         throw new Error(err?.error ?? "Passkey authentication failed.");
       }
 
-      router.push("/app");
-      router.refresh();
+      // Full document navigation loads /app's document CSP (including BYOS https: connect-src)
+      // instead of retaining /login's narrower pre-auth CSP across Next.js SPA transitions.
+      window.location.assign(new URL("/app", window.location.origin).toString());
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Passkey sign-in failed.",
@@ -188,8 +186,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       unwrapped.fill(0);
 
       setPassword("");
-      router.push("/app");
-      router.refresh();
+      window.location.assign(new URL("/app", window.location.origin).toString());
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Sign-in failed.",
@@ -241,8 +238,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
       pendingMfaKekRef.current = null;
       setMfaChallengeToken(null);
       setMfaCode("");
-      router.push("/app");
-      router.refresh();
+      window.location.assign(new URL("/app", window.location.origin).toString());
     } catch (error) {
       setErrorMessage(
         error instanceof Error

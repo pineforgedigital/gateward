@@ -117,9 +117,9 @@ export default async function DashboardPage() {
     }>(
       `SELECT
          (SELECT COUNT(*)::int FROM transfers t WHERE t.sender_id = $1 OR t.recipient_id = $1) AS transfer_count,
-         (SELECT COUNT(*)::int FROM dropboxes d WHERE d.owner_id = $1) AS dropbox_count,
-         (SELECT COUNT(*)::int FROM exchange_rooms r WHERE r.creator_user_id = $1) AS room_count,
-         (SELECT COUNT(*)::int FROM matters m WHERE m.creator_user_id = $1) AS matter_count`,
+         (SELECT COUNT(*)::int FROM dropboxes d WHERE d.owner_id = $1 AND d.status = 'active' AND d.expires_at > NOW()) AS dropbox_count,
+         (SELECT COUNT(*)::int FROM exchange_rooms r WHERE r.creator_user_id = $1 AND r.status = 'active' AND r.expires_at > NOW()) AS room_count,
+         (SELECT COUNT(*)::int FROM matters m WHERE m.creator_user_id = $1 AND m.status = 'active') AS matter_count`,
       [session.user.id],
     ),
     query<{
