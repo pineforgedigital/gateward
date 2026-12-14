@@ -15,6 +15,7 @@ interface PreferencesRow {
   notify_on_room_item: boolean;
   notify_on_expiry_summary: boolean;
   onboarding_dismissed_at: Date | null;
+  tour_completed_at: Date | null;
   emergency_kit_saved_at: Date | null;
   recovery_key_rotated_at: Date | null;
 }
@@ -31,6 +32,7 @@ const updatePreferencesSchema = z
     notify_on_room_item: z.boolean().optional(),
     notify_on_expiry_summary: z.boolean().optional(),
     onboarding_dismissed: z.boolean().optional(),
+    tour_completed: z.boolean().optional(),
     mark_emergency_kit_saved: z.boolean().optional(),
   })
   .refine(
@@ -49,6 +51,9 @@ function serializePreferences(row: PreferencesRow) {
     notify_on_expiry_summary: row.notify_on_expiry_summary,
     onboarding_dismissed_at: row.onboarding_dismissed_at
       ? row.onboarding_dismissed_at.toISOString()
+      : null,
+    tour_completed_at: row.tour_completed_at
+      ? row.tour_completed_at.toISOString()
       : null,
     emergency_kit_saved_at: row.emergency_kit_saved_at
       ? row.emergency_kit_saved_at.toISOString()
@@ -75,6 +80,7 @@ export async function GET(): Promise<Response> {
        notify_on_room_item,
        notify_on_expiry_summary,
        onboarding_dismissed_at,
+       tour_completed_at,
        emergency_kit_saved_at,
        recovery_key_rotated_at
      FROM users
@@ -159,6 +165,13 @@ export async function PATCH(request: Request): Promise<Response> {
         : `onboarding_dismissed_at = NULL`,
     );
   }
+  if (d.tour_completed !== undefined) {
+    sets.push(
+      d.tour_completed
+        ? `tour_completed_at = COALESCE(tour_completed_at, NOW())`
+        : `tour_completed_at = NULL`,
+    );
+  }
   if (d.mark_emergency_kit_saved === true) {
     sets.push(
       `emergency_kit_saved_at = COALESCE(emergency_kit_saved_at, NOW())`,
@@ -178,6 +191,7 @@ export async function PATCH(request: Request): Promise<Response> {
        notify_on_room_item,
        notify_on_expiry_summary,
        onboarding_dismissed_at,
+       tour_completed_at,
        emergency_kit_saved_at,
        recovery_key_rotated_at`,
     values,

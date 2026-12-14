@@ -7,6 +7,7 @@ import {
   OnboardingChecklist,
   type OnboardingChecklistStatus,
 } from "@/components/dashboard/OnboardingChecklist";
+import { WorkspaceOnboardingTour } from "@/components/dashboard/WorkspaceOnboardingTour";
 import { TransferDetailDrawer } from "@/components/dashboard/TransferDetailDrawer";
 import {
   AlertBanner,
@@ -151,6 +152,15 @@ export function TransfersDashboard({
   const [confirmingBurnId, setConfirmingBurnId] = useState<string | null>(null);
   const [burningId, setBurningId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [tourCompleted, setTourCompleted] = useState<boolean>(
+    onboardingStatus ? Boolean(onboardingStatus.tourCompleted) : true,
+  );
+  const [tourReplayKey, setTourReplayKey] = useState(0);
+
+  function handleReplayTour() {
+    setTourCompleted(false);
+    setTourReplayKey((k) => k + 1);
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -415,6 +425,16 @@ export function TransfersDashboard({
         description="Track client transfers, decrypt private labels in your browser, download signed receipts, or delete links immediately."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {tourCompleted && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleReplayTour}
+              >
+                Workspace tour
+              </Button>
+            )}
             <Link
               href="/app/dropboxes"
               className={`hidden md:inline-flex ${buttonStyles({
@@ -469,6 +489,14 @@ export function TransfersDashboard({
             </Link>
           </div>
         </AlertBanner>
+      )}
+
+      {onboardingStatus && (
+        <WorkspaceOnboardingTour
+          key={tourReplayKey}
+          initialCompleted={tourCompleted}
+          onTourCompleted={() => setTourCompleted(true)}
+        />
       )}
 
       {showFirstRunPicker ? (
@@ -550,13 +578,19 @@ export function TransfersDashboard({
           </section>
 
           {onboardingStatus && (
-            <OnboardingChecklist initialStatus={onboardingStatus} />
+            <OnboardingChecklist
+              initialStatus={{ ...onboardingStatus, tourCompleted }}
+              onReplayTour={handleReplayTour}
+            />
           )}
         </div>
       ) : (
         <>
           {onboardingStatus && (
-            <OnboardingChecklist initialStatus={onboardingStatus} />
+            <OnboardingChecklist
+              initialStatus={{ ...onboardingStatus, tourCompleted }}
+              onReplayTour={handleReplayTour}
+            />
           )}
 
           {/* KPI Strip */}

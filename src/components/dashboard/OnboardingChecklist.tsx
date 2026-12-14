@@ -21,12 +21,15 @@ export interface OnboardingChecklistStatus {
   readonly totpEnabled?: boolean;
   readonly firstTransferSent: boolean;
   readonly dismissed: boolean;
+  readonly tourCompleted?: boolean;
 }
 
 export function OnboardingChecklist({
   initialStatus,
+  onReplayTour,
 }: {
   initialStatus: OnboardingChecklistStatus;
+  onReplayTour?: () => void;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
@@ -91,15 +94,27 @@ export function OnboardingChecklist({
             unlock your vault with a single touch.
           </CardDescription>
         </div>
-        <button
-          type="button"
-          aria-label="Dismiss getting started checklist"
-          disabled={busy}
-          onClick={() => void handleDismiss()}
-          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-subtle hover:text-fg"
-        >
-          <CloseIcon className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onReplayTour && initialStatus.tourCompleted && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onReplayTour}
+            >
+              Replay tour
+            </Button>
+          )}
+          <button
+            type="button"
+            aria-label="Dismiss getting started checklist"
+            disabled={busy}
+            onClick={() => void handleDismiss()}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-subtle hover:text-fg"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
       </CardHeader>
 
       <CardContent className="mt-4 space-y-4">

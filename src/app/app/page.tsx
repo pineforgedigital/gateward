@@ -125,6 +125,7 @@ export default async function DashboardPage() {
     query<{
       emergency_kit_saved_at: Date | null;
       onboarding_dismissed_at: Date | null;
+      tour_completed_at: Date | null;
       passkey_count: number;
       totp_enabled: boolean;
       pending_org_invite_count: number;
@@ -132,6 +133,7 @@ export default async function DashboardPage() {
       `SELECT
          u.emergency_kit_saved_at,
          u.onboarding_dismissed_at,
+         u.tour_completed_at,
          (SELECT COUNT(*)::int FROM passkeys p WHERE p.user_id = $1) AS passkey_count,
          EXISTS (
            SELECT 1
@@ -261,6 +263,7 @@ export default async function DashboardPage() {
         totpEnabled: Boolean(onboardingRow?.totp_enabled),
         firstTransferSent: firstActionCompleted,
         dismissed: Boolean(onboardingRow?.onboarding_dismissed_at),
+        tourCompleted: Boolean(onboardingRow?.tour_completed_at),
       }}
     />
   );

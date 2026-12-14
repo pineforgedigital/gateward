@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
   notify_on_room_item BOOLEAN NOT NULL DEFAULT TRUE,
   notify_on_expiry_summary BOOLEAN NOT NULL DEFAULT TRUE,
   onboarding_dismissed_at TIMESTAMPTZ,
+  tour_completed_at TIMESTAMPTZ,
   emergency_kit_saved_at TIMESTAMPTZ,
   recovery_key_rotated_at TIMESTAMPTZ,
   terms_accepted_at TIMESTAMPTZ,
