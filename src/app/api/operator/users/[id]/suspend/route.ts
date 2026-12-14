@@ -65,13 +65,19 @@ export async function POST(
       ipHash: hashClientIp(request),
     });
     const origin = resolveNotificationOrigin(request);
-    const emailNotified = await sendOperatorUserNotificationEmail(
+    const emailResult = await sendOperatorUserNotificationEmail(
       renderOperatorAccountSuspendedEmail({
         to: user.email,
         contactUrl: `${origin}/contact`,
       }),
     );
-    return jsonNoStore({ ok: true, user, email_notified: emailNotified });
+    return jsonNoStore({
+      ok: true,
+      user,
+      email_notified: emailResult.delivered,
+      email_queued: emailResult.queuedForRetry,
+      email_error: emailResult.error,
+    });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);

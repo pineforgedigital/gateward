@@ -17,6 +17,9 @@ export default async function BillingPage() {
     getUserUsageSummary(session.user.id),
   ]);
 
+  const stripePublishableKey =
+    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null;
+
   return (
     <BillingConsole
       initialPlanTier={status.planTier}
@@ -26,6 +29,7 @@ export default async function BillingPage() {
       devSimulatorEnabled={status.devSimulatorEnabled}
       billingProviderName={status.providerName}
       hasBillingCustomer={Boolean(status.billingCustomerId)}
+      stripePublishableKey={stripePublishableKey}
     />
   );
 }

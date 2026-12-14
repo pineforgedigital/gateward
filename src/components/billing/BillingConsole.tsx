@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  InAppStripeCheckoutModal,
+  type InAppCheckoutIntent,
+} from "@/components/billing/InAppStripeCheckoutModal";
 import {
   AlertBanner,
   Badge,
@@ -35,6 +39,7 @@ interface BillingConsoleProps {
   devSimulatorEnabled: boolean;
   billingProviderName: string;
   hasBillingCustomer?: boolean;
+  stripePublishableKey?: string | null;
 }
 
 const EXTRA_SEAT_OPTIONS = [0, 1, 2, 3, 5, 10, 15, 25] as const;
@@ -83,8 +88,10 @@ export function BillingConsole({
   devSimulatorEnabled,
   billingProviderName,
   hasBillingCustomer = false,
+  stripePublishableKey = null,
 }: BillingConsoleProps) {
   const router = useRouter();
+  const refreshTimerRef = useRef<number | null>(null);
   const [planTier, setPlanTier] = useState<PlanTier>(initialPlanTier);
   const [extraTeamSeats, setExtraTeamSeats] = useState<number>(
     initialExtraTeamSeats,
@@ -99,8 +106,18 @@ export function BillingConsole({
   const [usage, setUsage] = useState<UserUsageSummary>(initialUsage);
   const [switchingTier, setSwitchingTier] = useState<PlanTier | null>(null);
   const [stripeBusy, setStripeBusy] = useState<string | null>(null);
+  const [activeCheckoutIntent, setActiveCheckoutIntent] =
+    useState<InAppCheckoutIntent | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
+    };
+  }, []);
 
   const limits: PlanLimits = getPlanLimits(planTier);
   const effectiveSeatAllowance = getEffectiveOrgSeatAllowance(
@@ -172,6 +189,43 @@ export function BillingConsole({
     setErrorMessage(null);
     setStatusMessage(null);
     try {
+      if (stripePublishableKey) {
+        const res = await fetch("/api/billing/subscription-intent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tier: targetTier,
+            interval: billingInterval,
+            extra_seats: targetTier === "team" ? selectedExtraSeats : 0,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          error?: string;
+          client_secret?: string;
+          subscription_id?: string;
+          amount_due_cents?: number | null;
+          currency?: string;
+        } | null;
+        if (!res.ok || !json?.client_secret || !json?.subscription_id) {
+          throw new Error(
+            json?.error ?? "Unable to initialize in-app Stripe checkout.",
+          );
+        }
+        setActiveCheckoutIntent({
+          tier: targetTier,
+          interval: billingInterval,
+          extraSeats: targetTier === "team" ? selectedExtraSeats : 0,
+          clientSecret: json.client_secret,
+          subscriptionId: json.subscription_id,
+          amountDueCents:
+            typeof json.amount_due_cents === "number"
+              ? json.amount_due_cents
+              : null,
+          currency: json.currency ?? "usd",
+        });
+        return;
+      }
+
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -400,6 +454,14 @@ export function BillingConsole({
                 {statusMessage}
               </AlertBanner>
             )}
+            {statusMessage && (
+              <AlertBanner
+                variant="success"
+                onDismiss={() => setStatusMessage(null)}
+              >
+                {statusMessage}
+              </AlertBanner>
+            )}
 
             <div className="grid gap-4 md:grid-cols-3">
               {PLAN_TIERS.map((tier) => {
@@ -528,6 +590,14 @@ export function BillingConsole({
                 {errorMessage}
               </AlertBanner>
             )}
+            {statusMessage && (
+              <AlertBanner
+                variant="success"
+                onDismiss={() => setStatusMessage(null)}
+              >
+                {statusMessage}
+              </AlertBanner>
+            )}
 
             {planTier === "team" && !hasBillingCustomer ? (
               <AlertBanner
@@ -607,7 +677,9 @@ export function BillingConsole({
                   onClick={() => void handleStripeCheckout("pro")}
                 >
                   {stripeBusy === "checkout-pro"
-                    ? "Redirecting..."
+                    ? stripePublishableKey
+                      ? "Preparing checkout..."
+                      : "Redirecting..."
                     : billingInterval === "annual"
                       ? "Upgrade to Pro ($10/mo billed annually)"
                       : "Upgrade to Pro ($12/mo)"}
@@ -623,7 +695,9 @@ export function BillingConsole({
                   onClick={() => void handleStripeCheckout("team")}
                 >
                   {stripeBusy === "checkout-team"
-                    ? "Redirecting..."
+                    ? stripePublishableKey
+                      ? "Preparing checkout..."
+                      : "Redirecting..."
                     : `Upgrade to Team ($${PLAN_CATALOG.team.monthlyPriceUsd + selectedExtraSeats * (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ?? 9)}/mo · ${3 + selectedExtraSeats} seats)`}
                 </Button>
               )}
@@ -668,6 +742,29 @@ export function BillingConsole({
           </div>
         </CardContent>
       </Card>
+
+      {stripePublishableKey && (
+        <InAppStripeCheckoutModal
+          isOpen={activeCheckoutIntent !== null}
+          publishableKey={stripePublishableKey}
+          intent={activeCheckoutIntent}
+          onClose={() => setActiveCheckoutIntent(null)}
+          onSuccess={(tier) => {
+            setActiveCheckoutIntent(null);
+            setStatusMessage(
+              `Payment confirmed for Gateward ${tier === "pro" ? "Pro" : "Team"}. Syncing your updated plan quotas now.`,
+            );
+            router.refresh();
+            if (refreshTimerRef.current !== null) {
+              window.clearTimeout(refreshTimerRef.current);
+            }
+            refreshTimerRef.current = window.setTimeout(() => {
+              router.refresh();
+              refreshTimerRef.current = null;
+            }, 1500);
+          }}
+        />
+      )}
     </div>
   );
 }

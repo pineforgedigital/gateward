@@ -311,6 +311,131 @@ export class StripeBillingProvider implements BillingProvider {
     };
   }
 
+  async createEmbeddedSubscriptionIntent(
+    userId: string,
+    targetTier: "pro" | "team",
+    interval: "monthly" | "annual" = "monthly",
+    extraSeats: number = 0,
+  ): Promise<{
+    subscriptionId: string;
+    clientSecret: string;
+    amountDueCents: number | null;
+    currency: string;
+  }> {
+    const priceId = getStripePriceIdForTier(targetTier, process.env, interval);
+    if (!priceId) {
+      throw new Error(
+        `Stripe price ID is not configured for tier '${targetTier}' (${interval}).`,
+      );
+    }
+
+    const normalizedExtraSeats =
+      targetTier === "team" && Number.isFinite(extraSeats)
+        ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, Math.floor(extraSeats)))
+        : 0;
+    const extraSeatPriceId =
+      normalizedExtraSeats > 0
+        ? getStripeExtraSeatPriceId(process.env, interval)
+        : null;
+    if (normalizedExtraSeats > 0 && !extraSeatPriceId) {
+      throw new Error(
+        "Stripe extra Team seat price ID (STRIPE_PRICE_TEAM_EXTRA_SEAT) is not configured.",
+      );
+    }
+
+    const userRes = await query<{
+      email: string;
+      billing_customer_id: string | null;
+    }>(
+      `SELECT email, billing_customer_id
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const user = userRes.rows[0];
+    if (!user) {
+      throw new Error("Account not found.");
+    }
+
+    let customerId = user.billing_customer_id;
+    if (!customerId) {
+      const custForm = new URLSearchParams();
+      custForm.set("email", user.email);
+      custForm.set("metadata[gateward_user_id]", userId);
+      const createdCustomer = await this.postStripeForm<{ id?: string }>(
+        "/v1/customers",
+        custForm,
+      );
+      if (!createdCustomer.id) {
+        throw new Error("Stripe Customer response did not include an id.");
+      }
+      customerId = createdCustomer.id;
+      await query(
+        `UPDATE users
+         SET billing_customer_id = COALESCE(billing_customer_id, $2),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [userId, customerId],
+      );
+    }
+
+    const subForm = new URLSearchParams();
+    subForm.set("customer", customerId);
+    subForm.set("items[0][price]", priceId);
+    subForm.set("items[0][quantity]", "1");
+    if (normalizedExtraSeats > 0 && extraSeatPriceId) {
+      subForm.set("items[1][price]", extraSeatPriceId);
+      subForm.set("items[1][quantity]", String(normalizedExtraSeats));
+    }
+    subForm.set("payment_behavior", "default_incomplete");
+    subForm.set(
+      "payment_settings[save_default_payment_method]",
+      "on_subscription",
+    );
+    subForm.set("expand[0]", "latest_invoice.payment_intent");
+    subForm.set("expand[1]", "latest_invoice.confirmation_secret");
+    subForm.set("metadata[gateward_user_id]", userId);
+    subForm.set("metadata[target_tier]", targetTier);
+    subForm.set("metadata[extra_seats]", String(normalizedExtraSeats));
+    subForm.set("metadata[terms_version]", LEGAL_TERMS_VERSION);
+
+    const subscription = await this.postStripeForm<{
+      id?: string;
+      latest_invoice?: {
+        amount_due?: number;
+        currency?: string;
+        confirmation_secret?: { client_secret?: string | null } | null;
+        payment_intent?: { client_secret?: string | null } | null;
+      } | null;
+    }>("/v1/subscriptions", subForm);
+
+    const clientSecret =
+      subscription.latest_invoice?.confirmation_secret?.client_secret ??
+      subscription.latest_invoice?.payment_intent?.client_secret ??
+      null;
+
+    if (!subscription.id || !clientSecret) {
+      throw new Error(
+        "Stripe subscription response did not include a payment client secret.",
+      );
+    }
+
+    const amountDue = subscription.latest_invoice?.amount_due;
+    return {
+      subscriptionId: subscription.id,
+      clientSecret,
+      amountDueCents:
+        typeof amountDue === "number" && Number.isFinite(amountDue)
+          ? amountDue
+          : null,
+      currency:
+        typeof subscription.latest_invoice?.currency === "string"
+          ? subscription.latest_invoice.currency
+          : "usd",
+    };
+  }
+
   async createPortalSession(
     userId: string,
     returnUrl?: string,

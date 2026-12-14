@@ -57,6 +57,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     pathname.startsWith("/d/") ||
     pathname.startsWith("/r/") ||
     pathname.startsWith("/app");
+  const allowStripeBilling =
+    pathname === "/app/billing" || pathname.startsWith("/app/billing/");
 
   const securityHeaders = buildSecurityHeaders({
     nonce,
@@ -65,6 +67,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     additionalConnectOrigins,
     allowByosHttpsConnect,
     allowInsecureLocalStorage: allowLoopbackStorage,
+    allowStripeBilling,
   });
 
   // Server-side CSRF guard on state-changing browser API requests (exempts Bearer/API keys & Stripe webhook).

@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
-import type { EmailMessage } from "@/lib/email/mailer";
+import { sendEmail, type EmailMessage } from "@/lib/email/mailer";
+import { enqueueJob } from "@/lib/jobs/worker";
 import { getSystemSettings } from "@/lib/operator/settings";
 import {
   renderAttestationCompletedNotificationEmail,
@@ -93,18 +94,59 @@ export function isSecurityEmailAlwaysEnabled(
   return SECURITY_CRITICAL_EMAIL_KINDS.has(kind);
 }
 
+export interface OperatorEmailNotificationResult {
+  readonly delivered: boolean;
+  readonly queuedForRetry: boolean;
+  readonly error: string | null;
+}
+
+function sanitizeEmailDeliveryError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Email delivery failed.";
+  const cleaned = raw
+    .replace(/\S+@\S+/g, "[redacted]")
+    .replace(/\bre_[A-Za-z0-9_]{6,}/g, "[redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, 160);
+  return cleaned || "Email delivery failed.";
+}
+
 /**
  * Dispatches an always-on notification email for an approved Sentinel operator account action.
- * Never throws so SMTP blips or retry queue errors cannot roll back an operator action response.
+ * Never throws so SMTP/provider errors cannot abort or roll back an operator action response,
+ * while surfacing sanitized delivery/retry/error state back to Sentinel.
  */
 export async function sendOperatorUserNotificationEmail(
   message: EmailMessage,
-): Promise<boolean> {
+): Promise<OperatorEmailNotificationResult> {
   try {
-    const result = await sendEmailWithRetryFallback(message);
-    return Boolean(result.delivered || result.queuedForRetry);
-  } catch {
-    return false;
+    await sendEmail(message);
+    return { delivered: true, queuedForRetry: false, error: null };
+  } catch (err) {
+    const errorMessage = sanitizeEmailDeliveryError(err);
+    try {
+      await enqueueJob(
+        "email.send",
+        {
+          to: message.to,
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        },
+        { maxAttempts: 5 },
+      );
+      return {
+        delivered: false,
+        queuedForRetry: true,
+        error: errorMessage,
+      };
+    } catch {
+      return {
+        delivered: false,
+        queuedForRetry: false,
+        error: errorMessage,
+      };
+    }
   }
 }
 
@@ -140,15 +182,71 @@ export async function fanOutNotifications<T>(
   await Promise.all(Array.from({ length: poolSize }, () => runWorker()));
 }
 
+function isInternalBindHost(host: string): boolean {
+  const cleanHost = host.split(":")[0]?.trim().toLowerCase() ?? "";
+  return (
+    cleanHost === "0.0.0.0" ||
+    cleanHost === "127.0.0.1" ||
+    cleanHost === "localhost" ||
+    cleanHost === "::1" ||
+    cleanHost === "[::1]"
+  );
+}
+
 export function resolveNotificationOrigin(request?: Request): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (configured) {
-    return configured.replace(/\/+$/, "");
+    try {
+      const withScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(configured)
+        ? configured
+        : `https://${configured}`;
+      const parsed = new URL(withScheme);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore invalid configured NEXT_PUBLIC_APP_URL and fall back below.
+    }
   }
+
   if (request) {
-    return new URL(request.url).origin;
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",")[0]
+      ?.trim();
+    const hostHeader =
+      forwardedHost || request.headers.get("host")?.split(",")[0]?.trim();
+    if (hostHeader && !isInternalBindHost(hostHeader)) {
+      const rawProto = request.headers
+        .get("x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+        .toLowerCase();
+      const proto =
+        rawProto === "http" || rawProto === "https" ? rawProto : "https";
+      try {
+        return new URL(`${proto}://${hostHeader}`).origin;
+      } catch {
+        // Ignore malformed host header and fall back to request.url.
+      }
+    }
+
+    try {
+      const reqUrl = new URL(request.url);
+      if (
+        process.env.NODE_ENV !== "production" ||
+        !isInternalBindHost(reqUrl.host)
+      ) {
+        return reqUrl.origin;
+      }
+    } catch {
+      // Fall through to safe default.
+    }
   }
-  return "http://localhost:3000";
+
+  return process.env.NODE_ENV === "production"
+    ? "https://gateward.dev"
+    : "http://localhost:3000";
 }
 
 /**

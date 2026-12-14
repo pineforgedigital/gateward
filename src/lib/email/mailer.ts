@@ -99,25 +99,46 @@ export class ResendApiEmailTransport implements EmailTransport {
   }
 
   async send(message: EmailMessage): Promise<void> {
-    const response = await fetch(RESEND_EMAILS_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: this.fromAddress,
-        to: [message.to],
-        subject: sanitizeEmailSubject(message.subject),
-        text: message.text,
-        html: message.html,
-      }),
-      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    const payload = JSON.stringify({
+      from: this.fromAddress,
+      to: [message.to],
+      subject: sanitizeEmailSubject(message.subject),
+      text: message.text,
+      html: message.html,
     });
 
-    await response.body?.cancel().catch(() => undefined);
+    const maxAttempts = 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const response = await fetch(RESEND_EMAILS_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: payload,
+        signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+      });
 
-    if (!response.ok) {
+      const retryAfterRaw = response.headers?.get?.("retry-after") ?? null;
+      await response.body?.cancel().catch(() => undefined);
+
+      if (response.ok) {
+        return;
+      }
+
+      const isTransient = response.status === 429 || response.status >= 500;
+      if (isTransient && attempt < maxAttempts) {
+        const parsedSeconds = retryAfterRaw
+          ? Number.parseFloat(retryAfterRaw)
+          : Number.NaN;
+        const delayMs =
+          Number.isFinite(parsedSeconds) && parsedSeconds > 0
+            ? Math.min(Math.round(parsedSeconds * 1000), 1500)
+            : 650;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+
       throw new Error(
         `Resend API email delivery failed (HTTP ${response.status}).`,
       );

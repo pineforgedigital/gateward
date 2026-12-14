@@ -7,8 +7,12 @@ import {
   Badge,
   Button,
   CheckCircleIcon,
+  FolderLockIcon,
   GatewardLogo,
+  InboxIcon,
   LockIcon,
+  MessageSquareLockIcon,
+  SendIcon,
   ShieldIcon,
   UnlockIcon,
 } from "@/components/ui";
@@ -27,25 +31,38 @@ const INTERACTIVE_STEP_STORAGE_KEY = "gw_interactive_tour_step";
 
 const HIGHLIGHT_TONE_CLASSES: Record<
   TourTone,
-  { card: string; label: string }
+  { iconWrap: string; label: string }
 > = {
   accent: {
-    card: "border-accent/25 bg-accent-soft/45",
-    label: "text-accent",
+    iconWrap: "bg-accent-soft text-accent",
+    label: "text-fg",
   },
   sage: {
-    card: "border-sage/30 bg-sage-soft/55",
-    label: "text-sage-fg",
+    iconWrap: "bg-sage-soft text-sage-fg",
+    label: "text-fg",
   },
   info: {
-    card: "border-info/30 bg-info-soft/55",
-    label: "text-info-fg",
+    iconWrap: "bg-info-soft text-info-fg",
+    label: "text-fg",
   },
   bronze: {
-    card: "border-bronze/30 bg-bronze-soft/55",
-    label: "text-bronze-fg",
+    iconWrap: "bg-bronze-soft text-bronze-fg",
+    label: "text-fg",
   },
 };
+
+function renderWorkflowIcon(tone: TourTone) {
+  switch (tone) {
+    case "accent":
+      return <SendIcon className="h-3.5 w-3.5" />;
+    case "sage":
+      return <InboxIcon className="h-3.5 w-3.5" />;
+    case "info":
+      return <MessageSquareLockIcon className="h-3.5 w-3.5" />;
+    case "bronze":
+      return <FolderLockIcon className="h-3.5 w-3.5" />;
+  }
+}
 
 export interface WorkspaceOnboardingTourProps {
   readonly initialCompleted: boolean;
@@ -291,17 +308,16 @@ export function WorkspaceOnboardingTour({
         <div className="gw-animate-panel max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-fg gw-shadow-elevated sm:p-8">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <GatewardLogo className="h-7 w-7 shrink-0" />
+              <GatewardLogo className="h-6 w-6 shrink-0" />
               <span className="font-display text-sm font-semibold tracking-tight text-fg">
                 Gateward
               </span>
             </div>
-            <Badge
-              variant={phase === "checkpoint" ? "sage" : "accent"}
-              size="sm"
-            >
-              {phase === "checkpoint" ? "Essentials complete" : activeSlide.eyebrow}
-            </Badge>
+            <span className="text-xs font-medium text-muted">
+              {phase === "checkpoint"
+                ? "Ready"
+                : `${stepIndex + 1} / ${REQUIRED_TOUR_STEPS.length}`}
+            </span>
           </div>
 
           <div
@@ -311,7 +327,7 @@ export function WorkspaceOnboardingTour({
             {REQUIRED_TOUR_STEPS.map((slide, idx) => (
               <div
                 key={slide.id}
-                className={`h-1.5 rounded-full transition-colors ${
+                className={`h-1 rounded-full transition-colors ${
                   phase === "checkpoint" || idx <= stepIndex
                     ? "bg-accent"
                     : "bg-border"
@@ -322,35 +338,38 @@ export function WorkspaceOnboardingTour({
           <span className="sr-only">Intro progress {progressPct}%</span>
 
           {phase === "checkpoint" ? (
-            <div className="mt-6 space-y-5">
+            <div className="mt-7 space-y-6">
               <div className="flex items-start justify-between gap-4">
                 <div>
+                  <p className="text-xs font-semibold text-accent">
+                    Setup complete
+                  </p>
                   <h2
                     id="welcome-splash-title"
-                    className="font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl"
+                    className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl"
                   >
-                    You&apos;re ready to go. Want a quick guided walkthrough?
+                    You&apos;re ready to go. Want a quick guided tour?
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                    Take a 60-second interactive tour through Overview, Send,
-                    File Requests, Client Rooms, and Settings with live sidebar
-                    spotlights, or jump straight into your workspace now.
+                    Take a 60-second walkthrough across Send, File Requests,
+                    Client Rooms, and Settings with live highlights, or jump
+                    straight into Overview now.
                   </p>
                 </div>
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
-                  <CheckCircleIcon className="h-5 w-5" />
+                <span className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                  <CheckCircleIcon className="h-4.5 w-4.5" />
                 </span>
               </div>
 
-              <div className="rounded-xl border border-border bg-canvas px-4 py-3 text-xs leading-relaxed text-fg-secondary">
-                Tip: You can replay this tour anytime from Overview or by pressing{" "}
-                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-fg">
+              <p className="text-xs text-muted">
+                You can replay this tour anytime from Overview or{" "}
+                <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-fg">
                   Ctrl+K
-                </kbd>{" "}
-                and picking <strong className="font-semibold text-fg">Replay workspace tour</strong>.
-              </div>
+                </kbd>
+                .
+              </p>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
                 <Button
                   type="button"
                   variant="ghost"
@@ -397,17 +416,20 @@ export function WorkspaceOnboardingTour({
                       }
                     }}
                   >
-                    Start interactive tour (5 stops)
+                    Start interactive tour
                   </Button>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="mt-6 space-y-5">
+            <div className="mt-7 space-y-6">
               <div>
+                <p className="text-xs font-semibold text-accent">
+                  {activeSlide.eyebrow}
+                </p>
                 <h2
                   id="welcome-splash-title"
-                  className="font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl"
+                  className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl"
                 >
                   {activeSlide.title}
                 </h2>
@@ -417,50 +439,63 @@ export function WorkspaceOnboardingTour({
               </div>
 
               {activeSlide.visualKind === "encryption-flow" && (
-                <div className="grid gap-2.5 rounded-xl border border-border bg-canvas p-4 sm:grid-cols-3">
-                  <div className="rounded-lg border border-accent/25 bg-surface p-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-accent">
-                      <LockIcon className="h-3.5 w-3.5 shrink-0" />
+                <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
+                        <LockIcon className="h-3.5 w-3.5" />
+                      </span>
                       <span>1. Locked locally</span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-fg-secondary">
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                       Encrypted in your browser before a single byte uploads.
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-surface p-3">
+                  <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-sage-fg" />
-                      <span>2. Zero-knowledge transit</span>
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sage-soft text-sage-fg">
+                        <ShieldIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>2. Private link</span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-fg-secondary">
-                      Key stays in #fragment; Gateward stores ciphertext only.
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      The unlock key stays in the URL #fragment, never sent to servers.
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-surface p-3">
+                  <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <UnlockIcon className="h-3.5 w-3.5 shrink-0 text-info-fg" />
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-info-soft text-info-fg">
+                        <UnlockIcon className="h-3.5 w-3.5" />
+                      </span>
                       <span>3. Client opens</span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-fg-secondary">
-                      Decrypts straight in your client&apos;s browser with no login.
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      Decrypts straight in your client&apos;s browser with no account.
                     </p>
                   </div>
                 </div>
               )}
 
               {activeSlide.highlights && activeSlide.highlights.length > 0 && (
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {activeSlide.highlights.map((item) => {
                     const cls = HIGHLIGHT_TONE_CLASSES[item.tone];
                     return (
                       <div
                         key={item.label}
-                        className={`rounded-xl border px-3.5 py-3 ${cls.card}`}
+                        className="rounded-xl border border-border bg-surface p-4"
                       >
-                        <p className={`text-xs font-semibold ${cls.label}`}>
-                          {item.label}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${cls.iconWrap}`}
+                          >
+                            {renderWorkflowIcon(item.tone)}
+                          </span>
+                          <p className={`text-xs font-semibold ${cls.label}`}>
+                            {item.label}
+                          </p>
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                           {item.detail}
                         </p>
                       </div>
@@ -470,25 +505,21 @@ export function WorkspaceOnboardingTour({
               )}
 
               {activeSlide.bullets.length > 0 && (
-                <ul className="space-y-2 rounded-xl border border-border bg-canvas px-4 py-3.5">
+                <ul className="divide-y divide-border/80 border-y border-border/80">
                   {activeSlide.bullets.map((bullet) => (
                     <li
                       key={bullet}
-                      className="flex items-start gap-2 text-xs leading-relaxed text-fg-secondary sm:text-sm"
+                      className="flex items-start gap-2.5 py-3 text-xs leading-relaxed text-fg-secondary sm:text-sm"
                     >
-                      <CheckCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                      <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
                       <span>{bullet}</span>
                     </li>
                   ))}
                 </ul>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                <p className="text-xs text-muted">
-                  Step {stepIndex + 1} of {REQUIRED_TOUR_STEPS.length} (intro
-                  slides)
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center justify-between gap-3 border-t border-border pt-5">
+                <div>
                   {stepIndex > 0 && (
                     <Button
                       type="button"
@@ -499,22 +530,22 @@ export function WorkspaceOnboardingTour({
                       Back
                     </Button>
                   )}
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    rightIcon={<ArrowRightIcon className="h-3.5 w-3.5 shrink-0" />}
-                    onClick={() => {
-                      const next = advanceRequiredStep(stepIndex);
-                      setPhase(next.phase);
-                      setStepIndex(next.stepIndex);
-                    }}
-                  >
-                    {stepIndex + 1 >= REQUIRED_TOUR_STEPS.length
-                      ? "Continue"
-                      : "Next"}
-                  </Button>
                 </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  rightIcon={<ArrowRightIcon className="h-3.5 w-3.5 shrink-0" />}
+                  onClick={() => {
+                    const next = advanceRequiredStep(stepIndex);
+                    setPhase(next.phase);
+                    setStepIndex(next.stepIndex);
+                  }}
+                >
+                  {stepIndex + 1 >= REQUIRED_TOUR_STEPS.length
+                    ? "Continue"
+                    : "Next"}
+                </Button>
               </div>
             </div>
           )}

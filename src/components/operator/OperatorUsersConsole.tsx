@@ -49,6 +49,28 @@ function formatPlanLabel(tier: PlanTier): string {
   return "Free";
 }
 
+function formatEmailStatusSuffix(
+  payload?: {
+    email_notified?: boolean;
+    email_queued?: boolean;
+    email_error?: string | null;
+  } | null,
+): string {
+  if (!payload) return "";
+  if (payload.email_notified) {
+    return " Notification email delivered.";
+  }
+  if (payload.email_queued) {
+    return payload.email_error
+      ? ` Notification email queued for retry (${payload.email_error}).`
+      : " Notification email queued for retry.";
+  }
+  if (payload.email_error) {
+    return ` Email failed: ${payload.email_error}`;
+  }
+  return "";
+}
+
 export function OperatorUsersConsole({
   currentOperatorId,
   initialData,
@@ -213,6 +235,8 @@ export function OperatorUsersConsole({
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
         email_notified?: boolean;
+        email_queued?: boolean;
+        email_error?: string | null;
         code?: string;
         error?: string;
       } | null;
@@ -231,7 +255,7 @@ export function OperatorUsersConsole({
       }
       toast.success(
         "Email marked verified",
-        `${user.email}${payload.email_notified ? " (notification email sent)" : ""}`,
+        `${user.email}${formatEmailStatusSuffix(payload)}`,
       );
       await refreshCurrentPage();
     } catch (err) {
@@ -257,6 +281,8 @@ export function OperatorUsersConsole({
         ok?: boolean;
         revoked_count?: number;
         email_notified?: boolean;
+        email_queued?: boolean;
+        email_error?: string | null;
         error?: string;
       } | null;
       if (!res.ok || !payload?.ok) {
@@ -264,7 +290,7 @@ export function OperatorUsersConsole({
       }
       toast.success(
         "Sessions revoked",
-        `Revoked ${payload.revoked_count ?? 0} active session(s) for ${user.email}.${payload.email_notified ? " Notification email sent." : ""}`,
+        `Revoked ${payload.revoked_count ?? 0} active session(s) for ${user.email}.${formatEmailStatusSuffix(payload)}`,
       );
       await refreshCurrentPage();
     } catch (err) {
@@ -289,6 +315,8 @@ export function OperatorUsersConsole({
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
         email_notified?: boolean;
+        email_queued?: boolean;
+        email_error?: string | null;
         error?: string;
       } | null;
       if (!res.ok || !payload?.ok) {
@@ -296,7 +324,7 @@ export function OperatorUsersConsole({
       }
       toast.success(
         "User unsuspended",
-        `${user.email}${payload.email_notified ? " (notification email sent)" : ""}`,
+        `${user.email}${formatEmailStatusSuffix(payload)}`,
       );
       await refreshCurrentPage();
     } catch (err) {
@@ -353,6 +381,8 @@ export function OperatorUsersConsole({
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
         email_notified?: boolean;
+        email_queued?: boolean;
+        email_error?: string | null;
         code?: string;
         error?: string;
       } | null;
@@ -372,7 +402,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         overrideTier === "" ? "Plan override cleared" : "Plan override saved",
-        `${overrideUser.email}${payload.email_notified ? " (notification email sent)" : ""}`,
+        `${overrideUser.email}${formatEmailStatusSuffix(payload)}`,
       );
       setOverrideUser(null);
       await refreshCurrentPage();
@@ -412,6 +442,8 @@ export function OperatorUsersConsole({
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
         email_notified?: boolean;
+        email_queued?: boolean;
+        email_error?: string | null;
         code?: string;
         error?: string;
       } | null;
@@ -431,7 +463,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         "Account suspended",
-        `${suspendUser.email} sessions revoked and blocked from login.${payload.email_notified ? " Notification email sent." : ""}`,
+        `${suspendUser.email} sessions revoked and blocked from login.${formatEmailStatusSuffix(payload)}`,
       );
       setSuspendUser(null);
       await refreshCurrentPage();
@@ -478,6 +510,8 @@ export function OperatorUsersConsole({
         purged_rooms?: number;
         closed_dropboxes?: number;
         email_notified?: boolean;
+        email_queued?: boolean;
+        email_error?: string | null;
         error?: string;
         code?: string;
       } | null;
@@ -492,7 +526,7 @@ export function OperatorUsersConsole({
 
       toast.success(
         "User deleted & storage purged",
-        `Removed ${deleteUser.email} (${payload.purged_transfers ?? 0} transfers, ${payload.purged_rooms ?? 0} rooms, ${payload.closed_dropboxes ?? 0} file requests).${payload.email_notified ? " Notification email sent." : ""}`,
+        `Removed ${deleteUser.email} (${payload.purged_transfers ?? 0} transfers, ${payload.purged_rooms ?? 0} rooms, ${payload.closed_dropboxes ?? 0} file requests).${formatEmailStatusSuffix(payload)}`,
       );
       setDeleteUser(null);
       await fetchUsers({

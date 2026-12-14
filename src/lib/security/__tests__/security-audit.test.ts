@@ -191,6 +191,19 @@ describe("Gateward static security & threat-model audit", () => {
     expect(localLoopbackCsp).toContain("object-src 'none'");
     expect(localLoopbackCsp).toContain("http://localhost:9000");
     expect(localLoopbackCsp).not.toContain("upgrade-insecure-requests");
+
+    expect(csp).not.toContain("stripe.com");
+    const billingCsp = buildContentSecurityPolicy({
+      nonce: "testNonce123",
+      isDev: false,
+      storageOrigin: null,
+      allowStripeBilling: true,
+    });
+    expect(billingCsp).toContain("https://js.stripe.com");
+    expect(billingCsp).toContain("https://hooks.stripe.com");
+    expect(billingCsp).toContain("https://api.stripe.com");
+    expect(billingCsp).toContain("default-src 'none'");
+    expect(billingCsp).toContain("object-src 'none'");
   });
 
   it("restricts history.replaceState calls to the Strict-Mode-safe fragment-key-cache helper", () => {

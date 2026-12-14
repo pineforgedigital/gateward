@@ -31,26 +31,21 @@ export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
   {
     id: "welcome-protection",
     section: "required",
-    eyebrow: "Welcome to Gateward · 1 of 3",
+    eyebrow: "How Gateward works",
     title: "Your files lock before they leave your browser",
     summary:
       "Gateward encrypts every file, note, and label inside your device memory so only the intended recipients can ever open them.",
     visualKind: "encryption-flow",
-    bullets: [
-      "Your share key stays inside the #fragment of the link, which web servers never receive.",
-      "No plaintext filenames, secrets, or keys are readable by Gateward or stored on disk.",
-    ],
+    bullets: [],
   },
   {
     id: "core-workflows",
     section: "required",
-    eyebrow: "Core workflows · 2 of 3",
+    eyebrow: "Core workflows",
     title: "Four ways to exchange files with clients and teammates",
     summary:
-      "Recipients never need a login or app install to open a file or upload requested documents back to you.",
-    bullets: [
-      "Choose the workflow below that matches how you are working together today.",
-    ],
+      "Recipients never need a login or app install to open a link or upload requested documents back to you.",
+    bullets: [],
     highlights: [
       {
         label: "Send",
@@ -77,7 +72,7 @@ export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
   {
     id: "auto-delete-vault",
     section: "required",
-    eyebrow: "Safety & Recovery · 3 of 3",
+    eyebrow: "Safety & recovery",
     title: "Auto-delete countdowns and your personal Vault",
     summary:
       "Nothing lingers on Gateward forever. Every delivery runs on an automatic timer, and your private keys stay protected by your Vault.",

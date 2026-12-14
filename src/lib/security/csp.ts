@@ -5,6 +5,7 @@ export interface CspOptions {
   additionalConnectOrigins?: readonly string[];
   allowByosHttpsConnect?: boolean;
   allowInsecureLocalStorage?: boolean;
+  allowStripeBilling?: boolean;
 }
 
 /**
@@ -107,14 +108,19 @@ export function buildContentSecurityPolicy({
   additionalConnectOrigins = [],
   allowByosHttpsConnect = false,
   allowInsecureLocalStorage = false,
+  allowStripeBilling = false,
 }: CspOptions): string {
-  const scriptSrc = isDev
-    ? `'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
-    : `'nonce-${nonce}' 'strict-dynamic'`;
+  const scriptSrc = [
+    isDev
+      ? `'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
+      : `'nonce-${nonce}' 'strict-dynamic'`,
+    ...(allowStripeBilling ? ["https://js.stripe.com"] : []),
+  ].join(" ");
 
-  const styleSrc = isDev
-    ? `'self' 'unsafe-inline'`
-    : `'self' 'nonce-${nonce}'`;
+  const styleSrc =
+    isDev || allowStripeBilling
+      ? `'self' 'unsafe-inline'`
+      : `'self' 'nonce-${nonce}'`;
 
   const connectSet = new Set<string>(["'self'"]);
   if (storageOrigin) {
@@ -128,20 +134,30 @@ export function buildContentSecurityPolicy({
   if (allowByosHttpsConnect) {
     connectSet.add("https:");
   }
+  if (allowStripeBilling) {
+    connectSet.add("https://api.stripe.com");
+    connectSet.add("https://r.stripe.com");
+  }
   if (isDev) {
     connectSet.add("ws://localhost:3000");
     connectSet.add("ws://127.0.0.1:3000");
   }
   const connectSources = Array.from(connectSet);
+  const frameSources = allowStripeBilling
+    ? "blob: https://js.stripe.com https://hooks.stripe.com"
+    : "blob:";
+  const imgSources = allowStripeBilling
+    ? "'self' blob: data: https://*.stripe.com"
+    : "'self' blob: data:";
 
   const directives = [
     "default-src 'none'",
     `script-src ${scriptSrc}`,
     `style-src ${styleSrc}`,
-    "img-src 'self' blob: data:",
+    `img-src ${imgSources}`,
     "font-src 'self'",
     `connect-src ${connectSources.join(" ")}`,
-    "frame-src blob:",
+    `frame-src ${frameSources}`,
     "worker-src 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",

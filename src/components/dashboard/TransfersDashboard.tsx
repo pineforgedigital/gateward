@@ -517,101 +517,92 @@ export function TransfersDashboard({
         </AlertBanner>
       )}
 
-      {showFirstRunPicker ? (
-        <div className="space-y-6">
-          <section aria-labelledby="first-run-heading" className="space-y-4">
-            <h2
-              id="first-run-heading"
-              className="font-display text-lg font-semibold text-fg"
+      {showFirstRunPicker && (
+        <section aria-labelledby="first-run-heading" className="space-y-4">
+          <h2
+            id="first-run-heading"
+            className="font-display text-lg font-semibold text-fg"
+          >
+            What do you want to do first?
+          </h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Link
+              href="/app/send"
+              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
             >
-              What do you want to do first?
-            </h2>
-            <div className="grid gap-4 md:grid-cols-3">
-              <Link
-                href="/app/send"
-                className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
-              >
-                <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <SendIcon className="h-5 w-5" />
-                  </span>
-                  <h3 className="mt-4 font-display text-base font-semibold text-fg">
-                    Send a private link
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                    Encrypt files or a secret message in your browser and share an
-                    auto-expiring link.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
-                  <span>Start sending</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
+              <div>
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <SendIcon className="h-5 w-5" />
                 </span>
-              </Link>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  Send a private link
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  Encrypt files or a secret message in your browser and share an
+                  auto-expiring link.
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+                <span>Start sending</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
 
-              <Link
-                href="/app/dropboxes"
-                className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
-              >
-                <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
-                    <InboxIcon className="h-5 w-5" />
-                  </span>
-                  <h3 className="mt-4 font-display text-base font-semibold text-fg">
-                    Request files from a client
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                    Create a no-login upload link with optional document
-                    checklists so clients can send files safely.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-fg transition-transform group-hover:translate-x-0.5">
-                  <span>Create File Request</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
+            <Link
+              href="/app/dropboxes"
+              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
+            >
+              <div>
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                  <InboxIcon className="h-5 w-5" />
                 </span>
-              </Link>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  Request files from a client
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  Create a no-login upload link with optional document
+                  checklists so clients can send files safely.
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-fg transition-transform group-hover:translate-x-0.5">
+                <span>Create File Request</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
 
-              <Link
-                href="/app/rooms"
-                className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
-              >
-                <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-info-soft text-info-fg">
-                    <MessageSquareLockIcon className="h-5 w-5" />
-                  </span>
-                  <h3 className="mt-4 font-display text-base font-semibold text-fg">
-                    Open a Client Room
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
-                    Start a temporary two-way encrypted room to exchange files and
-                    notes back and forth.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-info-fg transition-transform group-hover:translate-x-0.5">
-                  <span>Open Client Room</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
+            <Link
+              href="/app/rooms"
+              className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
+            >
+              <div>
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-info-soft text-info-fg">
+                  <MessageSquareLockIcon className="h-5 w-5" />
                 </span>
-              </Link>
-            </div>
-          </section>
+                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                  Open a Client Room
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  Start a temporary two-way encrypted room to exchange files and
+                  notes back and forth.
+                </p>
+              </div>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-info-fg transition-transform group-hover:translate-x-0.5">
+                <span>Open Client Room</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+          </div>
+        </section>
+      )}
 
-          {onboardingStatus && (
-            <OnboardingChecklist
-              initialStatus={{ ...onboardingStatus, tourCompleted }}
-              onReplayTour={handleReplayTour}
-            />
-          )}
-        </div>
-      ) : (
-        <>
-          {onboardingStatus && (
-            <OnboardingChecklist
-              initialStatus={{ ...onboardingStatus, tourCompleted }}
-              onReplayTour={handleReplayTour}
-            />
-          )}
+      {onboardingStatus && (
+        <OnboardingChecklist
+          initialStatus={{ ...onboardingStatus, tourCompleted }}
+          onReplayTour={handleReplayTour}
+        />
+      )}
 
-          {/* KPI Strip */}
+      {/* KPI Strip */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <button
               type="button"
@@ -1153,8 +1144,6 @@ export function TransfersDashboard({
               </div>
             )}
           </Card>
-        </>
-      )}
 
       <TransferDetailDrawer
         item={selectedTransfer}

@@ -68,7 +68,7 @@ export async function POST(
       ipHash: hashClientIp(request),
     });
     const origin = resolveNotificationOrigin(request);
-    const emailNotified = await sendOperatorUserNotificationEmail(
+    const emailResult = await sendOperatorUserNotificationEmail(
       renderOperatorPlanUpdatedEmail({
         to: user.email,
         effectivePlanTier: user.effective_plan_tier,
@@ -77,7 +77,13 @@ export async function POST(
         billingUrl: `${origin}/app/billing`,
       }),
     );
-    return jsonNoStore({ ok: true, user, email_notified: emailNotified });
+    return jsonNoStore({
+      ok: true,
+      user,
+      email_notified: emailResult.delivered,
+      email_queued: emailResult.queuedForRetry,
+      email_error: emailResult.error,
+    });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);

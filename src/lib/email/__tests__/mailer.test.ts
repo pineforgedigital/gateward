@@ -132,6 +132,29 @@ describe("Email mailer transport selection & Resend HTTPS API", () => {
     expect(thrownMessage).not.toContain(SAMPLE_MESSAGE.subject);
   });
 
+  it("retries once on HTTP 429 rate-limit response from Resend and succeeds on second try", async () => {
+    process.env.RESEND_API_KEY = "re_retry_test_key";
+    process.env.EMAIL_FROM = "Gateward <mailer@gateward.dev>";
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Too many requests" }), {
+          status: 429,
+          headers: { "Retry-After": "0.01" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "email_retry_ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    await expect(sendEmail(SAMPLE_MESSAGE)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("falls back to SmtpEmailTransport when RESEND_API_KEY is unset", () => {
     delete process.env.RESEND_API_KEY;
     process.env.SMTP_HOST = "127.0.0.1";

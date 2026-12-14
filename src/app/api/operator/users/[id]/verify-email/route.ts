@@ -44,13 +44,19 @@ export async function POST(
       ipHash: hashClientIp(request),
     });
     const origin = resolveNotificationOrigin(request);
-    const emailNotified = await sendOperatorUserNotificationEmail(
+    const emailResult = await sendOperatorUserNotificationEmail(
       renderOperatorEmailVerifiedEmail({
         to: user.email,
         workspaceUrl: `${origin}/app`,
       }),
     );
-    return jsonNoStore({ ok: true, user, email_notified: emailNotified });
+    return jsonNoStore({
+      ok: true,
+      user,
+      email_notified: emailResult.delivered,
+      email_queued: emailResult.queuedForRetry,
+      email_error: emailResult.error,
+    });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);

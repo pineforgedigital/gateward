@@ -66,13 +66,18 @@ export async function DELETE(
       ipHash: hashClientIp(request),
     });
     const origin = resolveNotificationOrigin(request);
-    const emailNotified = await sendOperatorUserNotificationEmail(
+    const emailResult = await sendOperatorUserNotificationEmail(
       renderOperatorAccountDeletedEmail({
         to: result.deleted_email,
         contactUrl: `${origin}/contact`,
       }),
     );
-    return jsonNoStore({ ...result, email_notified: emailNotified });
+    return jsonNoStore({
+      ...result,
+      email_notified: emailResult.delivered,
+      email_queued: emailResult.queuedForRetry,
+      email_error: emailResult.error,
+    });
   } catch (err) {
     if (err instanceof OperatorActionError) {
       return jsonNoStore({ error: err.message }, err.status);
