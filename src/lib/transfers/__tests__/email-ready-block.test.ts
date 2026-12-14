@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFileRequestEmailReadyBlock,
+  buildRoomEmailReadyBlock,
   buildTransferEmailReadyBlock,
   formatEmailReadyExpiry,
+  formatExpirationPreview,
 } from "@/lib/transfers/email-ready-block";
 
 describe("Email-Ready Secure Block formatter", () => {
@@ -76,5 +78,39 @@ describe("Email-Ready Secure Block formatter", () => {
       "Requested items: W-2 Form, 1099-NEC, Photo ID, Bank Statement, Prior Return, Mortgage 1098, Brokerage 1099-B, Charitable Receipts, and 1 more",
     );
     expect(block).not.toContain("\r");
+  });
+
+  it("formats Client Room share blocks with duration, sanitized title, and optional passcode note", () => {
+    const block = buildRoomEmailReadyBlock({
+      title: "Q4 Audit\r\nRoom",
+      shareUrl:
+        "https://gateward.dev/r/44444444-4444-4444-8444-444444444444#roomKey123",
+      ttlSeconds: 259_200,
+      pinProtected: true,
+    });
+
+    expect(block).toContain('Client Room for "Q4 Audit Room"');
+    expect(block).toContain(
+      "https://gateward.dev/r/44444444-4444-4444-8444-444444444444#roomKey123",
+    );
+    expect(block).toContain("Room availability: 3 days");
+    expect(block).toContain("I will share the passcode separately");
+    expect(block).not.toContain("—");
+  });
+
+  it("formats local/timezone expiration previews cleanly for Today, Tomorrow, and future dates", () => {
+    const nowMs = Date.UTC(2026, 11, 14, 15, 0, 0);
+    expect(
+      formatExpirationPreview(3600, nowMs, { timeZone: "UTC" }),
+    ).toBe("Expires Today at 4:00 PM");
+    expect(
+      formatExpirationPreview(86_400, nowMs, {
+        burnAfterView: true,
+        timeZone: "UTC",
+      }),
+    ).toBe("Deletes after 1st view (or expires Tomorrow at 3:00 PM)");
+    expect(
+      formatExpirationPreview(604_800, nowMs, { timeZone: "UTC" }),
+    ).toBe("Expires Dec 21, 3:00 PM");
   });
 });

@@ -97,6 +97,9 @@ export interface RecipientMessages {
     readonly safePreview: string;
     readonly scanWithPhone: string;
     readonly takePhotoScan: string;
+    readonly takePhotoCamera: string;
+    readonly choosePhotosOrFiles: string;
+    readonly mobileQuickUploadHint: string;
     readonly howProtected: string;
     readonly technicalDetails: string;
     readonly verificationDetails: string;
@@ -462,6 +465,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       safePreview: "Safe preview (nothing saved)",
       scanWithPhone: "Scan with phone",
       takePhotoScan: "Take photo / scan pages",
+      takePhotoCamera: "Take photo",
+      choosePhotosOrFiles: "Photos or files",
+      mobileQuickUploadHint:
+        "Attach directly from your phone camera or photo library:",
       howProtected: "How this is protected",
       technicalDetails: "Technical details",
       verificationDetails: "Verification details",
@@ -894,6 +901,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       safePreview: "Vista previa segura (sin guardar)",
       scanWithPhone: "Escanear con el teléfono",
       takePhotoScan: "Tomar foto / escanear páginas",
+      takePhotoCamera: "Tomar foto",
+      choosePhotosOrFiles: "Fotos o archivos",
+      mobileQuickUploadHint:
+        "Adjunta directamente desde la cámara o fototeca de tu teléfono:",
       howProtected: "Cómo está protegido",
       technicalDetails: "Detalles técnicos",
       verificationDetails: "Detalles de verificación",
@@ -1336,6 +1347,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       safePreview: "Aperçu sécurisé (rien d'enregistré)",
       scanWithPhone: "Scanner avec le téléphone",
       takePhotoScan: "Prendre une photo / numériser",
+      takePhotoCamera: "Prendre une photo",
+      choosePhotosOrFiles: "Photos ou fichiers",
+      mobileQuickUploadHint:
+        "Ajoutez directement depuis l'appareil photo ou la photothèque :",
       howProtected: "Comment c'est protégé",
       technicalDetails: "Détails techniques",
       verificationDetails: "Détails de vérification",

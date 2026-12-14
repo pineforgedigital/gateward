@@ -7,7 +7,7 @@ import {
   Button,
   buttonStyles,
   Card,
-  ShieldIcon,
+  GatewardLogo,
 } from "@/components/ui";
 
 export default function GlobalError({
@@ -20,9 +20,7 @@ export default function GlobalError({
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10 text-fg">
       <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border/80 pb-6">
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
-            <ShieldIcon className="h-3.5 w-3.5" />
-          </span>
+          <GatewardLogo className="h-7 w-7 shrink-0" />
           <span className="font-display text-base font-semibold tracking-tight text-fg">
             Gateward
           </span>
@@ -54,6 +52,12 @@ export default function GlobalError({
               className={buttonStyles({ variant: "secondary", size: "sm" })}
             >
               Return Home
+            </Link>
+            <Link
+              href="/help"
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
+              Help Center
             </Link>
           </div>
         </Card>

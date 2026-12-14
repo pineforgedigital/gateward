@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
 import {
   AlertBanner,
   Badge,
@@ -27,6 +28,7 @@ export function SendCompletedCard({
   onReset,
 }: SendCompletedCardProps) {
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [showQrModal, setShowQrModal] = useState(false);
   const displayError = copyError ?? errorMessage;
   const emailReadyBlock =
     completed.channel === "magic_link"
@@ -53,7 +55,7 @@ export function SendCompletedCard({
               : completed.channel === "contact_drop"
                 ? "Delivered to verified contact"
                 : completed.emailQueued
-                  ? "Handoff email queued for retry"
+                  ? "Delivery email queued for retry"
                   : "Protected email sent"}
           </h1>
         </div>
@@ -109,6 +111,14 @@ export function SendCompletedCard({
                 onError={(msg) => setCopyError(msg)}
               />
             )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => setShowQrModal(true)}
+            >
+              Show QR code
+            </Button>
           </div>
 
           {emailReadyBlock && (
@@ -189,6 +199,17 @@ export function SendCompletedCard({
           View in Overview
         </Link>
       </CardFooter>
+
+      {completed.channel === "magic_link" && (
+        <PhoneScanQrModal
+          isOpen={showQrModal}
+          onClose={() => setShowQrModal(false)}
+          title="Open private link on another device"
+          description="Scan with a phone camera to open this encrypted link directly."
+          targetUrl={completed.shareUrl}
+          hasSecretFragment
+        />
+      )}
     </Card>
   );
 }

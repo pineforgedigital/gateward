@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, type ChangeEvent } from "react";
 import { PublicDropboxChecklistSection } from "@/components/dropbox/PublicDropboxChecklistSection";
 import { PublicDropboxDeliveredCard } from "@/components/dropbox/PublicDropboxDeliveredCard";
 import { usePublicDropboxUpload } from "@/components/dropbox/usePublicDropboxUpload";
@@ -64,6 +65,37 @@ export function PublicDropboxUploader({
     dropbox,
     initialSlotKey,
   });
+  const mobileCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileLibraryInputRef = useRef<HTMLInputElement | null>(null);
+
+  function appendCapturedOrPickedFiles(nextIncoming: File[]) {
+    if (nextIncoming.length === 0 || !dropbox) {
+      return;
+    }
+    const merged = [...uploader.selectedFiles, ...nextIncoming];
+    if (merged.length > 50) {
+      uploader.setErrorMessage(
+        "A maximum of 50 files can be attached to one upload.",
+      );
+      return;
+    }
+    const combinedBytes = merged.reduce((sum, f) => sum + f.size, 0);
+    if (combinedBytes > dropbox.maxSizeBytes) {
+      uploader.setErrorMessage(
+        `Total size (${formatBytes(combinedBytes)}) exceeds the ${formatBytes(dropbox.maxSizeBytes)} limit.`,
+      );
+      return;
+    }
+    uploader.setSelectedFiles(merged);
+    uploader.setAllowFormatMismatchOverride(false);
+    uploader.setErrorMessage(null);
+  }
+
+  function handleDirectFileAppend(event: ChangeEvent<HTMLInputElement>) {
+    const incoming = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    appendCapturedOrPickedFiles(incoming);
+  }
 
   if (!dropbox) {
     return (
@@ -295,6 +327,64 @@ export function PublicDropboxUploader({
             </Button>
           </div>
 
+          <div className="space-y-2 sm:hidden">
+            <p className="text-xs text-muted">
+              {t.common.mobileQuickUploadHint}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={
+                  uploader.isUploading ||
+                  (uploader.hasChecklist && !uploader.selectedSlot)
+                }
+                onClick={() => mobileCameraInputRef.current?.click()}
+              >
+                {t.common.takePhotoCamera}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={
+                  uploader.isUploading ||
+                  (uploader.hasChecklist && !uploader.selectedSlot)
+                }
+                onClick={() => mobileLibraryInputRef.current?.click()}
+              >
+                {t.common.choosePhotosOrFiles}
+              </Button>
+            </div>
+            <input
+              ref={mobileCameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label={t.common.takePhotoCamera}
+              className="hidden"
+              disabled={
+                uploader.isUploading ||
+                (uploader.hasChecklist && !uploader.selectedSlot)
+              }
+              onChange={handleDirectFileAppend}
+            />
+            <input
+              ref={mobileLibraryInputRef}
+              type="file"
+              multiple
+              accept={uploader.acceptAttribute || "image/*,application/pdf,*/*"}
+              aria-label={t.common.choosePhotosOrFiles}
+              className="hidden"
+              disabled={
+                uploader.isUploading ||
+                (uploader.hasChecklist && !uploader.selectedSlot)
+              }
+              onChange={handleDirectFileAppend}
+            />
+          </div>
+
           <MultiFileDropzone
             inputId="dropbox-file-input"
             files={uploader.selectedFiles}
@@ -452,23 +542,7 @@ export function PublicDropboxUploader({
             : d.captureGeneralTitle
         }
         onConfirmFiles={(capturedFiles) => {
-          const merged = [...uploader.selectedFiles, ...capturedFiles];
-          if (merged.length > 50) {
-            uploader.setErrorMessage(
-              "A maximum of 50 files can be attached to one upload.",
-            );
-            return;
-          }
-          const combinedBytes = merged.reduce((sum, f) => sum + f.size, 0);
-          if (combinedBytes > activeDropbox.maxSizeBytes) {
-            uploader.setErrorMessage(
-              `Total size (${formatBytes(combinedBytes)}) exceeds the ${formatBytes(activeDropbox.maxSizeBytes)} limit.`,
-            );
-            return;
-          }
-          uploader.setSelectedFiles(merged);
-          uploader.setAllowFormatMismatchOverride(false);
-          uploader.setErrorMessage(null);
+          appendCapturedOrPickedFiles(capturedFiles);
         }}
       />
     </Card>

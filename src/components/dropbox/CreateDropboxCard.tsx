@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ChecklistSlotsBuilder } from "@/components/dropbox/ChecklistSlotsBuilder";
+import { useExpirationPreview } from "@/components/shared/useExpirationPreview";
 import {
   SIZE_OPTIONS,
   TTL_OPTIONS,
@@ -152,6 +153,7 @@ export function CreateDropboxCard({
   const toggleMore =
     onToggleMoreOptions ??
     (() => setUncontrolledShowMore((prev) => !prev));
+  const expirationPreview = useExpirationPreview(ttlSeconds);
 
   const activeChips: string[] = [];
   activeChips.push(`Max file: ${formatBytes(maxSizeBytes)}`);
@@ -275,6 +277,7 @@ export function CreateDropboxCard({
             id="dropbox-ttl"
             label="Automatically expire link after"
             value={ttlSeconds}
+            hint={expirationPreview ?? undefined}
             onChange={(e) => onTtlSecondsChange(Number(e.target.value))}
             wrapperClassName={
               activeOrganizations.length > 0 ? "sm:col-span-2" : "sm:col-span-2"

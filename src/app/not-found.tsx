@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { Badge, buttonStyles, Card, ShieldIcon } from "@/components/ui";
+import { Badge, buttonStyles, Card, GatewardLogo } from "@/components/ui";
 
 export default function NotFoundPage() {
   return (
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10 text-fg">
       <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border/80 pb-6">
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-2xs">
-            <ShieldIcon className="h-3.5 w-3.5" />
-          </span>
+          <GatewardLogo className="h-7 w-7 shrink-0" />
           <span className="font-display text-base font-semibold tracking-tight text-fg">
             Gateward
           </span>
@@ -20,12 +18,12 @@ export default function NotFoundPage() {
 
       <main className="mx-auto my-12 w-full max-w-3xl">
         <Card variant="default" padding="lg">
-          <p className="text-xs font-medium text-muted">404 · Not found</p>
+          <p className="text-xs font-medium text-muted">404 Not found</p>
           <h1 className="mt-2 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
             Page not found
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-            The requested route does not exist or may have moved. Active magic
+            The requested page does not exist or may have moved. Active private
             links remain accessible at{" "}
             <span className="font-mono text-fg">/d/&lt;id&gt;#&lt;key&gt;</span>.
           </p>
@@ -40,7 +38,13 @@ export default function NotFoundPage() {
               href="/app"
               className={buttonStyles({ variant: "secondary", size: "sm" })}
             >
-              Open Dashboard
+              Open Workspace
+            </Link>
+            <Link
+              href="/help"
+              className={buttonStyles({ variant: "ghost", size: "sm" })}
+            >
+              Help Center
             </Link>
           </div>
         </Card>

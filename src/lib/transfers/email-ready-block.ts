@@ -142,3 +142,109 @@ export function buildFileRequestEmailReadyBlock(
     "Your files are encrypted in your browser before upload.",
   ].join("\n");
 }
+
+export interface RoomEmailReadyBlockParams {
+  readonly title: string;
+  readonly shareUrl: string;
+  readonly ttlSeconds: number;
+  readonly pinProtected: boolean;
+}
+
+function formatTtlDurationLabel(ttlSeconds: number): string {
+  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+    return "Upon expiration";
+  }
+  const days = Math.round(ttlSeconds / 86_400);
+  if (ttlSeconds >= 86_400 && ttlSeconds % 86_400 === 0) {
+    return days === 1 ? "24 hours" : `${days} days`;
+  }
+  const hours = Math.max(1, Math.round(ttlSeconds / 3600));
+  return hours === 1 ? "1 hour" : `${hours} hours`;
+}
+
+/**
+ * Formats a clean, plain-English email/message snippet for an ephemeral Client Room (/r/[id]).
+ * Never embeds passcodes or leaks confidential details.
+ */
+export function buildRoomEmailReadyBlock(
+  params: RoomEmailReadyBlockParams,
+): string {
+  const cleanTitle = sanitizeInlineText(params.title, 140) || "Client Room";
+  const cleanUrl = sanitizeInlineText(params.shareUrl, 1024);
+  const accessLines = [
+    `- Room availability: ${formatTtlDurationLabel(params.ttlSeconds)}`,
+  ];
+
+  if (params.pinProtected) {
+    accessLines.push(
+      "- Passcode: Required (I will share the passcode separately)",
+    );
+  }
+
+  return [
+    `I've opened a private Gateward Client Room for "${cleanTitle}" (no account required):`,
+    "",
+    "Open private room:",
+    cleanUrl,
+    "",
+    "Access details:",
+    ...accessLines,
+    "",
+    "Messages and files are encrypted in your browser.",
+  ].join("\n");
+}
+
+/**
+ * Formats a clear local-time (or specified timezone) expiration preview next to TTL pickers.
+ */
+export function formatExpirationPreview(
+  ttlSeconds: number,
+  nowMs: number,
+  options?: { readonly burnAfterView?: boolean; readonly timeZone?: string },
+): string {
+  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0 || !Number.isFinite(nowMs)) {
+    return "Expires automatically after the selected window";
+  }
+
+  const expiresDate = new Date(nowMs + ttlSeconds * 1000);
+  const nowDate = new Date(nowMs);
+  const tzOption = options?.timeZone ? { timeZone: options.timeZone } : {};
+
+  const dayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...tzOption,
+  });
+  const nowDayKey = dayKeyFormatter.format(nowDate);
+  const tomorrowDayKey = dayKeyFormatter.format(
+    new Date(nowMs + 86_400_000),
+  );
+  const expiresDayKey = dayKeyFormatter.format(expiresDate);
+
+  const timeFormatted = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    ...tzOption,
+  }).format(expiresDate);
+
+  let whenLabel: string;
+  if (expiresDayKey === nowDayKey) {
+    whenLabel = `Today at ${timeFormatted}`;
+  } else if (expiresDayKey === tomorrowDayKey) {
+    whenLabel = `Tomorrow at ${timeFormatted}`;
+  } else {
+    whenLabel = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      ...tzOption,
+    }).format(expiresDate);
+  }
+
+  if (options?.burnAfterView) {
+    return `Deletes after 1st view (or expires ${whenLabel})`;
+  }
+  return `Expires ${whenLabel}`;
+}

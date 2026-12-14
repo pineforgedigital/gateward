@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type ReactNode } from "react";
+import { useExpirationPreview } from "@/components/shared/useExpirationPreview";
 import { SendPresetsBar, type SendPresetKey } from "@/components/send/SendPresetsBar";
 import {
   type AcceptedContactTarget,
@@ -153,6 +154,10 @@ export function SendSecurityPolicyCard({
   const effectiveMaxAllowedTtl = maxPolicyTtlSeconds
     ? Math.min(maxTtlSeconds, maxPolicyTtlSeconds)
     : maxTtlSeconds;
+  const expirationPreview = useExpirationPreview(
+    selectedTtlSeconds,
+    effectiveBurnSelected,
+  );
 
   const activeChips: string[] = [];
   if (selectedMatterId) {
@@ -263,6 +268,10 @@ export function SendSecurityPolicyCard({
             );
           })}
         </div>
+
+        {expirationPreview && (
+          <p className="mt-2 text-xs text-muted">{expirationPreview}</p>
+        )}
 
         {!quickSecretMode &&
           planTier === "free" &&

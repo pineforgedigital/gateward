@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import type { RoomOrgOption } from "@/app/app/rooms/page";
+import { PhoneScanQrModal } from "@/components/shared/PhoneScanQrModal";
+import { useExpirationPreview } from "@/components/shared/useExpirationPreview";
 import {
   AlertBanner,
   Badge,
@@ -20,6 +22,7 @@ import { formatMatterOptionLabel } from "@/lib/matters/client";
 import type { MatterMetadataPayload } from "@/lib/crypto";
 import type { MatterListItem } from "@/lib/matters/validation";
 import type { RequestTemplateItem } from "@/lib/templates/validation";
+import { buildRoomEmailReadyBlock } from "@/lib/transfers/email-ready-block";
 
 interface CreateRoomCardProps {
   readonly titleInput: string;
@@ -85,6 +88,17 @@ export function CreateRoomCard({
   const [showMoreOptions, setShowMoreOptions] = useState(
     () => Boolean(descInput.trim()),
   );
+  const [showQrModal, setShowQrModal] = useState(false);
+  const expirationPreview = useExpirationPreview(ttlSeconds);
+
+  const roomMessage = createdShareUrl
+    ? buildRoomEmailReadyBlock({
+        title: titleInput.trim() || "Client Room",
+        shareUrl: createdShareUrl,
+        ttlSeconds,
+        pinProtected: pinRequiredNotice || pinInput.trim().length >= 6,
+      })
+    : null;
 
   const activeChips: string[] = [];
   if (pinRequiredNotice) {
@@ -186,6 +200,7 @@ export function CreateRoomCard({
               id="room-ttl"
               label="Expires in"
               value={ttlSeconds}
+              hint={expirationPreview ?? undefined}
               onChange={(e) => onTtlChange(Number(e.target.value))}
             >
               <option value={3600}>1 hour</option>
@@ -325,18 +340,50 @@ export function CreateRoomCard({
             variant="success"
             title="Room created. Share this private room link."
             action={
-              <CopyButton
-                value={createdShareUrl}
-                label="Copy room link"
-                copiedLabel="Link copied"
-                sensitive
-                autoClearSeconds={30}
-                onError={onCopyError}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton
+                  value={createdShareUrl}
+                  label="Copy room link"
+                  copiedLabel="Link copied"
+                  sensitive
+                  autoClearSeconds={30}
+                  onError={onCopyError}
+                />
+                {roomMessage && (
+                  <CopyButton
+                    value={roomMessage}
+                    label="Copy client message"
+                    copiedLabel="Copied message"
+                    variant="secondary"
+                    sensitive
+                    autoClearSeconds={30}
+                    onError={onCopyError}
+                  />
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowQrModal(true)}
+                >
+                  Show QR code
+                </Button>
+              </div>
             }
           >
             <span className="break-all font-mono">{createdShareUrl}</span>
           </AlertBanner>
+        )}
+
+        {createdShareUrl && (
+          <PhoneScanQrModal
+            isOpen={showQrModal}
+            onClose={() => setShowQrModal(false)}
+            title="Open Client Room on another device"
+            description="Scan with a phone camera to join this private Client Room directly."
+            targetUrl={createdShareUrl}
+            hasSecretFragment
+          />
         )}
       </CardContent>
     </Card>
