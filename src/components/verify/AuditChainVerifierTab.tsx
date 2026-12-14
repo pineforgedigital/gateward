@@ -232,7 +232,7 @@ export function AuditChainVerifierTab() {
               </Badge>
             }
           >
-            <span className="font-mono text-[11px]">
+            <span className="block min-w-0 break-all font-mono text-[11px]">
               {auditResult.valid
                 ? `Head digest: ${auditResult.headHash ?? "n/a"}`
                 : auditResult.reason}

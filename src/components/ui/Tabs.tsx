@@ -21,6 +21,7 @@ export interface TabsProps {
   defaultValue?: string;
   onChange?: (tabId: string) => void;
   ariaLabel?: string;
+  wrap?: boolean;
   className?: string;
 }
 
@@ -30,6 +31,7 @@ export function Tabs({
   defaultValue,
   onChange,
   ariaLabel = "Sections",
+  wrap = false,
   className = "",
 }: TabsProps) {
   const baseId = useId();
@@ -80,12 +82,27 @@ export function Tabs({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="flex items-center gap-6 overflow-x-auto border-b border-border"
+        className={
+          wrap
+            ? "flex flex-wrap items-center gap-2 border-b border-border pb-3"
+            : "flex items-center gap-6 overflow-x-auto border-b border-border"
+        }
       >
         {items.map((item, idx) => {
           const isSelected = activeItem?.id === item.id;
           const tabDomId = `${baseId}-tab-${item.id}`;
           const panelDomId = `${baseId}-panel-${item.id}`;
+          const tabClassName = wrap
+            ? `inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                isSelected
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+              }`
+            : `-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 text-sm font-medium transition-colors ${
+                isSelected
+                  ? "border-accent text-accent"
+                  : "border-transparent text-muted hover:border-border-strong hover:text-fg"
+              }`;
           return (
             <button
               key={item.id}
@@ -100,11 +117,7 @@ export function Tabs({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => selectTab(item.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 text-sm font-medium transition-colors ${
-                isSelected
-                  ? "border-accent text-accent"
-                  : "border-transparent text-muted hover:border-border-strong hover:text-fg"
-              }`}
+              className={tabClassName}
             >
               <span>{item.label}</span>
               {item.badge}

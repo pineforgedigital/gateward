@@ -35,8 +35,8 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
   {
     id: "personal",
     label: "Personal Login",
-    filename: "bank_wire_and_pin.txt",
-    note: "Routing 021000021, Account ending 4821. Call me to confirm before sending.",
+    filename: "home_wifi_and_router_login.txt",
+    note: "Wi-Fi: OakStreet-5G | Router admin: home-admin | Change this temporary password after login.",
   },
   {
     id: "wire",

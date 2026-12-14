@@ -14,6 +14,7 @@ import {
   type CompliancePackVerificationResult,
   verifyCompliancePack,
 } from "@/lib/receipts/compliance-pack";
+import { buildSampleCompliancePack } from "@/lib/verify/inspector";
 
 export function CompliancePackVerifierTab() {
   const [packJsonInput, setPackJsonInput] = useState("");
@@ -55,6 +56,21 @@ export function CompliancePackVerifierTab() {
     }
   }
 
+  async function handleLoadSamplePack(tampered: boolean) {
+    setParseError(null);
+    try {
+      const sample = await buildSampleCompliancePack(tampered);
+      setPackJsonInput(sample);
+      await runVerification(sample);
+    } catch (err) {
+      setParseError(
+        err instanceof Error
+          ? err.message
+          : "Sample compliance pack generation is unavailable in this browser.",
+      );
+    }
+  }
+
   async function handleFileInput(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -76,17 +92,37 @@ export function CompliancePackVerifierTab() {
 
   return (
     <Card padding="md" className="space-y-4">
-      <div>
-        <h2 className="text-base font-semibold text-fg">
-          Offline Auditor Compliance Pack Verifier
-        </h2>
-        <p className="mt-1 text-xs text-fg-secondary">
-          Drop or paste any exported{" "}
-          <span className="font-mono text-fg">gateward-compliance-pack-*.json</span>{" "}
-          file to verify the server Ed25519 signature, SHA-256 transfer &amp;
-          governance hash chains, and chained multi-party attestations completely
-          offline via Web Crypto.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-fg">
+            Offline Auditor Compliance Pack Verifier
+          </h2>
+          <p className="mt-1 text-xs text-fg-secondary">
+            Drop or paste any exported{" "}
+            <span className="font-mono text-fg">gateward-compliance-pack-*.json</span>{" "}
+            file to verify the server Ed25519 signature, SHA-256 transfer &amp;
+            governance hash chains, and chained multi-party attestations completely
+            offline via Web Crypto.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleLoadSamplePack(false)}
+          >
+            Valid Sample Pack
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            onClick={() => void handleLoadSamplePack(true)}
+          >
+            Tampered Sample
+          </Button>
+        </div>
       </div>
 
       <div
@@ -173,7 +209,7 @@ export function CompliancePackVerifierTab() {
             }
           >
             {result.valid ? (
-              <div className="space-y-1 font-mono text-xs">
+              <div className="space-y-1 break-all font-mono text-xs">
                 <p>
                   Scope: {result.scopeType} ({result.scopeId})
                 </p>
@@ -185,7 +221,7 @@ export function CompliancePackVerifierTab() {
                 </p>
               </div>
             ) : (
-              <p className="font-mono text-xs">
+              <p className="break-words font-mono text-xs">
                 {result.reason ?? "One or more cryptographic checks failed."}
               </p>
             )}
@@ -272,7 +308,7 @@ export function CompliancePackVerifierTab() {
           {parsedPack?.policy_snapshot && (
             <div className="rounded-lg border border-border bg-surface-subtle p-3 text-xs">
               <p className="font-medium text-fg">Organization policy snapshot</p>
-              <p className="mt-1 font-mono text-[11px] text-fg-secondary">
+              <p className="mt-1 break-all font-mono text-[11px] text-fg-secondary">
                 require_pin={String(parsedPack.policy_snapshot.require_pin)} ·
                 split_key_email={String(parsedPack.policy_snapshot.require_split_key_email)} ·
                 force_burn={String(parsedPack.policy_snapshot.force_burn_after_view)} ·

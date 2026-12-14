@@ -121,9 +121,8 @@ export function ShamirQuorumDemoTab() {
               Interactive M-of-N Shamir Quorum Split &amp; Reconstruct
             </h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-fg-secondary">
-              Gateward uses table-free GF(256) Shamir secret sharing in{" "}
-              <span className="font-mono text-fg">src/lib/crypto/shamir.ts</span>{" "}
-              so Team Quorum Dropboxes require M partner approvals before a 256-bit
+              Gateward uses table-free GF(256) Shamir secret sharing so Team
+              Approval File Requests require M partner approvals before a 256-bit
               key can be recovered. Generate shares locally and toggle them below
               to test quorum reconstruction.
             </p>

@@ -178,7 +178,7 @@ export function derivePublicStatusSnapshot(
     {
       id: "web_app",
       name: "Web App",
-      description: "Encrypted send, reveal, dropboxes, and client rooms",
+      description: "Encrypted send, reveal, file requests, and client rooms",
       state: webAppState,
       summary: webAppSummary,
     },

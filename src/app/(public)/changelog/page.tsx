@@ -24,6 +24,7 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    date: "December 2026",
     category: "Workspace controls & security",
     title: "Post-send controls, Client-Side ZIP, Org MFA & 30-day Pro/Team retention",
     summary:
@@ -35,6 +36,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "December 2026",
     category: "Experience & public guide",
     title: "Plain-English UX, Crisp Light emails & expanded public site",
     summary:
@@ -46,6 +48,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "November 2026",
     category: "Compliance & verification",
     title: "Auditor Compliance Packs, Sign-Off Receipts & Cmd+K Palette",
     summary:
@@ -57,6 +60,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "November 2026",
     category: "In-browser privacy tools",
     title: "Local Image Redaction, Watermarked Previews & PII Warnings",
     summary:
@@ -68,6 +72,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "October 2026",
     category: "Smart client intake",
     title: "Checklist Document Slots & Pure-SVG Phone QR Scanning",
     summary:
@@ -79,6 +84,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "October 2026",
     category: "Scale & portals",
     title: "Bulk Client Dispatch, Branded Firm Portals & Automatic Reminders",
     summary:
@@ -90,6 +96,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "September 2026",
     category: "Organization & rooms",
     title: "Client Folders, Request Templates, Client Rooms & 3-Tier Recovery",
     summary:
@@ -101,6 +108,7 @@ const RELEASES = [
     ],
   },
   {
+    date: "September 2026",
     category: "Core platform",
     title: "Team Approval, Custom Storage, Scoped API Keys, CLI & Verification Tools",
     summary:
@@ -148,6 +156,9 @@ export default async function ChangelogPage() {
                 <Badge variant="accent" size="sm">
                   {rel.category}
                 </Badge>
+                <span className="text-xs font-medium text-muted">
+                  {rel.date}
+                </span>
               </div>
               <h3 className="mt-3 font-display text-lg font-semibold text-fg sm:text-xl">
                 {rel.title}

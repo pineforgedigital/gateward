@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 const API_SCOPE_DESCRIPTIONS: Readonly<Record<(typeof API_KEY_SCOPES)[number], string>> = {
   "transfers:write": "Initialize, finalize, and burn transfers via API and CLI.",
   "transfers:read": "List active, viewed, burned, or expired transfers for automation.",
-  "dropboxes:manage": "Manage dropboxes and intake metadata programmatically.",
+  "dropboxes:manage": "Manage File Requests and intake metadata programmatically.",
   "audit:read": "Fetch hash-chained audit logs, receipts, and Auditor Compliance Packs.",
   "orgs:manage": "Administer organization settings, policies, domains, and storage.",
 };

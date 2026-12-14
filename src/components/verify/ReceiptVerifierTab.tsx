@@ -13,6 +13,7 @@ import {
   type ReceiptVerificationResult,
   verifySignedReceipt,
 } from "@/lib/receipts/verify";
+import { buildSampleSignedReceipt } from "@/lib/verify/inspector";
 
 export function ReceiptVerifierTab() {
   const [receiptJsonInput, setReceiptJsonInput] = useState("");
@@ -40,6 +41,21 @@ export function ReceiptVerifierTab() {
     }
   }
 
+  async function handleLoadSampleReceipt(tampered: boolean) {
+    setReceiptError(null);
+    try {
+      const sample = await buildSampleSignedReceipt(tampered);
+      setReceiptJsonInput(sample);
+      await verifyText(sample);
+    } catch (err) {
+      setReceiptError(
+        err instanceof Error
+          ? err.message
+          : "Sample receipt generation is unavailable in this browser.",
+      );
+    }
+  }
+
   async function handleReceiptFileUpload(
     e: React.ChangeEvent<HTMLInputElement>,
   ) {
@@ -52,18 +68,38 @@ export function ReceiptVerifierTab() {
 
   return (
     <Card padding="md" className="space-y-4">
-      <div>
-        <h2 className="text-base font-semibold text-fg">
-          Offline Ed25519 Shredding Receipt Verifier
-        </h2>
-        <p className="mt-1 text-xs text-fg-secondary">
-          Import or paste a downloaded{" "}
-          <span className="font-mono text-fg">gateward-receipt-*.json</span>{" "}
-          shredding receipt or{" "}
-          <span className="font-mono text-fg">gateward-attestation-*.json</span>{" "}
-          client approval certificate to verify Gateward&apos;s Ed25519 signature
-          strictly inside your browser using native Web Crypto.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-fg">
+            Offline Ed25519 Shredding Receipt Verifier
+          </h2>
+          <p className="mt-1 text-xs text-fg-secondary">
+            Import or paste a downloaded{" "}
+            <span className="font-mono text-fg">gateward-receipt-*.json</span>{" "}
+            shredding receipt or{" "}
+            <span className="font-mono text-fg">gateward-attestation-*.json</span>{" "}
+            client approval certificate to verify Gateward&apos;s Ed25519 signature
+            strictly inside your browser using native Web Crypto.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleLoadSampleReceipt(false)}
+          >
+            Valid Sample Receipt
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            onClick={() => void handleLoadSampleReceipt(true)}
+          >
+            Tampered Sample
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -141,7 +177,7 @@ export function ReceiptVerifierTab() {
             ) : undefined
           }
         >
-          <span className="font-mono text-[11px]">
+          <span className="block min-w-0 break-all font-mono text-[11px]">
             {receiptResult.valid
               ? receiptResult.roomId
                 ? `Verified room_id: ${receiptResult.roomId}`

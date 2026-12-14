@@ -127,7 +127,33 @@ export default async function CompareCloudDrivesPage() {
           </div>
         </div>
 
-        <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+        {/* Mobile stacked comparison cards */}
+        <div className="mt-8 space-y-3 md:hidden">
+          {COMPARISON_ROWS.map((row) => (
+            <div
+              key={row.dimension}
+              className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card"
+            >
+              <h3 className="font-display text-sm font-semibold text-fg">
+                {row.dimension}
+              </h3>
+              <dl className="mt-3 space-y-2 text-xs">
+                <div className="rounded-xl bg-surface-subtle px-3 py-2">
+                  <dt className="font-medium text-muted">
+                    Google Drive / Dropbox
+                  </dt>
+                  <dd className="mt-0.5 text-fg-secondary">{row.drives}</dd>
+                </div>
+                <div className="rounded-xl border border-accent/20 bg-accent-soft/35 px-3 py-2">
+                  <dt className="font-semibold text-accent">Gateward</dt>
+                  <dd className="mt-0.5 font-medium text-fg">{row.gateward}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-8 hidden overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card md:block">
           <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
@@ -154,11 +180,13 @@ export default async function CompareCloudDrivesPage() {
       </MarketingSection>
 
       <MarketingSection tone="white" eyebrow="Other comparisons" title="Keep exploring">
-        <div className="flex flex-wrap gap-4 text-sm">
+        <div className="flex flex-col gap-2.5 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
           <Link href="/compare/email" className="font-medium text-accent hover:underline">
             Compare Gateward vs. Email Attachments
           </Link>
-          <span className="text-muted">·</span>
+          <span className="hidden text-muted sm:inline" aria-hidden="true">
+            ·
+          </span>
           <Link href="/compare/client-portals" className="font-medium text-accent hover:underline">
             Compare Gateward vs. Traditional Client Portals
           </Link>

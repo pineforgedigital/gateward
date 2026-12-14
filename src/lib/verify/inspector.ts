@@ -9,6 +9,18 @@ import {
   type GovernanceAuditEntry,
   type GovernanceScopeType,
 } from "@/lib/audit/governance";
+import { encodeBase64Url } from "@/lib/crypto";
+import {
+  buildCompliancePackSigningInput,
+  COMPLIANCE_PACK_SCHEMA,
+  type CompliancePackPayload,
+} from "@/lib/receipts/compliance-pack";
+import {
+  buildReceiptSigningInput,
+  computeReceiptKeyId,
+  RECEIPT_VERSION,
+  type TransferShreddingReceipt,
+} from "@/lib/receipts/verify";
 
 export const VERIFY_LAB_MAX_BYTES = 1024 * 1024; // 1 MiB inspector cap
 
@@ -419,4 +431,177 @@ export async function buildSampleGovernanceChain(
   }
 
   return JSON.stringify({ scope: "org", scope_id: orgId, events }, null, 2);
+}
+
+interface EphemeralEd25519Key {
+  readonly keyId: string;
+  readonly publicKeyRawB64u: string;
+  readonly publicKeySpkiB64u: string;
+  readonly privateKey: CryptoKey;
+}
+
+async function createEphemeralEd25519DemoKey(): Promise<EphemeralEd25519Key> {
+  const keyPair = (await globalThis.crypto.subtle.generateKey(
+    "Ed25519",
+    true,
+    ["sign", "verify"],
+  )) as CryptoKeyPair;
+  const rawPub = new Uint8Array(
+    await globalThis.crypto.subtle.exportKey("raw", keyPair.publicKey),
+  );
+  const spkiPub = new Uint8Array(
+    await globalThis.crypto.subtle.exportKey("spki", keyPair.publicKey),
+  );
+  const keyId = await computeReceiptKeyId(rawPub);
+  return {
+    keyId,
+    publicKeyRawB64u: encodeBase64Url(rawPub),
+    publicKeySpkiB64u: encodeBase64Url(spkiPub),
+    privateKey: keyPair.privateKey,
+  };
+}
+
+async function signBytesWithEd25519(
+  privateKey: CryptoKey,
+  payload: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const sigBuf = await globalThis.crypto.subtle.sign(
+    "Ed25519",
+    privateKey,
+    payload,
+  );
+  return encodeBase64Url(new Uint8Array(sigBuf));
+}
+
+/**
+ * Generates an ephemeral locally-signed Ed25519 shredding receipt JSON sample
+ * strictly inside Web Crypto for offline verification demos.
+ */
+export async function buildSampleSignedReceipt(
+  tampered: boolean,
+): Promise<string> {
+  const key = await createEphemeralEd25519DemoKey();
+  const sampleChain = JSON.parse(await buildSampleAuditChain(false)) as {
+    events: Array<{ event_hash: string }>;
+  };
+
+  const receipt: TransferShreddingReceipt = {
+    version: RECEIPT_VERSION,
+    transfer_id: "550e8400-e29b-41d4-a716-446655440000",
+    direction: "outbound_link",
+    status: "burned",
+    created_at: "2026-11-23T18:00:00.100Z",
+    revealed_at: "2026-11-23T18:04:12.250Z",
+    burned_at: "2026-11-23T18:05:00.000Z",
+    storage_purged_at: "2026-11-23T18:05:00.240Z",
+    chunk_count: 1,
+    envelopes_purged: true,
+    audit_event_hashes: sampleChain.events.map((ev) => ev.event_hash),
+    issued_at: "2026-11-23T18:05:00.300Z",
+    key_id: key.keyId,
+  };
+
+  const signature = await signBytesWithEd25519(
+    key.privateKey,
+    buildReceiptSigningInput(receipt),
+  );
+
+  const outputReceipt = tampered ? { ...receipt, chunk_count: 99 } : receipt;
+
+  return JSON.stringify(
+    {
+      receipt: outputReceipt,
+      algorithm: "Ed25519",
+      key_id: key.keyId,
+      public_key: key.publicKeyRawB64u,
+      signature,
+    },
+    null,
+    2,
+  );
+}
+
+/**
+ * Generates an ephemeral locally-signed Auditor Compliance Pack JSON sample
+ * combining signed Ed25519 pack envelope + valid SHA-256 transfer & governance chains.
+ */
+export async function buildSampleCompliancePack(
+  tampered: boolean,
+): Promise<string> {
+  const key = await createEphemeralEd25519DemoKey();
+  const orgId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  const transferParsed = JSON.parse(await buildSampleAuditChain(false)) as {
+    events: CompliancePackPayload["transfer_audit_chain"]["events"];
+  };
+  const govParsed = JSON.parse(await buildSampleGovernanceChain(false)) as {
+    events: CompliancePackPayload["governance_audit_chain"]["events"];
+  };
+
+  const transferEvents = transferParsed.events;
+  const govEvents = govParsed.events;
+
+  const pack: CompliancePackPayload = {
+    schema: COMPLIANCE_PACK_SCHEMA,
+    exported_at: "2026-11-24T12:20:00.000Z",
+    scope_type: "org",
+    scope_id: orgId,
+    window_from: null,
+    window_to: null,
+    policy_snapshot: {
+      require_pin: true,
+      require_split_key_email: true,
+      force_burn_after_view: false,
+      enforce_watermark_preview: true,
+      max_ttl_seconds: 604800,
+      allowed_recipient_domains: [],
+      updated_at: "2026-11-24T12:00:00.000Z",
+    },
+    receipt_keys: [
+      {
+        key_id: key.keyId,
+        algorithm: "Ed25519",
+        public_key_raw: key.publicKeyRawB64u,
+        public_key_spki: key.publicKeySpkiB64u,
+      },
+    ],
+    transfer_audit_chain: {
+      anchored_from_genesis: true,
+      truncated: false,
+      event_count: transferEvents.length,
+      head_hash: transferEvents[transferEvents.length - 1]?.event_hash ?? null,
+      events: transferEvents,
+    },
+    governance_audit_chain: {
+      anchored_from_genesis: true,
+      truncated: false,
+      event_count: govEvents.length,
+      head_hash: govEvents[govEvents.length - 1]?.event_hash ?? null,
+      events: govEvents,
+    },
+    attestations: [],
+    attestations_truncated: false,
+    key_id: key.keyId,
+  };
+
+  const signature = await signBytesWithEd25519(
+    key.privateKey,
+    buildCompliancePackSigningInput(pack),
+  );
+
+  const outputPack = tampered
+    ? { ...pack, scope_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }
+    : pack;
+
+  return JSON.stringify(
+    {
+      pack: outputPack,
+      algorithm: "Ed25519",
+      key_id: key.keyId,
+      public_key: key.publicKeyRawB64u,
+      signature,
+    },
+    null,
+    2,
+  );
 }

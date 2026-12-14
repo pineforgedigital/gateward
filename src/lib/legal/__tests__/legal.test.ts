@@ -26,7 +26,7 @@ describe("Gateward legal config and Stripe checkout legal notices", () => {
     );
     expect(LEGAL_LAST_UPDATED_DISPLAY).toBe("December 2, 2026");
     expect(LEGAL_TERMS_VERSION).toBe("2026-12-02");
-    expect(LEGAL_EFFECTIVE_DATE_DISPLAY).toBe("[Insert Launch Date]");
+    expect(LEGAL_EFFECTIVE_DATE_DISPLAY).toBe("December 2, 2026");
 
     expect(LEGAL_DOCUMENTS.map((d) => d.href)).toEqual([
       "/legal/terms",

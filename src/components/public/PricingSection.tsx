@@ -235,7 +235,11 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
       );
     }
     if (value === false) {
-      return <span className="text-muted">—</span>;
+      return (
+        <span className="text-muted" aria-label="Not included">
+          –
+        </span>
+      );
     }
     return <span>{value}</span>;
   }
@@ -431,6 +435,16 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                           ? "Create Free Account"
                           : `Start with ${plan.displayName}`}
                     </Link>
+                    {tier === "free" && (
+                      <p className="text-center text-[11px] text-muted">
+                        No credit card required · Core security always free
+                      </p>
+                    )}
+                    {tier === "pro" && (
+                      <p className="text-center text-[11px] text-muted">
+                        Switch plans or cancel anytime
+                      </p>
+                    )}
                     {tier === "team" && (
                       <p className="text-center text-[11px] text-muted">
                         Includes B2B{" "}
@@ -470,7 +484,42 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
         title="Plan & feature comparison"
         description="Every plan includes identical zero-knowledge cryptography and bot-proof recipient screens."
       >
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+        {/* Mobile stacked comparison cards (all 3 plans visible without horizontal scrolling) */}
+        <div className="space-y-3 md:hidden">
+          {comparisonRows.map((row) => (
+            <div
+              key={row.feature}
+              className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card"
+            >
+              <h3 className="font-display text-sm font-semibold text-fg">
+                {row.feature}
+              </h3>
+              <dl className="mt-3 divide-y divide-border text-xs">
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <dt className="font-medium text-muted">Free</dt>
+                  <dd className="text-right text-fg-secondary">
+                    {renderComparisonCell(row.free)}
+                  </dd>
+                </div>
+                <div className="-mx-2 flex items-center justify-between gap-3 rounded-lg bg-accent-soft/40 px-2 py-2">
+                  <dt className="font-semibold text-accent">Pro</dt>
+                  <dd className="text-right font-medium text-fg">
+                    {renderComparisonCell(row.pro, true)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <dt className="font-medium text-muted">Team</dt>
+                  <dd className="text-right text-fg-secondary">
+                    {renderComparisonCell(row.team)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop 4-column comparison table */}
+        <div className="hidden overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card md:block">
           <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-semibold text-fg">

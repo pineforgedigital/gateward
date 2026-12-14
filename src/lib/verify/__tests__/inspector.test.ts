@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { verifyAuditChain } from "@/lib/audit/chain";
 import { verifyGovernanceAuditChain } from "@/lib/audit/governance";
+import { verifyCompliancePack } from "@/lib/receipts/compliance-pack";
+import { verifySignedReceipt } from "@/lib/receipts/verify";
 import {
   buildSampleAuditChain,
+  buildSampleCompliancePack,
   buildSampleGovernanceChain,
+  buildSampleSignedReceipt,
   bytesToHex,
   detectAuditExportKind,
   flipByteAt,
@@ -91,5 +95,30 @@ describe("Interactive /verify Lab Helpers & Offline Audit Inspector", () => {
     expect(original[1]).toBe(0x20);
     expect(tampered[1]).toBe(0x21);
     expect(bytesToHex(original)).toBe("10 20 30");
+  });
+
+  it("generates locally signed Ed25519 receipt samples that pass valid verification and fail when tampered", async () => {
+    const validRaw = await buildSampleSignedReceipt(false);
+    const validRes = await verifySignedReceipt(JSON.parse(validRaw));
+    expect(validRes.valid).toBe(true);
+    expect(validRes.receiptType).toBe("transfer");
+
+    const tamperedRaw = await buildSampleSignedReceipt(true);
+    const tamperedRes = await verifySignedReceipt(JSON.parse(tamperedRaw));
+    expect(tamperedRes.valid).toBe(false);
+  });
+
+  it("generates locally signed Ed25519 compliance pack samples that pass full verification and fail when tampered", async () => {
+    const validRaw = await buildSampleCompliancePack(false);
+    const validRes = await verifyCompliancePack(JSON.parse(validRaw));
+    expect(validRes.valid).toBe(true);
+    expect(validRes.packSignature.valid).toBe(true);
+    expect(validRes.transferAuditChain.valid).toBe(true);
+    expect(validRes.governanceAuditChain.valid).toBe(true);
+
+    const tamperedRaw = await buildSampleCompliancePack(true);
+    const tamperedRes = await verifyCompliancePack(JSON.parse(tamperedRaw));
+    expect(tamperedRes.valid).toBe(false);
+    expect(tamperedRes.packSignature.valid).toBe(false);
   });
 });

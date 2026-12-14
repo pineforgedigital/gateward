@@ -235,15 +235,15 @@ export default async function HomePage() {
             <Link
               key={pillar.href}
               href={pillar.href}
-              className="gw-card-lift group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 gw-shadow-card"
+              className="gw-card-lift group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 gw-shadow-card"
             >
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-start gap-3">
                 {renderPillarBadge(pillar.icon)}
                 <div className="min-w-0">
-                  <h3 className="truncate font-display text-sm font-semibold text-fg">
+                  <h3 className="font-display text-sm font-semibold text-fg">
                     {pillar.title}
                   </h3>
-                  <p className="truncate text-[11px] text-muted">
+                  <p className="mt-0.5 text-xs leading-snug text-muted">
                     {pillar.highlights[0]}
                   </p>
                 </div>

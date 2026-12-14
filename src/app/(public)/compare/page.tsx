@@ -152,7 +152,43 @@ export default async function CompareHubPage() {
         title="How Gateward compares across key privacy & client workflows"
         description="Evaluate client friction, encryption boundaries, and automatic cleanup across all four approaches."
       >
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card">
+        {/* Mobile stacked comparison cards */}
+        <div className="space-y-3 md:hidden">
+          {MATRIX_ROWS.map((row) => (
+            <div
+              key={row.criterion}
+              className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card"
+            >
+              <h3 className="font-display text-sm font-semibold text-fg">
+                {row.criterion}
+              </h3>
+              <dl className="mt-3 space-y-2 text-xs">
+                <div className="rounded-xl border border-accent/20 bg-accent-soft/35 px-3 py-2">
+                  <dt className="font-semibold text-accent">Gateward</dt>
+                  <dd className="mt-0.5 flex items-start gap-1.5 font-medium text-fg">
+                    <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                    <span>{row.gateward}</span>
+                  </dd>
+                </div>
+                <div className="rounded-xl bg-surface-subtle px-3 py-2">
+                  <dt className="font-medium text-muted">Email attachments</dt>
+                  <dd className="mt-0.5 text-fg-secondary">{row.email}</dd>
+                </div>
+                <div className="rounded-xl bg-surface-subtle px-3 py-2">
+                  <dt className="font-medium text-muted">Cloud drives</dt>
+                  <dd className="mt-0.5 text-fg-secondary">{row.drives}</dd>
+                </div>
+                <div className="rounded-xl bg-surface-subtle px-3 py-2">
+                  <dt className="font-medium text-muted">Client portals</dt>
+                  <dd className="mt-0.5 text-fg-secondary">{row.portals}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop 5-column comparison matrix */}
+        <div className="hidden overflow-x-auto rounded-2xl border border-border bg-surface gw-shadow-card md:block">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-semibold text-fg">

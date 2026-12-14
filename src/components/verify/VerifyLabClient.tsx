@@ -65,6 +65,7 @@ export function VerifyLabClient() {
     <Tabs
       ariaLabel="Cryptographic verification tools"
       defaultValue="cipher"
+      wrap
       items={LAB_TABS}
     />
   );

@@ -20,10 +20,9 @@ export const LEGAL_LAST_UPDATED_DISPLAY = "December 2, 2026";
 export const LEGAL_TERMS_VERSION = "2026-12-02";
 
 /**
- * Single toggleable Effective Date placeholder for all legal agreements.
- * Replace "[Insert Launch Date]" once launch date is finalized.
+ * Effective date for all Gateward legal agreements.
  */
-export const LEGAL_EFFECTIVE_DATE_DISPLAY = "[Insert Launch Date]";
+export const LEGAL_EFFECTIVE_DATE_DISPLAY = "December 2, 2026";
 
 export const STRIPE_CHECKOUT_LEGAL_NOTICE =
   "Subscriptions renew automatically until canceled in Account Billing Settings; non-refundable once billed. See our Refund & Cancellation Policy.";

@@ -563,7 +563,9 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
             <button
               type="button"
               aria-expanded={mobileOpen}
-              aria-label="Open navigation menu"
+              aria-label={
+                mobileOpen ? "Close navigation menu" : "Open navigation menu"
+              }
               onClick={() => setMobileOpenPath(pathname)}
               className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
             >

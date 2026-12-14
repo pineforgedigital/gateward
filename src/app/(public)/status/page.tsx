@@ -89,6 +89,37 @@ export default async function PublicStatusPage() {
         description="Current availability across our zero-knowledge transfer infrastructure and scheduled maintenance windows."
       />
 
+      <nav
+        aria-label="Trust center sections"
+        className="flex flex-wrap items-center gap-2"
+      >
+        <Link
+          href="/security"
+          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+        >
+          Security Architecture
+        </Link>
+        <Link
+          href="/verify"
+          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+        >
+          Verification Tools
+        </Link>
+        <Link
+          href="/status"
+          aria-current="page"
+          className="rounded-lg border border-accent bg-accent-soft px-3.5 py-1.5 text-xs font-semibold text-accent"
+        >
+          System Status
+        </Link>
+        <Link
+          href="/legal/dpa"
+          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+        >
+          DPA &amp; Privacy
+        </Link>
+      </nav>
+
       {snapshot.announcement && (
         <AlertBanner
           variant={

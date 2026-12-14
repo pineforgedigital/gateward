@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   RecipientLanguageSwitcher,
   RecipientLocaleProvider,
@@ -73,7 +73,7 @@ function ReportAbuseHubInner({
   readonly initialTargetKind?: AbuseTargetKind;
   readonly initialTargetId?: string;
 }) {
-  const { t } = useRecipientLocale();
+  const { locale, t } = useRecipientLocale();
   const [targetInput, setTargetInput] = useState(initialTargetId ?? "");
   const [targetKind, setTargetKind] = useState<AbuseTargetKind>(
     initialTargetKind ?? "transfer",
@@ -87,6 +87,7 @@ function ReportAbuseHubInner({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [referenceId, setReferenceId] = useState<string | null>(null);
+  const ignoringFragmentRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -97,6 +98,34 @@ function ReportAbuseHubInner({
   }, []);
 
   function handleTargetInputChange(rawValue: string) {
+    if (rawValue.includes("#")) {
+      const parsed = parseAbuseTargetInput(rawValue);
+      setTargetInput(parsed.displayValue);
+      setFragmentStripped(true);
+      ignoringFragmentRef.current = rawValue.endsWith("#");
+      setDetectedKind(parsed.targetKind);
+      if (parsed.targetKind) {
+        setTargetKind(parsed.targetKind);
+      }
+      if (error) {
+        setError(null);
+      }
+      return;
+    }
+
+    // When a visitor types '#' manually, '#' was already stripped cleanly on that
+    // keystroke; discard trailing typed fragment characters so the key does not append
+    // directly onto the URL/UUID while keeping paste and backspace editing normal.
+    if (
+      ignoringFragmentRef.current &&
+      rawValue.length === targetInput.length + 1 &&
+      rawValue.startsWith(targetInput)
+    ) {
+      setFragmentStripped(true);
+      return;
+    }
+
+    ignoringFragmentRef.current = false;
     const parsed = parseAbuseTargetInput(rawValue);
     setTargetInput(parsed.displayValue);
     if (parsed.fragmentStripped) {
@@ -125,6 +154,7 @@ function ReportAbuseHubInner({
   }
 
   function handleReset() {
+    ignoringFragmentRef.current = false;
     setTargetInput("");
     setTargetKind("transfer");
     setDetectedKind(null);
@@ -202,8 +232,12 @@ function ReportAbuseHubInner({
     <div className="gw-animate-in mx-auto w-full max-w-3xl space-y-8 px-4 py-12 sm:px-6">
       <MarketingBreadcrumbs
         items={[
-          { label: "Home", href: "/" },
-          { label: "Report Abuse" },
+          {
+            label:
+              locale === "es" ? "Inicio" : locale === "fr" ? "Accueil" : "Home",
+            href: "/",
+          },
+          { label: t.shell.reportAbuse },
         ]}
       />
       <SectionHeader
@@ -252,6 +286,9 @@ function ReportAbuseHubInner({
                 label={t.abuse.hub.targetInputLabel}
                 value={targetInput}
                 onChange={(e) => handleTargetInputChange(e.target.value)}
+                onBlur={() => {
+                  ignoringFragmentRef.current = false;
+                }}
                 placeholder={t.abuse.hub.targetInputPlaceholder}
                 hint={t.abuse.hub.targetInputHint}
                 disabled={submitting}
