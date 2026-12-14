@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { DocumentCaptureModal } from "@/components/shared/DocumentCaptureModal";
 import { MultiFileDropzone } from "@/components/shared/MultiFileDropzone";
+import { useUnsavedChangesGuard } from "@/components/shared/useUnsavedChangesGuard";
 import {
   Badge,
   Button,
@@ -85,6 +86,10 @@ export function RoomWorkspacePanel({
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [newPinDraft, setNewPinDraft] = useState("");
   const [rotatingPin, setRotatingPin] = useState(false);
+
+  useUnsavedChangesGuard(
+    !isRoomBusy && (noteInput.trim().length > 0 || selectedFile !== null),
+  );
 
   async function handleSubmitPinRotation(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

@@ -482,3 +482,41 @@
     transform: none;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0a2540 !important;
+  }
+
+  header,
+  footer,
+  nav,
+  aside,
+  [data-print-hide="true"] {
+    display: none !important;
+  }
+
+  main {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .gw-animate-in,
+  .gw-animate-panel,
+  .gw-reveal-pending,
+  .gw-reveal-ready {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .gw-shadow-card,
+  .gw-shadow-elevated,
+  .gw-shadow-hero {
+    box-shadow: none !important;
+  }
+}

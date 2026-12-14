@@ -164,6 +164,7 @@ export default async function DocsPage() {
       {/* 1. API Keys */}
       <MarketingSection
         id="api-keys"
+        copyableAnchor
         tone="canvas"
         eyebrow="Authentication"
         title="Scoped developer API keys"
@@ -216,6 +217,7 @@ export default async function DocsPage() {
       {/* 2. Webhooks */}
       <MarketingSection
         id="webhooks"
+        copyableAnchor
         tone="white"
         eyebrow="Event notifications"
         title="Signed HMAC-SHA-256 webhooks & automation recipes"
@@ -304,6 +306,7 @@ export default async function DocsPage() {
       {/* 3. CLI */}
       <MarketingSection
         id="cli"
+        copyableAnchor
         tone="canvas"
         eyebrow="Command-line tool"
         title="Zero-knowledge gateward CLI"
@@ -338,6 +341,7 @@ export default async function DocsPage() {
       {/* 3b. Browser Extension */}
       <MarketingSection
         id="browser-extension"
+        copyableAnchor
         tone="white"
         eyebrow="Companion extension"
         title="Zero-knowledge Manifest V3 browser extension"
@@ -391,6 +395,7 @@ export default async function DocsPage() {
       {/* 4. BYOS S3 / R2 */}
       <MarketingSection
         id="byos"
+        copyableAnchor
         tone="canvas"
         eyebrow="Bring your own storage"
         title="BYOS S3 & Cloudflare R2 isolation"
@@ -446,6 +451,7 @@ export default async function DocsPage() {
       {/* 5. Verification & Compliance Packs */}
       <MarketingSection
         id="verification"
+        copyableAnchor
         tone="white"
         eyebrow="Offline verification"
         title="Ed25519 receipts, public keys & gateward-compliance-pack-v1"

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import {
@@ -120,6 +121,7 @@ export function TransfersDashboard({
   pendingOrgInviteCount = 0,
   onboardingStatus,
 }: TransfersDashboardProps) {
+  const router = useRouter();
   const toast = useToast();
   const {
     userId,
@@ -161,6 +163,29 @@ export function TransfersDashboard({
     setTourCompleted(false);
     setTourReplayKey((k) => k + 1);
   }
+
+  useEffect(() => {
+    function onReplayEvent() {
+      handleReplayTour();
+    }
+    window.addEventListener("gw:replay-tour", onReplayEvent);
+
+    let replayTimer: number | null = null;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tour") === "1") {
+      replayTimer = window.setTimeout(() => {
+        handleReplayTour();
+        router.replace("/app", { scroll: false });
+      }, 0);
+    }
+
+    return () => {
+      window.removeEventListener("gw:replay-tour", onReplayEvent);
+      if (replayTimer !== null) {
+        window.clearTimeout(replayTimer);
+      }
+    };
+  }, [router]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {

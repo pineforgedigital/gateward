@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SectionAnchorCopyButton } from "@/components/public/SectionAnchorCopyButton";
 import { RevealOnScroll } from "@/components/public/marketing/RevealOnScroll";
 import {
   ArrowRightIcon,
@@ -166,6 +167,7 @@ export function MarketingHero({
 
 interface MarketingSectionProps {
   readonly id?: string;
+  readonly copyableAnchor?: boolean;
   readonly tone?: "white" | "canvas" | "warm";
   readonly eyebrow?: string;
   readonly title?: string;
@@ -175,6 +177,7 @@ interface MarketingSectionProps {
 
 export function MarketingSection({
   id,
+  copyableAnchor = false,
   tone = "canvas",
   eyebrow,
   title,
@@ -203,6 +206,9 @@ export function MarketingSection({
               {title && (
                 <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
                   {title}
+                  {copyableAnchor && id && (
+                    <SectionAnchorCopyButton sectionId={id} label={title} />
+                  )}
                 </h2>
               )}
               {description && (

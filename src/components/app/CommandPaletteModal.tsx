@@ -29,6 +29,7 @@ interface PaletteItem {
 interface CommandPaletteModalProps {
   readonly isOpen: boolean;
   readonly onClose: () => void;
+  readonly onOpenShortcuts?: () => void;
 }
 
 const WORKSPACE_PAGES: ReadonlyArray<{
@@ -46,21 +47,33 @@ const WORKSPACE_PAGES: ReadonlyArray<{
   { href: "/app/audit", label: "Audit Log", description: "Activity trail, Sign-Off Receipts, compliance pack", keywords: "logs export verification governance receipts" },
   { href: "/app/team", label: "Team", description: "Organizations, members, portals, and policies", keywords: "org members policy portal domains" },
   { href: "/app/billing", label: "Billing", description: "Workspace plan and usage limits", keywords: "plan upgrade subscription" },
-  { href: "/app/developer", label: "Developer", description: "Scoped API keys and signed webhooks", keywords: "api keys webhooks" },
+  { href: "/app/developer", label: "API & Integrations", description: "Scoped API keys and signed webhooks", keywords: "api keys webhooks developer cli" },
   { href: "/app/settings", label: "Settings", description: "Passkeys, branding, Custom Storage, recovery", keywords: "account security passkey profile" },
 ];
 
 export function CommandPaletteModal({
   isOpen,
   onClose,
+  onOpenShortcuts,
 }: CommandPaletteModalProps) {
   if (!isOpen) {
     return null;
   }
-  return <CommandPaletteInner onClose={onClose} />;
+  return (
+    <CommandPaletteInner
+      onClose={onClose}
+      onOpenShortcuts={onOpenShortcuts}
+    />
+  );
 }
 
-function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
+function CommandPaletteInner({
+  onClose,
+  onOpenShortcuts,
+}: {
+  readonly onClose: () => void;
+  readonly onOpenShortcuts?: () => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const {
@@ -239,6 +252,46 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
               openUnlockModal();
             },
           },
+      {
+        id: "action-replay-tour",
+        group: "Quick actions",
+        label: "Replay workspace tour",
+        description: "Walk through the essentials and optional Gateward tips",
+        keywords: "tour guide onboarding walkthrough replay help",
+        badge: "Guide",
+        onSelect: () => {
+          onClose();
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("gw:replay-tour"));
+          }
+          router.push("/app?tour=1");
+        },
+      },
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: "action-shortcuts",
+              group: "Quick actions" as const,
+              label: "Keyboard shortcuts",
+              description: "View keyboard shortcuts (? in the workspace)",
+              keywords: "keyboard shortcuts hotkeys help cheatsheet",
+              badge: "Help",
+              onSelect: () => {
+                onClose();
+                onOpenShortcuts();
+              },
+            },
+          ]
+        : []),
+      {
+        id: "action-public-home",
+        group: "Quick actions",
+        label: "Return to main site",
+        description: "Open the Gateward home page (gateward.dev)",
+        keywords: "home main site public landing page website",
+        badge: "Site",
+        onSelect: () => navigateTo("/"),
+      },
     ];
 
     const pageItems: PaletteItem[] = WORKSPACE_PAGES.map((page) => ({
@@ -304,6 +357,7 @@ function CommandPaletteInner({ onClose }: { readonly onClose: () => void }) {
     lockKeys,
     openUnlockModal,
     toast,
+    onOpenShortcuts,
   ]);
 
   const filteredItems = useMemo(() => {

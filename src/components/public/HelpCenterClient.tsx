@@ -172,6 +172,7 @@ export function HelpCenterClient({
           {filteredClients.length > 0 && (
             <MarketingSection
               id="for-clients"
+              copyableAnchor
               tone="canvas"
               eyebrow="For clients & recipients"
               title="Opening links, verifying codes, and uploading documents"
@@ -206,6 +207,7 @@ export function HelpCenterClient({
           {filteredOwners.length > 0 && (
             <MarketingSection
               id="for-teams"
+              copyableAnchor
               tone={filteredClients.length > 0 ? "white" : "canvas"}
               eyebrow="For account & team owners"
               title="Account recovery, deletion certificates, team rules & domains"

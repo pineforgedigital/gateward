@@ -8,6 +8,7 @@ import { SendPayloadComposer } from "@/components/send/SendPayloadComposer";
 import { SendSecurityPolicyCard } from "@/components/send/SendSecurityPolicyCard";
 import { SendUndoBanner } from "@/components/send/SendUndoBanner";
 import { TransferProgressPanel } from "@/components/shared/TransferProgressPanel";
+import { useUnsavedChangesGuard } from "@/components/shared/useUnsavedChangesGuard";
 import type { AcceptedContactTarget } from "@/components/send/types";
 import { useSendFormState } from "@/components/send/useSendFormState";
 import {
@@ -55,6 +56,12 @@ export function SendTransferForm({
   });
 
   const { submission } = form;
+  const hasUnsavedDraft =
+    !submission.completed &&
+    !submission.pendingUndo &&
+    !submission.isSubmitting &&
+    (form.selectedFiles.length > 0 || form.secretText.trim().length > 0);
+  useUnsavedChangesGuard(hasUnsavedDraft);
 
   if (submission.pendingUndo) {
     return (
