@@ -53,6 +53,7 @@ interface NavItem {
   iconAccentClass?: string;
   inactiveIconAccentClass?: string;
   tourTargetId?: string;
+  hardNavigate?: boolean;
 }
 
 const CORE_NAV_ITEMS: readonly NavItem[] = [
@@ -161,6 +162,7 @@ const OPERATOR_NAV_ITEMS: readonly NavItem[] = [
     label: "Sentinel",
     exact: false,
     icon: (cls) => <ShieldIcon className={cls} />,
+    hardNavigate: true,
   },
 ];
 
@@ -364,10 +366,24 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={item.hardNavigate ? false : undefined}
               data-tour-target={!isCompactRail ? item.tourTargetId : undefined}
               aria-current={active ? "page" : undefined}
               title={isCompactRail ? item.label : undefined}
-              onClick={onNavigate}
+              onClick={(e) => {
+                onNavigate?.();
+                if (
+                  item.hardNavigate &&
+                  e.button === 0 &&
+                  !e.metaKey &&
+                  !e.ctrlKey &&
+                  !e.shiftKey &&
+                  !e.altKey
+                ) {
+                  e.preventDefault();
+                  window.location.assign(item.href);
+                }
+              }}
               className={`flex items-center rounded-lg text-[13px] transition-colors ${
                 isCompactRail
                   ? "justify-center px-2 py-2"

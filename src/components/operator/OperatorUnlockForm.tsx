@@ -2,7 +2,6 @@
 
 import { startAuthentication } from "@simplewebauthn/browser";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   AlertBanner,
@@ -44,7 +43,6 @@ export function OperatorUnlockForm({
   userEmail,
   nextPath,
 }: OperatorUnlockFormProps) {
-  const router = useRouter();
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [kdfSalt, setKdfSalt] = useState<string | null>(null);
   const [hasPassword, setHasPassword] = useState(false);
@@ -121,8 +119,7 @@ export function OperatorUnlockForm({
       }
 
       setPassword("");
-      router.replace(nextPath);
-      router.refresh();
+      window.location.replace(nextPath);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Password verification failed.",
@@ -177,8 +174,7 @@ export function OperatorUnlockForm({
         throw new Error(payload?.error ?? "Passkey unlock failed.");
       }
 
-      router.replace(nextPath);
-      router.refresh();
+      window.location.replace(nextPath);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Passkey verification failed.",
