@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PricingSection } from "@/components/public/PricingSection";
 import { getCurrentSession } from "@/lib/auth/session";
+import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 
 export const dynamic = "force-dynamic";
 
@@ -13,5 +14,10 @@ export const metadata: Metadata = {
 export default async function PricingPage() {
   const session = await getCurrentSession();
 
-  return <PricingSection isAuthenticated={Boolean(session)} />;
+  return (
+    <PricingSection
+      isAuthenticated={Boolean(session)}
+      openBetaMode={isFreeOpenBetaEnabled()}
+    />
+  );
 }

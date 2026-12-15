@@ -51,6 +51,7 @@ interface BillingConsoleProps {
   initialLiveSubscription?: LiveSubscriptionDetails | null;
   occupiedOrgSeats?: number;
   billingCapabilities?: StripeBillingCapabilities;
+  openBetaMode?: boolean;
 }
 
 const EXTRA_SEAT_OPTIONS = [0, 1, 2, 3, 5, 10, 15, 25] as const;
@@ -152,6 +153,7 @@ export function BillingConsole({
     teamAnnualAvailable: false,
     teamExtraSeatAvailable: true,
   },
+  openBetaMode = false,
 }: BillingConsoleProps) {
   const router = useRouter();
   const refreshTimerRef = useRef<number | null>(null);
@@ -741,7 +743,9 @@ export function BillingConsole({
         </Card>
       )}
 
-      {!devSimulatorEnabled && billingProviderName === "stripe" && (
+      {!devSimulatorEnabled &&
+        !openBetaMode &&
+        billingProviderName === "stripe" && (
         <Card>
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -932,9 +936,9 @@ export function BillingConsole({
 
                     {!billingCapabilities.teamExtraSeatAvailable && seatDraft === 0 ? (
                       <AlertBanner variant="info">
-                        Additional Team seats require configuring{" "}
-                        <span className="font-mono">STRIPE_PRICE_TEAM_EXTRA_SEAT</span>{" "}
-                        in your Stripe environment settings.
+                        Additional Team seats are temporarily unavailable for
+                        self-serve changes. Contact support if you need more
+                        seats added to your workspace.
                       </AlertBanner>
                     ) : (
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -1461,6 +1465,142 @@ export function BillingConsole({
           </CardContent>
         </Card>
       )}
+
+      {!devSimulatorEnabled &&
+        (openBetaMode || billingProviderName === "unconfigured") && (
+          <Card>
+            <CardHeader>
+              <p className="text-xs font-medium text-accent">
+                Free Open Beta
+              </p>
+              <CardTitle>
+                Self-serve Pro &amp; Team billing is opening soon
+              </CardTitle>
+            </CardHeader>
+
+            <CardContent className="space-y-5">
+              {planTier !== "free" && !hasBillingCustomer ? (
+                <AlertBanner
+                  variant="info"
+                  title="Active via account entitlement override"
+                >
+                  Your workspace currently has full {limits.displayName} plan
+                  entitlements ({effectiveSeatAllowance}{" "}
+                  {effectiveSeatAllowance === 1 ? "seat" : "seats"},{" "}
+                  {formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day
+                  retention, custom branding, and audit exports) with no
+                  recurring charge active.
+                </AlertBanner>
+              ) : (
+                <>
+                  <AlertBanner variant="info">
+                    Your Free account includes full browser-side AES-256-GCM
+                    encryption, File Requests, Client Rooms, passkeys, and signed
+                    deletion receipts with no credit card required.
+                  </AlertBanner>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="flex flex-col justify-between rounded-lg border border-border bg-canvas p-4">
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-base font-semibold text-fg">
+                              Pro
+                            </span>
+                            <Badge variant="neutral" size="sm">
+                              Coming soon
+                            </Badge>
+                          </div>
+                          <span className="font-mono text-xs font-semibold text-fg">
+                            $12/mo
+                          </span>
+                        </div>
+                        <ul className="space-y-1.5 text-xs text-fg-secondary">
+                          <li className="flex items-center gap-2">
+                            <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                              2.0 GiB max transfer size · 30-day retention
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                              Unlimited active transfers, File Requests &amp;
+                              Rooms
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                              Custom branding, redaction &amp; audit exports
+                            </span>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col justify-between rounded-lg border border-border bg-canvas p-4">
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-base font-semibold text-fg">
+                              Team
+                            </span>
+                            <Badge variant="neutral" size="sm">
+                              Coming soon
+                            </Badge>
+                          </div>
+                          <span className="font-mono text-xs font-semibold text-fg">
+                            $29/mo · 3 seats
+                          </span>
+                        </div>
+                        <ul className="space-y-1.5 text-xs text-fg-secondary">
+                          <li className="flex items-center gap-2">
+                            <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                              5.0 GiB max transfer size · 30-day retention
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                              3 included seats (+$9/mo each extra seat)
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                              Organization rules, BYOS S3/R2 &amp; priority
+                              audit exports
+                            </span>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      href="/contact?plan=pro"
+                      className={buttonStyles({ variant: "primary", size: "sm" })}
+                    >
+                      Request Early Beta Access
+                    </Link>
+                    <a
+                      href="mailto:contact@gateward.dev?subject=Gateward%20Early%20Access%20Request"
+                      className={buttonStyles({
+                        variant: "secondary",
+                        size: "sm",
+                      })}
+                    >
+                      Email contact@gateward.dev
+                    </a>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
       <Card>
         <CardContent className="flex flex-col gap-3 text-xs text-fg-secondary sm:flex-row sm:items-center sm:justify-between">

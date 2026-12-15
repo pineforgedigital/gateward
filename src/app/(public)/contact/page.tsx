@@ -41,11 +41,11 @@ const CONTACT_CHANNELS = [
   {
     icon: BuildingIcon,
     iconToneClass: "bg-accent-soft text-accent",
-    title: "General & team inquiries",
+    title: "General, early access & team inquiries",
     email: LEGAL_CONTACT_EMAIL,
-    href: `mailto:${LEGAL_CONTACT_EMAIL}?subject=Gateward%20Team%20Inquiry`,
+    href: `mailto:${LEGAL_CONTACT_EMAIL}?subject=Gateward%20Early%20Access%20%26%20Team%20Inquiry`,
     description:
-      "Questions about Team plans, Custom Storage (S3/R2), custom portal hostnames, or B2B Data Processing Addendums. Extra Team seats can also be added directly in Billing.",
+      "Request early Pro or Team beta access, ask about Custom Storage (S3/R2) or custom portal hostnames, or review a B2B Data Processing Addendum.",
     secondaryLink: { href: "/pricing", label: "View pricing & DPA" },
   },
   {
@@ -83,8 +83,21 @@ const CONTACT_CHANNELS = [
   },
 ] as const;
 
-export default async function ContactPage() {
+interface ContactPageProps {
+  searchParams?: Promise<{
+    plan?: string | string[];
+  }>;
+}
+
+export default async function ContactPage({ searchParams }: ContactPageProps) {
   const session = await getCurrentSession();
+  const resolved = searchParams ? await searchParams : undefined;
+  const rawPlan = Array.isArray(resolved?.plan)
+    ? resolved?.plan[0]
+    : resolved?.plan;
+  const requestedPlan =
+    rawPlan === "pro" || rawPlan === "team" ? rawPlan : null;
+  const requestedPlanLabel = requestedPlan === "team" ? "Team" : "Pro";
 
   return (
     <div>
@@ -109,6 +122,31 @@ export default async function ContactPage() {
         title="How to get in touch"
         description="Because Gateward is zero-knowledge, our team can never inspect or recover your unencrypted files or URL #fragment keys."
       >
+        {requestedPlan && (
+          <AlertBanner
+            variant="info"
+            title={`Request early Gateward ${requestedPlanLabel} beta access`}
+            className="mb-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p>
+                Self-serve {requestedPlanLabel} billing is opening soon. Email{" "}
+                <span className="font-mono font-medium text-fg">
+                  {LEGAL_CONTACT_EMAIL}
+                </span>{" "}
+                with your Gateward account email to request early{" "}
+                {requestedPlanLabel} beta access.
+              </p>
+              <a
+                href={`mailto:${LEGAL_CONTACT_EMAIL}?subject=${encodeURIComponent(`Gateward ${requestedPlanLabel} Early Access Request`)}`}
+                className={buttonStyles({ variant: "primary", size: "sm" })}
+              >
+                Request {requestedPlanLabel} access
+              </a>
+            </div>
+          </AlertBanner>
+        )}
+
         <div className="grid gap-6 md:grid-cols-2">
           {CONTACT_CHANNELS.map((channel) => {
             const Icon = channel.icon;

@@ -54,6 +54,20 @@ export function isDevBillingSimulatorEnabled(
   return env.ENABLE_DEV_BILLING_SIMULATOR?.trim().toLowerCase() === "true";
 }
 
+/**
+ * Returns true when Free Open Beta mode is active: either explicitly opted in
+ * via `BILLING_OPEN_BETA_MODE=true`, or in production when Stripe is unconfigured
+ * and the dev billing simulator is disabled.
+ */
+export function isFreeOpenBetaEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (env.BILLING_OPEN_BETA_MODE?.trim().toLowerCase() === "true") {
+    return true;
+  }
+  return !isDevBillingSimulatorEnabled(env) && !isStripeConfigured(env);
+}
+
 interface UserBillingRow {
   plan_tier: string;
   plan_override_tier: string | null;
@@ -179,7 +193,11 @@ const localDevProvider = new LocalDevBillingProvider();
 const stripeProvider = new StripeBillingProvider();
 
 export function getBillingProvider(): BillingProvider {
-  if (!isDevBillingSimulatorEnabled() && isStripeConfigured()) {
+  if (
+    !isDevBillingSimulatorEnabled() &&
+    !isFreeOpenBetaEnabled() &&
+    isStripeConfigured()
+  ) {
     return stripeProvider;
   }
   return localDevProvider;

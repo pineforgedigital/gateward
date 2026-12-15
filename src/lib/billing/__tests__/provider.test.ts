@@ -3,6 +3,7 @@ import {
   BillingNotConfiguredError,
   getBillingProvider,
   isDevBillingSimulatorEnabled,
+  isFreeOpenBetaEnabled,
 } from "@/lib/billing/provider";
 import {
   getStripePriceIdForTier,
@@ -12,6 +13,7 @@ import {
 const TRACKED_ENV_KEYS = [
   "NODE_ENV",
   "ENABLE_DEV_BILLING_SIMULATOR",
+  "BILLING_OPEN_BETA_MODE",
   "STRIPE_SECRET_KEY",
   "STRIPE_PRICE_PRO",
   "STRIPE_PRICE_TEAM",
@@ -94,5 +96,32 @@ describe("Billing provider production fail-closed guard", () => {
     expect(mapStripePriceIdToPlanTier("price_pro_annual", env)).toBe("pro");
     expect(mapStripePriceIdToPlanTier("price_team_annual", env)).toBe("team");
     expect(mapStripePriceIdToPlanTier("price_pro_monthly", env)).toBe("pro");
+  });
+
+  it("enforces BILLING_OPEN_BETA_MODE cleanly and turns off when Stripe is live in production", async () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "test";
+    delete process.env.BILLING_OPEN_BETA_MODE;
+    expect(isFreeOpenBetaEnabled()).toBe(false);
+
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.ENABLE_DEV_BILLING_SIMULATOR = "false";
+    delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_PRICE_PRO;
+    delete process.env.STRIPE_PRICE_TEAM;
+    expect(isFreeOpenBetaEnabled()).toBe(true);
+
+    process.env.STRIPE_SECRET_KEY = "sk_test_123";
+    process.env.STRIPE_PRICE_PRO = "price_pro";
+    process.env.STRIPE_PRICE_TEAM = "price_team";
+    expect(isFreeOpenBetaEnabled()).toBe(false);
+    expect(getBillingProvider().providerName).toBe("stripe");
+
+    process.env.BILLING_OPEN_BETA_MODE = "true";
+    expect(isFreeOpenBetaEnabled()).toBe(true);
+    const betaProvider = getBillingProvider();
+    expect(betaProvider.providerName).toBe("unconfigured");
+    await expect(
+      betaProvider.createCheckoutSession("user-1", "pro", "monthly"),
+    ).rejects.toBeInstanceOf(BillingNotConfiguredError);
   });
 });

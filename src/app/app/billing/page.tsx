@@ -1,6 +1,6 @@
 import { BillingConsole } from "@/components/billing/BillingConsole";
 import { getCurrentSession } from "@/lib/auth/session";
-import { getBillingProvider } from "@/lib/billing/provider";
+import { getBillingProvider, isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 import {
   getMaxOwnedOrgOccupiedSeats,
   getStripeBillingCapabilities,
@@ -17,11 +17,12 @@ export default async function BillingPage() {
   }
 
   const provider = getBillingProvider();
+  const openBetaMode = isFreeOpenBetaEnabled();
   const [status, usage, occupiedOrgSeats, liveSubscription] = await Promise.all([
     provider.getSubscriptionStatus(session.user.id),
     getUserUsageSummary(session.user.id),
     getMaxOwnedOrgOccupiedSeats(session.user.id),
-    provider instanceof StripeBillingProvider
+    !openBetaMode && provider instanceof StripeBillingProvider
       ? provider.getLiveSubscriptionDetails(session.user.id)
       : Promise.resolve(null),
   ]);
@@ -43,6 +44,7 @@ export default async function BillingPage() {
       initialLiveSubscription={liveSubscription}
       occupiedOrgSeats={occupiedOrgSeats}
       billingCapabilities={billingCapabilities}
+      openBetaMode={openBetaMode}
     />
   );
 }

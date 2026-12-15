@@ -3,6 +3,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { hashOpaqueToken } from "@/lib/auth/tokens";
 import { signupVerificationTokenSchema } from "@/lib/auth/validation";
+import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -39,10 +40,15 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   const initialEmail =
     typeof rawEmail === "string" ? rawEmail.trim().slice(0, 254) : "";
 
+  const openBetaMode = isFreeOpenBetaEnabled();
   const selectedPlan =
-    rawPlan === "pro" || rawPlan === "team" ? rawPlan : null;
+    !openBetaMode && (rawPlan === "pro" || rawPlan === "team")
+      ? rawPlan
+      : null;
   const selectedInterval =
-    rawInterval === "monthly" || rawInterval === "yearly" ? rawInterval : null;
+    !openBetaMode && (rawInterval === "monthly" || rawInterval === "yearly")
+      ? rawInterval
+      : null;
 
   let orgInviteToken: string | null = null;
   let invitedOrg: {

@@ -23,6 +23,7 @@ import {
 
 interface PricingSectionProps {
   isAuthenticated: boolean;
+  openBetaMode?: boolean;
 }
 
 const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
@@ -73,7 +74,10 @@ function formatTtlLimit(seconds: number): string {
   return `Up to ${hours} hours`;
 }
 
-export function PricingSection({ isAuthenticated }: PricingSectionProps) {
+export function PricingSection({
+  isAuthenticated,
+  openBetaMode = false,
+}: PricingSectionProps) {
   const [annual, setAnnual] = useState(false);
   const [mobileCompareTier, setMobileCompareTier] = useState<PlanTier>("pro");
 
@@ -303,13 +307,31 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
             </div>
           </div>
 
+          {openBetaMode && (
+            <AlertBanner
+              variant="info"
+              title="Free Open Beta: Core Zero-Knowledge Transfers Are Open Now"
+              className="mt-6 sm:mt-8"
+            >
+              Create a Free account right away with full browser-side
+              encryption, passkeys, File Requests, Client Rooms, and signed
+              deletion certificates (no credit card required). Self-serve Pro and
+              Team billing is opening soon, and early beta upgrades are
+              available{" "}
+              <Link href="/contact?plan=pro" className="font-medium underline">
+                on request
+              </Link>
+              .
+            </AlertBanner>
+          )}
+
           <div className="gw-animate-in gw-animate-delay-1 mt-8 grid gap-5 sm:mt-10 lg:grid-cols-3 lg:gap-6">
             {PLAN_TIERS.map((tier) => {
               const plan = PLAN_CATALOG[tier];
               const price = annual
                 ? plan.annualMonthlyPriceUsd
                 : plan.monthlyPriceUsd;
-              const highlighted = tier === "pro";
+              const highlighted = openBetaMode ? tier === "free" : tier === "pro";
 
               const bullets: string[] =
                 tier === "free"
@@ -357,10 +379,22 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                       <h2 className="font-display text-lg font-semibold text-fg">
                         {plan.displayName}
                       </h2>
-                      {highlighted && (
-                        <Badge variant="accent" size="sm">
-                          Recommended
-                        </Badge>
+                      {openBetaMode ? (
+                        tier === "free" ? (
+                          <Badge variant="success" size="sm">
+                            Open now
+                          </Badge>
+                        ) : (
+                          <Badge variant="neutral" size="sm">
+                            Coming soon
+                          </Badge>
+                        )
+                      ) : (
+                        highlighted && (
+                          <Badge variant="accent" size="sm">
+                            Recommended
+                          </Badge>
+                        )
                       )}
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
@@ -423,18 +457,34 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
 
                   <div className="mt-7 space-y-2">
                     <Link
-                      href={isAuthenticated ? "/app/billing" : signupHref}
+                      href={
+                        openBetaMode
+                          ? tier === "free"
+                            ? isAuthenticated
+                              ? "/app"
+                              : "/signup"
+                            : `/contact?plan=${tier}`
+                          : isAuthenticated
+                            ? "/app/billing"
+                            : signupHref
+                      }
                       className={buttonStyles({
                         variant: highlighted ? "primary" : "secondary",
                         size: "md",
                         fullWidth: true,
                       })}
                     >
-                      {isAuthenticated
-                        ? "Manage Plan in App"
-                        : tier === "free"
-                          ? "Create Free Account"
-                          : `Start with ${plan.displayName}`}
+                      {openBetaMode
+                        ? tier === "free"
+                          ? isAuthenticated
+                            ? "Open Workspace"
+                            : "Create Free Account"
+                          : "Request Early Access"
+                        : isAuthenticated
+                          ? "Manage Plan in App"
+                          : tier === "free"
+                            ? "Create Free Account"
+                            : `Start with ${plan.displayName}`}
                     </Link>
                     {tier === "free" && (
                       <p className="text-center text-[11px] text-muted">
@@ -443,7 +493,9 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                     )}
                     {tier === "pro" && (
                       <p className="text-center text-[11px] text-muted">
-                        Switch plans or cancel anytime
+                        {openBetaMode
+                          ? "Self-serve billing opening soon"
+                          : "Switch plans or cancel anytime"}
                       </p>
                     )}
                     {tier === "team" && (
@@ -455,7 +507,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                         >
                           Data Processing Addendum (DPA)
                         </Link>
-                        .
+                        {openBetaMode ? " · Opening soon" : "."}
                       </p>
                     )}
                   </div>
@@ -631,8 +683,16 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
         title="Start free and upgrade only when your workflow grows"
         description="Launch your first browser-encrypted link, checklist, or Client Room in under a minute."
         primaryCta={{
-          href: isAuthenticated ? "/app/billing" : "/signup",
-          label: isAuthenticated ? "Open Billing Settings" : "Get started free",
+          href: isAuthenticated
+            ? openBetaMode
+              ? "/app"
+              : "/app/billing"
+            : "/signup",
+          label: isAuthenticated
+            ? openBetaMode
+              ? "Open Workspace"
+              : "Open Billing Settings"
+            : "Get started free",
         }}
         secondaryCta={{
           href: "/compare",
