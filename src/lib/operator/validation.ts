@@ -543,7 +543,7 @@ export const operatorEmailBroadcastSchema = z
     subject: z
       .string()
       .trim()
-      .min(3, "Subject must be at least 3 characters.")
+      .min(1, "Subject is required.")
       .max(140, "Subject must be 140 characters or fewer."),
     heading: z
       .string()
@@ -558,7 +558,7 @@ export const operatorEmailBroadcastSchema = z
     body: z
       .string()
       .trim()
-      .min(10, "Message body must be at least 10 characters.")
+      .min(1, "Message body is required.")
       .max(6000, "Message body must be 6000 characters or fewer."),
     cta_label: z
       .string()

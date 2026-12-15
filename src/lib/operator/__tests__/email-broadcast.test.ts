@@ -4,12 +4,14 @@ const {
   queryMock,
   withTransactionMock,
   insertGovernanceAuditEventMock,
+  sendEmailMock,
   sendOperatorUserNotificationEmailMock,
   isEmailDeliveryConfiguredMock,
 } = vi.hoisted(() => ({
   queryMock: vi.fn(),
   withTransactionMock: vi.fn(),
   insertGovernanceAuditEventMock: vi.fn(),
+  sendEmailMock: vi.fn(),
   sendOperatorUserNotificationEmailMock: vi.fn(),
   isEmailDeliveryConfiguredMock: vi.fn(() => true),
 }));
@@ -22,6 +24,14 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/db/governance-audit", () => ({
   insertGovernanceAuditEvent: insertGovernanceAuditEventMock,
 }));
+
+vi.mock("@/lib/email/mailer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email/mailer")>();
+  return {
+    ...actual,
+    sendEmail: sendEmailMock,
+  };
+});
 
 vi.mock("@/lib/email/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/email/notifications")>();
@@ -46,6 +56,7 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
     queryMock.mockReset();
     withTransactionMock.mockReset();
     insertGovernanceAuditEventMock.mockReset();
+    sendEmailMock.mockReset();
     sendOperatorUserNotificationEmailMock.mockReset();
     isEmailDeliveryConfiguredMock.mockReturnValue(true);
 
@@ -59,7 +70,16 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
     });
   });
 
-  it("validates targeted audience selection and CTA URL pairs", () => {
+  it("validates targeted audience selection, short test inputs, and CTA URL pairs", () => {
+    const shortTest = operatorEmailBroadcastSchema.safeParse({
+      audience: "verified_only",
+      category: "announcement",
+      subject: "Hi",
+      body: "Test",
+      test_only: true,
+    });
+    expect(shortTest.success).toBe(true);
+
     const missingUsers = operatorEmailBroadcastSchema.safeParse({
       audience: "selected",
       category: "announcement",
@@ -101,12 +121,8 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
     expect(unsafeCta.success).toBe(false);
   });
 
-  it("sends [TEST] email only to the operator without writing a governance broadcast log", async () => {
-    sendOperatorUserNotificationEmailMock.mockResolvedValue({
-      delivered: true,
-      queuedForRetry: false,
-      error: null,
-    });
+  it("sends [TEST] email directly via sendEmail without queueing or writing governance audit", async () => {
+    sendEmailMock.mockResolvedValue(undefined);
 
     const parsed = operatorEmailBroadcastSchema.parse({
       audience: "all_active",
@@ -132,10 +148,41 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
     });
     expect(queryMock).not.toHaveBeenCalled();
     expect(insertGovernanceAuditEventMock).not.toHaveBeenCalled();
-    expect(sendOperatorUserNotificationEmailMock).toHaveBeenCalledTimes(1);
-    const sentMsg = sendOperatorUserNotificationEmailMock.mock.calls[0]?.[0];
+    expect(sendOperatorUserNotificationEmailMock).not.toHaveBeenCalled();
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const sentMsg = sendEmailMock.mock.calls[0]?.[0];
     expect(sentMsg.to).toBe("ops@gateward.dev");
     expect(sentMsg.subject).toBe("[TEST] Scheduled weekend check");
+  });
+
+  it("surfaces immediate sanitized error when test_only direct delivery fails", async () => {
+    sendEmailMock.mockRejectedValue(
+      new Error("Resend API email delivery failed (HTTP 403)."),
+    );
+
+    const parsed = operatorEmailBroadcastSchema.parse({
+      audience: "verified_only",
+      category: "announcement",
+      subject: "Hi",
+      body: "Test",
+      test_only: true,
+    });
+
+    const result = await sendOperatorEmailBroadcast({
+      input: parsed,
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      operatorEmail: "ops@gateward.dev",
+      ipHash: "iphash1234",
+    });
+
+    expect(result).toEqual({
+      total_recipients: 1,
+      delivered: 0,
+      queued_for_retry: 0,
+      failed: 1,
+      sample_error: "Resend API email delivery failed (HTTP 403).",
+    });
+    expect(insertGovernanceAuditEventMock).not.toHaveBeenCalled();
   });
 
   it("deduplicates recipients, aggregates delivered/queued/failed counts, and writes governance audit", async () => {

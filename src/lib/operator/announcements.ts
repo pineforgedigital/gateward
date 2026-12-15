@@ -1,5 +1,6 @@
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { sendEmail } from "@/lib/email/mailer";
 import {
   fanOutNotifications,
   sendOperatorUserNotificationEmail,
@@ -192,6 +193,17 @@ async function resolveTargetEmails(
   return Array.from(deduped);
 }
 
+function sanitizeBroadcastError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Email delivery failed.";
+  const cleaned = raw
+    .replace(/\S+@\S+/g, "[redacted]")
+    .replace(/\bre_[A-Za-z0-9_]{6,}/g, "[redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, 160);
+  return cleaned || "Email delivery failed.";
+}
+
 export async function sendOperatorEmailBroadcast(params: {
   input: OperatorEmailBroadcastInput;
   operatorUserId: string;
@@ -217,31 +229,77 @@ export async function sendOperatorEmailBroadcast(params: {
   let failed = 0;
   let sampleError: string | null = null;
 
-  await fanOutNotifications(recipients, async (recipientEmail) => {
-    const message = renderOperatorAnnouncementEmail({
-      to: recipientEmail,
-      category: input.category,
-      subject: effectiveSubject,
-      heading: input.heading,
-      body: input.body,
-      ctaLabel: input.cta_label,
-      ctaUrl: input.cta_url,
-    });
-    const outcome = await sendOperatorUserNotificationEmail(message);
-    if (outcome.delivered) {
-      delivered += 1;
-    } else if (outcome.queuedForRetry) {
-      queuedForRetry += 1;
-      if (!sampleError && outcome.error) {
-        sampleError = outcome.error;
-      }
-    } else {
-      failed += 1;
-      if (!sampleError && outcome.error) {
-        sampleError = outcome.error;
-      }
+  if (input.test_only) {
+    try {
+      const message = renderOperatorAnnouncementEmail({
+        to: recipients[0]!,
+        category: input.category,
+        subject: effectiveSubject,
+        heading: input.heading,
+        body: input.body,
+        ctaLabel: input.cta_label,
+        ctaUrl: input.cta_url,
+      });
+      await sendEmail(message);
+      delivered = 1;
+    } catch (err) {
+      failed = 1;
+      sampleError = sanitizeBroadcastError(err);
     }
-  });
+
+    return {
+      total_recipients: 1,
+      delivered,
+      queued_for_retry: queuedForRetry,
+      failed,
+      sample_error: sampleError,
+    };
+  }
+
+  const shouldPaceResend =
+    recipients.length > 1 &&
+    Boolean(process.env.RESEND_API_KEY?.trim()) &&
+    process.env.NODE_ENV !== "test";
+
+  await fanOutNotifications(
+    recipients,
+    async (recipientEmail) => {
+      try {
+        const message = renderOperatorAnnouncementEmail({
+          to: recipientEmail,
+          category: input.category,
+          subject: effectiveSubject,
+          heading: input.heading,
+          body: input.body,
+          ctaLabel: input.cta_label,
+          ctaUrl: input.cta_url,
+        });
+        const outcome = await sendOperatorUserNotificationEmail(message);
+        if (outcome.delivered) {
+          delivered += 1;
+        } else if (outcome.queuedForRetry) {
+          queuedForRetry += 1;
+          if (!sampleError && outcome.error) {
+            sampleError = outcome.error;
+          }
+        } else {
+          failed += 1;
+          if (!sampleError && outcome.error) {
+            sampleError = outcome.error;
+          }
+        }
+      } catch (err) {
+        failed += 1;
+        if (!sampleError) {
+          sampleError = sanitizeBroadcastError(err);
+        }
+      }
+      if (shouldPaceResend) {
+        await new Promise((resolve) => setTimeout(resolve, 550));
+      }
+    },
+    shouldPaceResend ? 1 : undefined,
+  );
 
   if (!input.test_only) {
     await withTransaction(async (client) => {
