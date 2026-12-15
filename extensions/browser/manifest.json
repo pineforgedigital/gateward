@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Gateward: Private File & Secret Share",
   "short_name": "Gateward",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Encrypt secrets and files locally in your browser with AES-256-GCM and share short-lived zero-knowledge links.",
   "permissions": [
     "storage",

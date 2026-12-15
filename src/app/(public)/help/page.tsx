@@ -93,7 +93,7 @@ export default async function HelpPage() {
       <MarketingHero
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "Help Center" }]}
         eyebrow="Help center"
-        title="Clear answers in plain English."
+        title="How can we help?"
         description="Whether a client just sent you a private link or you manage security rules for an entire firm, find step-by-step help without technical jargon."
         primaryCta={{
           href: "#for-clients",
