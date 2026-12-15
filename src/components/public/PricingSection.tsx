@@ -75,6 +75,7 @@ function formatTtlLimit(seconds: number): string {
 
 export function PricingSection({ isAuthenticated }: PricingSectionProps) {
   const [annual, setAnnual] = useState(false);
+  const [mobileCompareTier, setMobileCompareTier] = useState<PlanTier>("pro");
 
   const freePlan = PLAN_CATALOG.free;
   const proPlan = PLAN_CATALOG.pro;
@@ -248,18 +249,18 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
     <div>
       {/* Hero & Plan Cards Band */}
       <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
-        <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+        <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:py-20">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Pricing" }]}
-            className="gw-animate-in mb-4"
+            className="gw-animate-in mb-3 sm:mb-4"
           />
 
-          <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="flex flex-col items-start justify-between gap-5 lg:flex-row lg:items-end lg:gap-6">
             <div className="gw-animate-in max-w-2xl">
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
+              <h1 className="font-display text-[1.75rem] leading-[1.16] font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
                 Pay for scale and team controls, never for encryption.
               </h1>
-              <p className="mt-4 text-base leading-relaxed text-fg-secondary">
+              <p className="mt-3.5 text-sm leading-relaxed text-fg-secondary sm:mt-4 sm:text-base">
                 Every Gateward plan locks your files, passwords, and messages
                 inside your browser before upload. Start free for everyday
                 private sharing, or upgrade for larger files, 30-day retention,
@@ -270,13 +271,13 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
             <div
               role="group"
               aria-label="Billing interval"
-              className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface-subtle p-1"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-xl border border-border bg-surface-subtle p-1 sm:inline-flex sm:w-auto"
             >
               <button
                 type="button"
                 aria-pressed={!annual}
                 onClick={() => setAnnual(false)}
-                className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-medium transition-all ${
+                className={`cursor-pointer rounded-lg px-3.5 py-2 text-center text-xs font-medium transition-all ${
                   !annual
                     ? "bg-surface text-fg shadow-xs ring-1 ring-border-strong"
                     : "text-muted hover:text-fg"
@@ -288,7 +289,7 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
                 type="button"
                 aria-pressed={annual}
                 onClick={() => setAnnual(true)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-all ${
+                className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all sm:px-3.5 ${
                   annual
                     ? "bg-surface text-accent shadow-xs ring-1 ring-accent/30"
                     : "text-muted hover:text-fg"
@@ -296,13 +297,13 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
               >
                 <span>Yearly</span>
                 <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
-                  Save 17% on Pro
+                  Save 17%
                 </span>
               </button>
             </div>
           </div>
 
-          <div className="gw-animate-in gw-animate-delay-1 mt-10 grid gap-6 lg:grid-cols-3">
+          <div className="gw-animate-in gw-animate-delay-1 mt-8 grid gap-5 sm:mt-10 lg:grid-cols-3 lg:gap-6">
             {PLAN_TIERS.map((tier) => {
               const plan = PLAN_CATALOG[tier];
               const price = annual
@@ -484,38 +485,55 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
         title="Plan & feature comparison"
         description="Every plan includes identical zero-knowledge cryptography and bot-proof recipient screens."
       >
-        {/* Mobile stacked comparison cards (all 3 plans visible without horizontal scrolling) */}
-        <div className="space-y-3 md:hidden">
-          {comparisonRows.map((row) => (
-            <div
-              key={row.feature}
-              className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card"
-            >
-              <h3 className="font-display text-sm font-semibold text-fg">
-                {row.feature}
-              </h3>
-              <dl className="mt-3 divide-y divide-border text-xs">
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <dt className="font-medium text-muted">Free</dt>
-                  <dd className="text-right text-fg-secondary">
-                    {renderComparisonCell(row.free)}
-                  </dd>
-                </div>
-                <div className="-mx-2 flex items-center justify-between gap-3 rounded-lg bg-accent-soft/40 px-2 py-2">
-                  <dt className="font-semibold text-accent">Pro</dt>
-                  <dd className="text-right font-medium text-fg">
-                    {renderComparisonCell(row.pro, true)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 pt-2">
-                  <dt className="font-medium text-muted">Team</dt>
-                  <dd className="text-right text-fg-secondary">
-                    {renderComparisonCell(row.team)}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          ))}
+        {/* Mobile tabbed single-card comparison (compact & readable on 390px screens) */}
+        <div className="space-y-4 md:hidden">
+          <div
+            role="tablist"
+            aria-label="Compare plan tier capabilities"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface-subtle p-1"
+          >
+            {PLAN_TIERS.map((tier) => {
+              const selected = mobileCompareTier === tier;
+              return (
+                <button
+                  key={tier}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setMobileCompareTier(tier)}
+                  className={`cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+                    selected
+                      ? tier === "pro"
+                        ? "bg-surface text-accent shadow-xs ring-1 ring-accent/30"
+                        : "bg-surface text-fg shadow-xs ring-1 ring-border-strong"
+                      : "text-muted hover:text-fg"
+                  }`}
+                >
+                  {PLAN_CATALOG[tier].displayName}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="tabpanel"
+            className="divide-y divide-border rounded-2xl border border-border bg-surface gw-shadow-card"
+          >
+            {comparisonRows.map((row) => (
+              <div
+                key={row.feature}
+                className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <span className="font-medium text-fg">{row.feature}</span>
+                <span className="shrink-0 text-right font-medium text-fg-secondary">
+                  {renderComparisonCell(
+                    row[mobileCompareTier],
+                    mobileCompareTier === "pro",
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Desktop 4-column comparison table */}
@@ -564,13 +582,13 @@ export function PricingSection({ isAuthenticated }: PricingSectionProps) {
           {PRICING_FAQS.map((item) => (
             <details
               key={item.q}
-              className="group rounded-2xl border border-warm-border bg-warm-canvas transition-colors hover:border-border-strong"
+              className="group rounded-2xl border border-border bg-surface transition-colors hover:border-border-strong"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5 text-sm font-semibold text-fg sm:px-6 sm:py-4 sm:text-base">
                 <span>{item.q}</span>
                 <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
               </summary>
-              <div className="border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
+              <div className="border-t border-border px-4 py-3.5 text-sm leading-relaxed text-fg-secondary sm:px-6 sm:py-4">
                 {item.a}
               </div>
             </details>

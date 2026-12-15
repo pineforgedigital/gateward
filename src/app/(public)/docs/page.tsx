@@ -120,41 +120,41 @@ export default async function DocsPage() {
 
       {/* Guardrail #2: Pure-HTML sticky jump index bar */}
       <div className="border-b border-border bg-surface-subtle">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2.5 px-4 py-3.5 text-xs sm:px-6">
-          <span className="font-medium text-muted">Jump to:</span>
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-2 overflow-x-auto whitespace-nowrap px-4 py-3 text-xs sm:flex-wrap sm:px-6 sm:py-3.5">
+          <span className="shrink-0 font-medium text-muted">Jump to:</span>
           <a
             href="#api-keys"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             API keys &amp; scopes
           </a>
           <a
             href="#webhooks"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             HMAC webhooks
           </a>
           <a
             href="#cli"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             CLI commands
           </a>
           <a
             href="#browser-extension"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             Browser extension
           </a>
           <a
             href="#byos"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             BYOS S3 / R2
           </a>
           <a
             href="#verification"
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
+            className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-fg-secondary hover:border-accent/50 hover:text-accent"
           >
             Receipts &amp; Compliance Packs
           </a>
@@ -171,7 +171,7 @@ export default async function DocsPage() {
         description="Create bearer keys in Settings → Developer API Keys (up to 25 active keys per user, 1 to 365 day expiration). Raw keys use the gw_live_ prefix and only their SHA-256 digest is stored."
       >
         <div className="space-y-6">
-          <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card">
+          <div className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-muted">
                 HTTP Bearer header format
@@ -184,7 +184,7 @@ export default async function DocsPage() {
                 size="sm"
               />
             </div>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-4 font-mono text-xs text-fg">
+            <pre className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-surface-subtle px-3.5 py-3 font-mono text-xs leading-relaxed text-fg">
               Authorization: Bearer gw_live_...
             </pre>
           </div>
@@ -193,17 +193,17 @@ export default async function DocsPage() {
             <table className="w-full border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted">
-                  <th className="px-5 py-3">Scope</th>
-                  <th className="px-5 py-3">Permitted operations</th>
+                  <th className="px-3.5 py-2.5 sm:px-5 sm:py-3">Scope</th>
+                  <th className="px-3.5 py-2.5 sm:px-5 sm:py-3">Permitted operations</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {API_KEY_SCOPES.map((scope) => (
                   <tr key={scope}>
-                    <td className="px-5 py-3 font-mono text-xs font-semibold text-accent">
+                    <td className="px-3.5 py-2.5 font-mono text-xs font-semibold whitespace-nowrap text-accent sm:px-5 sm:py-3">
                       {scope}
                     </td>
-                    <td className="px-5 py-3 text-fg-secondary">
+                    <td className="px-3.5 py-2.5 text-fg-secondary sm:px-5 sm:py-3">
                       {API_SCOPE_DESCRIPTIONS[scope]}
                     </td>
                   </tr>
@@ -283,7 +283,7 @@ export default async function DocsPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card">
+          <div className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-muted">
                 Node.js HMAC-SHA-256 verification example
@@ -296,7 +296,7 @@ export default async function DocsPage() {
                 size="sm"
               />
             </div>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-4 font-mono text-xs leading-relaxed text-fg">
+            <pre className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-surface-subtle px-3.5 py-3 font-mono text-xs leading-relaxed text-fg sm:p-4">
               {WEBHOOK_SAMPLE}
             </pre>
           </div>
@@ -313,28 +313,34 @@ export default async function DocsPage() {
         description="Configure GATEWARD_API_KEY and GATEWARD_URL (or GATEWARD_SERVER_URL) in your environment or pass --api-key and --server flags."
       >
         <div className="space-y-3">
-          {CLI_COMMANDS.map((entry) => (
-            <div
-              key={entry.cmd}
-              className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs font-semibold text-accent">
+          {CLI_COMMANDS.map((entry) => {
+            const commandTitle = entry.cmd.split(" ").slice(0, 2).join(" ");
+            return (
+              <div
+                key={entry.cmd}
+                className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-fg">
+                    {commandTitle}
+                  </span>
+                  <CopyButton
+                    value={entry.cmd}
+                    label="Copy"
+                    copiedLabel="Copied"
+                    variant="outline"
+                    size="sm"
+                  />
+                </div>
+                <pre className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-surface-subtle px-3.5 py-3 font-mono text-xs leading-relaxed text-accent">
                   {entry.cmd}
                 </pre>
-                <CopyButton
-                  value={entry.cmd}
-                  label="Copy"
-                  copiedLabel="Copied"
-                  variant="outline"
-                  size="sm"
-                />
+                <p className="mt-2.5 text-xs leading-relaxed text-fg-secondary">
+                  {entry.desc}
+                </p>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                {entry.desc}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </MarketingSection>
 

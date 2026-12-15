@@ -8,167 +8,167 @@ import {
 export function PublicFooter() {
   return (
     <footer className="border-t border-border bg-surface text-xs text-muted">
-      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="space-y-2.5">
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-5">
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-fg">Product</p>
-            <ul className="space-y-2">
+            <ul className="space-y-0.5">
               <li>
-                <Link href="/product/send" className="hover:text-fg">
+                <Link href="/product/send" className="inline-block py-1 leading-5 hover:text-fg">
                   Send files &amp; secrets
                 </Link>
               </li>
               <li>
-                <Link href="/product/dropboxes" className="hover:text-fg">
+                <Link href="/product/dropboxes" className="inline-block py-1 leading-5 hover:text-fg">
                   File Requests
                 </Link>
               </li>
               <li>
-                <Link href="/product/rooms" className="hover:text-fg">
+                <Link href="/product/rooms" className="inline-block py-1 leading-5 hover:text-fg">
                   Client Rooms
                 </Link>
               </li>
               <li>
-                <Link href="/product/matters" className="hover:text-fg">
+                <Link href="/product/matters" className="inline-block py-1 leading-5 hover:text-fg">
                   Client Folders
                 </Link>
               </li>
               <li>
-                <Link href="/pricing" className="hover:text-fg">
+                <Link href="/pricing" className="inline-block py-1 leading-5 hover:text-fg">
                   Pricing &amp; plans
                 </Link>
               </li>
             </ul>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-fg">
               Solutions &amp; compare
             </p>
-            <ul className="space-y-2">
+            <ul className="space-y-0.5">
               <li>
-                <Link href="/solutions" className="hover:text-fg">
+                <Link href="/solutions" className="inline-block py-1 leading-5 hover:text-fg">
                   All industry solutions
                 </Link>
               </li>
               <li>
-                <Link href="/compare" className="hover:text-fg">
+                <Link href="/compare" className="inline-block py-1 leading-5 hover:text-fg">
                   Compare Gateward
                 </Link>
               </li>
               <li>
-                <Link href="/solutions/accounting" className="hover:text-fg">
+                <Link href="/solutions/accounting" className="inline-block py-1 leading-5 hover:text-fg">
                   Accounting &amp; CPA firms
                 </Link>
               </li>
               <li>
-                <Link href="/solutions/legal" className="hover:text-fg">
+                <Link href="/solutions/legal" className="inline-block py-1 leading-5 hover:text-fg">
                   Law firms &amp; legal ops
                 </Link>
               </li>
               <li>
-                <Link href="/solutions/agencies" className="hover:text-fg">
+                <Link href="/solutions/agencies" className="inline-block py-1 leading-5 hover:text-fg">
                   Agencies &amp; MSPs
                 </Link>
               </li>
               <li>
-                <Link href="/solutions/it-security" className="hover:text-fg">
+                <Link href="/solutions/it-security" className="inline-block py-1 leading-5 hover:text-fg">
                   IT &amp; security teams
                 </Link>
               </li>
               <li>
-                <Link href="/compare/email" className="hover:text-fg">
+                <Link href="/compare/email" className="inline-block py-1 leading-5 hover:text-fg">
                   Gateward vs. Email
                 </Link>
               </li>
               <li>
-                <Link href="/compare/cloud-drives" className="hover:text-fg">
+                <Link href="/compare/cloud-drives" className="inline-block py-1 leading-5 hover:text-fg">
                   Gateward vs. Cloud Drives
                 </Link>
               </li>
               <li>
-                <Link href="/compare/client-portals" className="hover:text-fg">
+                <Link href="/compare/client-portals" className="inline-block py-1 leading-5 hover:text-fg">
                   Gateward vs. Client Portals
                 </Link>
               </li>
             </ul>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-fg">
               Resources &amp; trust
             </p>
-            <ul className="space-y-2">
+            <ul className="space-y-0.5">
               <li>
-                <Link href="/how-it-works" className="hover:text-fg">
+                <Link href="/how-it-works" className="inline-block py-1 leading-5 hover:text-fg">
                   How it works
                 </Link>
               </li>
               <li>
-                <Link href="/help" className="hover:text-fg">
+                <Link href="/help" className="inline-block py-1 leading-5 hover:text-fg">
                   Help center
                 </Link>
               </li>
               <li>
-                <Link href="/docs" className="hover:text-fg">
+                <Link href="/docs" className="inline-block py-1 leading-5 hover:text-fg">
                   Developer docs
                 </Link>
               </li>
               <li>
-                <Link href="/security" className="hover:text-fg">
+                <Link href="/security" className="inline-block py-1 leading-5 hover:text-fg">
                   Security architecture
                 </Link>
               </li>
               <li>
-                <Link href="/verify" className="hover:text-fg">
+                <Link href="/verify" className="inline-block py-1 leading-5 hover:text-fg">
                   Verification Tools
                 </Link>
               </li>
               <li>
-                <Link href="/status" className="hover:text-fg">
+                <Link href="/status" className="inline-block py-1 leading-5 hover:text-fg">
                   System status
                 </Link>
               </li>
               <li>
-                <Link href="/report" className="hover:text-fg">
+                <Link href="/report" className="inline-block py-1 leading-5 hover:text-fg">
                   Report abuse
                 </Link>
               </li>
             </ul>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-fg">Company</p>
-            <ul className="space-y-2">
+            <ul className="space-y-0.5">
               <li>
-                <Link href="/about" className="hover:text-fg">
+                <Link href="/about" className="inline-block py-1 leading-5 hover:text-fg">
                   About Gateward
                 </Link>
               </li>
               <li>
-                <Link href="/changelog" className="hover:text-fg">
+                <Link href="/changelog" className="inline-block py-1 leading-5 hover:text-fg">
                   Changelog
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="hover:text-fg">
+                <Link href="/contact" className="inline-block py-1 leading-5 hover:text-fg">
                   Contact us
                 </Link>
               </li>
               <li>
-                <Link href="/signup" className="hover:text-fg">
+                <Link href="/signup" className="inline-block py-1 leading-5 hover:text-fg">
                   Get started free
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="hover:text-fg">
+                <Link href="/login" className="inline-block py-1 leading-5 hover:text-fg">
                   Log in
                 </Link>
               </li>
               <li>
                 <a
                   href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-                  className="hover:text-fg"
+                  className="inline-block break-all py-1 leading-5 hover:text-fg"
                 >
                   {LEGAL_CONTACT_EMAIL}
                 </a>
@@ -176,14 +176,14 @@ export function PublicFooter() {
             </ul>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="col-span-2 space-y-2 lg:col-span-1">
             <p className="text-xs font-semibold text-fg">
               Legal &amp; Compliance
             </p>
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-0.5 lg:block lg:space-y-0.5">
               {LEGAL_DOCUMENTS.map((doc) => (
                 <li key={doc.slug}>
-                  <Link href={doc.href} className="hover:text-fg">
+                  <Link href={doc.href} className="inline-block py-1 leading-5 hover:text-fg">
                     {doc.title}
                   </Link>
                 </li>
@@ -192,7 +192,7 @@ export function PublicFooter() {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-8 flex flex-col gap-3 border-t border-border pt-6 sm:mt-10 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <GatewardLogo className="h-6 w-6 shrink-0" />
             <p>Gateward by Pineforge Digital LLC</p>

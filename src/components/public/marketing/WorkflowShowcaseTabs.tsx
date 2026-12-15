@@ -175,11 +175,11 @@ export function WorkflowShowcaseTabs() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div
         role="tablist"
         aria-label="Explore Gateward workflows"
-        className="flex flex-wrap gap-2"
+        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
       >
         {WORKFLOW_ITEMS.map((item, idx) => {
           const selected = item.id === activeId;
@@ -198,7 +198,7 @@ export function WorkflowShowcaseTabs() {
               tabIndex={selected ? 0 : -1}
               onClick={() => setActiveId(item.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all sm:text-sm ${
+              className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all sm:justify-start sm:px-4 sm:text-sm ${
                 selected
                   ? itemAccent.tabBorder
                   : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
@@ -207,7 +207,7 @@ export function WorkflowShowcaseTabs() {
               {item.icon(
                 `h-4 w-4 shrink-0 ${selected ? itemAccent.textAccent : "text-muted"}`,
               )}
-              <span>{item.tabLabel}</span>
+              <span className="truncate">{item.tabLabel}</span>
             </button>
           );
         })}
@@ -217,7 +217,7 @@ export function WorkflowShowcaseTabs() {
         id={`workflow-panel-${activeItem.id}`}
         role="tabpanel"
         aria-labelledby={`workflow-tab-${activeItem.id}`}
-        className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-8"
+        className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-8"
       >
         <div
           key={activeItem.id}
@@ -259,7 +259,7 @@ export function WorkflowShowcaseTabs() {
           </div>
 
           <div className="min-w-0 lg:col-span-7">
-            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-5">
+            <div className="sm:rounded-2xl sm:border sm:border-accent/15 sm:bg-gradient-to-br sm:from-accent-soft/50 sm:via-canvas sm:to-sage-soft/40 sm:p-5">
               {renderMockup(activeItem.id)}
             </div>
           </div>

@@ -154,7 +154,7 @@ export default async function HowItWorksPage() {
           label: "Test encryption live",
         }}
         visual={
-          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+          <div className="sm:rounded-2xl sm:border sm:border-accent/15 sm:bg-gradient-to-br sm:from-accent-soft/50 sm:via-canvas sm:to-sage-soft/40 sm:p-4">
             <DeletionCertificateMockup />
           </div>
         }
@@ -204,7 +204,7 @@ export default async function HowItWorksPage() {
       >
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Never Sees */}
-          <div className="rounded-2xl border border-border bg-canvas p-6">
+          <div className="rounded-2xl border border-border bg-canvas p-4 sm:p-6">
             <div className="flex items-center gap-2.5 border-b border-border pb-4">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success-fg">
                 <EyeOffIcon className="h-4 w-4" />
@@ -219,17 +219,17 @@ export default async function HowItWorksPage() {
               </div>
             </div>
 
-            <ul className="mt-4 space-y-3.5">
+            <ul className="mt-3 divide-y divide-border">
               {NEVER_SEES_ITEMS.map((entry) => (
                 <li
                   key={entry.item}
-                  className="rounded-xl border border-border bg-surface p-3.5"
+                  className="py-3 first:pt-1 last:pb-0"
                 >
                   <p className="flex items-center gap-2 text-xs font-semibold text-fg">
                     <CheckIcon className="h-3.5 w-3.5 shrink-0 text-success" />
                     <span>{entry.item}</span>
                   </p>
-                  <p className="mt-1 pl-5 text-xs leading-relaxed text-fg-secondary">
+                  <p className="mt-1 pl-5.5 text-xs leading-relaxed text-fg-secondary">
                     {entry.reason}
                   </p>
                 </li>
@@ -238,7 +238,7 @@ export default async function HowItWorksPage() {
           </div>
 
           {/* Temporarily Sees */}
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+          <div className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-6">
             <div className="flex items-center gap-2.5 border-b border-border pb-4">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
                 <LockIcon className="h-4 w-4" />
@@ -253,11 +253,11 @@ export default async function HowItWorksPage() {
               </div>
             </div>
 
-            <ul className="mt-4 space-y-3.5">
+            <ul className="mt-3 divide-y divide-border">
               {DOES_SEE_ITEMS.map((entry) => (
                 <li
                   key={entry.item}
-                  className="rounded-xl border border-border bg-surface-subtle p-3.5"
+                  className="py-3 first:pt-1 last:pb-0"
                 >
                   <p className="text-xs font-semibold text-fg">{entry.item}</p>
                   <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
@@ -308,16 +308,16 @@ export default async function HowItWorksPage() {
           ))}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className="mt-8 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <Link
             href="/verify"
-            className={buttonStyles({ variant: "primary", size: "md" })}
+            className={`${buttonStyles({ variant: "primary", size: "md" })} w-full justify-center sm:w-auto`}
           >
             Open Verification Tools
           </Link>
           <Link
             href="/security"
-            className={buttonStyles({ variant: "secondary", size: "md" })}
+            className={`${buttonStyles({ variant: "secondary", size: "md" })} w-full justify-center sm:w-auto`}
           >
             <ShieldIcon className="h-4 w-4" />
             <span>Read technical Security Architecture</span>

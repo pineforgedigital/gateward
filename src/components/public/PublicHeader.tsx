@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 
 type DropdownId = "product" | "solutions" | "security";
+type MobileAccordionId = "product" | "solutions" | "resources";
 
 interface DropdownItem {
   readonly href: string;
@@ -132,43 +133,21 @@ const SECURITY_ITEMS: readonly DropdownItem[] = [
   },
 ];
 
-const MOBILE_SECTIONS = [
-  {
-    heading: "Product",
-    links: PRODUCT_ITEMS.map(({ href, label }) => ({ href, label })),
-  },
-  {
-    heading: "Solutions & Compare",
-    links: [
-      { href: "/solutions/accounting", label: "CPA & Tax Firms" },
-      { href: "/solutions/legal", label: "Law Firms & Legal" },
-      { href: "/solutions/agencies", label: "Agencies & MSPs" },
-      { href: "/solutions/it-security", label: "IT & Security Teams" },
-      { href: "/solutions", label: "All Industry Solutions" },
-      { href: "/compare", label: "Compare Gateward" },
-    ],
-  },
-  {
-    heading: "Trust & Resources",
-    links: [
-      { href: "/how-it-works", label: "How it works" },
-      { href: "/pricing", label: "Pricing" },
-      { href: "/security", label: "Security Architecture" },
-      { href: "/verify", label: "Verification Tools" },
-      { href: "/help", label: "Help Center" },
-      { href: "/docs", label: "Developer Docs" },
-      { href: "/status", label: "System Status" },
-    ],
-  },
-  {
-    heading: "Company",
-    links: [
-      { href: "/about", label: "About Gateward" },
-      { href: "/changelog", label: "Changelog" },
-      { href: "/contact", label: "Contact Us" },
-      { href: "/report", label: "Report Abuse" },
-    ],
-  },
+const MOBILE_QUICK_LINKS = [
+  { href: "/how-it-works", label: "How it works" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/security", label: "Security Architecture" },
+] as const;
+
+const MOBILE_RESOURCES_LINKS = [
+  { href: "/verify", label: "Verification Tools" },
+  { href: "/help", label: "Help Center" },
+  { href: "/docs", label: "Developer Docs" },
+  { href: "/status", label: "System Status" },
+  { href: "/about", label: "About Gateward" },
+  { href: "/changelog", label: "Changelog" },
+  { href: "/contact", label: "Contact Us" },
+  { href: "/report", label: "Report Abuse" },
 ] as const;
 
 interface PublicHeaderProps {
@@ -181,9 +160,35 @@ function isRouteGroupActive(pathname: string, prefixes: readonly string[]): bool
   );
 }
 
+function defaultMobileSections(
+  pathname: string,
+): Record<MobileAccordionId, boolean> {
+  return {
+    product: true,
+    solutions: isRouteGroupActive(pathname, ["/solutions", "/compare"]),
+    resources: isRouteGroupActive(pathname, [
+      "/verify",
+      "/help",
+      "/docs",
+      "/status",
+      "/about",
+      "/changelog",
+      "/contact",
+      "/report",
+    ]),
+  };
+}
+
 export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
   const pathname = usePathname();
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
+  const [mobileAccordionState, setMobileAccordionState] = useState<{
+    path: string;
+    open: Record<MobileAccordionId, boolean>;
+  }>(() => ({
+    path: pathname,
+    open: defaultMobileSections(pathname),
+  }));
   const [openDropdownState, setOpenDropdownState] = useState<{
     path: string;
     id: DropdownId | null;
@@ -196,6 +201,21 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
     security: null,
   });
   const mobileOpen = mobileOpenPath === pathname;
+  const openMobileSections =
+    mobileAccordionState.path === pathname
+      ? mobileAccordionState.open
+      : defaultMobileSections(pathname);
+
+  function toggleMobileSection(id: MobileAccordionId) {
+    setMobileAccordionState((prev) => {
+      const base =
+        prev.path === pathname ? prev.open : defaultMobileSections(pathname);
+      return {
+        path: pathname,
+        open: { ...base, [id]: !base[id] },
+      };
+    });
+  }
   const openDropdown =
     openDropdownState.path === pathname ? openDropdownState.id : null;
   const openDropdownRef = useRef<DropdownId | null>(openDropdown);
@@ -559,6 +579,22 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
           </div>
 
           <div className="flex items-center gap-2 md:hidden">
+            {isAuthenticated ? (
+              <Link
+                href="/app"
+                className={buttonStyles({ variant: "primary", size: "sm" })}
+              >
+                <span>Workspace</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <Link
+                href="/signup"
+                className={buttonStyles({ variant: "primary", size: "sm" })}
+              >
+                Get started
+              </Link>
+            )}
             <button
               type="button"
               aria-expanded={mobileOpen}
@@ -566,7 +602,7 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                 mobileOpen ? "Close navigation menu" : "Open navigation menu"
               }
               onClick={() => setMobileOpenPath(pathname)}
-              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
+              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <MenuIcon className="h-5 w-5" />
             </button>
@@ -578,21 +614,33 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
         isOpen={mobileOpen}
         onClose={() => setMobileOpenPath(null)}
         side="right"
-        eyebrow="Navigation"
-        title="Gateward"
+        title="Gateward Navigation"
+        headerContent={
+          <Link
+            href="/"
+            onClick={() => setMobileOpenPath(null)}
+            className="flex items-center gap-2.5"
+          >
+            <GatewardLogo className="h-6 w-6 shrink-0" />
+            <span className="font-display text-base font-semibold tracking-tight text-fg">
+              Gateward
+            </span>
+          </Link>
+        }
         footer={
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2.5">
             {isAuthenticated ? (
               <Link
                 href="/app"
                 onClick={() => setMobileOpenPath(null)}
                 className={buttonStyles({
                   variant: "primary",
-                  size: "md",
+                  size: "lg",
                   fullWidth: true,
                 })}
               >
-                Open workspace
+                <span>Open workspace</span>
+                <ArrowRightIcon className="h-4 w-4" />
               </Link>
             ) : (
               <>
@@ -601,18 +649,19 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                   onClick={() => setMobileOpenPath(null)}
                   className={buttonStyles({
                     variant: "primary",
-                    size: "md",
+                    size: "lg",
                     fullWidth: true,
                   })}
                 >
-                  Get started
+                  <span>Get started free</span>
+                  <ArrowRightIcon className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/login"
                   onClick={() => setMobileOpenPath(null)}
                   className={buttonStyles({
                     variant: "secondary",
-                    size: "md",
+                    size: "lg",
                     fullWidth: true,
                   })}
                 >
@@ -623,37 +672,202 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
           </div>
         }
       >
-        <nav aria-label="Mobile navigation" className="space-y-5">
-          {MOBILE_SECTIONS.map((section) => (
-            <div key={section.heading} className="space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold text-muted">
-                {section.heading}
-              </p>
-              {section.links.map((item) => {
-                const isHubRoute =
-                  item.href === "/solutions" || item.href === "/compare";
-                const active = isHubRoute
-                  ? pathname === item.href
-                  : pathname === item.href ||
-                    pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setMobileOpenPath(null)}
-                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      active
-                        ? "bg-accent-soft text-accent"
-                        : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+        <nav aria-label="Mobile navigation" className="space-y-4">
+          {/* Quick primary destinations */}
+          <div className="space-y-1">
+            {MOBILE_QUICK_LINKS.map((item) => {
+              const active =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileOpenPath(null)}
+                  className={`flex min-h-[44px] items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
+                    active
+                      ? "bg-accent-soft text-accent"
+                      : "text-fg hover:bg-surface-subtle"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <ChevronRightIcon
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? "text-accent" : "text-muted"
                     }`}
-                  >
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+                  />
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Product Accordion */}
+          <div className="border-t border-border pt-3">
+            <button
+              type="button"
+              aria-expanded={openMobileSections.product}
+              aria-controls="mobile-nav-product"
+              onClick={() => toggleMobileSection("product")}
+              className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-muted transition-colors hover:bg-surface-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span>Product</span>
+              <ChevronRightIcon
+                className={`h-4 w-4 transition-transform duration-150 ${
+                  openMobileSections.product ? "rotate-90 text-fg" : ""
+                }`}
+              />
+            </button>
+            {openMobileSections.product && (
+              <div id="mobile-nav-product" className="mt-1 space-y-1">
+                {PRODUCT_ITEMS.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpenPath(null)}
+                      className={`flex min-h-[48px] items-center gap-3 rounded-xl px-2.5 py-2.5 transition-colors ${
+                        active
+                          ? "bg-accent-soft/80 text-accent"
+                          : "hover:bg-surface-subtle"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.iconToneClass ?? "bg-accent-soft"}`}
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-fg">
+                          {item.label}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-snug text-muted">
+                          {item.description}
+                        </span>
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Solutions & Compare Accordion */}
+          <div className="border-t border-border pt-3">
+            <button
+              type="button"
+              aria-expanded={openMobileSections.solutions}
+              aria-controls="mobile-nav-solutions"
+              onClick={() => toggleMobileSection("solutions")}
+              className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-muted transition-colors hover:bg-surface-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span>Solutions &amp; Compare</span>
+              <ChevronRightIcon
+                className={`h-4 w-4 transition-transform duration-150 ${
+                  openMobileSections.solutions ? "rotate-90 text-fg" : ""
+                }`}
+              />
+            </button>
+            {openMobileSections.solutions && (
+              <div id="mobile-nav-solutions" className="mt-1 space-y-1">
+                {SOLUTIONS_INDUSTRY_ITEMS.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpenPath(null)}
+                      className={`flex min-h-[46px] items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${
+                        active
+                          ? "bg-accent-soft/80 text-accent"
+                          : "hover:bg-surface-subtle"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.iconToneClass ?? "bg-accent-soft"}`}
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-fg">
+                          {item.label}
+                        </span>
+                        <span className="block text-xs leading-snug text-muted">
+                          {item.description}
+                        </span>
+                      </span>
+                    </Link>
+                  );
+                })}
+                {SOLUTIONS_HUB_ITEMS.map((item) => {
+                  const isCompare = item.href === "/compare";
+                  const active =
+                    pathname === item.href ||
+                    (isCompare && pathname.startsWith("/compare/"));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpenPath(null)}
+                      className={`flex min-h-[44px] items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                        active
+                          ? "bg-accent-soft text-accent"
+                          : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Resources & Company Accordion */}
+          <div className="border-t border-border pt-3">
+            <button
+              type="button"
+              aria-expanded={openMobileSections.resources}
+              aria-controls="mobile-nav-resources"
+              onClick={() => toggleMobileSection("resources")}
+              className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-muted transition-colors hover:bg-surface-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span>Resources &amp; Company</span>
+              <ChevronRightIcon
+                className={`h-4 w-4 transition-transform duration-150 ${
+                  openMobileSections.resources ? "rotate-90 text-fg" : ""
+                }`}
+              />
+            </button>
+            {openMobileSections.resources && (
+              <div id="mobile-nav-resources" className="mt-1 space-y-0.5">
+                {MOBILE_RESOURCES_LINKS.map((item) => {
+                  const active =
+                    pathname === item.href ||
+                    pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpenPath(null)}
+                      className={`flex min-h-[44px] items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                        active
+                          ? "bg-accent-soft text-accent"
+                          : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
       </Drawer>
     </>

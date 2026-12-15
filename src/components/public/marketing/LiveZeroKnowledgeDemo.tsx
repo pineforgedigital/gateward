@@ -147,7 +147,7 @@ export function LiveZeroKnowledgeDemo() {
         <div
           role="group"
           aria-label="Choose sample payload"
-          className="flex flex-wrap items-center gap-2"
+          className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
         >
           {DEMO_PRESETS.map((preset) => {
             const active = activePresetId === preset.id;
@@ -157,7 +157,7 @@ export function LiveZeroKnowledgeDemo() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => handleSelectPreset(preset)}
-                className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:px-3.5 sm:py-1.5 ${
                   active
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
@@ -175,14 +175,15 @@ export function LiveZeroKnowledgeDemo() {
           size="sm"
           leftIcon={<KeyIcon className="h-3.5 w-3.5" />}
           onClick={() => setKeyVersion((v) => v + 1)}
+          className="w-full sm:w-auto"
         >
           Generate fresh key
         </Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
         {/* Left: Browser side (Plaintext + #fragment key) */}
-        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
+        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
@@ -242,7 +243,7 @@ export function LiveZeroKnowledgeDemo() {
                 Never sent in HTTP
               </span>
             </div>
-            <p className="mt-1.5 truncate font-mono text-[11px] text-fg-secondary">
+            <p className="mt-1.5 break-all font-mono text-[11px] leading-relaxed text-fg-secondary">
               https://gateward.dev/d/8f3a9c2e#
               <span className="font-semibold text-accent">
                 {preview?.keyFragment ?? "deriving-256-bit-key…"}
@@ -252,7 +253,7 @@ export function LiveZeroKnowledgeDemo() {
         </div>
 
         {/* Right: Server side (Blind ciphertext only) */}
-        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-canvas p-6">
+        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-canvas p-4 sm:p-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">

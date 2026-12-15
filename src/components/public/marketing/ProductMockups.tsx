@@ -29,7 +29,7 @@ function BrowserWindowFrame({
           <span className="truncate">{url}</span>
         </div>
       </div>
-      <div className="p-4 sm:p-5">{children}</div>
+      <div className="p-3 sm:p-5">{children}</div>
     </div>
   );
 }
@@ -72,7 +72,7 @@ export function HomepageHandoffMockup() {
                 Locked locally with AES-256-GCM before upload
               </p>
             </div>
-            <span className="shrink-0 text-[11px] font-medium text-accent">
+            <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
               24h auto-delete
             </span>
           </div>
@@ -94,7 +94,7 @@ export function HomepageHandoffMockup() {
               <span className="min-w-0 truncate font-mono text-[11px] text-fg-secondary">
                 gateward.dev/d/8f3a…#9kP2…
               </span>
-              <span className="shrink-0 font-medium text-accent">
+              <span className="shrink-0 text-[11px] font-medium text-accent">
                 Unlock key stays in link
               </span>
             </div>
@@ -136,16 +136,16 @@ export function SendMockup() {
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
-        <div className="rounded-lg border border-border bg-surface-subtle px-2.5 py-2">
+      <div className="mt-4 grid grid-cols-3 gap-1.5 text-xs sm:gap-2">
+        <div className="rounded-lg border border-border bg-surface-subtle px-2 py-1.5 sm:px-2.5 sm:py-2">
           <p className="font-medium text-fg-secondary">Quick send</p>
           <p className="text-[11px] text-muted">24h link</p>
         </div>
-        <div className="rounded-lg border border-accent bg-accent-soft/60 px-2.5 py-2">
+        <div className="rounded-lg border border-accent bg-accent-soft/60 px-2 py-1.5 sm:px-2.5 sm:py-2">
           <p className="font-semibold text-accent">High security</p>
           <p className="text-[11px] text-fg-secondary">Delete on open</p>
         </div>
-        <div className="rounded-lg border border-border bg-surface-subtle px-2.5 py-2">
+        <div className="rounded-lg border border-border bg-surface-subtle px-2 py-1.5 sm:px-2.5 sm:py-2">
           <p className="font-medium text-fg-secondary">Formal receipt</p>
           <p className="text-[11px] text-muted">Signed receipt</p>
         </div>

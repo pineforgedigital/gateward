@@ -89,11 +89,11 @@ export function MarketingHero({
 }: MarketingHeroProps) {
   return (
     <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-24">
         <div
           className={
             visual
-              ? "grid items-center gap-10 lg:grid-cols-12 lg:gap-12"
+              ? "grid items-center gap-8 lg:grid-cols-12 lg:gap-12"
               : "max-w-3xl"
           }
         >
@@ -101,20 +101,20 @@ export function MarketingHero({
             {breadcrumbs && breadcrumbs.length > 0 && (
               <MarketingBreadcrumbs
                 items={breadcrumbs}
-                className="gw-animate-in mb-4"
+                className="gw-animate-in mb-3 sm:mb-4"
               />
             )}
-            <h1 className="gw-animate-in gw-animate-delay-1 font-display text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
+            <h1 className="gw-animate-in gw-animate-delay-1 font-display text-[1.75rem] leading-[1.16] font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
               {title}
             </h1>
-            <p className="gw-animate-in gw-animate-delay-2 mt-5 max-w-xl text-base leading-relaxed text-fg-secondary">
+            <p className="gw-animate-in gw-animate-delay-2 mt-4 max-w-xl text-sm leading-relaxed text-fg-secondary sm:mt-5 sm:text-base">
               {description}
             </p>
 
-            <div className="gw-animate-in gw-animate-delay-3 mt-8 flex flex-wrap items-center gap-3">
+            <div className="gw-animate-in gw-animate-delay-3 mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <Link
                 href={primaryCta.href}
-                className={buttonStyles({ variant: "primary", size: "lg" })}
+                className={`${buttonStyles({ variant: "primary", size: "lg" })} w-full justify-center sm:w-auto`}
               >
                 <span>{primaryCta.label}</span>
                 <ArrowRightIcon className="h-4 w-4" />
@@ -122,7 +122,7 @@ export function MarketingHero({
               {secondaryCta && (
                 <Link
                   href={secondaryCta.href}
-                  className={buttonStyles({ variant: "secondary", size: "lg" })}
+                  className={`${buttonStyles({ variant: "secondary", size: "lg" })} w-full justify-center sm:w-auto`}
                 >
                   {secondaryCta.label}
                 </Link>
@@ -138,7 +138,7 @@ export function MarketingHero({
         </div>
 
         {trustBar && trustBar.length > 0 && (
-          <dl className="gw-animate-in gw-animate-delay-3 mt-14 grid gap-6 border-t border-border pt-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
+          <dl className="gw-animate-in gw-animate-delay-3 mt-10 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-border pt-6 sm:mt-14 sm:pt-8 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
             {trustBar.map((item, idx) => (
               <div
                 key={item.label}
@@ -194,10 +194,10 @@ export function MarketingSection({
       id={id}
       className={`${id ? "scroll-mt-20 " : ""}${bgClass}`}
     >
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
           {(eyebrow || title || description) && (
-            <div className="max-w-2xl space-y-2.5">
+            <div className="max-w-2xl space-y-2">
               {eyebrow && (
                 <p className="text-xs font-semibold text-accent">
                   {eyebrow}
@@ -218,7 +218,7 @@ export function MarketingSection({
               )}
             </div>
           )}
-          <div className={eyebrow || title || description ? "mt-10" : undefined}>
+          <div className={eyebrow || title || description ? "mt-7 sm:mt-10" : undefined}>
             {children}
           </div>
         </RevealOnScroll>
@@ -307,11 +307,11 @@ export function MarketingCtaBand({
 }: MarketingCtaBandProps) {
   return (
     <section className="bg-canvas">
-      <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
-          <div className="rounded-2xl border border-accent/20 bg-surface gw-cta-backdrop px-7 py-10 gw-shadow-hero sm:px-12 sm:py-12">
-            <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-              <div className="max-w-xl space-y-3">
+          <div className="rounded-2xl border border-accent/20 bg-surface gw-cta-backdrop px-5 py-7 gw-shadow-hero sm:px-12 sm:py-12">
+            <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center lg:gap-8">
+              <div className="max-w-xl space-y-2.5 sm:space-y-3">
                 <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
                   {title}
                 </h2>
@@ -320,11 +320,11 @@ export function MarketingCtaBand({
                 </p>
               </div>
 
-            <div className="flex shrink-0 flex-col items-start gap-3 lg:items-end">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="flex w-full shrink-0 flex-col items-stretch gap-3 sm:w-auto sm:items-start lg:items-end">
+              <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <Link
                   href={primaryCta.href}
-                  className={buttonStyles({ variant: "primary", size: "lg" })}
+                  className={`${buttonStyles({ variant: "primary", size: "lg" })} w-full justify-center sm:w-auto`}
                 >
                   <span>{primaryCta.label}</span>
                   <ArrowRightIcon className="h-4 w-4" />
@@ -332,7 +332,7 @@ export function MarketingCtaBand({
                 {secondaryCta && (
                   <Link
                     href={secondaryCta.href}
-                    className={buttonStyles({ variant: "secondary", size: "lg" })}
+                    className={`${buttonStyles({ variant: "secondary", size: "lg" })} w-full justify-center sm:w-auto`}
                   >
                     {secondaryCta.label}
                   </Link>
@@ -341,7 +341,7 @@ export function MarketingCtaBand({
               {tertiaryCta && (
                 <Link
                   href={tertiaryCta.href}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-accent transition-colors hover:text-accent-hover hover:underline"
+                  className="inline-flex items-center gap-1.5 self-center text-xs font-medium text-accent transition-colors hover:text-accent-hover hover:underline sm:self-start lg:self-end"
                 >
                   <span>{tertiaryCta.label}</span>
                   <ArrowRightIcon className="h-3.5 w-3.5" />

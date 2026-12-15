@@ -168,7 +168,7 @@ export default async function HomePage() {
           label: "See how it works",
         }}
         visual={
-          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+          <div className="sm:rounded-2xl sm:border sm:border-accent/15 sm:bg-gradient-to-br sm:from-accent-soft/50 sm:via-canvas sm:to-sage-soft/40 sm:p-4">
             <HomepageHandoffMockup />
           </div>
         }
@@ -199,8 +199,8 @@ export default async function HomePage() {
         title="One workspace for everyday sharing and client workflows"
         description="Use only what you need: quick encrypted links for passwords or private files, guided File Requests, two-way Client Rooms, or organized Client Folders."
       >
-        <div className="mb-8 grid gap-4 md:grid-cols-2">
-          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-accent bg-surface p-6 gw-shadow-card">
+        <div className="mb-6 grid gap-4 sm:mb-8 md:grid-cols-2">
+          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-accent bg-surface p-4 gw-shadow-card sm:p-6">
             <p className="text-xs font-semibold text-accent">
               Everyday personal sharing
             </p>
@@ -213,7 +213,7 @@ export default async function HomePage() {
               seconds with zero recipient signup.
             </p>
           </div>
-          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-sage bg-surface p-6 gw-shadow-card">
+          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-sage bg-surface p-4 gw-shadow-card sm:p-6">
             <p className="text-xs font-semibold text-sage-fg">
               Clients &amp; teams
             </p>
@@ -271,13 +271,13 @@ export default async function HomePage() {
         title="Simple for everyday recipients. Verifiable for security teams."
         description="Gateward keeps the surface calm and plain for non-technical recipients while letting security and compliance reviewers verify every cryptographic guarantee."
       >
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
+        <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 gw-shadow-card sm:p-7">
             <div>
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
                 <ShieldIcon className="h-5 w-5" />
               </span>
-              <p className="mt-5 text-xs font-semibold text-sage-fg">
+              <p className="mt-4 text-xs font-semibold text-sage-fg sm:mt-5">
                 Plain-English privacy guarantee
               </p>
               <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
@@ -291,29 +291,29 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
+            <div className="mt-6 flex flex-col gap-2.5 border-t border-border pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <Link
                 href="/how-it-works"
-                className={buttonStyles({ variant: "primary", size: "md" })}
+                className={`${buttonStyles({ variant: "primary", size: "md" })} w-full justify-center sm:w-auto`}
               >
                 <span>See how Gateward works</span>
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </Link>
               <Link
                 href="/compare"
-                className={buttonStyles({ variant: "secondary", size: "md" })}
+                className={`${buttonStyles({ variant: "secondary", size: "md" })} w-full justify-center sm:w-auto`}
               >
                 Compare alternatives
               </Link>
             </div>
           </div>
 
-          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card">
+          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 gw-shadow-card sm:p-7">
             <div>
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
                 <CodeIcon className="h-5 w-5" />
               </span>
-              <p className="mt-5 text-xs font-semibold text-bronze-fg">
+              <p className="mt-4 text-xs font-semibold text-bronze-fg sm:mt-5">
                 Cryptographic verification
               </p>
               <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
@@ -326,16 +326,16 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
+            <div className="mt-6 flex flex-col gap-2.5 border-t border-border pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <Link
                 href="/verify"
-                className={buttonStyles({ variant: "primary", size: "md" })}
+                className={`${buttonStyles({ variant: "primary", size: "md" })} w-full justify-center sm:w-auto`}
               >
                 Open Verification Tools
               </Link>
               <Link
                 href="/security"
-                className={buttonStyles({ variant: "secondary", size: "md" })}
+                className={`${buttonStyles({ variant: "secondary", size: "md" })} w-full justify-center sm:w-auto`}
               >
                 Security architecture
               </Link>
