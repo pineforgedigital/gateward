@@ -159,7 +159,7 @@ export function DeveloperConsole({
     "transfers:read",
   ]);
   const [keyOrgId, setKeyOrgId] = useState<string>("");
-  const [keyExpiryDays, setKeyExpiryDays] = useState<string>("90");
+  const [keyExpiryDays, setKeyExpiryDays] = useState<string>("");
   const [creatingKey, setCreatingKey] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
 
@@ -285,6 +285,7 @@ export function DeveloperConsole({
       }
       setNewToken(json.token ?? null);
       setKeyName("");
+      setKeyExpiryDays("");
       toast.success("API key created", "Copy your bearer token before closing.");
       await loadDeveloperData();
     } catch (err) {
@@ -530,6 +531,7 @@ export function DeveloperConsole({
                 max={365}
                 value={keyExpiryDays}
                 onChange={(e) => setKeyExpiryDays(e.target.value)}
+                placeholder="No expiration"
               />
               <Select
                 label="Organization Scope"
