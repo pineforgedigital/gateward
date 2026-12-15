@@ -519,3 +519,112 @@ export const operatorSandboxPublishSchema = z.object({
     .optional(),
   maintenance_revoke_sessions: z.boolean().optional(),
 });
+
+export const OPERATOR_ANNOUNCEMENT_CATEGORIES = [
+  "announcement",
+  "product_update",
+  "maintenance",
+  "security",
+] as const;
+export type OperatorAnnouncementCategory =
+  (typeof OPERATOR_ANNOUNCEMENT_CATEGORIES)[number];
+
+export const OPERATOR_EMAIL_AUDIENCES = [
+  "all_active",
+  "verified_only",
+  "selected",
+] as const;
+export type OperatorEmailAudience = (typeof OPERATOR_EMAIL_AUDIENCES)[number];
+
+export const operatorEmailBroadcastSchema = z
+  .object({
+    audience: z.enum(OPERATOR_EMAIL_AUDIENCES),
+    category: z.enum(OPERATOR_ANNOUNCEMENT_CATEGORIES).default("announcement"),
+    subject: z
+      .string()
+      .trim()
+      .min(3, "Subject must be at least 3 characters.")
+      .max(140, "Subject must be 140 characters or fewer."),
+    heading: z
+      .string()
+      .trim()
+      .max(160, "Heading must be 160 characters or fewer.")
+      .nullable()
+      .optional()
+      .transform((val) => {
+        if (val === undefined || val === null) return null;
+        return val.length > 0 ? val : null;
+      }),
+    body: z
+      .string()
+      .trim()
+      .min(10, "Message body must be at least 10 characters.")
+      .max(6000, "Message body must be 6000 characters or fewer."),
+    cta_label: z
+      .string()
+      .trim()
+      .max(60, "CTA label must be 60 characters or fewer.")
+      .nullable()
+      .optional()
+      .transform((val) => {
+        if (val === undefined || val === null) return null;
+        return val.length > 0 ? val : null;
+      }),
+    cta_url: z
+      .string()
+      .trim()
+      .max(500, "CTA URL must be 500 characters or fewer.")
+      .nullable()
+      .optional()
+      .transform((val, ctx) => {
+        if (val === undefined || val === null || val.length === 0) {
+          return null;
+        }
+        try {
+          const parsed = new URL(val);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: "CTA URL must start with https:// or http://.",
+            });
+            return z.NEVER;
+          }
+          return parsed.toString();
+        } catch {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "CTA URL must be a valid https:// or http:// URL.",
+          });
+          return z.NEVER;
+        }
+      }),
+    test_only: z.boolean().optional().default(false),
+    user_ids: z
+      .array(z.string().uuid("Each selected user ID must be a valid UUID."))
+      .max(200, "Selected recipients are capped at 200 per broadcast.")
+      .optional()
+      .default([])
+      .transform((ids) => Array.from(new Set(ids))),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.test_only && data.audience === "selected" && data.user_ids.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Select at least one recipient user for a targeted broadcast.",
+        path: ["user_ids"],
+      });
+    }
+    const hasLabel = Boolean(data.cta_label);
+    const hasUrl = Boolean(data.cta_url);
+    if (hasLabel !== hasUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide both a CTA button label and destination URL, or leave both blank.",
+        path: [hasLabel ? "cta_url" : "cta_label"],
+      });
+    }
+  });
+
+export type OperatorEmailBroadcastInput = z.infer<
+  typeof operatorEmailBroadcastSchema
+>;

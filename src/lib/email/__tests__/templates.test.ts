@@ -11,6 +11,7 @@ import {
   renderOperatorAccountDeletedEmail,
   renderOperatorAccountRestoredEmail,
   renderOperatorAccountSuspendedEmail,
+  renderOperatorAnnouncementEmail,
   renderOperatorEmailVerifiedEmail,
   renderOperatorPlanUpdatedEmail,
   renderOperatorSessionsRevokedEmail,
@@ -293,5 +294,41 @@ describe("email templates, Crisp Light styling & XSS escaping", () => {
     expect(msg.html).toContain("beta@example.com");
     expect(msg.html).toContain("/app/send");
     expect(msg.text).toContain("Rating: 4 / 5");
+  });
+
+  it("renders Crisp Light operator announcement email with escaped HTML paragraphs and CTA validation", () => {
+    const msg = renderOperatorAnnouncementEmail({
+      to: "cpa@example.com",
+      category: "product_update",
+      subject: "New Chrome Extension & Tax Checklist Tools",
+      heading: "Gateward Beta Update <v1.1>",
+      body: "Hello <script>alert(1)</script>\nSecond line in first paragraph.\n\nSecond paragraph is live now.",
+      ctaLabel: "Open Workspace",
+      ctaUrl: "https://gateward.dev/app",
+    });
+
+    assertCrispLightHtml(msg.html);
+    expect(msg.subject).toBe("New Chrome Extension & Tax Checklist Tools");
+    expect(msg.html).toContain("Product update");
+    expect(msg.html).toContain("Gateward Beta Update &lt;v1.1&gt;");
+    expect(msg.html).not.toContain("<script>");
+    expect(msg.html).toContain(
+      "Hello &lt;script&gt;alert(1)&lt;/script&gt;<br />Second line in first paragraph.",
+    );
+    expect(msg.html).toContain("Second paragraph is live now.");
+    expect(msg.html).toContain("https://gateward.dev/app");
+    expect(msg.html).toContain("Open Workspace");
+    expect(msg.text).toContain("Open Workspace: https://gateward.dev/app");
+
+    expect(() =>
+      renderOperatorAnnouncementEmail({
+        to: "cpa@example.com",
+        category: "security",
+        subject: "Unsafe URL test",
+        body: "This should reject javascript URLs cleanly.",
+        ctaLabel: "Bad link",
+        ctaUrl: "javascript:alert(1)",
+      }),
+    ).toThrow();
   });
 });

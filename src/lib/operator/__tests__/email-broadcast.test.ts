@@ -1,0 +1,242 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  queryMock,
+  withTransactionMock,
+  insertGovernanceAuditEventMock,
+  sendOperatorUserNotificationEmailMock,
+  isEmailDeliveryConfiguredMock,
+} = vi.hoisted(() => ({
+  queryMock: vi.fn(),
+  withTransactionMock: vi.fn(),
+  insertGovernanceAuditEventMock: vi.fn(),
+  sendOperatorUserNotificationEmailMock: vi.fn(),
+  isEmailDeliveryConfiguredMock: vi.fn(() => true),
+}));
+
+vi.mock("@/lib/db", () => ({
+  query: queryMock,
+  withTransaction: withTransactionMock,
+}));
+
+vi.mock("@/lib/db/governance-audit", () => ({
+  insertGovernanceAuditEvent: insertGovernanceAuditEventMock,
+}));
+
+vi.mock("@/lib/email/notifications", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email/notifications")>();
+  return {
+    ...actual,
+    sendOperatorUserNotificationEmail: sendOperatorUserNotificationEmailMock,
+  };
+});
+
+vi.mock("@/lib/status/public-status", () => ({
+  isEmailDeliveryConfigured: isEmailDeliveryConfiguredMock,
+}));
+
+import {
+  getOperatorEmailBroadcastOverview,
+  sendOperatorEmailBroadcast,
+} from "@/lib/operator/announcements";
+import { operatorEmailBroadcastSchema } from "@/lib/operator/validation";
+
+describe("Gateward Sentinel email broadcast service & validation", () => {
+  beforeEach(() => {
+    queryMock.mockReset();
+    withTransactionMock.mockReset();
+    insertGovernanceAuditEventMock.mockReset();
+    sendOperatorUserNotificationEmailMock.mockReset();
+    isEmailDeliveryConfiguredMock.mockReturnValue(true);
+
+    withTransactionMock.mockImplementation(
+      async (fn: (client: unknown) => Promise<unknown>) => fn({}),
+    );
+    insertGovernanceAuditEventMock.mockResolvedValue({
+      id: "gov-1",
+      seq: 1,
+      eventHash: "abc",
+    });
+  });
+
+  it("validates targeted audience selection and CTA URL pairs", () => {
+    const missingUsers = operatorEmailBroadcastSchema.safeParse({
+      audience: "selected",
+      category: "announcement",
+      subject: "Hello beta",
+      body: "Testing targeted broadcast without users.",
+      test_only: false,
+      user_ids: [],
+    });
+    expect(missingUsers.success).toBe(false);
+
+    const testOnlySelectedEmpty = operatorEmailBroadcastSchema.safeParse({
+      audience: "selected",
+      category: "announcement",
+      subject: "Hello beta",
+      body: "Test send to operator does not require user_ids.",
+      test_only: true,
+      user_ids: [],
+    });
+    expect(testOnlySelectedEmpty.success).toBe(true);
+
+    const halfCta = operatorEmailBroadcastSchema.safeParse({
+      audience: "all_active",
+      category: "product_update",
+      subject: "Update notes",
+      body: "New features shipped this week.",
+      cta_label: "Open Gateward",
+      cta_url: "",
+    });
+    expect(halfCta.success).toBe(false);
+
+    const unsafeCta = operatorEmailBroadcastSchema.safeParse({
+      audience: "all_active",
+      category: "product_update",
+      subject: "Update notes",
+      body: "New features shipped this week.",
+      cta_label: "Open Gateward",
+      cta_url: "javascript:alert(1)",
+    });
+    expect(unsafeCta.success).toBe(false);
+  });
+
+  it("sends [TEST] email only to the operator without writing a governance broadcast log", async () => {
+    sendOperatorUserNotificationEmailMock.mockResolvedValue({
+      delivered: true,
+      queuedForRetry: false,
+      error: null,
+    });
+
+    const parsed = operatorEmailBroadcastSchema.parse({
+      audience: "all_active",
+      category: "maintenance",
+      subject: "Scheduled weekend check",
+      body: "We are upgrading our Postgres cluster tonight.",
+      test_only: true,
+    });
+
+    const result = await sendOperatorEmailBroadcast({
+      input: parsed,
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      operatorEmail: "OPS@gateward.dev",
+      ipHash: "iphash1234",
+    });
+
+    expect(result).toEqual({
+      total_recipients: 1,
+      delivered: 1,
+      queued_for_retry: 0,
+      failed: 0,
+      sample_error: null,
+    });
+    expect(queryMock).not.toHaveBeenCalled();
+    expect(insertGovernanceAuditEventMock).not.toHaveBeenCalled();
+    expect(sendOperatorUserNotificationEmailMock).toHaveBeenCalledTimes(1);
+    const sentMsg = sendOperatorUserNotificationEmailMock.mock.calls[0]?.[0];
+    expect(sentMsg.to).toBe("ops@gateward.dev");
+    expect(sentMsg.subject).toBe("[TEST] Scheduled weekend check");
+  });
+
+  it("deduplicates recipients, aggregates delivered/queued/failed counts, and writes governance audit", async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [
+        { email: "Alice@Example.com" },
+        { email: "alice@example.com" },
+        { email: "bob@example.com" },
+        { email: "carol@example.com" },
+      ],
+    });
+
+    sendOperatorUserNotificationEmailMock
+      .mockResolvedValueOnce({ delivered: true, queuedForRetry: false, error: null })
+      .mockResolvedValueOnce({
+        delivered: false,
+        queuedForRetry: true,
+        error: "Rate limited",
+      })
+      .mockResolvedValueOnce({
+        delivered: false,
+        queuedForRetry: false,
+        error: "SMTP timeout",
+      });
+
+    const parsed = operatorEmailBroadcastSchema.parse({
+      audience: "verified_only",
+      category: "product_update",
+      subject: "Open Beta Tax Season Tools",
+      body: "File Request checklists and Chrome extension v1.0.1 are live.",
+      cta_label: "Open Workspace",
+      cta_url: "https://gateward.dev/app",
+      test_only: false,
+    });
+
+    const result = await sendOperatorEmailBroadcast({
+      input: parsed,
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      operatorEmail: "ops@gateward.dev",
+      ipHash: "iphash1234",
+    });
+
+    expect(result).toEqual({
+      total_recipients: 3,
+      delivered: 1,
+      queued_for_retry: 1,
+      failed: 1,
+      sample_error: "Rate limited",
+    });
+    expect(insertGovernanceAuditEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        eventType: "operator.settings_updated",
+        metadata: expect.objectContaining({
+          action: "email_broadcast",
+          audience: "verified_only",
+          category: "product_update",
+          total_recipients: 3,
+          delivered: 1,
+          queued_for_retry: 1,
+          failed: 1,
+        }),
+      }),
+    );
+  });
+
+  it("returns audience counts and recent broadcasts for the Sentinel overview", async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            total_users: 42,
+            active_users: 40,
+            verified_active_users: 35,
+            suspended_users: 2,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "gov-1",
+            metadata_json: {
+              action: "email_broadcast",
+              audience: "verified_only",
+              category: "announcement",
+              subject: "Welcome to Open Beta",
+              total_recipients: 35,
+              delivered: 35,
+              queued_for_retry: 0,
+              failed: 0,
+            },
+            created_at: new Date("2026-12-15T12:00:00.000Z"),
+          },
+        ],
+      });
+
+    const overview = await getOperatorEmailBroadcastOverview();
+    expect(overview.counts.verified_active_users).toBe(35);
+    expect(overview.email_configured).toBe(true);
+    expect(overview.recent_broadcasts).toHaveLength(1);
+    expect(overview.recent_broadcasts[0]?.subject).toBe("Welcome to Open Beta");
+  });
+});

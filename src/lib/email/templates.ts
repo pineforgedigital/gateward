@@ -1686,3 +1686,96 @@ export function renderBetaFeedbackEmail(params: {
     text,
   };
 }
+
+export type OperatorAnnouncementCategory =
+  | "announcement"
+  | "product_update"
+  | "maintenance"
+  | "security";
+
+const ANNOUNCEMENT_EYEBROWS: Readonly<
+  Record<OperatorAnnouncementCategory, string>
+> = {
+  announcement: "Gateward announcement",
+  product_update: "Product update",
+  maintenance: "Maintenance notice",
+  security: "Security advisory",
+};
+
+export interface OperatorAnnouncementEmailParams {
+  to: string;
+  category: OperatorAnnouncementCategory;
+  subject: string;
+  heading?: string | null;
+  body: string;
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
+}
+
+/**
+ * Renders a Crisp Light platform announcement email sent from Gateward Sentinel.
+ * Escapes all message content into safe paragraph blocks and validates optional CTA URLs.
+ */
+export function renderOperatorAnnouncementEmail(
+  params: OperatorAnnouncementEmailParams,
+): EmailMessage {
+  const safeSubject = sanitizeEmailSubject(params.subject);
+  const headingText = params.heading?.trim() || safeSubject;
+  const eyebrow =
+    ANNOUNCEMENT_EYEBROWS[params.category] ?? ANNOUNCEMENT_EYEBROWS.announcement;
+
+  const trimmedBody = params.body.trim();
+  const paragraphs = trimmedBody
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0);
+
+  const paragraphsHtml = (paragraphs.length > 0 ? paragraphs : [trimmedBody])
+    .map((block, index, all) => {
+      const marginBottom = index === all.length - 1 ? 0 : 14;
+      const safeParagraph = escapeHtml(block).replaceAll("\n", "<br />");
+      return `<p style="margin:0 0 ${marginBottom}px 0;font-size:14px;line-height:1.65;color:#475569;">${safeParagraph}</p>`;
+    })
+    .join("");
+
+  const trimmedCtaLabel = params.ctaLabel?.trim() || "";
+  const trimmedCtaUrl = params.ctaUrl?.trim() || "";
+  let ctaHtml = "";
+  let safeCtaUrl: string | null = null;
+  if (trimmedCtaLabel && trimmedCtaUrl) {
+    safeCtaUrl = assertSafeHttpUrl(trimmedCtaUrl);
+    ctaHtml = `<div style="margin-top:20px;">${renderPrimaryCtaButton({
+      href: safeCtaUrl,
+      label: trimmedCtaLabel,
+      accentHex: DEFAULT_BRAND_ACCENT,
+    })}</div>`;
+  }
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow,
+    heading: headingText,
+    bodyHtml: `${paragraphsHtml}${ctaHtml}`,
+    footerNote:
+      "You are receiving this notice regarding your Gateward account.",
+  });
+
+  const textLines = [
+    `${eyebrow}: ${headingText}`,
+    "",
+    trimmedBody,
+    ...(safeCtaUrl && trimmedCtaLabel
+      ? ["", `${trimmedCtaLabel}: ${safeCtaUrl}`]
+      : []),
+    "",
+    "You are receiving this notice regarding your Gateward account.",
+  ];
+
+  return {
+    to: params.to,
+    subject: safeSubject,
+    html,
+    text: textLines.join("\n"),
+  };
+}

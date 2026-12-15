@@ -17,6 +17,7 @@ import {
   LayoutDashboardIcon,
   LockIcon,
   LogOutIcon,
+  MailIcon,
   MenuIcon,
   SettingsIcon,
   ShieldIcon,
@@ -39,6 +40,8 @@ function renderSentinelNavIcon(
       return <LayoutDashboardIcon className={className} />;
     case "sliders":
       return <SettingsIcon className={className} />;
+    case "mail":
+      return <MailIcon className={className} />;
     case "eye":
       return <EyeIcon className={className} />;
     case "shield":

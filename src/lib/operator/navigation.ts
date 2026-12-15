@@ -1,6 +1,7 @@
 export type SentinelNavIconKey =
   | "dashboard"
   | "sliders"
+  | "mail"
   | "eye"
   | "shield"
   | "users"
@@ -38,6 +39,12 @@ export const SENTINEL_NAV_GROUPS: readonly SentinelNavGroup[] = [
         label: "Site Controls",
         exact: false,
         icon: "sliders",
+      },
+      {
+        href: "/operator/email",
+        label: "Email Broadcasts",
+        exact: false,
+        icon: "mail",
       },
       {
         href: "/operator/sandbox",
