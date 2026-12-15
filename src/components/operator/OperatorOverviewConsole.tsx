@@ -13,11 +13,13 @@ import { SentinelSubNav } from "@/components/operator/SentinelSubNav";
 import {
   AlertBanner,
   Badge,
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   SectionHeader,
   useToast,
 } from "@/components/ui";
@@ -25,6 +27,7 @@ import { formatBytes, formatShortTimestamp } from "@/lib/operator/format";
 import { getMaintenanceState } from "@/lib/operator/maintenance";
 import type { OperatorOverviewData } from "@/lib/operator/service";
 import { deriveSentinelPosture } from "@/lib/sentinel/presentation";
+import type { SentinelSelfTestReport } from "@/lib/sentinel/self-test";
 import type { SentinelSweepResult } from "@/lib/sentinel/watchdogs";
 
 interface OperatorOverviewConsoleProps {
@@ -52,6 +55,11 @@ export function OperatorOverviewConsole({
   const [sentinelLoading, setSentinelLoading] = useState(true);
   const [sentinelError, setSentinelError] = useState<string | null>(null);
   const [sentinelSweeping, setSentinelSweeping] = useState(false);
+  const [selfTestRunning, setSelfTestRunning] = useState(false);
+  const [selfTestSendDrill, setSelfTestSendDrill] = useState(true);
+  const [selfTestReport, setSelfTestReport] =
+    useState<SentinelSelfTestReport | null>(null);
+  const [selfTestError, setSelfTestError] = useState<string | null>(null);
   const sentinelSeqRef = useRef(0);
 
   const loadSentinelOverview = useCallback(async () => {
@@ -165,6 +173,57 @@ export function OperatorOverviewConsole({
       );
     } finally {
       setSentinelSweeping(false);
+    }
+  }
+
+  async function handleRunSelfTest() {
+    setSelfTestRunning(true);
+    setSelfTestError(null);
+    try {
+      const res = await fetch("/api/operator/sentinel/self-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ send_drill_alert: selfTestSendDrill }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        report?: SentinelSelfTestReport;
+        code?: string;
+        error?: string;
+      } | null;
+
+      if (res.status === 403 && payload?.code === "OPERATOR_UNLOCK_REQUIRED") {
+        router.push("/operator/unlock?next=%2Foperator");
+        return;
+      }
+      if (!res.ok || !payload?.ok || !payload.report) {
+        throw new Error(payload?.error ?? "Unable to run Sentinel self-test.");
+      }
+
+      setSelfTestReport(payload.report);
+      if (payload.report.overall_status === "pass") {
+        toast.success(
+          "Sentinel self-test passed",
+          `All ${payload.report.checks.length} checks passed in ${payload.report.duration_ms} ms.`,
+        );
+      } else if (payload.report.overall_status === "warn") {
+        toast.warning(
+          "Sentinel self-test completed with warnings",
+          "Review the highlighted items in the scorecard below.",
+        );
+      } else {
+        toast.error(
+          "Sentinel self-test detected failures",
+          "Review the failed items in the scorecard below.",
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to run Sentinel self-test.";
+      setSelfTestError(msg);
+      toast.error("Self-test failed", msg);
+    } finally {
+      setSelfTestRunning(false);
     }
   }
 
@@ -386,6 +445,102 @@ export function OperatorOverviewConsole({
               </CardContent>
             </Card>
           </div>
+
+          {/* Sentinel System Self-Test & Alert Drill */}
+          <Card>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <CardTitle>System self-test &amp; alert drill</CardTitle>
+                <CardDescription>
+                  Verify live PostgreSQL, Cloudflare R2 storage, background
+                  worker sweeps, watchdogs, and real operator alert email
+                  delivery in one click.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={selfTestRunning}
+                onClick={() => void handleRunSelfTest()}
+                className="w-full sm:w-auto"
+              >
+                Run full self-test
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5">
+                <Checkbox
+                  label="Include live drill alert email (verifies real outbox delivery to OPERATOR_EMAILS)"
+                  checked={selfTestSendDrill}
+                  onChange={(e) => setSelfTestSendDrill(e.target.checked)}
+                />
+                {selfTestReport && (
+                  <Badge
+                    variant={
+                      selfTestReport.overall_status === "pass"
+                        ? "success"
+                        : selfTestReport.overall_status === "warn"
+                          ? "warning"
+                          : "danger"
+                    }
+                    size="sm"
+                  >
+                    {selfTestReport.overall_status === "pass"
+                      ? `All passed (${selfTestReport.duration_ms} ms)`
+                      : selfTestReport.overall_status === "warn"
+                        ? `Warnings (${selfTestReport.duration_ms} ms)`
+                        : `Attention needed (${selfTestReport.duration_ms} ms)`}
+                  </Badge>
+                )}
+              </div>
+
+              {selfTestError && (
+                <AlertBanner
+                  variant="danger"
+                  onDismiss={() => setSelfTestError(null)}
+                >
+                  {selfTestError}
+                </AlertBanner>
+              )}
+
+              {selfTestReport && (
+                <div className="divide-y divide-border rounded-xl border border-border bg-canvas">
+                  {selfTestReport.checks.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-xs font-semibold text-fg">
+                          {item.name}
+                        </p>
+                        <p className="text-xs text-fg-secondary">
+                          {item.summary}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          item.status === "pass"
+                            ? "success"
+                            : item.status === "warn"
+                              ? "warning"
+                              : "danger"
+                        }
+                        size="sm"
+                      >
+                        {item.status === "pass"
+                          ? "Pass"
+                          : item.status === "warn"
+                            ? "Warning"
+                            : "Fail"}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Live Site Controls Summary Card */}
           <Card>

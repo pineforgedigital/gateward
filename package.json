@@ -13,6 +13,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:sentinel": "vitest run src/lib/sentinel/__tests__/ src/lib/operator/__tests__/email-broadcast.test.ts src/lib/operator/__tests__/feedback-and-codes.test.ts src/lib/security/__tests__/sentinel-security-hardening.test.ts",
     "test:e2e": "node scripts/e2e-verify.mjs",
     "test:browser": "playwright test",
     "test:browser:dev": "node scripts/run-playwright-dev.mjs",

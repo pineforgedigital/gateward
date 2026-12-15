@@ -457,8 +457,9 @@ export async function collectSentinelHealthSnapshot(
 
 /**
  * Evaluates health & quota watchdogs and enqueues deduplicated alerts for any
- * degraded/critical checks. Skips outbound email alerts when the email watchdog
- * itself is degraded/critical to avoid cascading retry loops.
+ * warning, degraded, or critical checks. Sends a single warning email at 80%
+ * email quota, while suppressing outbound email alerts once the email watchdog
+ * itself becomes degraded/critical to avoid cascading retry loops.
  */
 export async function runSentinelWatchdogs(
   env: Record<string, string | undefined> = process.env,
@@ -475,17 +476,31 @@ export async function runSentinelWatchdogs(
   let alertsEnqueued = 0;
 
   for (const check of snapshot.checks) {
-    if (check.status !== "degraded" && check.status !== "critical") {
+    if (
+      check.status !== "warning" &&
+      check.status !== "degraded" &&
+      check.status !== "critical"
+    ) {
       continue;
     }
 
+    // Avoid warning noise in local dev when outbound email transport is intentionally unconfigured.
+    if (
+      check.id === "email_quota" &&
+      check.status === "warning" &&
+      check.metrics.configured === false
+    ) {
+      continue;
+    }
+
+    const cooldownMinutes = check.status === "warning" ? 180 : 60;
     const severity = severityForWatchdogStatus(check.status);
     const consoleRes = await enqueueSentinelAlert({
       dedupeKey: `watchdog:console:${check.id}:${check.status}`,
       channel: "console",
       severity,
       ruleKey: null,
-      cooldownMinutes: 60,
+      cooldownMinutes,
       payload: {
         summary: `[${check.name}] ${check.summary}`,
         extra: {
@@ -496,13 +511,17 @@ export async function runSentinelWatchdogs(
     });
     if (consoleRes.enqueued) alertsEnqueued += 1;
 
-    if (!emailImpaired && check.id !== "email_quota") {
+    const canEmailForCheck =
+      !emailImpaired &&
+      (check.id !== "email_quota" || check.status === "warning");
+
+    if (canEmailForCheck) {
       const emailRes = await enqueueSentinelAlert({
         dedupeKey: `watchdog:email:${check.id}:${check.status}`,
         channel: "email",
         severity,
         ruleKey: null,
-        cooldownMinutes: 60,
+        cooldownMinutes,
         payload: {
           summary: `[${check.name}] ${check.summary}`,
           extra: {
@@ -521,7 +540,7 @@ export async function runSentinelWatchdogs(
         channel: "webhook",
         severity,
         ruleKey: null,
-        cooldownMinutes: 60,
+        cooldownMinutes,
         payload: {
           summary: `[${check.name}] ${check.summary}`,
           extra: {
