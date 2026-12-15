@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -11,6 +12,8 @@ import {
 } from "@/components/public/marketing/ProductMockups";
 import {
   AlertTriangleIcon,
+  buttonStyles,
+  ExternalLinkIcon,
   EyeIcon,
   EyeOffIcon,
   FileCheckIcon,
@@ -18,6 +21,7 @@ import {
   SendIcon,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
+import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 
 export const dynamic = "force-dynamic";
 
@@ -148,6 +152,42 @@ export default async function ProductSendPage() {
           }
           cta={{ href: "/pricing", label: "Compare Free, Pro & Team limits" }}
         />
+      </MarketingSection>
+
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Chrome browser extension"
+        title="Encrypt text or files straight from your toolbar"
+        description="Install the official Gateward extension to right-click any selected text on a web page or encrypt up to 50 files directly in browser memory. Unlock keys stay inside the #fragment link and never touch disk."
+      >
+        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:justify-between gw-shadow-card">
+          <div className="max-w-xl space-y-1">
+            <p className="font-display text-base font-semibold text-fg">
+              Works on Chrome, Edge, Brave, and Arc
+            </p>
+            <p className="text-sm text-fg-secondary">
+              Connect once with a scoped <span className="font-mono text-fg">gw_live_*</span>{" "}
+              API key and copy encrypted share links in one click.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:shrink-0">
+            <a
+              href={CHROME_WEB_STORE_EXTENSION_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${buttonStyles({ variant: "primary", size: "md" })} w-full justify-center sm:w-auto`}
+            >
+              <span>Install from Chrome Web Store</span>
+              <ExternalLinkIcon className="h-4 w-4" />
+            </a>
+            <Link
+              href="/docs#browser-extension"
+              className={`${buttonStyles({ variant: "secondary", size: "md" })} w-full justify-center sm:w-auto`}
+            >
+              Setup guide in Developer Docs
+            </Link>
+          </div>
+        </div>
       </MarketingSection>
 
       <MarketingCtaBand

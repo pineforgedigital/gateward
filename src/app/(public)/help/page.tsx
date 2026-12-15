@@ -8,6 +8,7 @@ import {
   MarketingHero,
 } from "@/components/public/marketing/MarketingPrimitives";
 import { getCurrentSession } from "@/lib/auth/session";
+import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +83,15 @@ const OWNER_TOPICS: readonly HelpTopic[] = [
   {
     q: "What happens when I click Close & burn on a Client Folder?",
     a: "Closing and burning a Client Folder immediately closes the folder and permanently purges every active transfer, open File Request, and Client Room attached to it in one safe, repeatable sweep, while keeping tamper-evident audit records and deletion receipts available for verification.",
+  },
+  {
+    q: "How do I install and connect the Chrome browser extension?",
+    a: "Install Gateward: Private File & Secret Share from the Chrome Web Store, open API & Integrations inside your Gateward workspace, create a scoped API key with transfers:write and transfers:read enabled, and paste that gw_live_... token into the extension popup. The extension encrypts right-clicked text and files inside your browser before uploading.",
+    cta: {
+      label: "Install from Chrome Web Store",
+      href: CHROME_WEB_STORE_EXTENSION_URL,
+      external: true,
+    },
   },
 ];
 

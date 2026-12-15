@@ -5,15 +5,82 @@ import { useMemo, useState } from "react";
 import { MarketingSection } from "@/components/public/marketing/MarketingPrimitives";
 import {
   Button,
+  buttonStyles,
   ChevronRightIcon,
   EmptyState,
+  ExternalLinkIcon,
   HelpCircleIcon,
   Input,
 } from "@/components/ui";
 
+export interface HelpTopicCta {
+  readonly label: string;
+  readonly href: string;
+  readonly external?: boolean;
+}
+
 export interface HelpTopic {
   readonly q: string;
   readonly a: string;
+  readonly cta?: HelpTopicCta;
+}
+
+function HelpTopicList({
+  topics,
+  isItemOpen,
+  toggleItemOpen,
+}: {
+  readonly topics: readonly HelpTopic[];
+  readonly isItemOpen: (itemKey: string) => boolean;
+  readonly toggleItemOpen: (itemKey: string) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      {topics.map((item) => (
+        <details
+          key={item.q}
+          open={isItemOpen(item.q)}
+          className="group rounded-2xl border border-border bg-surface gw-shadow-card"
+        >
+          <summary
+            onClick={(e) => {
+              e.preventDefault();
+              toggleItemOpen(item.q);
+            }}
+            className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base"
+          >
+            <span>{item.q}</span>
+            <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
+          </summary>
+          <div className="space-y-3 border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
+            <p>{item.a}</p>
+            {item.cta && (
+              <div>
+                {item.cta.external ? (
+                  <a
+                    href={item.cta.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonStyles({ variant: "secondary", size: "sm" })}
+                  >
+                    <span>{item.cta.label}</span>
+                    <ExternalLinkIcon className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <Link
+                    href={item.cta.href}
+                    className={buttonStyles({ variant: "secondary", size: "sm" })}
+                  >
+                    {item.cta.label}
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+      ))}
+    </div>
+  );
 }
 
 interface HelpCenterClientProps {
@@ -178,29 +245,11 @@ export function HelpCenterClient({
               title="Opening links, verifying codes, and uploading documents"
               description="You never need a Gateward login to open files someone sent you or submit documents into a checklist."
             >
-              <div className="space-y-3">
-                {filteredClients.map((item) => (
-                  <details
-                    key={item.q}
-                    open={isItemOpen(item.q)}
-                    className="group rounded-2xl border border-border bg-surface gw-shadow-card"
-                  >
-                    <summary
-                      onClick={(e) => {
-                        e.preventDefault();
-                        toggleItemOpen(item.q);
-                      }}
-                      className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base"
-                    >
-                      <span>{item.q}</span>
-                      <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
-                    </summary>
-                    <div className="border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
-                      {item.a}
-                    </div>
-                  </details>
-                ))}
-              </div>
+              <HelpTopicList
+                topics={filteredClients}
+                isItemOpen={isItemOpen}
+                toggleItemOpen={toggleItemOpen}
+              />
             </MarketingSection>
           )}
 
@@ -213,29 +262,11 @@ export function HelpCenterClient({
               title="Account recovery, deletion certificates, team rules & domains"
               description="Guides for managing your Gateward workspace, protecting account keys, and configuring firm portals."
             >
-              <div className="space-y-3">
-                {filteredOwners.map((item) => (
-                  <details
-                    key={item.q}
-                    open={isItemOpen(item.q)}
-                    className="group rounded-2xl border border-border bg-surface gw-shadow-card"
-                  >
-                    <summary
-                      onClick={(e) => {
-                        e.preventDefault();
-                        toggleItemOpen(item.q);
-                      }}
-                      className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base"
-                    >
-                      <span>{item.q}</span>
-                      <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
-                    </summary>
-                    <div className="border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
-                      {item.a}
-                    </div>
-                  </details>
-                ))}
-              </div>
+              <HelpTopicList
+                topics={filteredOwners}
+                isItemOpen={isItemOpen}
+                toggleItemOpen={toggleItemOpen}
+              />
               <p className="mt-6 text-xs text-fg-secondary">
                 Still need help with an account, billing question, or abuse
                 report? Visit our{" "}

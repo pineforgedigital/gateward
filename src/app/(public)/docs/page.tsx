@@ -5,9 +5,10 @@ import {
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
-import { CopyButton } from "@/components/ui";
+import { buttonStyles, CopyButton, ExternalLinkIcon } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 import { API_KEY_SCOPES } from "@/lib/auth/api-keys";
+import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 import { WEBHOOK_EVENTS } from "@/lib/webhooks/validation";
 
 export const dynamic = "force-dynamic";
@@ -384,15 +385,55 @@ export default async function DocsPage() {
 
           <div className="rounded-2xl border border-border bg-canvas p-5">
             <h3 className="font-display text-base font-semibold text-fg">
-              Load unpacked &amp; verify
+              Install &amp; connect in 60 seconds
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-              Load <span className="font-mono text-fg">extensions/browser/</span> in{" "}
-              <span className="font-mono text-fg">chrome://extensions</span>,{" "}
-              <span className="font-mono text-fg">edge://extensions</span>, or{" "}
-              <span className="font-mono text-fg">about:debugging</span>, pair a{" "}
-              <span className="font-mono text-fg">transfers:write</span> API key, and run{" "}
-              <span className="font-mono text-fg">npm run ext:check</span> to verify strict MV3 CSP and zero-dependency rules.
+            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-fg-secondary">
+              <li>
+                Install{" "}
+                <strong className="font-medium text-fg">
+                  Gateward: Private File &amp; Secret Share
+                </strong>{" "}
+                from the Chrome Web Store (works on Chrome, Edge, Brave, and Arc).
+              </li>
+              <li>
+                Open{" "}
+                <Link href={session ? "/app/developer" : "/signup"} className="text-accent underline">
+                  API &amp; Integrations
+                </Link>{" "}
+                and create a scoped key with{" "}
+                <span className="font-mono text-fg">transfers:write</span> (add{" "}
+                <span className="font-mono text-fg">transfers:read</span> for
+                connection checks).
+              </li>
+              <li>
+                Paste your <span className="font-mono text-fg">gw_live_...</span>{" "}
+                key into the extension popup and click{" "}
+                <strong className="font-medium text-fg">Save &amp; connect</strong>.
+              </li>
+            </ol>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <a
+                href={CHROME_WEB_STORE_EXTENSION_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${buttonStyles({ variant: "primary", size: "sm" })} w-full justify-center sm:w-auto`}
+              >
+                <span>Install from Chrome Web Store</span>
+                <ExternalLinkIcon className="h-3.5 w-3.5" />
+              </a>
+              <Link
+                href={session ? "/app/developer" : "/signup"}
+                className={`${buttonStyles({ variant: "secondary", size: "sm" })} w-full justify-center sm:w-auto`}
+              >
+                {session ? "Open API & Integrations" : "Get started free"}
+              </Link>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-muted">
+              Firefox or source-repo verification: load{" "}
+              <span className="font-mono text-fg">extensions/browser/</span> in{" "}
+              <span className="font-mono text-fg">about:debugging</span> and run{" "}
+              <span className="font-mono text-fg">npm run ext:check</span> to
+              verify strict MV3 CSP and zero-dependency rules.
             </p>
           </div>
         </div>

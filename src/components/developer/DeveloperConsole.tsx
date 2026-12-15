@@ -6,6 +6,7 @@ import {
   AlertBanner,
   Badge,
   Button,
+  buttonStyles,
   Card,
   CardContent,
   CardDescription,
@@ -16,6 +17,7 @@ import {
   ConfirmModal,
   CopyButton,
   EmptyState,
+  ExternalLinkIcon,
   Input,
   KeyIcon,
   Select,
@@ -30,6 +32,7 @@ import {
   type ApiKeyScope,
 } from "@/lib/auth/api-key-scopes";
 import { AUTOMATION_RECIPES, type AutomationRecipe } from "@/lib/webhooks/recipes";
+import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 import type { WebhookTestDeliveryResult } from "@/lib/webhooks/test-delivery";
 import { WEBHOOK_EVENTS, type WebhookEventType } from "@/lib/webhooks/validation";
 
@@ -466,6 +469,22 @@ export function DeveloperConsole({
             <code className="font-mono text-fg">gw_live_...</code> bearer
             tokens appear once at creation.
           </CardDescription>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-fg-secondary">
+            <span>
+              Setting up the Chrome extension? Create a key below with{" "}
+              <span className="font-mono text-fg">transfers:write</span> and{" "}
+              <span className="font-mono text-fg">transfers:read</span>.
+            </span>
+            <a
+              href={CHROME_WEB_STORE_EXTENSION_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline"
+            >
+              <span>Install from Chrome Web Store</span>
+              <ExternalLinkIcon className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-6">
@@ -1044,11 +1063,11 @@ export function DeveloperConsole({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Zero-Knowledge Browser Extension (MV3)</CardTitle>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="neutral" size="sm">
-                  Developer preview (source repo)
+                <Badge variant="success" size="sm">
+                  Live on Chrome Web Store
                 </Badge>
                 <Badge variant="info" size="sm">
-                  Chrome · Edge · Firefox
+                  Chrome · Edge · Brave
                 </Badge>
               </div>
             </div>
@@ -1060,18 +1079,36 @@ export function DeveloperConsole({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs text-fg-secondary">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <a
+                href={CHROME_WEB_STORE_EXTENSION_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${buttonStyles({ variant: "primary", size: "sm" })} w-full justify-center sm:w-auto`}
+              >
+                <span>Install from Chrome Web Store</span>
+                <ExternalLinkIcon className="h-3.5 w-3.5" />
+              </a>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setActiveTab("keys")}
+                className="w-full sm:w-auto"
+              >
+                Create API key
+              </Button>
+            </div>
             <div className="space-y-2 rounded-lg border border-border bg-canvas p-4">
               <p className="font-semibold text-fg">
                 Setup with a scoped API key
               </p>
               <ol className="list-decimal space-y-1.5 pl-4">
                 <li>
-                  Load unpacked from{" "}
-                  <span className="font-mono text-fg">extensions/browser/</span>{" "}
-                  in{" "}
-                  <span className="font-mono text-fg">chrome://extensions</span>,{" "}
-                  <span className="font-mono text-fg">edge://extensions</span>, or{" "}
-                  <span className="font-mono text-fg">about:debugging</span>.
+                  Install{" "}
+                  <strong>Gateward: Private File &amp; Secret Share</strong>{" "}
+                  from the Chrome Web Store (works on Chrome, Edge, Brave, and
+                  Arc).
                 </li>
                 <li>
                   Generate a key in the <strong>API Keys</strong> tab with{" "}
@@ -1080,10 +1117,10 @@ export function DeveloperConsole({
                   full connection checks).
                 </li>
                 <li>
-                  Paste your server origin and{" "}
+                  Paste your{" "}
                   <span className="font-mono text-fg">gw_live_*</span> key in
-                  extension Settings. Encryption keys and plaintext never touch
-                  disk.
+                  the extension popup and click <strong>Save &amp; connect</strong>.
+                  Encryption keys and plaintext never touch disk.
                 </li>
               </ol>
             </div>
@@ -1092,7 +1129,10 @@ export function DeveloperConsole({
               <span className="font-mono text-fg">docs/PROTOCOL.md</span> v1/v2
               so links open natively in{" "}
               <span className="font-mono text-fg">/d/[id]</span> and{" "}
-              <span className="font-mono text-fg">gateward receive</span>.
+              <span className="font-mono text-fg">gateward receive</span>. For
+              Firefox or source builds, load{" "}
+              <span className="font-mono text-fg">extensions/browser/</span> in{" "}
+              <span className="font-mono text-fg">about:debugging</span>.
             </p>
           </CardContent>
         </Card>

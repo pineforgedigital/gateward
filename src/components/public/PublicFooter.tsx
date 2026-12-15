@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { GatewardLogo, ShieldIcon } from "@/components/ui";
+import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_DOCUMENTS,
@@ -32,6 +33,16 @@ export function PublicFooter() {
                 <Link href="/product/matters" className="inline-block py-1 leading-5 hover:text-fg">
                   Client Folders
                 </Link>
+              </li>
+              <li>
+                <a
+                  href={CHROME_WEB_STORE_EXTENSION_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block py-1 leading-5 hover:text-fg"
+                >
+                  Chrome extension
+                </a>
               </li>
               <li>
                 <Link href="/pricing" className="inline-block py-1 leading-5 hover:text-fg">
