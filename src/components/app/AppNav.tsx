@@ -9,6 +9,7 @@ import { SignOutButton } from "@/components/app/SignOutButton";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
 import { WorkspaceOnboardingTour } from "@/components/dashboard/WorkspaceOnboardingTour";
 import { AnnouncementBanner } from "@/components/shared/AnnouncementBanner";
+import { BetaFeedbackModal } from "@/components/shared/BetaFeedbackModal";
 import {
   AlertBanner,
   Badge,
@@ -283,6 +284,7 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourSplashOpen, setTourSplashOpen] = useState(!initialTourCompleted);
@@ -796,6 +798,13 @@ export function AppShell({
               <Link href="/security" className="transition-colors hover:text-fg">
                 Security
               </Link>
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(true)}
+                className="cursor-pointer transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Beta feedback
+              </button>
             </nav>
           </div>
         </footer>
@@ -816,6 +825,13 @@ export function AppShell({
       <WorkspaceOnboardingTour
         initialCompleted={initialTourCompleted}
         onSplashOpenChange={setTourSplashOpen}
+      />
+
+      <BetaFeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        defaultEmail={userEmail}
+        pagePath={pathname}
       />
     </div>
   );

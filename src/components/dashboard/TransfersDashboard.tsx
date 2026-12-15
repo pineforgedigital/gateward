@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useVaultKey } from "@/components/app/VaultKeyProvider";
+import { BetaFeedbackCard } from "@/components/dashboard/BetaFeedbackCard";
 import {
   OnboardingChecklist,
   type OnboardingChecklistStatus,
@@ -109,6 +110,7 @@ interface TransfersDashboardProps {
   totalWorkspaceItems?: number;
   workspaceCounts?: WorkspaceAreaCounts;
   pendingOrgInviteCount?: number;
+  userEmail?: string;
   onboardingStatus?: OnboardingChecklistStatus;
 }
 
@@ -118,6 +120,7 @@ export function TransfersDashboard({
   totalWorkspaceItems = initialTransfers.length,
   workspaceCounts = { dropboxes: 0, rooms: 0, folders: 0 },
   pendingOrgInviteCount = 0,
+  userEmail = "",
   onboardingStatus,
 }: TransfersDashboardProps) {
   const router = useRouter();
@@ -1144,6 +1147,8 @@ export function TransfersDashboard({
               </div>
             )}
           </Card>
+
+      <BetaFeedbackCard defaultEmail={userEmail} pagePath="/app" />
 
       <TransferDetailDrawer
         item={selectedTransfer}

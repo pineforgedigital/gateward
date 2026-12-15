@@ -69,6 +69,7 @@ export const RATE_LIMITS = {
   auditVerify: { prefix: "audit_verify", maxRequests: 20, windowSeconds: 60 },
   webhookTest: { prefix: "webhook_test", maxRequests: 10, windowSeconds: 300 },
   abuseReport: { prefix: "abuse_report", maxRequests: 5, windowSeconds: 3600 },
+  betaFeedback: { prefix: "beta_feedback", maxRequests: 6, windowSeconds: 3600 },
   operatorAction: { prefix: "operator_action", maxRequests: 60, windowSeconds: 300 },
   operatorAuth: { prefix: "operator_auth", maxRequests: 10, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitPolicy>;

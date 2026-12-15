@@ -1601,3 +1601,88 @@ export function renderWelcomeAccountEmail(params: {
     text,
   };
 }
+
+export type BetaFeedbackCategory = "bug" | "feature" | "ux" | "general";
+
+const BETA_FEEDBACK_CATEGORY_LABELS: Readonly<
+  Record<BetaFeedbackCategory, string>
+> = {
+  bug: "Bug report",
+  feature: "Feature idea",
+  ux: "UX & design",
+  general: "General feedback",
+};
+
+export function renderBetaFeedbackEmail(params: {
+  to: string;
+  category: BetaFeedbackCategory;
+  rating: number | null;
+  message: string;
+  replyEmail: string | null;
+  accountUserId: string | null;
+  accountPlanTier: string | null;
+  pagePath: string | null;
+  submittedAtIso: string;
+}): EmailMessage {
+  const categoryLabel =
+    BETA_FEEDBACK_CATEGORY_LABELS[params.category] ?? "General feedback";
+  const ratingText =
+    typeof params.rating === "number" && Number.isFinite(params.rating)
+      ? `${params.rating} / 5`
+      : "Not rated";
+  const safeReply = params.replyEmail?.trim() || "Not provided";
+  const safePath = params.pagePath?.trim() || "Not specified";
+  const accountSummary = params.accountUserId
+    ? `Signed-in user (${params.accountUserId}${params.accountPlanTier ? ` · ${params.accountPlanTier}` : ""})`
+    : "Guest / public visitor";
+  const safeMessageHtml = escapeHtml(params.message.trim()).replaceAll(
+    "\n",
+    "<br />",
+  );
+
+  const html = wrapLightEmailLayout({
+    orgName: null,
+    brandAccentHex: null,
+    eyebrow: "Gateward Open Beta Feedback",
+    heading: `New ${categoryLabel.toLowerCase()}`,
+    bodyHtml: `
+      <div style="margin:0 0 16px 0;padding:14px 16px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.65;color:#0A2540;">
+        <strong>Category:</strong> ${escapeHtml(categoryLabel)}<br />
+        <strong>Rating:</strong> ${escapeHtml(ratingText)}<br />
+        <strong>Reply email:</strong> ${escapeHtml(safeReply)}<br />
+        <strong>Account:</strong> ${escapeHtml(accountSummary)}<br />
+        <strong>Page:</strong> ${escapeHtml(safePath)}<br />
+        <strong>Submitted:</strong> ${escapeHtml(params.submittedAtIso)}
+      </div>
+      <div style="margin:0;padding:16px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;font-size:14px;line-height:1.65;color:#0A2540;">
+        ${safeMessageHtml}
+      </div>`,
+    footerNote:
+      "Submitted via Gateward Free Open Beta feedback form.",
+  });
+
+  const text = [
+    `New Gateward Open Beta Feedback (${categoryLabel})`,
+    "",
+    `Category: ${categoryLabel}`,
+    `Rating: ${ratingText}`,
+    `Reply email: ${safeReply}`,
+    `Account: ${accountSummary}`,
+    `Page: ${safePath}`,
+    `Submitted: ${params.submittedAtIso}`,
+    "",
+    "Message:",
+    params.message.trim(),
+  ].join("\n");
+
+  const subject = sanitizeEmailSubject(
+    `[Gateward Beta] ${categoryLabel}${params.rating ? ` (${params.rating}/5)` : ""}`,
+  );
+
+  return {
+    to: params.to,
+    subject,
+    html,
+    text,
+  };
+}

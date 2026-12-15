@@ -25,6 +25,7 @@ const PUBLIC_SITEMAP_ROUTES: readonly {
   { path: "/docs", changeFrequency: "monthly", priority: 0.8 },
   { path: "/about", changeFrequency: "monthly", priority: 0.6 },
   { path: "/contact", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/feedback", changeFrequency: "monthly", priority: 0.5 },
   { path: "/changelog", changeFrequency: "weekly", priority: 0.6 },
   { path: "/pricing", changeFrequency: "weekly", priority: 0.8 },
   { path: "/security", changeFrequency: "monthly", priority: 0.8 },

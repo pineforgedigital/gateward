@@ -257,6 +257,7 @@ export default async function DashboardPage() {
         folders: countsRow?.matter_count ?? 0,
       }}
       pendingOrgInviteCount={onboardingRow?.pending_org_invite_count ?? 0}
+      userEmail={session.user.email}
       onboardingStatus={{
         emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
         passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,

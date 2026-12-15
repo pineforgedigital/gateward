@@ -156,6 +156,11 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/feedback" className="inline-block py-1 leading-5 hover:text-fg">
+                  Beta feedback
+                </Link>
+              </li>
+              <li>
                 <Link href="/signup" className="inline-block py-1 leading-5 hover:text-fg">
                   Get started free
                 </Link>

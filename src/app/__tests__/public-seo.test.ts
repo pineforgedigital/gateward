@@ -36,6 +36,7 @@ describe("Gateward public SEO metadata routes", () => {
       "/compare/cloud-drives",
       "/compare/client-portals",
       "/contact",
+      "/feedback",
       "/about",
       "/changelog",
       "/help",

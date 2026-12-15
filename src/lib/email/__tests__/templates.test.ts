@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   escapeHtml,
   pickAccessibleButtonTextColor,
+  renderBetaFeedbackEmail,
   renderContactDropNotificationEmail,
   renderDropboxInviteEmail,
   renderDropboxSubmissionNotificationEmail,
@@ -270,5 +271,27 @@ describe("email templates, Crisp Light styling & XSS escaping", () => {
       helpUrl: "https://gateward.dev/help",
     });
     expect(generic.html).toContain(">Welcome to Gateward<");
+  });
+
+  it("renders escaped Crisp Light beta feedback email with category, rating, and path", () => {
+    const msg = renderBetaFeedbackEmail({
+      to: "contact@gateward.dev",
+      category: "bug",
+      rating: 4,
+      message: `Upload stalled on mobile <script>alert(1)</script>\nLine 2`,
+      replyEmail: "beta@example.com",
+      accountUserId: "user-123",
+      accountPlanTier: "free",
+      pagePath: "/app/send",
+      submittedAtIso: "2026-12-15T17:00:00.000Z",
+    });
+
+    assertCrispLightHtml(msg.html);
+    expect(msg.subject).toBe("[Gateward Beta] Bug report (4/5)");
+    expect(msg.html).not.toContain("<script>");
+    expect(msg.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;<br />Line 2");
+    expect(msg.html).toContain("beta@example.com");
+    expect(msg.html).toContain("/app/send");
+    expect(msg.text).toContain("Rating: 4 / 5");
   });
 });
