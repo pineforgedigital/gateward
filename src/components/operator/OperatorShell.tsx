@@ -14,6 +14,8 @@ import {
   FileCheckIcon,
   FolderLockIcon,
   GatewardLogo,
+  InboxIcon,
+  KeyIcon,
   LayoutDashboardIcon,
   LockIcon,
   LogOutIcon,
@@ -42,12 +44,16 @@ function renderSentinelNavIcon(
       return <SettingsIcon className={className} />;
     case "mail":
       return <MailIcon className={className} />;
+    case "inbox":
+      return <InboxIcon className={className} />;
     case "eye":
       return <EyeIcon className={className} />;
     case "shield":
       return <ShieldIcon className={className} />;
     case "users":
       return <UsersIcon className={className} />;
+    case "key":
+      return <KeyIcon className={className} />;
     case "building":
       return <BuildingIcon className={className} />;
     case "folder-lock":

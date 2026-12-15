@@ -48,6 +48,15 @@ export interface OperatorPlatformStats {
   readonly active_storage_bytes: number;
 }
 
+export interface OperatorTopStorageConsumer {
+  readonly user_id: string;
+  readonly email: string;
+  readonly effective_plan_tier: PlanTier;
+  readonly active_transfers: number;
+  readonly active_rooms: number;
+  readonly active_storage_bytes: number;
+}
+
 export interface OperatorOverviewData {
   readonly counts: {
     readonly open_reports: number;
@@ -61,6 +70,7 @@ export interface OperatorOverviewData {
   };
   readonly platform: OperatorPlatformStats;
   readonly settings: SystemSettings;
+  readonly top_storage_users: readonly OperatorTopStorageConsumer[];
   readonly recent_audit: readonly OperatorAuditSummary[];
 }
 
@@ -152,6 +162,7 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
     auditRes,
     usersStatsRes,
     activeCountsRes,
+    topStorageRes,
     settings,
   ] = await Promise.all([
     query<{
@@ -277,6 +288,56 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
            )
          )::text AS active_storage_bytes`,
     ),
+    query<{
+      user_id: string;
+      email: string;
+      plan_tier: string;
+      plan_override_tier: string | null;
+      plan_override_expires_at: Date | null;
+      active_transfers: number;
+      active_rooms: number;
+      active_storage_bytes: string;
+    }>(
+      `WITH tx_usage AS (
+         SELECT
+           COALESCE(sender_id, recipient_id) AS owner_id,
+           COUNT(*)::int AS active_transfers,
+           COALESCE(SUM(total_size_bytes), 0)::bigint AS tx_bytes
+         FROM transfers
+         WHERE status IN ('pending', 'active')
+           AND storage_purged_at IS NULL
+           AND expires_at > NOW()
+           AND COALESCE(sender_id, recipient_id) IS NOT NULL
+         GROUP BY COALESCE(sender_id, recipient_id)
+       ),
+       rm_usage AS (
+         SELECT
+           creator_user_id AS owner_id,
+           COUNT(*)::int AS active_rooms,
+           COALESCE(SUM(used_bytes), 0)::bigint AS room_bytes
+         FROM exchange_rooms
+         WHERE status = 'active'
+           AND storage_purged_at IS NULL
+           AND expires_at > NOW()
+         GROUP BY creator_user_id
+       )
+       SELECT
+         u.id AS user_id,
+         u.email,
+         u.plan_tier,
+         u.plan_override_tier,
+         u.plan_override_expires_at,
+         COALESCE(tx.active_transfers, 0)::int AS active_transfers,
+         COALESCE(rm.active_rooms, 0)::int AS active_rooms,
+         (COALESCE(tx.tx_bytes, 0) + COALESCE(rm.room_bytes, 0))::text AS active_storage_bytes
+       FROM users u
+       LEFT JOIN tx_usage tx ON tx.owner_id = u.id
+       LEFT JOIN rm_usage rm ON rm.owner_id = u.id
+       WHERE u.suspended_at IS NULL
+         AND (COALESCE(tx.tx_bytes, 0) + COALESCE(rm.room_bytes, 0)) > 0
+       ORDER BY (COALESCE(tx.tx_bytes, 0) + COALESCE(rm.room_bytes, 0)) DESC
+       LIMIT 8`,
+    ),
     getSystemSettings(),
   ]);
 
@@ -313,6 +374,18 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
       active_storage_bytes: Number(act?.active_storage_bytes ?? 0),
     },
     settings,
+    top_storage_users: topStorageRes.rows.map((row) => ({
+      user_id: row.user_id,
+      email: row.email,
+      effective_plan_tier: resolveEffectivePlanTier(
+        row.plan_tier,
+        row.plan_override_tier,
+        row.plan_override_expires_at,
+      ),
+      active_transfers: row.active_transfers,
+      active_rooms: row.active_rooms,
+      active_storage_bytes: Number(row.active_storage_bytes ?? 0),
+    })),
     recent_audit: auditRes.rows.map((row) => ({
       id: row.id,
       event_type: row.event_type,

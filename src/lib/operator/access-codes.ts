@@ -1,0 +1,508 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { query, withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { resolveEffectivePlanTier, type PlanTier } from "@/lib/entitlements/plans";
+import { OperatorActionError } from "@/lib/operator/service";
+
+export const ACCESS_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{3,31}$/;
+
+export function normalizeAccessCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/\s+/g, "-");
+}
+
+export function generateRandomAccessCode(prefix = "GW"): string {
+  const cleanPrefix = prefix
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
+  const suffix = randomBytes(4).toString("hex").toUpperCase();
+  return cleanPrefix ? `${cleanPrefix}-${suffix}` : `GW-${suffix}`;
+}
+
+export const createAccessCodeSchema = z.object({
+  code: z
+    .string()
+    .transform((v) => normalizeAccessCode(v))
+    .refine(
+      (v) => ACCESS_CODE_REGEX.test(v),
+      "Access code must be 4 to 32 characters (letters, numbers, hyphens, or underscores).",
+    ),
+  label: z
+    .string()
+    .trim()
+    .min(2, "Label must be at least 2 characters.")
+    .max(120, "Label must be 120 characters or fewer."),
+  plan_tier: z.enum(["pro", "team"]),
+  duration_days: z.coerce
+    .number()
+    .int("Duration must be a whole number of days.")
+    .min(1, "Duration must be at least 1 day.")
+    .max(365, "Duration cannot exceed 365 days."),
+  max_redemptions: z.coerce
+    .number()
+    .int("Max redemptions must be a whole number.")
+    .min(1, "Max redemptions must be at least 1.")
+    .max(10_000, "Max redemptions cannot exceed 10,000."),
+  expires_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => {
+      if (!v || !v.trim()) return null;
+      const ms = Date.parse(v.trim());
+      return Number.isFinite(ms) ? new Date(ms).toISOString() : "INVALID";
+    })
+    .refine((v) => v !== "INVALID", "Code expiration must be a valid date."),
+});
+
+export const redeemAccessCodeSchema = z.object({
+  code: z
+    .string()
+    .transform((v) => normalizeAccessCode(v))
+    .refine(
+      (v) => ACCESS_CODE_REGEX.test(v),
+      "Enter a valid access code (4 to 32 letters/numbers).",
+    ),
+});
+
+export interface OperatorAccessCodeSummary {
+  readonly id: string;
+  readonly code: string;
+  readonly label: string;
+  readonly plan_tier: "pro" | "team";
+  readonly duration_days: number;
+  readonly max_redemptions: number;
+  readonly redemption_count: number;
+  readonly expires_at: string | null;
+  readonly revoked_at: string | null;
+  readonly created_at: string;
+}
+
+export interface OperatorAccessCodesListResult {
+  readonly codes: readonly OperatorAccessCodeSummary[];
+  readonly migration_required: boolean;
+}
+
+export interface AccessCodeRedemptionResult {
+  readonly code: string;
+  readonly label: string;
+  readonly granted_tier: "pro" | "team";
+  readonly effective_plan_tier: PlanTier;
+  readonly expires_at: string;
+  readonly user_email: string;
+}
+
+function isMissingRelationError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  return (err as { code?: unknown }).code === "42P01";
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  return (err as { code?: unknown }).code === "23505";
+}
+
+export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesListResult> {
+  try {
+    const res = await query<{
+      id: string;
+      code: string;
+      label: string;
+      plan_tier: "pro" | "team";
+      duration_days: number;
+      max_redemptions: number;
+      redemption_count: number;
+      expires_at: Date | null;
+      revoked_at: Date | null;
+      created_at: Date;
+    }>(
+      `SELECT
+         id,
+         code,
+         label,
+         plan_tier,
+         duration_days,
+         max_redemptions,
+         redemption_count,
+         expires_at,
+         revoked_at,
+         created_at
+       FROM operator_access_codes
+       ORDER BY created_at DESC
+       LIMIT 100`,
+    );
+
+    return {
+      codes: res.rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        label: r.label,
+        plan_tier: r.plan_tier,
+        duration_days: r.duration_days,
+        max_redemptions: r.max_redemptions,
+        redemption_count: r.redemption_count,
+        expires_at: r.expires_at ? r.expires_at.toISOString() : null,
+        revoked_at: r.revoked_at ? r.revoked_at.toISOString() : null,
+        created_at: r.created_at.toISOString(),
+      })),
+      migration_required: false,
+    };
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      return { codes: [], migration_required: true };
+    }
+    throw err;
+  }
+}
+
+export async function createOperatorAccessCode(params: {
+  code: string;
+  label: string;
+  planTier: "pro" | "team";
+  durationDays: number;
+  maxRedemptions: number;
+  expiresAt: string | null;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<OperatorAccessCodeSummary> {
+  try {
+    return await withTransaction(async (client) => {
+      const id = randomUUID();
+      const inserted = await client.query<{
+        id: string;
+        code: string;
+        label: string;
+        plan_tier: "pro" | "team";
+        duration_days: number;
+        max_redemptions: number;
+        redemption_count: number;
+        expires_at: Date | null;
+        revoked_at: Date | null;
+        created_at: Date;
+      }>(
+        `INSERT INTO operator_access_codes (
+           id,
+           code,
+           label,
+           plan_tier,
+           duration_days,
+           max_redemptions,
+           expires_at,
+           created_by_user_id
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)
+         RETURNING
+           id,
+           code,
+           label,
+           plan_tier,
+           duration_days,
+           max_redemptions,
+           redemption_count,
+           expires_at,
+           revoked_at,
+           created_at`,
+        [
+          id,
+          params.code,
+          params.label,
+          params.planTier,
+          params.durationDays,
+          params.maxRedemptions,
+          params.expiresAt,
+          params.operatorUserId,
+        ],
+      );
+
+      const row = inserted.rows[0]!;
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: params.operatorUserId,
+        actorUserId: params.operatorUserId,
+        eventType: "operator.settings_updated",
+        targetId: row.id,
+        metadata: {
+          action: "access_code_created",
+          code: row.code,
+          plan_tier: row.plan_tier,
+          duration_days: row.duration_days,
+          max_redemptions: row.max_redemptions,
+        },
+        ipHash: params.ipHash,
+      });
+
+      return {
+        id: row.id,
+        code: row.code,
+        label: row.label,
+        plan_tier: row.plan_tier,
+        duration_days: row.duration_days,
+        max_redemptions: row.max_redemptions,
+        redemption_count: row.redemption_count,
+        expires_at: row.expires_at ? row.expires_at.toISOString() : null,
+        revoked_at: row.revoked_at ? row.revoked_at.toISOString() : null,
+        created_at: row.created_at.toISOString(),
+      };
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      throw new OperatorActionError(
+        503,
+        "Run database migration 0046_sentinel_feedback_and_access_codes.sql first.",
+      );
+    }
+    if (isUniqueViolation(err)) {
+      throw new OperatorActionError(
+        409,
+        `Access code "${params.code}" already exists. Choose a different code.`,
+      );
+    }
+    throw err;
+  }
+}
+
+export async function revokeOperatorAccessCode(params: {
+  codeId: string;
+  operatorUserId: string;
+  ipHash: string;
+}): Promise<OperatorAccessCodeSummary> {
+  try {
+    return await withTransaction(async (client) => {
+      const updated = await client.query<{
+        id: string;
+        code: string;
+        label: string;
+        plan_tier: "pro" | "team";
+        duration_days: number;
+        max_redemptions: number;
+        redemption_count: number;
+        expires_at: Date | null;
+        revoked_at: Date | null;
+        created_at: Date;
+      }>(
+        `UPDATE operator_access_codes
+         SET revoked_at = COALESCE(revoked_at, NOW())
+         WHERE id = $1
+         RETURNING
+           id,
+           code,
+           label,
+           plan_tier,
+           duration_days,
+           max_redemptions,
+           redemption_count,
+           expires_at,
+           revoked_at,
+           created_at`,
+        [params.codeId],
+      );
+
+      const row = updated.rows[0];
+      if (!row) {
+        throw new OperatorActionError(404, "Access code not found.");
+      }
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: params.operatorUserId,
+        actorUserId: params.operatorUserId,
+        eventType: "operator.settings_updated",
+        targetId: row.id,
+        metadata: {
+          action: "access_code_revoked",
+          code: row.code,
+        },
+        ipHash: params.ipHash,
+      });
+
+      return {
+        id: row.id,
+        code: row.code,
+        label: row.label,
+        plan_tier: row.plan_tier,
+        duration_days: row.duration_days,
+        max_redemptions: row.max_redemptions,
+        redemption_count: row.redemption_count,
+        expires_at: row.expires_at ? row.expires_at.toISOString() : null,
+        revoked_at: row.revoked_at ? row.revoked_at.toISOString() : null,
+        created_at: row.created_at.toISOString(),
+      };
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      throw new OperatorActionError(
+        503,
+        "Run database migration 0046_sentinel_feedback_and_access_codes.sql first.",
+      );
+    }
+    throw err;
+  }
+}
+
+export async function redeemAccessCodeForUser(params: {
+  code: string;
+  userId: string;
+  ipHash: string;
+}): Promise<AccessCodeRedemptionResult> {
+  const normalizedCode = normalizeAccessCode(params.code);
+
+  try {
+    return await withTransaction(async (client) => {
+      const codeRes = await client.query<{
+        id: string;
+        code: string;
+        label: string;
+        plan_tier: "pro" | "team";
+        duration_days: number;
+        max_redemptions: number;
+        redemption_count: number;
+        expires_at: Date | null;
+        revoked_at: Date | null;
+      }>(
+        `SELECT
+           id,
+           code,
+           label,
+           plan_tier,
+           duration_days,
+           max_redemptions,
+           redemption_count,
+           expires_at,
+           revoked_at
+         FROM operator_access_codes
+         WHERE code = $1
+         FOR UPDATE`,
+        [normalizedCode],
+      );
+
+      const codeRow = codeRes.rows[0];
+      if (!codeRow || codeRow.revoked_at !== null) {
+        throw new OperatorActionError(404, "This access code is invalid or no longer active.");
+      }
+
+      if (codeRow.expires_at && codeRow.expires_at.getTime() <= Date.now()) {
+        throw new OperatorActionError(400, "This access code has expired.");
+      }
+
+      if (codeRow.redemption_count >= codeRow.max_redemptions) {
+        throw new OperatorActionError(
+          400,
+          "This access code has reached its redemption limit.",
+        );
+      }
+
+      const existingRedemption = await client.query<{ id: string }>(
+        `SELECT id
+         FROM operator_access_code_redemptions
+         WHERE code_id = $1 AND user_id = $2
+         LIMIT 1`,
+        [codeRow.id, params.userId],
+      );
+      if (existingRedemption.rows.length > 0) {
+        throw new OperatorActionError(
+          409,
+          "You have already redeemed this access code on your account.",
+        );
+      }
+
+      const userRes = await client.query<{
+        id: string;
+        email: string;
+        plan_tier: string;
+        plan_override_tier: string | null;
+        plan_override_expires_at: Date | null;
+      }>(
+        `SELECT id, email, plan_tier, plan_override_tier, plan_override_expires_at
+         FROM users
+         WHERE id = $1
+         FOR UPDATE`,
+        [params.userId],
+      );
+      const userRow = userRes.rows[0];
+      if (!userRow) {
+        throw new OperatorActionError(404, "Account not found.");
+      }
+
+      const grantExpiresAt = new Date(
+        Date.now() + codeRow.duration_days * 86_400_000,
+      );
+
+      await client.query(
+        `INSERT INTO operator_access_code_redemptions (
+           id,
+           code_id,
+           user_id,
+           granted_tier,
+           expires_at
+         )
+         VALUES ($1, $2, $3, $4, $5::timestamptz)`,
+        [randomUUID(), codeRow.id, params.userId, codeRow.plan_tier, grantExpiresAt],
+      );
+
+      await client.query(
+        `UPDATE operator_access_codes
+         SET redemption_count = redemption_count + 1
+         WHERE id = $1`,
+        [codeRow.id],
+      );
+
+      const note = `Partner / beta access code: ${codeRow.code}`;
+      const updatedUser = await client.query<{
+        email: string;
+        plan_tier: string;
+        plan_override_tier: string | null;
+        plan_override_expires_at: Date | null;
+      }>(
+        `UPDATE users
+         SET plan_override_tier = $2,
+             plan_override_expires_at = $3::timestamptz,
+             plan_override_note = $4,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING email, plan_tier, plan_override_tier, plan_override_expires_at`,
+        [params.userId, codeRow.plan_tier, grantExpiresAt, note],
+      );
+
+      const finalUser = updatedUser.rows[0]!;
+      const effectiveTier = resolveEffectivePlanTier(
+        finalUser.plan_tier,
+        finalUser.plan_override_tier,
+        finalUser.plan_override_expires_at,
+      );
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: params.userId,
+        actorUserId: params.userId,
+        eventType: "billing.plan_changed",
+        targetId: codeRow.id,
+        metadata: {
+          action: "access_code_redeemed",
+          code: codeRow.code,
+          granted_tier: codeRow.plan_tier,
+          duration_days: codeRow.duration_days,
+        },
+        ipHash: params.ipHash,
+      });
+
+      return {
+        code: codeRow.code,
+        label: codeRow.label,
+        granted_tier: codeRow.plan_tier,
+        effective_plan_tier: effectiveTier,
+        expires_at: grantExpiresAt.toISOString(),
+        user_email: finalUser.email,
+      };
+    });
+  } catch (err) {
+    if (isMissingRelationError(err)) {
+      throw new OperatorActionError(
+        503,
+        "Partner access code redemption is temporarily unavailable.",
+      );
+    }
+    throw err;
+  }
+}

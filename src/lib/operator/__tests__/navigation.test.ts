@@ -5,7 +5,7 @@ import {
 } from "@/lib/operator/navigation";
 
 describe("Gateward Sentinel navigation model", () => {
-  it("groups all 10 operator routes into the 4 Sentinel control domains without duplicates", () => {
+  it("groups all 12 operator routes into the 4 Sentinel control domains without duplicates", () => {
     expect(SENTINEL_NAV_GROUPS.map((g) => g.heading)).toEqual([
       "Command & Health",
       "Safety & Threats",
@@ -20,9 +20,11 @@ describe("Gateward Sentinel navigation model", () => {
       "/operator",
       "/operator/controls",
       "/operator/email",
+      "/operator/feedback",
       "/operator/sandbox",
       "/operator/safety",
       "/operator/users",
+      "/operator/codes",
       "/operator/orgs",
       "/operator/resources",
       "/operator/queues",

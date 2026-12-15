@@ -466,6 +466,61 @@ export function OperatorOverviewConsole({
             </CardContent>
           </Card>
 
+          {/* Top Storage Consumers Watchlist */}
+          <Card>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle>Top storage &amp; R2 usage watchlist</CardTitle>
+                <CardDescription>
+                  Metadata-only ranking of active accounts consuming the most
+                  encrypted object storage right now.
+                </CardDescription>
+              </div>
+              <Link
+                href="/operator/users"
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                Manage users
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {overview.top_storage_users.length === 0 ? (
+                <p className="text-xs text-muted">
+                  No active encrypted storage is currently occupied.
+                </p>
+              ) : (
+                <div className="divide-y divide-border">
+                  {overview.top_storage_users.map((consumer) => (
+                    <div
+                      key={consumer.user_id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate font-medium text-fg">
+                            {consumer.email}
+                          </span>
+                          <Badge variant="neutral" size="sm">
+                            {consumer.effective_plan_tier}
+                          </Badge>
+                        </div>
+                        <p className="text-muted">
+                          {consumer.active_transfers} active transfer
+                          {consumer.active_transfers === 1 ? "" : "s"} ·{" "}
+                          {consumer.active_rooms} active room
+                          {consumer.active_rooms === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-semibold tabular-nums text-fg">
+                        {formatBytes(consumer.active_storage_bytes)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Reaper Backlog & Quick Links */}
           <div className="grid gap-4 md:grid-cols-2">
             <Card>

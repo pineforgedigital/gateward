@@ -33,8 +33,16 @@ import type {
   SystemSettings,
 } from "@/lib/operator/settings";
 
+interface OperatorSiteControlsBillingMode {
+  openBetaEnabled: boolean;
+  explicitBetaEnvFlag: boolean;
+  stripeConfigured: boolean;
+  devSimulatorEnabled: boolean;
+}
+
 interface OperatorSiteControlsConsoleProps {
   initialSettings: SystemSettings;
+  billingMode?: OperatorSiteControlsBillingMode;
   serverTime?: string;
 }
 
@@ -100,6 +108,7 @@ function formatScopeLabel(scope: MaintenanceScope): string {
 
 export function OperatorSiteControlsConsole({
   initialSettings,
+  billingMode,
   serverTime,
 }: OperatorSiteControlsConsoleProps) {
   const router = useRouter();
@@ -584,6 +593,70 @@ export function OperatorSiteControlsConsole({
         <AlertBanner variant="danger" title="Settings update failed">
           <p>{controlError}</p>
         </AlertBanner>
+      )}
+
+      {billingMode && (
+        <Card>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Billing &amp; launch mode</CardTitle>
+              <CardDescription>
+                Live environment status for subscriptions, Free Open Beta, and
+                Stripe configuration.
+              </CardDescription>
+            </div>
+            <Badge
+              variant={
+                billingMode.openBetaEnabled
+                  ? "info"
+                  : billingMode.stripeConfigured
+                    ? "success"
+                    : "warning"
+              }
+            >
+              {billingMode.openBetaEnabled
+                ? "Free Open Beta active"
+                : billingMode.devSimulatorEnabled
+                  ? "Dev Billing Simulator"
+                  : billingMode.stripeConfigured
+                    ? "Live Stripe Billing"
+                    : "Billing Unconfigured"}
+            </Badge>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-xs text-fg-secondary sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>
+                <code className="font-mono text-fg">
+                  BILLING_OPEN_BETA_MODE
+                </code>
+                :{" "}
+                <strong className="text-fg">
+                  {billingMode.explicitBetaEnvFlag ? "true" : "off"}
+                </strong>
+              </span>
+              <span>
+                Stripe keys:{" "}
+                <strong className="text-fg">
+                  {billingMode.stripeConfigured ? "Configured" : "Not set"}
+                </strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/operator/codes"
+                className="inline-flex items-center rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-fg hover:border-accent/40"
+              >
+                Partner Access Codes
+              </Link>
+              <Link
+                href="/operator/users"
+                className="inline-flex items-center rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-fg hover:border-accent/40"
+              >
+                Users &amp; Overrides
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Card 1: Maintenance & Availability */}

@@ -14,10 +14,12 @@ import {
   buttonStyles,
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
   CheckCircleIcon,
   CreditCardIcon,
+  Input,
   Modal,
   ProgressBar,
   SectionHeader,
@@ -185,6 +187,8 @@ export function BillingConsole({
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [accessCodeInput, setAccessCodeInput] = useState("");
+  const [redeemBusy, setRedeemBusy] = useState(false);
 
   useEffect(() => {
     if (
@@ -210,6 +214,52 @@ export function BillingConsole({
     planTier,
     extraTeamSeats,
   );
+
+  async function handleRedeemAccessCode(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = accessCodeInput.trim();
+    if (!clean) {
+      setErrorMessage("Enter a partner or beta access code first.");
+      return;
+    }
+    setRedeemBusy(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/billing/redeem-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        redemption?: {
+          code: string;
+          granted_tier: "pro" | "team";
+          effective_plan_tier: PlanTier;
+          expires_at: string;
+        };
+      } | null;
+
+      if (!res.ok || !payload?.ok || !payload.redemption) {
+        throw new Error(payload?.error ?? "Unable to redeem access code.");
+      }
+
+      setPlanTier(payload.redemption.effective_plan_tier);
+      setAccessCodeInput("");
+      setStatusMessage(
+        `Access code ${payload.redemption.code} activated ${getPlanLimits(payload.redemption.granted_tier).displayName} entitlements.`,
+      );
+      router.refresh();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to redeem access code.",
+      );
+    } finally {
+      setRedeemBusy(false);
+    }
+  }
 
   async function handleDevSwitch(
     targetTier: PlanTier,
@@ -1601,6 +1651,43 @@ export function BillingConsole({
             </CardContent>
           </Card>
         )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Partner or trial access code</CardTitle>
+          <CardDescription>
+            Have a beta partner or firm pilot code? Enter it below to unlock
+            Pro or Team entitlements on this account.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            onSubmit={(e) => void handleRedeemAccessCode(e)}
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          >
+            <div className="min-w-0 flex-1">
+              <Input
+                label="Access code"
+                type="text"
+                maxLength={32}
+                value={accessCodeInput}
+                onChange={(e) => setAccessCodeInput(e.target.value)}
+                placeholder="TAXSEASON-2027"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="md"
+              loading={redeemBusy}
+              disabled={!accessCodeInput.trim()}
+              className="w-full sm:w-auto"
+            >
+              Redeem code
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent className="flex flex-col gap-3 text-xs text-fg-secondary sm:flex-row sm:items-center sm:justify-between">

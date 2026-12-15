@@ -2,9 +2,11 @@ export type SentinelNavIconKey =
   | "dashboard"
   | "sliders"
   | "mail"
+  | "inbox"
   | "eye"
   | "shield"
   | "users"
+  | "key"
   | "building"
   | "folder-lock"
   | "code"
@@ -47,6 +49,12 @@ export const SENTINEL_NAV_GROUPS: readonly SentinelNavGroup[] = [
         icon: "mail",
       },
       {
+        href: "/operator/feedback",
+        label: "Beta Feedback",
+        exact: false,
+        icon: "inbox",
+      },
+      {
         href: "/operator/sandbox",
         label: "Sandbox Preview",
         exact: false,
@@ -75,6 +83,12 @@ export const SENTINEL_NAV_GROUPS: readonly SentinelNavGroup[] = [
         label: "Users & Billing",
         exact: false,
         icon: "users",
+      },
+      {
+        href: "/operator/codes",
+        label: "Access Codes",
+        exact: false,
+        icon: "key",
       },
       {
         href: "/operator/orgs",

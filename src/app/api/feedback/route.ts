@@ -3,6 +3,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderBetaFeedbackEmail } from "@/lib/email/templates";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal/config";
+import { recordBetaFeedbackSubmission } from "@/lib/operator/feedback";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -65,6 +66,18 @@ export async function POST(request: Request): Promise<Response> {
     ? parsed.data.reply_email.trim().toLowerCase()
     : (session?.user.email ?? null);
 
+  const pagePath = sanitizePagePath(parsed.data.page_path);
+
+  await recordBetaFeedbackSubmission({
+    category: parsed.data.category,
+    rating: parsed.data.rating ?? null,
+    message: parsed.data.message,
+    replyEmail,
+    userId: session?.user.id ?? null,
+    planTier: session?.user.planTier ?? null,
+    pagePath,
+  }).catch(() => null);
+
   const recipient = process.env.FEEDBACK_TO_EMAIL?.trim() || LEGAL_CONTACT_EMAIL;
   const emailMessage = renderBetaFeedbackEmail({
     to: recipient,
@@ -74,7 +87,7 @@ export async function POST(request: Request): Promise<Response> {
     replyEmail,
     accountUserId: session?.user.id ?? null,
     accountPlanTier: session?.user.planTier ?? null,
-    pagePath: sanitizePagePath(parsed.data.page_path),
+    pagePath,
     submittedAtIso: new Date().toISOString(),
   });
 

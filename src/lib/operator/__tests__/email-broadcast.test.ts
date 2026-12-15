@@ -249,7 +249,7 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
     );
   });
 
-  it("returns audience counts and recent broadcasts for the Sentinel overview", async () => {
+  it("returns audience counts, email diagnostics, and recent broadcasts for the Sentinel overview", async () => {
     queryMock
       .mockResolvedValueOnce({
         rows: [
@@ -278,11 +278,23 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
             created_at: new Date("2026-12-15T12:00:00.000Z"),
           },
         ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            queue_pending: 1,
+            queue_failed: 0,
+            queue_dead_letter: 0,
+            queue_completed_24h: 12,
+          },
+        ],
       });
 
     const overview = await getOperatorEmailBroadcastOverview();
     expect(overview.counts.verified_active_users).toBe(35);
     expect(overview.email_configured).toBe(true);
+    expect(overview.diagnostics.queue_pending).toBe(1);
+    expect(overview.diagnostics.queue_completed_24h).toBe(12);
     expect(overview.recent_broadcasts).toHaveLength(1);
     expect(overview.recent_broadcasts[0]?.subject).toBe("Welcome to Open Beta");
   });

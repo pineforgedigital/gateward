@@ -24,6 +24,9 @@ describe("Database schema verifier parser (scripts/verify-schema.mjs)", () => {
       "sentinel_rule_configs",
       "sentinel_containments",
       "sentinel_alert_outbox",
+      "beta_feedback_submissions",
+      "operator_access_codes",
+      "operator_access_code_redemptions",
     ]) {
       expect(parsed.tables.has(tableName)).toBe(true);
     }

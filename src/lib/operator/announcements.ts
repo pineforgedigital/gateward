@@ -1,6 +1,11 @@
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
-import { sendEmail } from "@/lib/email/mailer";
+import {
+  getDirectEmailSent24hCount,
+  resolveResendApiConfig,
+  resolveSmtpConfig,
+  sendEmail,
+} from "@/lib/email/mailer";
 import {
   fanOutNotifications,
   sendOperatorUserNotificationEmail,
@@ -35,9 +40,20 @@ export interface OperatorEmailBroadcastRecord {
   readonly failed: number;
 }
 
+export interface OperatorEmailDiagnostics {
+  readonly transport: "resend" | "smtp" | "unconfigured";
+  readonly from_address: string;
+  readonly direct_sent_24h: number;
+  readonly queue_pending: number;
+  readonly queue_failed: number;
+  readonly queue_dead_letter: number;
+  readonly queue_completed_24h: number;
+}
+
 export interface OperatorEmailBroadcastOverview {
   readonly counts: OperatorEmailAudienceCounts;
   readonly email_configured: boolean;
+  readonly diagnostics: OperatorEmailDiagnostics;
   readonly recent_broadcasts: readonly OperatorEmailBroadcastRecord[];
 }
 
@@ -77,8 +93,88 @@ function asCount(value: unknown): number {
   return Number.isFinite(num) && num >= 0 ? Math.trunc(num) : 0;
 }
 
+export async function getOperatorEmailDiagnostics(): Promise<OperatorEmailDiagnostics> {
+  const resendCfg = resolveResendApiConfig();
+  const smtpCfg = resolveSmtpConfig();
+  const configured = isEmailDeliveryConfigured();
+  const transport: OperatorEmailDiagnostics["transport"] = resendCfg
+    ? "resend"
+    : configured
+      ? "smtp"
+      : "unconfigured";
+  const fromAddress = resendCfg?.from ?? smtpCfg.from;
+
+  const queueRes = await query<{
+    queue_pending: number;
+    queue_failed: number;
+    queue_dead_letter: number;
+    queue_completed_24h: number;
+  }>(
+    `SELECT
+       COUNT(*) FILTER (WHERE status = 'pending')::int AS queue_pending,
+       COUNT(*) FILTER (WHERE status = 'failed')::int AS queue_failed,
+       COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS queue_dead_letter,
+       COUNT(*) FILTER (WHERE status = 'completed' AND created_at >= NOW() - INTERVAL '24 hours')::int AS queue_completed_24h
+     FROM background_jobs
+     WHERE job_type = 'email.send'`,
+  );
+  const qRow = queueRes.rows[0];
+
+  return {
+    transport,
+    from_address: fromAddress,
+    direct_sent_24h: getDirectEmailSent24hCount(),
+    queue_pending: qRow?.queue_pending ?? 0,
+    queue_failed: qRow?.queue_failed ?? 0,
+    queue_dead_letter: qRow?.queue_dead_letter ?? 0,
+    queue_completed_24h: qRow?.queue_completed_24h ?? 0,
+  };
+}
+
+export async function runOperatorEmailDiagnosticCheck(
+  operatorEmail: string,
+): Promise<{
+  readonly delivered: boolean;
+  readonly latency_ms: number;
+  readonly transport: OperatorEmailDiagnostics["transport"];
+  readonly from_address: string;
+  readonly error: string | null;
+  readonly diagnostics: OperatorEmailDiagnostics;
+}> {
+  const startedMs = Date.now();
+  const preDiag = await getOperatorEmailDiagnostics();
+  let delivered = false;
+  let error: string | null = null;
+
+  try {
+    const message = renderOperatorAnnouncementEmail({
+      to: operatorEmail.trim().toLowerCase(),
+      category: "announcement",
+      subject: "[Sentinel Check] Email transport healthy",
+      heading: "Email transport diagnostic passed",
+      body: `Active transport: ${preDiag.transport}\nFrom address: ${preDiag.from_address}\nChecked at: ${new Date().toISOString()}`,
+    });
+    await sendEmail(message);
+    delivered = true;
+  } catch (err) {
+    error = sanitizeBroadcastError(err);
+  }
+
+  const latencyMs = Math.max(1, Date.now() - startedMs);
+  const postDiag = await getOperatorEmailDiagnostics();
+
+  return {
+    delivered,
+    latency_ms: latencyMs,
+    transport: postDiag.transport,
+    from_address: postDiag.from_address,
+    error,
+    diagnostics: postDiag,
+  };
+}
+
 export async function getOperatorEmailBroadcastOverview(): Promise<OperatorEmailBroadcastOverview> {
-  const [countsRes, auditRes] = await Promise.all([
+  const [countsRes, auditRes, diagnostics] = await Promise.all([
     query<{
       total_users: number;
       active_users: number;
@@ -104,6 +200,7 @@ export async function getOperatorEmailBroadcastOverview(): Promise<OperatorEmail
        ORDER BY seq DESC
        LIMIT 10`,
     ),
+    getOperatorEmailDiagnostics(),
   ]);
 
   const row = countsRes.rows[0];
@@ -139,6 +236,7 @@ export async function getOperatorEmailBroadcastOverview(): Promise<OperatorEmail
       suspended_users: row?.suspended_users ?? 0,
     },
     email_configured: isEmailDeliveryConfigured(),
+    diagnostics,
     recent_broadcasts: recentBroadcasts,
   };
 }

@@ -1,0 +1,320 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  queryMock,
+  withTransactionMock,
+  insertGovernanceAuditEventMock,
+  sendEmailMock,
+  isEmailDeliveryConfiguredMock,
+} = vi.hoisted(() => ({
+  queryMock: vi.fn(),
+  withTransactionMock: vi.fn(),
+  insertGovernanceAuditEventMock: vi.fn(),
+  sendEmailMock: vi.fn(),
+  isEmailDeliveryConfiguredMock: vi.fn(() => true),
+}));
+
+vi.mock("@/lib/db", () => ({
+  query: queryMock,
+  withTransaction: withTransactionMock,
+}));
+
+vi.mock("@/lib/db/governance-audit", () => ({
+  insertGovernanceAuditEvent: insertGovernanceAuditEventMock,
+}));
+
+vi.mock("@/lib/email/mailer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email/mailer")>();
+  return {
+    ...actual,
+    sendEmail: sendEmailMock,
+  };
+});
+
+vi.mock("@/lib/status/public-status", () => ({
+  isEmailDeliveryConfigured: isEmailDeliveryConfiguredMock,
+}));
+
+import {
+  createAccessCodeSchema,
+  createOperatorAccessCode,
+  normalizeAccessCode,
+  redeemAccessCodeForUser,
+  revokeOperatorAccessCode,
+} from "@/lib/operator/access-codes";
+import { runOperatorEmailDiagnosticCheck } from "@/lib/operator/announcements";
+import {
+  listOperatorBetaFeedback,
+  recordBetaFeedbackSubmission,
+  updateOperatorBetaFeedback,
+} from "@/lib/operator/feedback";
+
+describe("Sentinel Feedback Inbox, Partner Access Codes & Email Diagnostics", () => {
+  beforeEach(() => {
+    queryMock.mockReset();
+    withTransactionMock.mockReset();
+    insertGovernanceAuditEventMock.mockReset();
+    sendEmailMock.mockReset();
+    isEmailDeliveryConfiguredMock.mockReturnValue(true);
+
+    insertGovernanceAuditEventMock.mockResolvedValue({
+      id: "gov-1",
+      seq: 1,
+      eventHash: "abc",
+    });
+  });
+
+  it("records, lists, and triages Beta Feedback cleanly (with graceful 42P01 fallback)", async () => {
+    process.env.DATABASE_URL = "postgres://local/test";
+
+    queryMock.mockRejectedValueOnce({ code: "42P01" });
+    const skipped = await recordBetaFeedbackSubmission({
+      category: "feature",
+      rating: 5,
+      message: "Would love a mobile camera upload button.",
+      replyEmail: "cpa@example.com",
+      userId: null,
+      planTier: "free",
+      pagePath: "/app",
+    });
+    expect(skipped).toBeNull();
+
+    queryMock.mockRejectedValueOnce({ code: "42P01" });
+    const missingList = await listOperatorBetaFeedback();
+    expect(missingList.migration_required).toBe(true);
+    expect(missingList.items).toEqual([]);
+
+    const clientQueryMock = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          id: "00000000-0000-4000-8000-000000000010",
+          category: "bug",
+          rating: 4,
+          message: "Popup text wrapped narrowly.",
+          reply_email: "tester@example.com",
+          user_id: "00000000-0000-4000-8000-000000000020",
+          plan_tier: "free",
+          page_path: "/app/send",
+          status: "planned",
+          operator_note: "Fix shipping next release",
+          reviewed_at: new Date("2026-12-15T12:00:00.000Z"),
+          created_at: new Date("2026-12-15T11:00:00.000Z"),
+        },
+      ],
+    });
+    withTransactionMock.mockImplementation(
+      async (fn: (client: { query: typeof clientQueryMock }) => Promise<unknown>) =>
+        fn({ query: clientQueryMock }),
+    );
+
+    const updated = await updateOperatorBetaFeedback({
+      feedbackId: "00000000-0000-4000-8000-000000000010",
+      status: "planned",
+      operatorNote: "Fix shipping next release",
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      ipHash: "iphash",
+    });
+    expect(updated.status).toBe("planned");
+    expect(updated.operator_note).toBe("Fix shipping next release");
+    expect(insertGovernanceAuditEventMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("normalizes, validates, creates, redeems, prevents duplicate redemption, and revokes access codes", async () => {
+    expect(normalizeAccessCode("  tax season 2027 ")).toBe("TAX-SEASON-2027");
+
+    const parsed = createAccessCodeSchema.safeParse({
+      code: "cpa pilot 90",
+      label: "Local CPA Tax Pilot",
+      plan_tier: "team",
+      duration_days: 90,
+      max_redemptions: 15,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.code).toBe("CPA-PILOT-90");
+    }
+
+    const createClientQuery = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          id: "00000000-0000-4000-8000-000000000101",
+          code: "CPA-PILOT-90",
+          label: "Local CPA Tax Pilot",
+          plan_tier: "team",
+          duration_days: 90,
+          max_redemptions: 15,
+          redemption_count: 0,
+          expires_at: null,
+          revoked_at: null,
+          created_at: new Date("2026-12-15T12:00:00.000Z"),
+        },
+      ],
+    });
+    withTransactionMock.mockImplementationOnce(
+      async (
+        fn: (client: { query: typeof createClientQuery }) => Promise<unknown>,
+      ) => fn({ query: createClientQuery }),
+    );
+
+    const created = await createOperatorAccessCode({
+      code: "CPA-PILOT-90",
+      label: "Local CPA Tax Pilot",
+      planTier: "team",
+      durationDays: 90,
+      maxRedemptions: 15,
+      expiresAt: null,
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      ipHash: "iphash",
+    });
+    expect(created.code).toBe("CPA-PILOT-90");
+
+    // Redeem success
+    const redeemClientQuery = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000101",
+            code: "CPA-PILOT-90",
+            label: "Local CPA Tax Pilot",
+            plan_tier: "team",
+            duration_days: 90,
+            max_redemptions: 15,
+            redemption_count: 0,
+            expires_at: null,
+            revoked_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] }) // no prior redemption
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000050",
+            email: "cpa@example.com",
+            plan_tier: "free",
+            plan_override_tier: null,
+            plan_override_expires_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] }) // insert redemption
+      .mockResolvedValueOnce({ rows: [] }) // increment redemption_count
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            email: "cpa@example.com",
+            plan_tier: "free",
+            plan_override_tier: "team",
+            plan_override_expires_at: new Date(Date.now() + 90 * 86_400_000),
+          },
+        ],
+      });
+
+    withTransactionMock.mockImplementationOnce(
+      async (
+        fn: (client: { query: typeof redeemClientQuery }) => Promise<unknown>,
+      ) => fn({ query: redeemClientQuery }),
+    );
+
+    const redemption = await redeemAccessCodeForUser({
+      code: "cpa-pilot-90",
+      userId: "00000000-0000-4000-8000-000000000050",
+      ipHash: "iphash",
+    });
+    expect(redemption.granted_tier).toBe("team");
+    expect(redemption.effective_plan_tier).toBe("team");
+
+    // Duplicate redemption throws 409
+    const dupQuery = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000101",
+            code: "CPA-PILOT-90",
+            label: "Local CPA Tax Pilot",
+            plan_tier: "team",
+            duration_days: 90,
+            max_redemptions: 15,
+            redemption_count: 1,
+            expires_at: null,
+            revoked_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ id: "existing-redemption" }] });
+
+    withTransactionMock.mockImplementationOnce(
+      async (fn: (client: { query: typeof dupQuery }) => Promise<unknown>) =>
+        fn({ query: dupQuery }),
+    );
+
+    await expect(
+      redeemAccessCodeForUser({
+        code: "CPA-PILOT-90",
+        userId: "00000000-0000-4000-8000-000000000050",
+        ipHash: "iphash",
+      }),
+    ).rejects.toThrow("already redeemed");
+
+    // Revoke code
+    const revokeQuery = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          id: "00000000-0000-4000-8000-000000000101",
+          code: "CPA-PILOT-90",
+          label: "Local CPA Tax Pilot",
+          plan_tier: "team",
+          duration_days: 90,
+          max_redemptions: 15,
+          redemption_count: 1,
+          expires_at: null,
+          revoked_at: new Date("2026-12-15T13:00:00.000Z"),
+          created_at: new Date("2026-12-15T12:00:00.000Z"),
+        },
+      ],
+    });
+    withTransactionMock.mockImplementationOnce(
+      async (fn: (client: { query: typeof revokeQuery }) => Promise<unknown>) =>
+        fn({ query: revokeQuery }),
+    );
+    const revoked = await revokeOperatorAccessCode({
+      codeId: "00000000-0000-4000-8000-000000000101",
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      ipHash: "iphash",
+    });
+    expect(revoked.revoked_at).toBeTruthy();
+  });
+
+  it("runs Sentinel email transport diagnostic check and reports latency or error", async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            queue_pending: 0,
+            queue_failed: 0,
+            queue_dead_letter: 0,
+            queue_completed_24h: 4,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            queue_pending: 0,
+            queue_failed: 0,
+            queue_dead_letter: 0,
+            queue_completed_24h: 4,
+          },
+        ],
+      });
+    sendEmailMock.mockResolvedValueOnce(undefined);
+
+    const okDiag = await runOperatorEmailDiagnosticCheck("OPS@gateward.dev");
+    expect(okDiag.delivered).toBe(true);
+    expect(okDiag.latency_ms).toBeGreaterThanOrEqual(1);
+    expect(okDiag.error).toBeNull();
+    expect(okDiag.diagnostics.queue_completed_24h).toBe(4);
+  });
+});

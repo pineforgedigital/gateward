@@ -27,6 +27,7 @@ import {
 } from "@/components/ui";
 import type {
   OperatorEmailBroadcastOverview,
+  OperatorEmailDiagnostics,
   OperatorEmailDispatchResult,
 } from "@/lib/operator/announcements";
 import {
@@ -188,6 +189,12 @@ export function OperatorEmailConsole({
   const [sendingTest, setSendingTest] = useState(false);
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [stepUpOpen, setStepUpOpen] = useState(false);
+  const [runningDiagnostic, setRunningDiagnostic] = useState(false);
+  const [diagnosticResult, setDiagnosticResult] = useState<{
+    delivered: boolean;
+    latency_ms: number;
+    error: string | null;
+  } | null>(null);
 
   const selectedUserList = useMemo(
     () => Object.values(selectedUsers),
@@ -233,12 +240,37 @@ export function OperatorEmailConsole({
     const restoredProgress = loadWorkingProgress();
     const restoredDrafts = loadSavedDrafts();
     const restoredTemplates = loadSavedTemplates();
+    const searchParams =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const followUpUserId = searchParams?.get("userId")?.trim() ?? "";
+    const followUpEmail = searchParams?.get("email")?.trim() ?? "";
+    const followUpSubject = searchParams?.get("subject")?.trim() ?? "";
 
     queueMicrotask(() => {
       if (cancelled) return;
       setSavedDrafts(restoredDrafts);
       setSavedTemplates(restoredTemplates);
-      if (restoredProgress) {
+      if (followUpUserId && followUpEmail) {
+        setAudience("selected");
+        setCategory("announcement");
+        setSubject(followUpSubject || "Follow-up on your Gateward Beta feedback");
+        setHeading("");
+        setBody("");
+        setCtaLabel("");
+        setCtaUrl("");
+        setActiveDraftId(null);
+        setSelectedUsers({
+          [followUpUserId]: {
+            id: followUpUserId,
+            email: followUpEmail,
+            effective_plan_tier: "free",
+            email_verified_at: null,
+            suspended_at: null,
+          },
+        });
+      } else if (restoredProgress) {
         setAudience(restoredProgress.audience);
         setCategory(restoredProgress.category);
         setSubject(restoredProgress.subject);
@@ -682,6 +714,59 @@ export function OperatorEmailConsole({
       return "There are 0 matching users for the selected audience.";
     }
     return null;
+  }
+
+  async function handleRunTransportCheck() {
+    setRunningDiagnostic(true);
+    setDiagnosticResult(null);
+    try {
+      const res = await fetch("/api/operator/email/diagnostics", {
+        method: "POST",
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        delivered?: boolean;
+        latency_ms?: number;
+        error?: string | null;
+        code?: string;
+        diagnostics?: OperatorEmailDiagnostics;
+      } | null;
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/email")
+      ) {
+        return;
+      }
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error ?? "Diagnostic check failed.");
+      }
+      if (payload.diagnostics) {
+        setOverview((prev) => ({ ...prev, diagnostics: payload.diagnostics! }));
+      }
+      const nextDiag = {
+        delivered: Boolean(payload.delivered),
+        latency_ms: payload.latency_ms ?? 0,
+        error: payload.error ?? null,
+      };
+      setDiagnosticResult(nextDiag);
+      if (nextDiag.delivered) {
+        toast.success(
+          "Email transport healthy",
+          `Delivered check to ${operatorEmail} in ${nextDiag.latency_ms} ms.`,
+        );
+      } else {
+        toast.error(
+          "Email transport check failed",
+          nextDiag.error ?? "Check RESEND_API_KEY / SMTP settings.",
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Diagnostic request failed.";
+      setDiagnosticResult({ delivered: false, latency_ms: 0, error: msg });
+      toast.error("Diagnostic failed", msg);
+    } finally {
+      setRunningDiagnostic(false);
+    }
   }
 
   async function dispatchBroadcast(testOnly: boolean) {
@@ -1140,6 +1225,87 @@ export function OperatorEmailConsole({
           </CardContent>
         </Card>
       </div>
+
+      {/* Email Health & Transport Diagnostics Card */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Email health &amp; transport diagnostics</CardTitle>
+            <CardDescription>
+              Live outbound provider config, 24h send activity, and retry queue
+              health.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={runningDiagnostic}
+            onClick={() => void handleRunTransportCheck()}
+            className="w-full sm:w-auto"
+          >
+            Run transport check
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+              <p className="text-[11px] font-medium text-muted">Transport</p>
+              <div className="mt-1">
+                <Badge
+                  variant={
+                    overview.diagnostics.transport === "unconfigured"
+                      ? "warning"
+                      : "success"
+                  }
+                  size="sm"
+                >
+                  {overview.diagnostics.transport === "resend"
+                    ? "Resend HTTPS API"
+                    : overview.diagnostics.transport === "smtp"
+                      ? "SMTP"
+                      : "Unconfigured"}
+                </Badge>
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+              <p className="text-[11px] font-medium text-muted">From address</p>
+              <p className="mt-1 truncate font-mono text-xs text-fg">
+                {overview.diagnostics.from_address}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+              <p className="text-[11px] font-medium text-muted">
+                Direct sent (24h)
+              </p>
+              <p className="mt-1 text-sm font-semibold tabular-nums text-fg">
+                {overview.diagnostics.direct_sent_24h}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+              <p className="text-[11px] font-medium text-muted">
+                Retry queue (email.send)
+              </p>
+              <p className="mt-1 text-xs font-medium tabular-nums text-fg">
+                {overview.diagnostics.queue_pending} pending ·{" "}
+                {overview.diagnostics.queue_failed} retrying ·{" "}
+                {overview.diagnostics.queue_dead_letter} dead
+              </p>
+            </div>
+          </div>
+
+          {diagnosticResult && (
+            <AlertBanner
+              variant={diagnosticResult.delivered ? "success" : "danger"}
+              onDismiss={() => setDiagnosticResult(null)}
+            >
+              {diagnosticResult.delivered
+                ? `Transport check passed: delivered live probe to ${operatorEmail} in ${diagnosticResult.latency_ms} ms.`
+                : `Transport check failed (${diagnosticResult.latency_ms} ms): ${diagnosticResult.error ?? "Unknown delivery error"}`}
+            </AlertBanner>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Main Composer + Live Preview */}
       <div className="grid gap-6 lg:grid-cols-12">
