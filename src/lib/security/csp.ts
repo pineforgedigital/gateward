@@ -137,6 +137,7 @@ export function buildContentSecurityPolicy({
   if (allowStripeBilling) {
     connectSet.add("https://api.stripe.com");
     connectSet.add("https://r.stripe.com");
+    connectSet.add("https://m.stripe.network");
   }
   if (isDev) {
     connectSet.add("ws://localhost:3000");
@@ -144,7 +145,7 @@ export function buildContentSecurityPolicy({
   }
   const connectSources = Array.from(connectSet);
   const frameSources = allowStripeBilling
-    ? "blob: https://js.stripe.com https://hooks.stripe.com"
+    ? "blob: https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://m.stripe.network"
     : "blob:";
   const imgSources = allowStripeBilling
     ? "'self' blob: data: https://*.stripe.com"

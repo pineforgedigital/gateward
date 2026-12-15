@@ -22,6 +22,7 @@ import {
 import { isDevLoopbackStorageAllowed } from "@/lib/security/ssrf";
 
 export const GATEWARD_PATHNAME_HEADER = "x-gateward-pathname";
+export const GATEWARD_STRIPE_CSP_HEADER = "x-gateward-stripe-csp";
 
 /**
  * Applies a fresh per-request CSP nonce, hardened security headers, verified
@@ -58,7 +59,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     pathname.startsWith("/r/") ||
     pathname.startsWith("/app");
   const allowStripeBilling =
-    pathname === "/app/billing" || pathname.startsWith("/app/billing/");
+    pathname === "/app" || pathname.startsWith("/app/");
 
   const securityHeaders = buildSecurityHeaders({
     nonce,
@@ -137,11 +138,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   const requestHeaders = new Headers(request.headers);
-  // Strip any untrusted client-supplied custom-domain/pathname headers before resolving Host.
+  // Strip any untrusted client-supplied custom-domain/pathname/CSP headers before resolving Host.
   requestHeaders.delete(CUSTOM_ORG_ID_HEADER);
   requestHeaders.delete(CUSTOM_HOSTNAME_HEADER);
   requestHeaders.delete(GATEWARD_PATHNAME_HEADER);
+  requestHeaders.delete(GATEWARD_STRIPE_CSP_HEADER);
   requestHeaders.set(GATEWARD_PATHNAME_HEADER, pathname);
+  if (allowStripeBilling) {
+    requestHeaders.set(GATEWARD_STRIPE_CSP_HEADER, "1");
+  }
 
   const resolvedTenant = await resolveVerifiedCustomDomainOrgId(
     request.headers.get("host"),

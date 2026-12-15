@@ -112,6 +112,17 @@ export function BillingConsole({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (
+      stripePublishableKey &&
+      !devSimulatorEnabled &&
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.stripeCsp !== "1"
+    ) {
+      window.location.replace(window.location.href);
+    }
+  }, [devSimulatorEnabled, stripePublishableKey]);
+
+  useEffect(() => {
     return () => {
       if (refreshTimerRef.current !== null) {
         window.clearTimeout(refreshTimerRef.current);

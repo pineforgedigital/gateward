@@ -95,4 +95,52 @@ describe("Gateward security & tenant proxy middleware", () => {
       }
     }
   });
+
+  it("enables Stripe Billing CSP strictly on authenticated /app* routes and sets the request header", async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+
+    try {
+      for (const appPath of ["/app", "/app/billing"]) {
+        const res = await proxy(
+          new NextRequest(`https://gateward.dev${appPath}`, {
+            method: "GET",
+            headers: {
+              host: "gateward.dev",
+              "x-gateward-stripe-csp": "0",
+            },
+          }),
+        );
+        const csp = res.headers.get("content-security-policy") ?? "";
+        expect(csp).toContain("https://js.stripe.com");
+        expect(csp).toContain("https://hooks.stripe.com");
+        expect(csp).toContain("https://checkout.stripe.com");
+        expect(csp).toContain("https://m.stripe.network");
+        expect(
+          res.headers.get("x-middleware-request-x-gateward-stripe-csp"),
+        ).toBe("1");
+      }
+
+      for (const nonAppPath of ["/", "/d/test-id"]) {
+        const res = await proxy(
+          new NextRequest(`https://gateward.dev${nonAppPath}`, {
+            method: "GET",
+            headers: {
+              host: "gateward.dev",
+              "x-gateward-stripe-csp": "1",
+            },
+          }),
+        );
+        const csp = res.headers.get("content-security-policy") ?? "";
+        expect(csp).not.toContain("stripe.com");
+        expect(csp).not.toContain("stripe.network");
+        expect(
+          res.headers.get("x-middleware-request-x-gateward-stripe-csp"),
+        ).toBeNull();
+      }
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV =
+        prevNodeEnv;
+    }
+  });
 });
