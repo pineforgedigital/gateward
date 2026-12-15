@@ -34,7 +34,7 @@ interface InAppStripeCheckoutModalProps {
   readonly publishableKey: string;
   readonly intent: InAppCheckoutIntent | null;
   readonly onClose: () => void;
-  readonly onSuccess: (tier: "pro" | "team") => void;
+  readonly onSuccess: (tier: "pro" | "team", subscriptionId: string) => void;
 }
 
 function formatAmountDue(
@@ -86,7 +86,7 @@ function InAppStripeCheckoutModalInner({
   readonly publishableKey: string;
   readonly intent: InAppCheckoutIntent;
   readonly onClose: () => void;
-  readonly onSuccess: (tier: "pro" | "team") => void;
+  readonly onSuccess: (tier: "pro" | "team", subscriptionId: string) => void;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stripeRef = useRef<StripeV3Instance | null>(null);
@@ -214,7 +214,7 @@ function InAppStripeCheckoutModalInner({
         return;
       }
 
-      onSuccess(intent.tier);
+      onSuccess(intent.tier, intent.subscriptionId);
     } catch (err) {
       setErrorMessage(
         err instanceof Error

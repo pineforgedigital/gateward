@@ -1,6 +1,11 @@
 import { BillingConsole } from "@/components/billing/BillingConsole";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getBillingProvider } from "@/lib/billing/provider";
+import {
+  getMaxOwnedOrgOccupiedSeats,
+  getStripeBillingCapabilities,
+  StripeBillingProvider,
+} from "@/lib/billing/stripe";
 import { getUserUsageSummary } from "@/lib/entitlements/enforce";
 
 export const dynamic = "force-dynamic";
@@ -12,13 +17,18 @@ export default async function BillingPage() {
   }
 
   const provider = getBillingProvider();
-  const [status, usage] = await Promise.all([
+  const [status, usage, occupiedOrgSeats, liveSubscription] = await Promise.all([
     provider.getSubscriptionStatus(session.user.id),
     getUserUsageSummary(session.user.id),
+    getMaxOwnedOrgOccupiedSeats(session.user.id),
+    provider instanceof StripeBillingProvider
+      ? provider.getLiveSubscriptionDetails(session.user.id)
+      : Promise.resolve(null),
   ]);
 
   const stripePublishableKey =
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null;
+  const billingCapabilities = getStripeBillingCapabilities();
 
   return (
     <BillingConsole
@@ -30,6 +40,9 @@ export default async function BillingPage() {
       billingProviderName={status.providerName}
       hasBillingCustomer={Boolean(status.billingCustomerId)}
       stripePublishableKey={stripePublishableKey}
+      initialLiveSubscription={liveSubscription}
+      occupiedOrgSeats={occupiedOrgSeats}
+      billingCapabilities={billingCapabilities}
     />
   );
 }

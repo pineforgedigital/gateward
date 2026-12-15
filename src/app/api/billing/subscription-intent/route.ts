@@ -5,7 +5,11 @@ import {
   getBillingProvider,
   isDevBillingSimulatorEnabled,
 } from "@/lib/billing/provider";
-import { isStripeConfigured, StripeBillingProvider } from "@/lib/billing/stripe";
+import {
+  BillingActionError,
+  isStripeConfigured,
+  StripeBillingProvider,
+} from "@/lib/billing/stripe";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -80,6 +84,9 @@ export async function POST(request: Request): Promise<Response> {
       currency: intent.currency,
     });
   } catch (err) {
+    if (err instanceof BillingActionError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
     if (err instanceof BillingNotConfiguredError) {
       return jsonNoStore({ error: err.message, code: err.code }, 503);
     }
