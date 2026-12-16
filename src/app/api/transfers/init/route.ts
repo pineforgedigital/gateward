@@ -28,6 +28,7 @@ import {
   emitSentinelSignal,
   sentinelContainmentResponse,
 } from "@/lib/sentinel/runtime";
+import { checkGlobalManagedStorageQuota } from "@/lib/storage/global-quota";
 import {
   createPresignedPutUrls,
   getEnabledByosOrgId,
@@ -283,6 +284,14 @@ export async function POST(request: Request): Promise<Response> {
       : null;
 
   const storageOrgId = await getEnabledByosOrgId(targetOrgId);
+  const globalStorageCheck = await checkGlobalManagedStorageQuota({
+    additionalBytes: total_size_bytes,
+    storageOrgId,
+    routeKey: "POST /api/transfers/init",
+  });
+  if (!globalStorageCheck.allowed) {
+    return globalStorageCheck.response;
+  }
 
   let created: InitRow | undefined;
   try {

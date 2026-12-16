@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import {
   getMaintenanceState,
@@ -59,7 +60,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     pathname.startsWith("/r/") ||
     pathname.startsWith("/app");
   const allowStripeBilling =
-    pathname === "/app" || pathname.startsWith("/app/");
+    !isFreeOpenBetaEnabled() &&
+    (pathname === "/app/billing" || pathname.startsWith("/app/billing/"));
 
   const securityHeaders = buildSecurityHeaders({
     nonce,

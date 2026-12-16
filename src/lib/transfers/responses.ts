@@ -15,6 +15,23 @@ export function jsonNoStore(body: unknown, status = 200): NextResponse {
 }
 
 /**
+ * Returns a plain-text response with `Cache-Control: no-store`.
+ */
+export function textNoStore(
+  body: string,
+  status = 200,
+  contentType = "text/plain; charset=utf-8",
+): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/**
  * Uniform 410 Gone response that never leaks whether a transfer ID existed,
  * expired, or was burned.
  */

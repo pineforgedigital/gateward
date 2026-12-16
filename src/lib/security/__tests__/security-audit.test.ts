@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildContentSecurityPolicy } from "@/lib/security/csp";
+import {
+  buildContentSecurityPolicy,
+  buildSecurityHeaders,
+} from "@/lib/security/csp";
 
 function collectFiles(dir: string, predicate: (file: string) => boolean): string[] {
   const results: string[] = [];
@@ -46,8 +49,8 @@ describe("Gateward static security & threat-model audit", () => {
       );
       expect(
         content,
-        `${file} must use jsonNoStore / unavailableResponse / rateLimitExceededResponse`,
-      ).toMatch(/jsonNoStore|unavailableResponse|rateLimitExceededResponse/);
+        `${file} must use jsonNoStore / textNoStore / unavailableResponse / rateLimitExceededResponse`,
+      ).toMatch(/jsonNoStore|textNoStore|unavailableResponse|rateLimitExceededResponse/);
       expect(content, `${file} must not log with console.*`).not.toMatch(
         /\bconsole\.(log|info|warn|error|debug)\b/,
       );
@@ -204,6 +207,25 @@ describe("Gateward static security & threat-model audit", () => {
     expect(billingCsp).toContain("https://api.stripe.com");
     expect(billingCsp).toContain("default-src 'none'");
     expect(billingCsp).toContain("object-src 'none'");
+
+    const defaultHeaders = buildSecurityHeaders({
+      nonce: "testNonce123",
+      isDev: false,
+      storageOrigin: null,
+    });
+    expect(defaultHeaders["Cross-Origin-Opener-Policy"]).toBe("same-origin");
+    expect(defaultHeaders["Cross-Origin-Resource-Policy"]).toBe("same-origin");
+
+    const billingHeaders = buildSecurityHeaders({
+      nonce: "testNonce123",
+      isDev: false,
+      storageOrigin: null,
+      allowStripeBilling: true,
+    });
+    expect(billingHeaders["Cross-Origin-Opener-Policy"]).toBe(
+      "same-origin-allow-popups",
+    );
+    expect(billingHeaders["Cross-Origin-Resource-Policy"]).toBe("same-origin");
   });
 
   it("restricts history.replaceState calls to the Strict-Mode-safe fragment-key-cache helper", () => {

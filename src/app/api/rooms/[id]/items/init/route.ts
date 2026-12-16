@@ -15,6 +15,7 @@ import {
   emitSentinelSignal,
   sentinelContainmentResponse,
 } from "@/lib/sentinel/runtime";
+import { checkGlobalManagedStorageQuota } from "@/lib/storage/global-quota";
 import { createRoomItemPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -24,6 +25,7 @@ class RoomInitError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -198,6 +200,20 @@ export async function POST(
         );
       }
 
+      const globalStorageCheck = await checkGlobalManagedStorageQuota({
+        additionalBytes: total_size_bytes,
+        storageOrgId: lockedRoom.storage_org_id,
+        routeKey: "POST /api/rooms/[id]/items/init",
+        client,
+      });
+      if (!globalStorageCheck.allowed) {
+        throw new RoomInitError(
+          503,
+          globalStorageCheck.errorMessage,
+          "GLOBAL_STORAGE_CAP_REACHED",
+        );
+      }
+
       await client.query(
         `INSERT INTO room_items (
            id,
@@ -279,7 +295,17 @@ export async function POST(
           actor: actor.userId ? { userId: actor.userId } : undefined,
         }).catch(() => undefined);
       }
-      return jsonNoStore({ error: err.message }, err.status);
+      const res = jsonNoStore(
+        {
+          error: err.message,
+          ...(err.code ? { code: err.code } : {}),
+        },
+        err.status,
+      );
+      if (err.status === 503) {
+        res.headers.set("Retry-After", "300");
+      }
+      return res;
     }
     if (
       typeof err === "object" &&

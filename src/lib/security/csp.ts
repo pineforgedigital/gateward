@@ -183,6 +183,10 @@ export function buildSecurityHeaders(options: CspOptions): Record<string, string
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": options.allowStripeBilling
+      ? "same-origin-allow-popups"
+      : "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
   };
 
   if (!options.isDev && !options.allowInsecureLocalStorage) {

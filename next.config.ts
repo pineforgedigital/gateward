@@ -45,6 +45,10 @@ const nextConfig: NextConfig = {
         source: "/.well-known/receipt-keys",
         destination: "/api/well-known/receipt-keys",
       },
+      {
+        source: "/.well-known/security.txt",
+        destination: "/api/well-known/security-txt",
+      },
     ];
   },
 };

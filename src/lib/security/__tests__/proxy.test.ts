@@ -39,6 +39,12 @@ describe("Gateward security & tenant proxy middleware", () => {
         "max-age=",
       );
       expect(response.headers.get("x-frame-options")).toBe("DENY");
+      expect(response.headers.get("cross-origin-opener-policy")).toBe(
+        "same-origin",
+      );
+      expect(response.headers.get("cross-origin-resource-policy")).toBe(
+        "same-origin",
+      );
 
       expect(
         response.headers.get("x-middleware-request-x-gateward-custom-org-id"),
@@ -96,34 +102,50 @@ describe("Gateward security & tenant proxy middleware", () => {
     }
   });
 
-  it("enables Stripe Billing CSP strictly on authenticated /app* routes and sets the request header", async () => {
-    const prevNodeEnv = process.env.NODE_ENV;
+  it("enables Stripe Billing CSP strictly on /app/billing when paid billing is active and strips it in Open Beta", async () => {
+    const prevEnv = {
+      NODE_ENV: process.env.NODE_ENV,
+      BILLING_OPEN_BETA_MODE: process.env.BILLING_OPEN_BETA_MODE,
+      ENABLE_DEV_BILLING_SIMULATOR: process.env.ENABLE_DEV_BILLING_SIMULATOR,
+      STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+      STRIPE_PRICE_PRO: process.env.STRIPE_PRICE_PRO,
+      STRIPE_PRICE_TEAM: process.env.STRIPE_PRICE_TEAM,
+    };
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.BILLING_OPEN_BETA_MODE = "false";
+    process.env.ENABLE_DEV_BILLING_SIMULATOR = "false";
+    process.env.STRIPE_SECRET_KEY = "sk_test_example_only";
+    process.env.STRIPE_PRICE_PRO = "price_pro_example";
+    process.env.STRIPE_PRICE_TEAM = "price_team_example";
 
     try {
-      for (const appPath of ["/app", "/app/billing"]) {
-        const res = await proxy(
-          new NextRequest(`https://gateward.dev${appPath}`, {
-            method: "GET",
-            headers: {
-              host: "gateward.dev",
-              "x-gateward-stripe-csp": "0",
-            },
-          }),
-        );
-        const csp = res.headers.get("content-security-policy") ?? "";
-        expect(csp).toContain("https://js.stripe.com");
-        expect(csp).toContain("https://hooks.stripe.com");
-        expect(csp).toContain("https://checkout.stripe.com");
-        expect(csp).toContain("https://m.stripe.network");
-        expect(
-          res.headers.get("x-middleware-request-x-gateward-stripe-csp"),
-        ).toBe("1");
-      }
+      const billingRes = await proxy(
+        new NextRequest("https://gateward.dev/app/billing", {
+          method: "GET",
+          headers: {
+            host: "gateward.dev",
+            "x-gateward-stripe-csp": "0",
+          },
+        }),
+      );
+      const billingCsp = billingRes.headers.get("content-security-policy") ?? "";
+      expect(billingCsp).toContain("https://js.stripe.com");
+      expect(billingCsp).toContain("https://hooks.stripe.com");
+      expect(billingCsp).toContain("https://checkout.stripe.com");
+      expect(billingCsp).toContain("https://m.stripe.network");
+      expect(billingRes.headers.get("cross-origin-opener-policy")).toBe(
+        "same-origin-allow-popups",
+      );
+      expect(billingRes.headers.get("cross-origin-resource-policy")).toBe(
+        "same-origin",
+      );
+      expect(
+        billingRes.headers.get("x-middleware-request-x-gateward-stripe-csp"),
+      ).toBe("1");
 
-      for (const nonAppPath of ["/", "/d/test-id"]) {
+      for (const strictPath of ["/app", "/app/send", "/", "/d/test-id"]) {
         const res = await proxy(
-          new NextRequest(`https://gateward.dev${nonAppPath}`, {
+          new NextRequest(`https://gateward.dev${strictPath}`, {
             method: "GET",
             headers: {
               host: "gateward.dev",
@@ -134,13 +156,47 @@ describe("Gateward security & tenant proxy middleware", () => {
         const csp = res.headers.get("content-security-policy") ?? "";
         expect(csp).not.toContain("stripe.com");
         expect(csp).not.toContain("stripe.network");
+        expect(csp).not.toContain("'unsafe-inline'");
+        expect(res.headers.get("cross-origin-opener-policy")).toBe(
+          "same-origin",
+        );
+        expect(res.headers.get("cross-origin-resource-policy")).toBe(
+          "same-origin",
+        );
         expect(
           res.headers.get("x-middleware-request-x-gateward-stripe-csp"),
         ).toBeNull();
       }
+
+      process.env.BILLING_OPEN_BETA_MODE = "true";
+      const betaBillingRes = await proxy(
+        new NextRequest("https://gateward.dev/app/billing", {
+          method: "GET",
+          headers: {
+            host: "gateward.dev",
+            "x-gateward-stripe-csp": "1",
+          },
+        }),
+      );
+      const betaBillingCsp =
+        betaBillingRes.headers.get("content-security-policy") ?? "";
+      expect(betaBillingCsp).not.toContain("stripe.com");
+      expect(betaBillingCsp).not.toContain("stripe.network");
+      expect(betaBillingCsp).not.toContain("'unsafe-inline'");
+      expect(betaBillingRes.headers.get("cross-origin-opener-policy")).toBe(
+        "same-origin",
+      );
+      expect(
+        betaBillingRes.headers.get("x-middleware-request-x-gateward-stripe-csp"),
+      ).toBeNull();
     } finally {
-      (process.env as Record<string, string | undefined>).NODE_ENV =
-        prevNodeEnv;
+      for (const [key, val] of Object.entries(prevEnv)) {
+        if (val === undefined) {
+          delete (process.env as Record<string, string | undefined>)[key];
+        } else {
+          (process.env as Record<string, string | undefined>)[key] = val;
+        }
+      }
     }
   });
 });

@@ -192,6 +192,7 @@ export function BillingConsole({
 
   useEffect(() => {
     if (
+      !openBetaMode &&
       stripePublishableKey &&
       !devSimulatorEnabled &&
       typeof document !== "undefined" &&
@@ -199,7 +200,7 @@ export function BillingConsole({
     ) {
       window.location.replace(window.location.href);
     }
-  }, [devSimulatorEnabled, stripePublishableKey]);
+  }, [devSimulatorEnabled, openBetaMode, stripePublishableKey]);
 
   useEffect(() => {
     return () => {

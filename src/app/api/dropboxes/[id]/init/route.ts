@@ -16,6 +16,7 @@ import {
   emitSentinelSignal,
   sentinelContainmentResponse,
 } from "@/lib/sentinel/runtime";
+import { checkGlobalManagedStorageQuota } from "@/lib/storage/global-quota";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -302,6 +303,18 @@ export async function POST(
         dropbox.organization_id,
         client,
       );
+      const globalStorageCheck = await checkGlobalManagedStorageQuota({
+        additionalBytes: total_size_bytes,
+        storageOrgId,
+        routeKey: "POST /api/dropboxes/[id]/init",
+        client,
+      });
+      if (!globalStorageCheck.allowed) {
+        throw new DropboxInitRejectionError(503, {
+          error: globalStorageCheck.errorMessage,
+          code: "GLOBAL_STORAGE_CAP_REACHED",
+        });
+      }
 
       const insertRes = await client.query<InitTransferRow>(
         `INSERT INTO transfers (
@@ -374,7 +387,11 @@ export async function POST(
           metadata: { quota_code: "dropbox_size_limit" },
         }).catch(() => undefined);
       }
-      return jsonNoStore(err.body, err.status);
+      const res = jsonNoStore(err.body, err.status);
+      if (err.status === 503) {
+        res.headers.set("Retry-After", "300");
+      }
+      return res;
     }
     throw err;
   }

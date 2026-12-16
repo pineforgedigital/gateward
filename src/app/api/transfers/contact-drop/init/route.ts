@@ -12,6 +12,7 @@ import {
   emitSentinelSignal,
   sentinelContainmentResponse,
 } from "@/lib/sentinel/runtime";
+import { checkGlobalManagedStorageQuota } from "@/lib/storage/global-quota";
 import { createPresignedPutUrls } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -129,6 +130,15 @@ export async function POST(request: Request): Promise<Response> {
       metadata: { reason: violation.code },
     }).catch(() => undefined);
     return planUpgradeRequiredResponse(violation);
+  }
+
+  const globalStorageCheck = await checkGlobalManagedStorageQuota({
+    additionalBytes: total_size_bytes,
+    storageOrgId: null,
+    routeKey: "POST /api/transfers/contact-drop/init",
+  });
+  if (!globalStorageCheck.allowed) {
+    return globalStorageCheck.response;
   }
 
   const created = await withTransaction(async (client) => {

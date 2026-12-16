@@ -27,8 +27,9 @@ export default async function BillingPage() {
       : Promise.resolve(null),
   ]);
 
-  const stripePublishableKey =
-    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null;
+  const stripePublishableKey = openBetaMode
+    ? null
+    : process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null;
   const billingCapabilities = getStripeBillingCapabilities();
 
   return (
