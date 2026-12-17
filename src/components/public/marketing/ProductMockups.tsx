@@ -35,8 +35,8 @@ function BrowserWindowFrame({
 }
 
 /**
- * Stylized Crisp Light browser-window mockup for `/` demonstrating the
- * zero-friction sender-to-recipient transfer without any recipient sign-up.
+ * Stylized Crisp Light browser-window mockup for `/` demonstrating a clean
+ * encrypted transfer handoff.
  */
 export function HomepageHandoffMockup() {
   return (
@@ -69,7 +69,7 @@ export function HomepageHandoffMockup() {
                 Ready to share privately
               </p>
               <p className="text-[11px] text-muted">
-                Locked locally with AES-256-GCM before upload
+                Encrypted in your browser before upload
               </p>
             </div>
             <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
@@ -82,7 +82,7 @@ export function HomepageHandoffMockup() {
               <p className="truncate font-medium text-fg">
                 2026_Tax_Return_Package.pdf
               </p>
-              <p className="text-[11px] text-muted">18.4 MB · Key stays in link</p>
+              <p className="text-[11px] text-muted">18.4 MB · Ready to share</p>
             </div>
             <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-fg">
               Locked
@@ -103,9 +103,9 @@ export function HomepageHandoffMockup() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-[11px] text-fg-secondary">
             <span className="inline-flex items-center gap-1.5 font-medium text-fg">
               <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-success" />
-              <span>Recipient opens in Chrome · 6-digit email code</span>
+              <span>Protected with a 6-digit email code</span>
             </span>
-            <span className="font-medium text-accent">Zero signup</span>
+            <span className="font-medium text-accent">Private link</span>
           </div>
         </div>
       </div>

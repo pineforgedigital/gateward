@@ -4,23 +4,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PortalShell } from "@/components/branding/PortalShell";
 import { FirmPortalHome } from "@/components/portal/FirmPortalHome";
-import { LiveZeroKnowledgeDemo } from "@/components/public/marketing/LiveZeroKnowledgeDemo";
 import {
   MarketingCtaBand,
   MarketingHero,
   MarketingSection,
 } from "@/components/public/marketing/MarketingPrimitives";
 import { HomepageHandoffMockup } from "@/components/public/marketing/ProductMockups";
-import { WorkflowShowcaseTabs } from "@/components/public/marketing/WorkflowShowcaseTabs";
 import {
   ArrowRightIcon,
   buttonStyles,
-  CodeIcon,
   FolderLockIcon,
   InboxIcon,
   MessageSquareLockIcon,
   SendIcon,
-  ShieldIcon,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 import {
@@ -33,92 +29,93 @@ import { buildBrandAccentCss } from "@/lib/settings/branding";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward | Encrypted File & Secret Sharing in Your Browser",
+  title: "Gateward | Private File Transfers & Client Uploads",
   description:
-    "Lock passwords, private files, and client intake documents inside your browser before upload. Recipients open or submit in seconds with zero account signup, and everything auto-deletes on schedule.",
+    "Send encrypted files, passwords, and client document requests straight from your browser. Built for private handoffs that delete themselves automatically.",
   openGraph: {
-    title: "Gateward | Encrypted File & Secret Sharing in Your Browser",
+    title: "Gateward | Private File Transfers & Client Uploads",
     description:
-      "Browser-encrypted file transfers, zero-login File Requests, two-way Client Rooms, and private Client Folders.",
+      "Send encrypted files, passwords, and client document requests that delete themselves automatically.",
     type: "website",
   },
 };
 
-const PRODUCT_PILLARS = [
+const PRODUCT_TOOLS = [
   {
     href: "/product/send",
     title: "Send files & secrets",
     description:
-      "Share encrypted magic links or 6-digit email verification transfers. Includes local image redaction, watermarked previews, bulk client dispatch, and Sign-Off Receipts.",
-    highlights: [
-      "Split-key link + 6-digit email verification",
-      "In-browser redaction & EXIF stripping",
-      "Delete after viewing or 1h–30d timer",
-    ],
+      "Share files, passwords, or private notes with a protected link or 6-digit email code. Set each transfer to delete after one view or on a timer.",
     icon: "send" as const,
   },
   {
     href: "/product/dropboxes",
     title: "File Requests",
     description:
-      "Collect tax packages, IDs, and diligence scans through zero-login /u/[id] upload links branded for your firm, complete with named document checklists and instant phone QR scanning.",
-    highlights: [
-      "Checklist document slots with review & replacements",
-      "Local QR phone-to-browser camera scanning",
-      "Team Approval & custom domains",
-    ],
+      "Collect tax forms, IDs, and client documents through a simple upload checklist. Clients can upload straight from their computer or phone camera.",
     icon: "inbox" as const,
   },
   {
     href: "/product/rooms",
     title: "Client Rooms",
     description:
-      "Open a temporary, two-way encrypted workspace where you and a client exchange files and messages back and forth without setting up accounts or shared cloud drives.",
-    highlights: [
-      "Bi-directional encrypted notes and large files",
-      "Optional shared passcode with 5-strike lock",
-      "Verified deletion certificate when closed",
-    ],
+      "Open a temporary two-way space to trade notes and files back and forth, then close it and remove everything together.",
     icon: "rooms" as const,
   },
   {
     href: "/product/matters",
     title: "Client Folders",
     description:
-      "Group transfers, File Requests, and Client Rooms under private encrypted Client Folders with reusable templates, org-wide security rules, one-click Close & burn, and auditor compliance packs.",
-    highlights: [
-      "Templates & organization security enforcement",
-      "One-click Close & burn across every item",
-      "Offline-verifiable Auditor Compliance Packs",
-    ],
+      "Group a client's transfers, requests, and rooms inside one private folder so you can manage and close an engagement cleanly.",
     icon: "matters" as const,
   },
 ] as const;
 
-function renderPillarBadge(icon: (typeof PRODUCT_PILLARS)[number]["icon"]) {
+const PRIVACY_STEPS = [
+  {
+    step: "01",
+    title: "Locked before upload",
+    description:
+      "Files, filenames, and notes are encrypted locally inside your browser before a single byte leaves your device.",
+  },
+  {
+    step: "02",
+    title: "Shared with control",
+    description:
+      "Send a private link, add a 6-digit email code or PIN, or collect documents into an organized checklist.",
+  },
+  {
+    step: "03",
+    title: "Deleted on schedule",
+    description:
+      "Once viewed or expired, the encrypted data is permanently removed so sensitive copies don't linger.",
+  },
+] as const;
+
+function renderToolBadge(icon: (typeof PRODUCT_TOOLS)[number]["icon"]) {
   if (icon === "send") {
     return (
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
         <SendIcon className="h-5 w-5" />
       </span>
     );
   }
   if (icon === "inbox") {
     return (
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sage-soft text-sage-fg">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
         <InboxIcon className="h-5 w-5" />
       </span>
     );
   }
   if (icon === "rooms") {
     return (
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-soft text-info-fg">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-info-soft text-info-fg">
         <MessageSquareLockIcon className="h-5 w-5" />
       </span>
     );
   }
   return (
-    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bronze-soft text-bronze-fg">
+    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
       <FolderLockIcon className="h-5 w-5" />
     </span>
   );
@@ -154,11 +151,10 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* Band 1: Split Crisp White Hero */}
+      {/* Section 1: Focused Hero */}
       <MarketingHero
-        eyebrow="Private client transfers & intake"
-        title="Share sensitive files, passwords, and client documents without lingering copies."
-        description="Lock files, passwords, bank details, and client checklists inside your browser before anything is uploaded. Recipients open or upload in seconds with zero account signup, and everything auto-deletes on schedule."
+        title="Encrypted file sharing that disappears when you're done."
+        description="Lock files, passwords, and client documents right in your browser before upload. Share a private link or request documents back, and everything deletes automatically on schedule."
         primaryCta={{
           href: session ? "/app" : "/signup",
           label: session ? "Open workspace" : "Get started free",
@@ -174,191 +170,117 @@ export default async function HomePage() {
         }
         trustBar={[
           {
-            label: "Where encryption runs",
-            value: "Strictly inside your browser",
+            label: "Browser-side encryption",
+            value: "Locked before upload",
           },
           {
-            label: "Recipient experience",
-            value: "Zero sign-ups or app installs",
+            label: "Private by default",
+            value: "We never see your files",
           },
           {
-            label: "Auto-delete lifecycle",
-            value: "1 open, or 1h–7d (Free) / 30d (Pro)",
+            label: "Auto-expiring links",
+            value: "Deletes on your schedule",
           },
           {
-            label: "Audit & retention proof",
-            value: "Signed deletion certificates",
+            label: "Open Beta",
+            value: "Free to get started",
           },
         ]}
       />
 
-      {/* Band 2: Interactive 4-Pillar Workflow Showcase */}
+      {/* Section 2: Clean 4-Card Overview */}
       <MarketingSection
         tone="canvas"
-        eyebrow="The Gateward workspace"
-        title="One workspace for everyday sharing and client workflows"
-        description="Use only what you need: quick encrypted links for passwords or private files, guided File Requests, two-way Client Rooms, or organized Client Folders."
+        eyebrow="What you can do"
+        title="Four tools for private file handoffs"
+        description="Use a quick link for a single password or file, or organize an entire client exchange in one place."
       >
-        <div className="mb-6 grid gap-4 sm:mb-8 md:grid-cols-2">
-          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-accent bg-surface p-4 gw-shadow-card sm:p-6">
-            <p className="text-xs font-semibold text-accent">
-              Everyday personal sharing
-            </p>
-            <h3 className="mt-1.5 font-display text-lg font-semibold text-fg">
-              Send passwords, bank details, and private files cleanly
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-              Skip leaving logins or tax PDFs in text messages and email
-              history. Create a burn-after-viewing link or 24-hour transfer in
-              seconds with zero recipient signup.
-            </p>
-          </div>
-          <div className="min-w-0 rounded-2xl border border-border border-t-2 border-t-sage bg-surface p-4 gw-shadow-card sm:p-6">
-            <p className="text-xs font-semibold text-sage-fg">
-              Clients &amp; teams
-            </p>
-            <h3 className="mt-1.5 font-display text-lg font-semibold text-fg">
-              Collect checklists and run private client exchanges
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-              Send branded File Requests with document slots and phone QR
-              scanning, collaborate in two-way Client Rooms, and close Client
-              Folders with verifiable deletion receipts.
-            </p>
-          </div>
-        </div>
-
-        <WorkflowShowcaseTabs />
-
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PRODUCT_PILLARS.map((pillar) => (
+        <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
+          {PRODUCT_TOOLS.map((tool) => (
             <Link
-              key={pillar.href}
-              href={pillar.href}
-              className="gw-card-lift group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 gw-shadow-card"
+              key={tool.href}
+              href={tool.href}
+              className="gw-card-lift group flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-surface p-5 gw-shadow-card sm:p-6"
             >
-              <div className="flex min-w-0 items-start gap-3">
-                {renderPillarBadge(pillar.icon)}
+              <div className="flex min-w-0 items-start gap-4">
+                {renderToolBadge(tool.icon)}
                 <div className="min-w-0">
-                  <h3 className="font-display text-sm font-semibold text-fg">
-                    {pillar.title}
+                  <h3 className="font-display text-lg font-semibold text-fg">
+                    {tool.title}
                   </h3>
-                  <p className="mt-0.5 text-xs leading-snug text-muted">
-                    {pillar.highlights[0]}
+                  <p className="mt-1.5 text-sm leading-relaxed text-fg-secondary">
+                    {tool.description}
                   </p>
                 </div>
               </div>
-              <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-accent transition-transform group-hover:translate-x-0.5" />
+              <div className="mt-4 inline-flex items-center gap-1.5 pl-14 text-sm font-medium text-accent">
+                <span>Learn more</span>
+                <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </Link>
           ))}
         </div>
       </MarketingSection>
 
-      {/* Band 3: Live Browser-Only Zero-Knowledge Demo */}
+      {/* Section 3: Concise 3-Step Privacy Overview */}
       <MarketingSection
         tone="white"
-        eyebrow="Interactive proof"
-        title="See what our servers actually receive, live in your browser"
-        description="Edit the sample filename or secret note below. Your browser encrypts it locally with native Web Crypto AES-256-GCM while keeping the unlock key strictly inside the #fragment."
+        eyebrow="How privacy works"
+        title="Private by design, not by promise."
+        description="Your files are locked on your device before they ever touch our servers."
       >
-        <LiveZeroKnowledgeDemo />
-      </MarketingSection>
-
-      {/* Band 4: Dual-Audience Trust Section */}
-      <MarketingSection
-        tone="canvas"
-        eyebrow="Privacy & verification"
-        title="Simple for everyday recipients. Verifiable for security teams."
-        description="Gateward keeps the surface calm and plain for non-technical recipients while letting security and compliance reviewers verify every cryptographic guarantee."
-      >
-        <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
-          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 gw-shadow-card sm:p-7">
-            <div>
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
-                <ShieldIcon className="h-5 w-5" />
+        <div className="grid gap-4 sm:gap-5 md:grid-cols-3">
+          {PRIVACY_STEPS.map((item) => (
+            <div
+              key={item.step}
+              className="min-w-0 rounded-2xl border border-border bg-canvas p-5 sm:p-6"
+            >
+              <span className="inline-flex rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
+                Step {item.step}
               </span>
-              <p className="mt-4 text-xs font-semibold text-sage-fg sm:mt-5">
-                Plain-English privacy guarantee
-              </p>
-              <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
-                Built so we can&apos;t peek, even if asked
+              <h3 className="mt-3 font-display text-lg font-semibold text-fg">
+                {item.title}
               </h3>
-              <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-                Your browser locks every file, filename, and secret note before
-                upload. Our servers only hold scrambled blocks until the timer
-                expires or you hit delete, then issue a signed deletion
-                certificate confirming the data is gone.
+              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                {item.description}
               </p>
             </div>
+          ))}
+        </div>
 
-            <div className="mt-6 flex flex-col gap-2.5 border-t border-border pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-              <Link
-                href="/how-it-works"
-                className={`${buttonStyles({ variant: "primary", size: "md" })} w-full justify-center sm:w-auto`}
-              >
-                <span>See how Gateward works</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </Link>
-              <Link
-                href="/compare"
-                className={`${buttonStyles({ variant: "secondary", size: "md" })} w-full justify-center sm:w-auto`}
-              >
-                Compare alternatives
-              </Link>
-            </div>
-          </div>
-
-          <div className="gw-card-lift flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 gw-shadow-card sm:p-7">
-            <div>
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
-                <CodeIcon className="h-5 w-5" />
-              </span>
-              <p className="mt-4 text-xs font-semibold text-bronze-fg sm:mt-5">
-                Cryptographic verification
-              </p>
-              <h3 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-fg">
-                Don&apos;t take zero-knowledge claims on faith. Verify live.
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
-                Inspect browser-side encryption live, trigger tamper detection,
-                test multi-member Team Approval recovery splits, and verify
-                tamper-evident deletion receipts directly in your browser.
-              </p>
-            </div>
-
-            <div className="mt-6 flex flex-col gap-2.5 border-t border-border pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-              <Link
-                href="/verify"
-                className={`${buttonStyles({ variant: "primary", size: "md" })} w-full justify-center sm:w-auto`}
-              >
-                Open Verification Tools
-              </Link>
-              <Link
-                href="/security"
-                className={`${buttonStyles({ variant: "secondary", size: "md" })} w-full justify-center sm:w-auto`}
-              >
-                Security architecture
-              </Link>
-            </div>
+        <div className="mt-6 flex flex-col gap-3 rounded-xl border border-border bg-surface-subtle/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-fg-secondary">
+            Want to check the technical details?
+          </p>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            <Link
+              href="/security"
+              className={`${buttonStyles({ variant: "secondary", size: "sm" })} w-full justify-center sm:w-auto`}
+            >
+              Read security architecture
+            </Link>
+            <Link
+              href="/verify"
+              className={`${buttonStyles({ variant: "ghost", size: "sm" })} w-full justify-center sm:w-auto`}
+            >
+              <span>Verify encryption live</span>
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </div>
       </MarketingSection>
 
-      {/* Band 5: Closing CTA Band */}
+      {/* Section 4: Short Closing CTA */}
       <MarketingCtaBand
-        title="Send your first encrypted link in under a minute"
-        description="Core zero-knowledge protection, including passkey unlock, 6-digit email verification, Client Rooms, and signed deletion certificates, is built into every account."
+        title="Ready to send your first private link?"
+        description="Create a free account in under a minute. No credit card needed."
         primaryCta={{
           href: session ? "/app/send" : "/signup",
           label: session ? "Send a transfer" : "Get started free",
         }}
         secondaryCta={{
-          href: "/how-it-works",
-          label: "See how it works",
-        }}
-        tertiaryCta={{
           href: "/pricing",
-          label: "Compare plans",
+          label: "See pricing",
         }}
       />
     </div>

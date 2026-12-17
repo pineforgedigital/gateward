@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
+import { LiveZeroKnowledgeDemo } from "@/components/public/marketing/LiveZeroKnowledgeDemo";
 import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
 import { AlertBanner, buttonStyles, Card } from "@/components/ui";
 
@@ -192,6 +193,24 @@ export default function SecurityPage() {
             </div>
           ))}
         </div>
+      </Card>
+
+      <Card padding="md" className="sm:p-8">
+        <div className="mb-5">
+          <p className="font-mono text-xs tracking-widest text-accent uppercase">
+            Interactive Proof
+          </p>
+          <h2 className="mt-1 font-display text-xl font-semibold text-fg">
+            Inspect what our servers actually receive
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-fg-secondary">
+            Edit the sample filename or secret note below. Your browser encrypts
+            it locally with native Web Crypto AES-256-GCM while keeping the
+            unlock key strictly inside the{" "}
+            <code className="font-mono text-xs text-fg">#fragment</code>.
+          </p>
+        </div>
+        <LiveZeroKnowledgeDemo />
       </Card>
 
       <Card padding="md" className="sm:p-10">
