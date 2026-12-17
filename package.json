@@ -22,6 +22,8 @@
     "env:check": "node scripts/env-check.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "db:verify": "node scripts/verify-schema.mjs",
+    "db:backup": "node scripts/db-backup.mjs",
+    "db:restore": "node scripts/db-restore.mjs",
     "worker": "node scripts/worker.mjs",
     "cli": "node bin/gateward.mjs"
   },
