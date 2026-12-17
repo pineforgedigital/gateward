@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default function VerifyLabPage() {
   return (
     <div>
-      <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
+      <section className="border-b border-border/80 bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
           <MarketingBreadcrumbs
             items={[

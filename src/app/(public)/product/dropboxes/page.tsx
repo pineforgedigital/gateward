@@ -95,7 +95,7 @@ export default async function ProductDropboxesPage() {
           label: "How Gateward works",
         }}
         visual={
-          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+          <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
             <DropboxMockup />
           </div>
         }
@@ -142,7 +142,7 @@ export default async function ProductDropboxesPage() {
             "Automatic expiration timers ensure old uploads never linger past 7 days (Free) or 30 days (Pro & Team)",
           ]}
           visual={
-            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+            <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
               <ChecklistReviewMockup />
             </div>
           }

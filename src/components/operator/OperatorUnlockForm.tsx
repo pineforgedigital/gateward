@@ -185,7 +185,7 @@ export function OperatorUnlockForm({
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-warm-canvas gw-hero-backdrop px-4 py-12 text-fg">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-warm-canvas px-4 py-12 text-fg">
       <div className="gw-animate-in w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
           <Link

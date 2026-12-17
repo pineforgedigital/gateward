@@ -154,7 +154,7 @@ export default async function HowItWorksPage() {
           label: "Test encryption live",
         }}
         visual={
-          <div className="sm:rounded-2xl sm:border sm:border-accent/15 sm:bg-gradient-to-br sm:from-accent-soft/50 sm:via-canvas sm:to-sage-soft/40 sm:p-4">
+          <div className="sm:rounded-2xl sm:border sm:border-border sm:bg-canvas sm:p-4">
             <DeletionCertificateMockup />
           </div>
         }

@@ -88,7 +88,7 @@ export function MarketingHero({
   trustBar,
 }: MarketingHeroProps) {
   return (
-    <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
+    <section className="border-b border-border/80 bg-surface">
       <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-24">
         <div
           className={
@@ -309,7 +309,7 @@ export function MarketingCtaBand({
     <section className="bg-canvas">
       <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
-          <div className="rounded-2xl border border-accent/20 bg-surface gw-cta-backdrop px-5 py-7 gw-shadow-hero sm:px-12 sm:py-12">
+          <div className="rounded-2xl border border-border bg-surface px-5 py-7 gw-shadow-card sm:px-12 sm:py-12">
             <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center lg:gap-8">
               <div className="max-w-xl space-y-2.5 sm:space-y-3">
                 <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">

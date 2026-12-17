@@ -170,24 +170,19 @@
   background-color: var(--gw-danger);
 }
 
-@keyframes gw-indeterminate {
-  0% {
-    background-position: 200% 0;
-  }
+@keyframes gw-indeterminate-pulse {
+  0%,
   100% {
-    background-position: -200% 0;
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
 .gw-progress-indeterminate:indeterminate {
-  background-image: linear-gradient(
-    90deg,
-    var(--gw-elevated) 0%,
-    var(--brand-accent, var(--gw-accent)) 45%,
-    var(--gw-elevated) 90%
-  );
-  background-size: 200% 100%;
-  animation: gw-indeterminate 1.4s ease-in-out infinite;
+  background-color: var(--brand-accent, var(--gw-accent));
+  animation: gw-indeterminate-pulse 1.4s ease-in-out infinite;
 }
 
 .gw-progress-indeterminate:indeterminate::-webkit-progress-bar {
@@ -230,52 +225,10 @@
   }
 }
 
-.gw-hero-backdrop {
-  background-image:
-    radial-gradient(
-      56% 72% at 86% 6%,
-      rgba(79, 70, 229, 0.085),
-      transparent 70%
-    ),
-    radial-gradient(
-      48% 60% at 10% 90%,
-      rgba(13, 148, 136, 0.055),
-      transparent 68%
-    ),
-    radial-gradient(
-      36% 48% at 55% 40%,
-      rgba(37, 99, 235, 0.035),
-      transparent 68%
-    );
-}
-
-.gw-dot-grid {
-  background-image: radial-gradient(
-    rgba(10, 37, 64, 0.085) 1px,
-    transparent 1px
-  );
-  background-size: 20px 20px;
-}
-
-.gw-cta-backdrop {
-  border-color: rgba(79, 70, 229, 0.18);
-  background-image:
-    radial-gradient(
-      52% 95% at 100% 0%,
-      rgba(79, 70, 229, 0.095),
-      transparent 66%
-    ),
-    radial-gradient(
-      44% 75% at 0% 100%,
-      rgba(13, 148, 136, 0.06),
-      transparent 64%
-    );
-}
-
 .gw-shadow-hero {
   box-shadow:
-    0 4px 14px -2px rgba(15, 23, 42, 0.06),
-    0 18px 40px -12px rgba(79, 70, 229, 0.11);
+    0 4px 14px -2px rgba(15, 23, 42, 0.05),
+    0 16px 32px -12px rgba(15, 23, 42, 0.08);
 }
 
 .gw-card-lift {
@@ -429,17 +382,6 @@
   animation: gw-pulse-ring 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
-.gw-flow-line {
-  background: linear-gradient(
-    90deg,
-    rgba(79, 70, 229, 0.15),
-    rgba(79, 70, 229, 0.65),
-    rgba(79, 70, 229, 0.15)
-  );
-  background-size: 200% 100%;
-  animation: gw-flow-shimmer 2.8s linear infinite;
-}
-
 .gw-reveal-pending {
   opacity: 0;
   transform: translateY(16px);
@@ -463,7 +405,6 @@
   .gw-animate-drawer-left,
   .gw-animate-dropdown,
   .gw-float-gentle,
-  .gw-flow-line,
   .gw-status-dot::after {
     animation: none !important;
   }

@@ -95,7 +95,7 @@ export default async function AgenciesSolutionsPage() {
           label: "Read CLI & API docs",
         }}
         visual={
-          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+          <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
             <SendMockup />
           </div>
         }
@@ -142,7 +142,7 @@ export default async function AgenciesSolutionsPage() {
             "Webhook alerts notify Ops channels the moment a credential transfer is opened",
           ]}
           visual={
-            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+            <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
               <DeletionCertificateMockup />
             </div>
           }

@@ -119,7 +119,7 @@ const OUT_OF_SCOPE_RISKS = [
 export default function SecurityPage() {
   return (
     <div>
-      <section className="border-b border-border/80 bg-surface gw-hero-backdrop">
+      <section className="border-b border-border/80 bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:py-16">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Security Architecture" }]}

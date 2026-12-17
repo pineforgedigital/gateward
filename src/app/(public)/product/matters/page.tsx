@@ -95,7 +95,7 @@ export default async function ProductMattersPage() {
           label: "How Gateward works",
         }}
         visual={
-          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+          <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
             <MattersMockup />
           </div>
         }
@@ -142,7 +142,7 @@ export default async function ProductMattersPage() {
             "Auditor Compliance Packs verify tamper-evident event chains and signed receipts",
           ]}
           visual={
-            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+            <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
               <CompliancePackMockup />
             </div>
           }

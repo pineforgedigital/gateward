@@ -96,7 +96,7 @@ export default async function AccountingSolutionsPage() {
           label: "Compare with client portals",
         }}
         visual={
-          <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+          <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
             <DropboxMockup />
           </div>
         }
@@ -143,7 +143,7 @@ export default async function AccountingSolutionsPage() {
             "Safe in-browser preview lets preparers check PDFs without cluttering Downloads",
           ]}
           visual={
-            <div className="rounded-2xl border border-accent/15 bg-gradient-to-br from-accent-soft/50 via-canvas to-sage-soft/40 p-3 sm:p-4">
+            <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
               <ChecklistReviewMockup />
             </div>
           }
