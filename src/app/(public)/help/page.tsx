@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Help Center | Gateward",
   description:
-    "Plain-English answers for clients opening or uploading files, and for account owners setting up 3-tier recovery, team policies, custom domains, and deletion certificates.",
+    "Step-by-step answers for opening or uploading files, setting up account recovery, managing team policies, custom domains, and deletion certificates.",
   openGraph: {
     title: "Help Center | Gateward",
     description:
@@ -39,7 +39,7 @@ const CLIENT_TOPICS: readonly HelpTopic[] = [
   },
   {
     q: "How do I upload files into a document checklist?",
-    a: "Open the upload link (/u/...) your advisor or firm sent you, with no login needed. Each requested document has its own slot (such as W-2 Statements or Photo ID). Drop your file directly onto the matching slot, fill out any optional intake questions, and click Encrypt & Upload.",
+    a: "Open the upload link your advisor or firm sent you. Each requested document has its own slot (such as W-2 Statements or Photo ID). Drop your file directly onto the matching slot, fill out any optional intake questions, and click Encrypt & Upload.",
   },
   {
     q: "How do I download multiple files at once as a ZIP?",
@@ -47,7 +47,7 @@ const CLIENT_TOPICS: readonly HelpTopic[] = [
   },
   {
     q: "Can I scan paper forms with my phone instead of using a desktop scanner?",
-    a: "Yes. On desktop upload pages and inside Client Rooms, click Scan with phone QR. Point your phone camera at the QR code shown on screen, capture and crop your pages cleanly inside your phone browser, and send them straight into your upload slot without saving unencrypted photos to Gateward.",
+    a: "Yes. If you open a File Request directly on your phone, you can snap photos or pick files straight from your camera or photo library. On desktop upload pages and inside Client Rooms, click Scan with phone QR to point your phone camera at the screen, capture pages cleanly, and send them straight into your upload slot.",
   },
   {
     q: "Why did a link stop working or say Deleted / Expired?",
@@ -70,7 +70,7 @@ const OWNER_TOPICS: readonly HelpTopic[] = [
   },
   {
     q: "How do Verified Deletion & Sign-Off Receipts work?",
-    a: "Every transfer and Client Room keeps a tamper-evident activity chain and issues a signed receipt confirming creation, signed recipient confirmations (if enabled), and permanent deletion. Download any receipt or Auditor Compliance Pack JSON and verify it completely offline in Verification Tools (/verify) or via the gateward CLI.",
+    a: "Every transfer and Client Room keeps a verifiable activity chain and issues a signed receipt confirming creation, signed recipient confirmations (if enabled), and permanent deletion. Download any receipt or Auditor Compliance Pack JSON and verify it completely offline in Verification Tools (/verify) or via the gateward CLI.",
   },
   {
     q: "What do Organization Security Rules enforce?",

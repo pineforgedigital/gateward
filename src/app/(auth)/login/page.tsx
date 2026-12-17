@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "Sign in | Gateward",
   description:
     "Sign in to your Gateward zero-knowledge workspace using a passkey or split-key password.",
+  alternates: {
+    canonical: "/login",
+  },
 };
 
 interface LoginPageProps {

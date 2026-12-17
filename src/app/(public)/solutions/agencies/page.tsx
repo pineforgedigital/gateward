@@ -133,7 +133,7 @@ export default async function AgenciesSolutionsPage() {
       <MarketingSection tone="white">
         <FeatureSplit
           eyebrow="Zero chat-bot misfires"
-          title="Bot-proof previews + instant Kill Switch"
+          title="Safe from chat preview bots, with instant burn"
           description="Slack, Teams, and iMessage URL unfurlers never trigger burn counters on Gateward links. Unlocking only runs when a human clicks Reveal / Open inside the browser."
           bullets={[
             "PEM private-key blocks mask completely end-to-end in PII pre-flight masking",

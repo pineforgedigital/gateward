@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "About Gateward | Built by Pineforge Digital LLC",
     description:
-      "Complex cryptographic guarantees underneath, calm simplicity on the surface. A Pineforge Digital LLC product.",
+      "Browser-side encryption for everyday private sharing and client document workflows. Built by Pineforge Digital LLC.",
     type: "website",
   },
 };
@@ -27,7 +27,7 @@ const PRINCIPLES = [
     step: "01",
     badgeClass: "bg-accent-soft text-accent",
     borderClass: "border-t-accent",
-    title: "Complex engine, simple surface",
+    title: "Strong encryption without the learning curve",
     description:
       "Recipients shouldn't need cryptography training just to open a password or return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and recipients clear, human workflows.",
   },
@@ -60,7 +60,7 @@ const PRINCIPLES = [
 const COMPANY_FACTS = [
   { label: "Publisher", value: "Pineforge Digital LLC" },
   { label: "Encryption", value: "Web Crypto AES-256-GCM" },
-  { label: "Recipient signup", value: "Never required" },
+  { label: "Hosting model", value: "Blind relay (no plaintext stored)" },
   { label: "Auto-delete", value: "1 open, or 1h to 30d" },
 ] as const;
 

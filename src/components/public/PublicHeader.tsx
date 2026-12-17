@@ -42,7 +42,7 @@ const PRODUCT_ITEMS: readonly DropdownItem[] = [
   {
     href: "/product/dropboxes",
     label: "File Requests",
-    description: "Zero-login client checklists & phone QR scan",
+    description: "Guided client checklists & phone camera uploads",
     icon: <InboxIcon className="h-4 w-4 text-sage-fg" />,
     iconToneClass: "bg-sage-soft",
   },
@@ -66,7 +66,7 @@ const SOLUTIONS_INDUSTRY_ITEMS: readonly DropdownItem[] = [
   {
     href: "/solutions/accounting",
     label: "CPA & Tax Firms",
-    description: "Zero-onboarding tax checklists & bulk dispatch",
+    description: "Tax document checklists & bulk client dispatch",
     icon: <BuildingIcon className="h-4 w-4 text-sage-fg" />,
     iconToneClass: "bg-sage-soft",
   },

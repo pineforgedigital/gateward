@@ -132,7 +132,7 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link href="/verify" className="inline-block py-1 leading-5 hover:text-fg">
-                  Verification Tools
+                  Verification tools
                 </Link>
               </li>
               <li>
@@ -194,7 +194,7 @@ export function PublicFooter() {
 
           <div className="col-span-2 space-y-2 lg:col-span-1">
             <p className="text-xs font-semibold text-fg">
-              Legal &amp; Compliance
+              Legal &amp; compliance
             </p>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-0.5 lg:block lg:space-y-0.5">
               {LEGAL_DOCUMENTS.map((doc) => (

@@ -24,11 +24,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "File Requests & Smart Intake | Gateward",
   description:
-    "Collect documents through zero-login branded upload links with checklist document slots, local QR phone scanning, Team Approval, and custom domains.",
+    "Collect client documents through branded upload checklists with phone camera uploads, Team Approval, and custom domains.",
   openGraph: {
     title: "File Requests & Smart Intake | Gateward",
     description:
-      "Guided file requests that clients finish in seconds without creating an account.",
+      "Guided document checklists that clients can complete from desktop or mobile.",
     type: "website",
   },
 };
@@ -62,7 +62,7 @@ const DROPBOX_FEATURES = [
     icon: BuildingIcon,
     title: "Branded firm portals & custom domains",
     description:
-      "Put your firm name, logo, and accent color on public upload pages, host a clean directory at /p/your-firm, or bind your own verified custom hostname.",
+      "Put your firm name, logo, and accent color on public upload pages, host a clean directory on a branded portal page, or bind your own verified custom hostname.",
   },
   {
     icon: LockIcon,
@@ -84,7 +84,7 @@ export default async function ProductDropboxesPage() {
           { label: "File Requests" },
         ]}
         eyebrow="Product · File Requests"
-        title="Collect exact client documents without asking anyone to log in."
+        title="Collect the exact client documents you need in one place."
         description="Send a guided upload checklist branded for your firm. Clients attach files or scan paper pages with their phone camera, locked directly to your account keys."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",

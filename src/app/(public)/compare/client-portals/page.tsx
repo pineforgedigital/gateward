@@ -11,13 +11,13 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward vs. Traditional Client Portals | Honest Comparison",
+  title: "Gateward vs. Traditional Client Portals",
   description:
-    "Traditional portals force clients to remember yet another password. Gateward gives clients guided checklists and two-way rooms with zero account creation.",
+    "Traditional portals slow clients down with password resets. Gateward gives clients guided upload checklists and temporary rooms encrypted in the browser.",
   openGraph: {
-    title: "Gateward vs. Traditional Client Portals | Honest Comparison",
+    title: "Gateward vs. Traditional Client Portals",
     description:
-      "Compare legacy password-gated client portals with Gateward's accountless checklists, QR scanning, and zero-knowledge privacy.",
+      "Compare legacy password-gated client portals with Gateward's guided checklists, QR scanning, and zero-knowledge privacy.",
     type: "website",
   },
 };
@@ -26,7 +26,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Client onboarding experience",
     portals: "Invite email -> password creation -> MFA setup -> forgotten password resets",
-    gateward: "Zero account signup: click link or enter 6-digit email code",
+    gateward: "Open private link or verify with a 6-digit email code",
   },
   {
     dimension: "Paper-to-digital scanning",
@@ -46,7 +46,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Firm branding & domain",
     portals: "Often locked to expensive enterprise tiers",
-    gateward: "Branded Firm Portals (/p/[slug]) and custom hostnames built in",
+    gateward: "Branded Firm Portals and custom hostnames built in",
   },
   {
     dimension: "Support tickets from clients",
@@ -82,7 +82,7 @@ export default async function CompareClientPortalsPage() {
       <MarketingSection
         tone="canvas"
         eyebrow="Side-by-side"
-        title="Traditional portals vs. zero-login encrypted collection"
+        title="Traditional portals vs. streamlined encrypted collection"
         description="Keep long-term records inside your practice archive, and use Gateward to collect and deliver documents effortlessly."
       >
         <div className="grid gap-6 lg:grid-cols-2">

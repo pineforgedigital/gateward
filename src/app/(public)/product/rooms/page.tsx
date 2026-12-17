@@ -48,7 +48,7 @@ const ROOM_BENEFITS = [
   },
   {
     icon: KeyIcon,
-    title: "Optional passcode with 5-strike burn",
+    title: "Optional passcode with 5-attempt lockout",
     description:
       "Require a separate shared passcode before anyone (host or guest) can enter the room. Rotate PINs cleanly anytime without losing uploaded files.",
   },

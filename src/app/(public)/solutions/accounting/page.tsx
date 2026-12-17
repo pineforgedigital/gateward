@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "CPA, Tax & Bookkeeping Firms | Gateward Solutions",
   description:
-    "Collect W-9s, K-1s, and tax packages through zero-login branded checklists with phone QR scanning, bulk tax-season dispatch, and automatic expiration.",
+    "Collect W-9s, K-1s, and tax packages through branded checklists with phone camera uploads, bulk tax-season dispatch, and automatic expiration.",
   openGraph: {
     title: "CPA, Tax & Bookkeeping Firms | Gateward Solutions",
     description:
@@ -51,7 +51,7 @@ const ACCOUNTING_WORKFLOWS = [
     icon: SendIcon,
     title: "Tax-season bulk dispatch",
     description:
-      "Import a client list via CSV to generate independent, private encrypted delivery or intake invite links in one bounded batch.",
+      "Import a client list via CSV to generate independent, private encrypted delivery or intake invite links in one batch.",
   },
   {
     icon: EyeIcon,
@@ -106,7 +106,7 @@ export default async function AccountingSolutionsPage() {
         tone="canvas"
         eyebrow="Built for busy tax seasons"
         title="Faster document collection with lower security exposure"
-        description="Save reusable tax-intake templates once, clamp team retention policies across staff, and collect everything in plain view."
+        description="Save reusable tax-intake templates once, enforce team retention limits across staff, and track every checklist in one view."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {ACCOUNTING_WORKFLOWS.map((item) => {

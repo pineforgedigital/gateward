@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Changelog | Gateward",
   description:
-    "Plain-English product updates covering Gateward's encryption workflows, client intake checklists, privacy redaction tools, compliance packs, and UX improvements.",
+    "Product updates covering Gateward's encrypted transfers, client intake checklists, privacy redaction tools, and compliance exports.",
   openGraph: {
     title: "Changelog | Gateward",
     description:
@@ -38,13 +38,13 @@ const RELEASES = [
   {
     date: "December 2026",
     category: "Experience & public guide",
-    title: "Plain-English UX, Crisp Light emails & expanded public site",
+    title: "Streamlined composer, cleaner notification emails & product guides",
     summary:
-      "Simplified transfer creation with one-click presets, collapsible advanced drawers with active summary chips, Crisp Light notification emails, How It Works, Product guides, Industry Solutions, Help Center, and Developer Docs.",
+      "Simplified transfer creation with one-click presets, collapsible advanced options with active summary badges, redesigned notification emails, and dedicated Product, Solutions, Help, and Developer pages.",
     highlights: [
-      "Three-preset Send bar honoring active organization security rules",
-      "Technical hashes and fingerprints tucked cleanly behind disclosure controls",
-      "WCAG luminance-aware button contrast across branded client emails",
+      "Three-preset Send bar that respects organization security rules",
+      "Technical hashes and key fingerprints tucked neatly behind expandable drawers",
+      "High-contrast branded notification emails with readable CTA buttons",
     ],
   },
   {
@@ -52,9 +52,9 @@ const RELEASES = [
     category: "Compliance & verification",
     title: "Auditor Compliance Packs, Sign-Off Receipts & Cmd+K Palette",
     summary:
-      "Export offline-verifiable compliance packs combining hash-chained transfer and governance logs, require 2–5 sequential signed receipts, and navigate Client Folders fast with Cmd+K.",
+      "Export verifiable compliance packs combining hash-chained transfer and governance logs, require 2–5 sequential signed receipts, and navigate Client Folders fast with Cmd+K.",
     highlights: [
-      "One-click gateward-compliance-pack-v1 export and offline verification",
+      "One-click Compliance Pack export and offline verification",
       "Multi-party sequential Sign-Off Receipt chains protected against premature deletion",
       "Cmd+K command palette searching local unlocked Client Folders",
     ],
@@ -68,7 +68,7 @@ const RELEASES = [
     highlights: [
       "Canvas blackout editor strips GPS/camera metadata without server uploads",
       "Watermarked RAM previews configurable per transfer, template, or org policy",
-      "Linear-time in-browser PII & private-key scanner with one-click masking",
+      "In-browser sensitive-data and private-key warning scanner with one-click masking",
     ],
   },
   {
@@ -88,9 +88,9 @@ const RELEASES = [
     category: "Scale & portals",
     title: "Bulk Client Dispatch, Branded Firm Portals & Automatic Reminders",
     summary:
-      "Generate independent encrypted client links or intake invites from CSV lists, host public portal directories at /p/[slug] or custom domains, and schedule unviewed reminders.",
+      "Generate independent encrypted client links or intake invites from CSV lists, host branded firm portal pages on gateward.dev or custom domains, and schedule unviewed reminders.",
     highlights: [
-      "Bounded 3-worker client encryption runner with RAM key cleanup",
+      "Multi-file batch encryption runner with automatic browser memory cleanup",
       "Branded Firm Portals displaying only explicitly portal-listed File Requests",
       "Automatic scrubbing of reminder addresses once sent, opened, or burned",
     ],
@@ -102,8 +102,8 @@ const RELEASES = [
     summary:
       "Group deliveries, File Requests, and two-way Client Rooms inside private encrypted Client Folders, enforce team policies, and recover accounts smoothly via Passkey or Recovery Key.",
     highlights: [
-      "Idempotent Close & burn across all active items inside a Client Folder",
-      "Two-way /r/[id] encrypted Client Rooms with verified deletion certificates",
+      "One-click Close & burn across all active items inside a Client Folder",
+      "Two-way encrypted Client Rooms with verified deletion certificates",
       "Passkey biometric unlock and three-tier password recovery workflow",
     ],
   },
@@ -116,7 +116,7 @@ const RELEASES = [
     highlights: [
       "Strict nonced Content Security Policy across every dynamic route",
       "Off-thread browser checks replacing frustrating CAPTCHAs",
-      "Offline tamper-evident receipt and audit chain verification",
+      "Offline receipt and audit log verification",
     ],
   },
 ] as const;
@@ -179,7 +179,7 @@ export default async function ChangelogPage() {
         </div>
 
         <div className="mt-8 text-xs text-muted">
-          Want to verify any of these cryptographic guarantees yourself? Visit{" "}
+          Want to test the encryption and receipts yourself? Visit{" "}
           <Link href="/verify" className="text-accent underline">
             Verification Tools
           </Link>{" "}

@@ -19,3 +19,15 @@ export function resolveCanonicalOrigin(): string {
     return DEFAULT_CANONICAL_ORIGIN;
   }
 }
+
+export function resolveCanonicalUrl(
+  pathname: string | null | undefined,
+): string {
+  const origin = resolveCanonicalOrigin();
+  const rawPath = (pathname ?? "").trim().split(/[?#]/, 1)[0] ?? "";
+  const collapsed = rawPath.replace(/\/{2,}/g, "/");
+  const withLeading = collapsed.startsWith("/") ? collapsed : `/${collapsed}`;
+  const normalized =
+    withLeading.length > 1 ? withLeading.replace(/\/+$/, "") : "/";
+  return `${origin}${normalized}`;
+}

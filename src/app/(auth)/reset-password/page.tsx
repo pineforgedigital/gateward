@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   title: "Reset Password | Gateward",
   description:
     "Set a new Gateward password and generate a fresh Emergency Kit in your browser.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function ResetPasswordPage() {

@@ -98,7 +98,7 @@ export function PricingSection({
       team: true,
     },
     {
-      feature: "Delete after viewing & 5-strike Passcode Lock",
+      feature: "Delete after viewing & passcode protection (5-attempt lock)",
       free: true,
       pro: true,
       team: true,
@@ -146,13 +146,13 @@ export function PricingSection({
       team: "Unlimited",
     },
     {
-      feature: "Active File Requests (/u/[id])",
+      feature: "Active File Requests",
       free: `${freePlan.maxActiveDropboxes} active`,
       pro: "Unlimited",
       team: "Unlimited",
     },
     {
-      feature: "Active Client Rooms (/r/[id])",
+      feature: "Active Client Rooms",
       free: `${freePlan.maxActiveRooms} active`,
       pro: "Unlimited",
       team: "Unlimited",
@@ -310,7 +310,7 @@ export function PricingSection({
           {openBetaMode && (
             <AlertBanner
               variant="info"
-              title="Free Open Beta: Core Zero-Knowledge Transfers Are Open Now"
+              title="Free Open Beta: Start sending encrypted files free"
               className="mt-6 sm:mt-8"
             >
               Create a Free account right away with full browser-side
@@ -535,7 +535,7 @@ export function PricingSection({
         tone="canvas"
         eyebrow="Full breakdown"
         title="Plan & feature comparison"
-        description="Every plan includes identical zero-knowledge cryptography and bot-proof recipient screens."
+        description="Every plan includes full browser-side encryption and link-preview protection."
       >
         {/* Mobile tabbed single-card comparison (compact & readable on 390px screens) */}
         <div className="space-y-4 md:hidden">

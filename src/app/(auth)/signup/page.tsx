@@ -12,6 +12,9 @@ export const metadata: Metadata = {
   title: "Create Account | Gateward",
   description:
     "Create a free Gateward zero-knowledge account to send encrypted files, create File Requests, and open Client Rooms.",
+  alternates: {
+    canonical: "/signup",
+  },
 };
 
 interface SignupPageProps {

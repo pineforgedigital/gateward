@@ -301,7 +301,7 @@ export function RoomsMockup() {
 
         <div className="ml-6 rounded-xl border border-border bg-canvas p-3">
           <div className="flex items-center justify-between text-[11px] text-muted">
-            <span className="font-semibold text-fg">Client (No account)</span>
+            <span className="font-semibold text-fg">Client</span>
             <span>Just now</span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5">

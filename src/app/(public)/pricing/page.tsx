@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Pricing | Gateward",
   description:
-    "Transparent SaaS pricing for Gateward zero-knowledge encrypted file & secret transfers.",
+    "Start free during Open Beta with full browser encryption, and compare Free, Pro, and Team limits for Gateward.",
 };
 
 export default async function PricingPage() {

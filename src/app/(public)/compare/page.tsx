@@ -17,11 +17,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Compare Gateward | Honest Alternatives Breakdown",
+  title: "Compare Gateward | Email, Cloud Drives & Client Portals",
   description:
     "Compare Gateward side-by-side against email attachments, cloud drives (Google Drive & Dropbox), and traditional password-gated client portals.",
   openGraph: {
-    title: "Compare Gateward | Honest Alternatives Breakdown",
+    title: "Compare Gateward | Email, Cloud Drives & Client Portals",
     description:
       "When to keep email or cloud storage, and when browser-encrypted short-lived transfers belong in between.",
     type: "website",
@@ -37,8 +37,8 @@ const MATRIX_ROWS = [
     portals: "Rarely (most decrypt server-side)",
   },
   {
-    criterion: "Zero client account signup",
-    gateward: "Yes (link or 6-digit email code)",
+    criterion: "Client friction & onboarding",
+    gateward: "Open link or enter 6-digit email code",
     email: "Yes",
     drives: "Often requires Google/MS login",
     portals: "No (forced portal registration)",
@@ -51,8 +51,8 @@ const MATRIX_ROWS = [
     portals: "Kept indefinitely by default",
   },
   {
-    criterion: "Bot-proof single-view links",
-    gateward: "Yes (explicit click POST gate)",
+    criterion: "Link-preview bot protection",
+    gateward: "Yes (requires explicit click to unlock)",
     email: "No",
     drives: "No",
     portals: "No",

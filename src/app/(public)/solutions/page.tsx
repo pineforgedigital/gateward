@@ -184,7 +184,7 @@ export default async function SolutionsPage() {
             <p className="text-sm leading-relaxed text-fg-secondary">
               Send a Wi-Fi password, routing number, tax PDF, or ID scan with a
               single-view burn link or 24-hour timer. Your recipient opens it
-              in any browser with zero signup.
+              right in their browser.
             </p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">

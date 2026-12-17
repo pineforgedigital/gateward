@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { OperatorSandboxBar } from "@/components/operator/OperatorSandboxBar";
 import { PublicFooter } from "@/components/public/PublicFooter";
@@ -8,8 +9,23 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { isAnnouncementActive } from "@/lib/operator/settings";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { resolveCanonicalUrl } from "@/lib/seo/origin";
+import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const hdrs = await headers();
+  if (hdrs.get(CUSTOM_ORG_ID_HEADER)) {
+    return {};
+  }
+  const pathname = hdrs.get(GATEWARD_PATHNAME_HEADER);
+  return {
+    alternates: {
+      canonical: resolveCanonicalUrl(pathname),
+    },
+  };
+}
 
 export default async function PublicLayout({
   children,

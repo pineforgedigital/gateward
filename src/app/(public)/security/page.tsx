@@ -8,7 +8,7 @@ import { AlertBanner, buttonStyles, Card } from "@/components/ui";
 export const metadata: Metadata = {
   title: "Security & Threat Model | Gateward",
   description:
-    "Plain-English breakdown of Gateward's client-side Web Crypto architecture, security headers, and explicit threat-model boundaries.",
+    "Technical breakdown of Gateward's browser-side Web Crypto architecture, security headers, and explicit threat-model boundaries.",
 };
 
 const CRYPTO_LAYERS = [

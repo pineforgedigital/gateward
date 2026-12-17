@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward vs. Google Drive & Dropbox | Honest Comparison",
+  title: "Gateward vs. Google Drive & Dropbox",
   description:
-    "Cloud drives excel at long-term team storage. Gateward is built for temporary, browser-encrypted transfers with zero client login and automatic deletion.",
+    "Cloud drives excel at long-term team storage. Gateward is built for temporary, browser-encrypted transfers and automatic deletion.",
   openGraph: {
-    title: "Gateward vs. Google Drive & Dropbox | Honest Comparison",
+    title: "Gateward vs. Google Drive & Dropbox",
     description:
       "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and File Requests.",
     type: "website",
@@ -41,7 +41,7 @@ const COMPARISON_ROWS = [
   {
     dimension: "Collecting files from external clients",
     drives: "Often pushes clients to sign into Google/Microsoft or hit quota walls",
-    gateward: "Accountless /u/[id] checklist & phone QR scan",
+    gateward: "Guided File Request checklists & mobile camera uploads",
   },
   {
     dimension: "Sensitive preview controls",
@@ -195,7 +195,7 @@ export default async function CompareCloudDrivesPage() {
 
       <MarketingCtaBand
         title="Stop leaving sensitive client links open in shared folders"
-        description="Switch client transfers to zero-login links that delete themselves on schedule."
+        description="Switch sensitive client transfers to encrypted links that delete themselves on schedule."
         primaryCta={{
           href: session ? "/app/dropboxes" : "/signup",
           label: session ? "Open File Requests" : "Get started free",

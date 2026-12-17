@@ -20,11 +20,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "How Gateward Works | Plain-English Zero-Knowledge Transfers",
+  title: "How Gateward Works | Browser-Encrypted File Transfers",
   description:
-    "See how Gateward locks files inside your browser, lets clients open or upload with zero account signup, and proves permanent deletion with signed certificates.",
+    "See how Gateward encrypts files inside your browser, protects shared links and client uploads, and confirms permanent deletion with signed certificates.",
   openGraph: {
-    title: "How Gateward Works | Plain-English Zero-Knowledge Transfers",
+    title: "How Gateward Works | Browser-Encrypted File Transfers",
     description:
       "3-step lifecycle, honest transparency table of what Gateward never sees vs. sees temporarily, and a 30-second DevTools verification guide.",
     type: "website",
@@ -42,7 +42,7 @@ const LIFECYCLE_STEPS = [
   },
   {
     step: "Step 02",
-    title: "Opened or uploaded by your client with no account",
+    title: "Shared privately and opened in seconds",
     summary:
       "Send a private link, a 6-digit email verification code, or a branded upload request link. Your client never has to register, remember a password, or install special software.",
     detail:

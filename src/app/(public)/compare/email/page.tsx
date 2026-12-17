@@ -11,11 +11,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Gateward vs. Email Attachments | Honest Comparison",
+  title: "Gateward vs. Email Attachments",
   description:
     "When plain email works well, where sensitive email attachments break down, and how Gateward keeps files locked and auto-deleted.",
   openGraph: {
-    title: "Gateward vs. Email Attachments | Honest Comparison",
+    title: "Gateward vs. Email Attachments",
     description:
       "Compare standard email attachments against browser-encrypted links, 6-digit email codes, and automatic self-destruct.",
     type: "website",

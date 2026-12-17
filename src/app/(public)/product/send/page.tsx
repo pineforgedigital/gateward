@@ -108,7 +108,7 @@ export default async function ProductSendPage() {
       <MarketingSection
         tone="canvas"
         eyebrow="Built-in safeguards"
-        title="Strong protection behind a calm, three-preset composer"
+        title="Strong protection behind three simple presets"
         description="Pick Quick send, High security, or Formal receipt, or customize download caps, scheduled embargoes, unviewed reminders, and multi-signer confirmations."
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -137,7 +137,7 @@ export default async function ProductSendPage() {
       <MarketingSection tone="white">
         <FeatureSplit
           eyebrow="Recipient experience"
-          title="Bot-proof opening & 15-second undo-send safety net"
+          title="Protected from preview bots, with a 15-second undo window"
           description="Chat link previewers in Slack, Teams, or Outlook never accidentally consume your single-view links. Opening requires an explicit click, and every email transfer includes a 15-second cancel-and-delete buffer."
           bullets={[
             "15-second Undo-Send countdown lets you cancel and delete before the email leaves",

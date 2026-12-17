@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   title: "Account Recovery | Gateward",
   description:
     "Recover access to your Gateward workspace using a Recovery Key, Passkey, or verified email reset.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RecoveryPage() {
