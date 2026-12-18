@@ -11,6 +11,7 @@ import {
   decryptBackupBuffer,
   loadLocalEnvFiles,
   MIN_BACKUP_KEY_LENGTH,
+  normalizeLibpqUrl,
   sha256Hex,
 } from "./backup-crypto.mjs";
 
@@ -213,7 +214,7 @@ async function main() {
           "--no-comments",
           "--single-transaction",
           "--dbname",
-          targetUrl,
+          normalizeLibpqUrl(targetUrl),
           tmpDump,
         ],
         {

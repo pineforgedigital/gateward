@@ -23,3 +23,4 @@ export function selectExpiredBackupKeys(
 ): string[];
 
 export function loadLocalEnvFiles(repoRoot?: string): void;
+export function normalizeLibpqUrl(rawUrl: string): string;

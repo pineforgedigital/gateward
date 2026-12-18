@@ -5,6 +5,7 @@ import {
   decryptBackupBuffer,
   encryptBackupBuffer,
   MIN_BACKUP_KEY_LENGTH,
+  normalizeLibpqUrl,
   selectExpiredBackupKeys,
   sha256Hex,
 } from "../../../../scripts/backup-crypto.mjs";
@@ -77,5 +78,14 @@ describe("Gateward encrypted database backup envelope (GWBK v1)", () => {
       "backups/2026-12-01/gateward-old1.dump.gwbk",
       "backups/2026-11-28/gateward-old2.dump.gwbk",
     ]);
+  });
+
+  it("strips Node pg-only URI params (uselibpqcompat, pgbouncer) while preserving sslmode and credentials", () => {
+    const raw =
+      "postgresql://postgres.projref:p%40ss%23word@aws-0-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true&pgbouncer=true";
+    const normalized = normalizeLibpqUrl(raw);
+    expect(normalized).toBe(
+      "postgresql://postgres.projref:p%40ss%23word@aws-0-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require",
+    );
   });
 });

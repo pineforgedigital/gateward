@@ -164,3 +164,23 @@ export function loadLocalEnvFiles(repoRoot = process.cwd()) {
     }
   }
 }
+
+const NODE_PG_ONLY_PARAMS = new Set(["uselibpqcompat", "pgbouncer"]);
+
+/**
+ * Removes Node `pg`-specific query parameters (e.g. `uselibpqcompat`) that
+ * native libpq tools (`pg_dump`, `pg_restore`) reject as invalid URI parameters.
+ */
+export function normalizeLibpqUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (NODE_PG_ONLY_PARAMS.has(key.toLowerCase())) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}

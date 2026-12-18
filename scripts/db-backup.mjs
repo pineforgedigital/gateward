@@ -13,6 +13,7 @@ import {
   encryptBackupBuffer,
   loadLocalEnvFiles,
   MIN_BACKUP_KEY_LENGTH,
+  normalizeLibpqUrl,
   selectExpiredBackupKeys,
   sha256Hex,
 } from "./backup-crypto.mjs";
@@ -118,7 +119,7 @@ async function runBackup({
         "--compress=9",
         "--file",
         dumpPath,
-        databaseUrl,
+        normalizeLibpqUrl(databaseUrl),
       ],
       {
         encoding: "utf8",
