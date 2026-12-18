@@ -2923,7 +2923,7 @@ async function main() {
 
     // 14. Public Growth Site (/, /how-it-works, /product/*, /solutions/*, /compare/*, /help, /docs, /about, /changelog, /verify, /sitemap.xml) & Passkey PRF Vault APIs
     for (const [pubPath, marker] of [
-      ["/", "6-digit email verification"],
+      ["/", "6-digit email code"],
       ["/how-it-works", "What Gateward never sees"],
       ["/product/send", "In-browser image redaction"],
       ["/product/dropboxes", "Checklist-style named file slots"],
@@ -2939,7 +2939,7 @@ async function main() {
       ["/compare/client-portals", "Traditional client portals"],
       ["/help", "How do I open a private link"],
       ["/docs", "Scoped developer API keys"],
-      ["/about", "Complex engine, simple surface"],
+      ["/about", "Strong encryption without the learning curve"],
       ["/changelog", "Auditor Compliance Packs"],
       ["/verify", "Cryptographic Verification Tools"],
     ]) {
