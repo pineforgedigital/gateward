@@ -86,6 +86,7 @@ export function OperatorResourcesConsole({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [stepUpOpen, setStepUpOpen] = useState(false);
+  const [stepUpMode, setStepUpMode] = useState<"bulk" | "single">("bulk");
 
   // Single Burn modal
   const [burnTarget, setBurnTarget] = useState<OperatorResourceSummary | null>(
@@ -241,6 +242,7 @@ export function OperatorResourcesConsole({
         code?: string;
       } | null;
       if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setStepUpMode("bulk");
         setStepUpOpen(true);
         return;
       }
@@ -269,8 +271,7 @@ export function OperatorResourcesConsole({
     await executeBulkBurn();
   }
 
-  async function handleConfirmSingleBurn(e: React.FormEvent) {
-    e.preventDefault();
+  async function executeSingleBurn() {
     if (!burnTarget) return;
     setBurnBusy(true);
     setBurnError(null);
@@ -289,7 +290,13 @@ export function OperatorResourcesConsole({
         new_status?: string | null;
         storage_purged?: boolean;
         error?: string;
+        code?: string;
       } | null;
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setStepUpMode("single");
+        setStepUpOpen(true);
+        return;
+      }
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error ?? "Burn & purge failed.");
       }
@@ -306,6 +313,11 @@ export function OperatorResourcesConsole({
     } finally {
       setBurnBusy(false);
     }
+  }
+
+  async function handleConfirmSingleBurn(e: React.FormEvent) {
+    e.preventDefault();
+    await executeSingleBurn();
   }
 
   async function handleConfirmExpiry(e: React.FormEvent) {
@@ -925,10 +937,18 @@ export function OperatorResourcesConsole({
       <OperatorStepUpModal
         isOpen={stepUpOpen}
         onClose={() => setStepUpOpen(false)}
-        actionDescription={`Confirm your operator identity before executing bulk burn & purge on ${selectedIds.length} resources.`}
+        actionDescription={
+          stepUpMode === "single"
+            ? "Confirm your operator identity before executing burn & purge on this resource."
+            : `Confirm your operator identity before executing bulk burn & purge on ${selectedIds.length} resources.`
+        }
         onVerified={async () => {
           setStepUpOpen(false);
-          await executeBulkBurn();
+          if (stepUpMode === "single") {
+            await executeSingleBurn();
+          } else {
+            await executeBulkBurn();
+          }
         }}
       />
     </div>

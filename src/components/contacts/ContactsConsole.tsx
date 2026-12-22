@@ -154,10 +154,15 @@ export function ContactsConsole({
   }, []);
 
   useEffect(() => {
-    if (!keysUnlocked && decryptedChunksRef.current.length > 0) {
+    if (keysUnlocked) return;
+    if (decryptedChunksRef.current.length > 0) {
       zeroByteBuffers(decryptedChunksRef.current);
       decryptedChunksRef.current = [];
     }
+    queueMicrotask(() => {
+      setRevealedSecret(null);
+      setShowRevealedText(false);
+    });
   }, [keysUnlocked]);
 
   const effectiveRecipientId = workspace.acceptedContacts.some(

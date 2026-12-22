@@ -184,7 +184,7 @@ async function main() {
   try {
     if (opts.out) {
       const outPath = path.resolve(opts.out);
-      fs.writeFileSync(outPath, plainBuf);
+      fs.writeFileSync(outPath, plainBuf, { mode: 0o600 });
       process.stdout.write(
         `[db:restore] Decrypted ${sourceLabel} -> ${outPath} (${plainBuf.byteLength} bytes, sha256=${actualSha256.slice(0, 12)}...)\n`,
       );

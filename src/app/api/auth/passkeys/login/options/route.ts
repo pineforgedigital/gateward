@@ -1,24 +1,15 @@
-import {
-  generateAuthenticationOptions,
-  type AuthenticatorTransport,
-} from "@simplewebauthn/server";
+import { generateAuthenticationOptions } from "@simplewebauthn/server";
 import { passkeyLoginOptionsSchema } from "@/lib/auth/validation";
 import {
   createWebAuthnChallenge,
   getWebAuthnConfig,
 } from "@/lib/auth/webauthn";
-import { query } from "@/lib/db";
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
-
-interface CredentialRow {
-  id: string;
-  transports: string[] | null;
-}
 
 export async function POST(request: Request): Promise<Response> {
   const clientIpHash = hashClientIp(request);
@@ -47,33 +38,12 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore({ error: "Invalid passkey login request." }, 400);
   }
 
-  let allowCredentials:
-    | { id: string; transports?: AuthenticatorTransport[] }[]
-    | undefined;
-
-  if (parsed.data.email) {
-    const creds = await query<CredentialRow>(
-      `SELECT p.id, p.transports
-       FROM passkeys p
-       JOIN users u ON u.id = p.user_id
-       WHERE u.email = $1`,
-      [parsed.data.email],
-    );
-    if (creds.rows.length > 0) {
-      allowCredentials = creds.rows.map((row) => ({
-        id: row.id,
-        transports: (row.transports ?? undefined) as
-          | AuthenticatorTransport[]
-          | undefined,
-      }));
-    }
-  }
-
+  // Always use discoverable credentials on unauthenticated login to avoid enumerating
+  // registered emails or disclosing account WebAuthn credential IDs/transports.
   const config = getWebAuthnConfig();
   const options = await generateAuthenticationOptions({
     rpID: config.rpID,
     userVerification: "preferred",
-    allowCredentials,
   });
 
   const challengeId = await createWebAuthnChallenge(

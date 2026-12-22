@@ -239,6 +239,16 @@ async function verifyOperatorCredential(params: {
     return;
   }
 
+  const rawResponse = input.response;
+  if (
+    typeof rawResponse !== "object" ||
+    rawResponse === null ||
+    typeof (rawResponse as { id?: unknown }).id !== "string" ||
+    (rawResponse as { id: string }).id.trim().length === 0
+  ) {
+    throw new OperatorActionError(400, "Malformed passkey verification response.");
+  }
+
   const expectedChallenge = await consumeWebAuthnChallenge(
     input.challenge_id,
     challengeKind,
@@ -251,7 +261,7 @@ async function verifyOperatorCredential(params: {
     );
   }
 
-  const authResponse = input.response as AuthenticationResponseJSON;
+  const authResponse = rawResponse as AuthenticationResponseJSON;
   const passkeyRes = await query<{
     id: string;
     public_key: Buffer;

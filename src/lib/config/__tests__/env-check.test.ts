@@ -293,4 +293,12 @@ describe("Production environment validator & SSL/SMTP helpers", () => {
     expect(codes).toContain("ROTATION_KEY_WEAK");
     expect(codes).toContain("SENTINEL_WEBHOOK_SECRET_WEAK");
   });
+
+  it("rejects DATABASE_SSL_REJECT_UNAUTHORIZED=false in production", () => {
+    const envInsecureDb = buildValidProdEnv();
+    envInsecureDb.DATABASE_SSL_REJECT_UNAUTHORIZED = "false";
+    const res = validateProductionEnv(envInsecureDb);
+    expect(res.ok).toBe(false);
+    expect(res.errors.map((e) => e.code)).toContain("DATABASE_SSL_DISABLED");
+  });
 });

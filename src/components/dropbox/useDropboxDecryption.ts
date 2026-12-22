@@ -115,6 +115,8 @@ export function useDropboxDecryption({
       buf.fill(0);
     }
     ceremonyKeysRef.current.clear();
+    setDecryptedBundle(null);
+    setPreviewEntry(null);
   }, [keysUnlocked]);
 
   const wipeDecryptedRam = useCallback(() => {

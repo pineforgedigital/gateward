@@ -57,7 +57,23 @@ export function FilePreviewModal({
         combined.set(s, offset);
         offset += s.byteLength;
       }
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(combined);
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(combined);
+      } catch {
+        return {
+          classification: {
+            kind: "unsupported" as const,
+            canonicalMimeType: "application/octet-stream",
+            reason: "File contains invalid UTF-8 bytes and cannot be previewed as text.",
+          },
+          text: null as string | null,
+          lines: null as string[] | null,
+          blob: null as Blob | null,
+        };
+      } finally {
+        combined.fill(0);
+      }
       const lines = text.split(/\r?\n/);
       return {
         classification,

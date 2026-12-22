@@ -425,9 +425,45 @@ export async function redeemAccessCodeForUser(params: {
         throw new OperatorActionError(404, "Account not found.");
       }
 
+      const TIER_RANK: Record<string, number> = { free: 0, pro: 1, team: 2 };
+      const grantRank = TIER_RANK[codeRow.plan_tier] ?? 0;
+      const paidRank = TIER_RANK[userRow.plan_tier] ?? 0;
+      if (paidRank >= grantRank) {
+        throw new OperatorActionError(
+          409,
+          "Your account already includes this plan tier or higher.",
+        );
+      }
+
       const grantExpiresAt = new Date(
         Date.now() + codeRow.duration_days * 86_400_000,
       );
+
+      if (userRow.plan_override_tier) {
+        const overrideRank = TIER_RANK[userRow.plan_override_tier] ?? 0;
+        const overrideActive =
+          userRow.plan_override_expires_at === null ||
+          userRow.plan_override_expires_at.getTime() > Date.now();
+        if (overrideActive) {
+          if (overrideRank > grantRank) {
+            throw new OperatorActionError(
+              409,
+              "Your account already has an active higher-tier plan grant.",
+            );
+          }
+          if (
+            overrideRank === grantRank &&
+            (userRow.plan_override_expires_at === null ||
+              userRow.plan_override_expires_at.getTime() >=
+                grantExpiresAt.getTime())
+          ) {
+            throw new OperatorActionError(
+              409,
+              "Your account already has an equal or longer plan grant for this tier.",
+            );
+          }
+        }
+      }
 
       await client.query(
         `INSERT INTO operator_access_code_redemptions (

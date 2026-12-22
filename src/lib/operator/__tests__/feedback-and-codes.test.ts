@@ -258,6 +258,51 @@ describe("Sentinel Feedback Inbox, Partner Access Codes & Email Diagnostics", ()
       }),
     ).rejects.toThrow("already redeemed");
 
+    // Blocks downgrading a paying Team user with a Pro access code
+    const downgradeQuery = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000102",
+            code: "PRO-TRIAL-30",
+            label: "Pro Trial",
+            plan_tier: "pro",
+            duration_days: 30,
+            max_redemptions: 15,
+            redemption_count: 0,
+            expires_at: null,
+            revoked_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] }) // no prior redemption
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000051",
+            email: "team@example.com",
+            plan_tier: "team",
+            plan_override_tier: null,
+            plan_override_expires_at: null,
+          },
+        ],
+      });
+
+    withTransactionMock.mockImplementationOnce(
+      async (
+        fn: (client: { query: typeof downgradeQuery }) => Promise<unknown>,
+      ) => fn({ query: downgradeQuery }),
+    );
+
+    await expect(
+      redeemAccessCodeForUser({
+        code: "PRO-TRIAL-30",
+        userId: "00000000-0000-4000-8000-000000000051",
+        ipHash: "iphash",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
     // Revoke code
     const revokeQuery = vi.fn().mockResolvedValueOnce({
       rows: [

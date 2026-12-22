@@ -76,7 +76,7 @@ export async function POST(
   return jsonNoStore({
     room_id: room.id,
     status: "burned",
-    purged: true,
+    purged: result.storagePurgedAt !== null,
     burned_at: result.burnedAt,
     storage_purged_at: result.storagePurgedAt,
   });

@@ -147,12 +147,7 @@ export async function POST(request: Request): Promise<Response> {
       return jsonNoStore({ error: err.message, code: err.code }, 503);
     }
     return jsonNoStore(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Unable to update Stripe subscription.",
-      },
+      { error: "Unable to update Stripe subscription." },
       502,
     );
   }

@@ -128,7 +128,7 @@ if (extApi?.contextMenus?.onClicked) {
 
 if (extApi?.runtime?.onMessage) {
   extApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (sender?.id && extApi.runtime?.id && sender.id !== extApi.runtime.id) {
+    if (!sender || sender.id !== extApi.runtime?.id) {
       return false;
     }
     if (message?.type === "CONSUME_PENDING_SELECTION") {

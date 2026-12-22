@@ -1,7 +1,4 @@
-import {
-  type AcceptedContactTarget,
-  SendTransferForm,
-} from "@/components/send/SendTransferForm";
+import { type AcceptedContactTarget } from "@/components/send/SendTransferForm";
 import { SendWorkspace } from "@/components/send/SendWorkspace";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
@@ -34,12 +31,7 @@ export default async function SendPage({
   let acceptedContacts: AcceptedContactTarget[] = [];
 
   if (!session) {
-    return (
-      <SendTransferForm
-        acceptedContacts={acceptedContacts}
-        planTier="free"
-      />
-    );
+    return null;
   }
 
   const [

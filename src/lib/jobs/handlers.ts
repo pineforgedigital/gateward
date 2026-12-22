@@ -1703,9 +1703,15 @@ export async function dispatchBackgroundJobHandler(
   payload: unknown,
 ): Promise<void> {
   switch (jobType) {
-    case "reaper.sweep":
-      await runReaperSweep();
+    case "reaper.sweep": {
+      const summary = await runReaperSweep();
+      if (summary.failed_count > 0) {
+        throw new Error(
+          `Reaper sweep completed with ${summary.failed_count} cleanup failure(s).`,
+        );
+      }
       return;
+    }
     case "webhooks.dispatch":
       await runWebhookDispatchBatch();
       return;

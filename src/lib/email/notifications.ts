@@ -209,7 +209,7 @@ export function resolveNotificationOrigin(request?: Request): string {
     }
   }
 
-  if (request) {
+  if (request && process.env.NODE_ENV !== "production") {
     const forwardedHost = request.headers
       .get("x-forwarded-host")
       ?.split(",")[0]
@@ -233,10 +233,7 @@ export function resolveNotificationOrigin(request?: Request): string {
 
     try {
       const reqUrl = new URL(request.url);
-      if (
-        process.env.NODE_ENV !== "production" ||
-        !isInternalBindHost(reqUrl.host)
-      ) {
+      if (!isInternalBindHost(reqUrl.host)) {
         return reqUrl.origin;
       }
     } catch {

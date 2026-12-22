@@ -18,16 +18,21 @@ const optionalNullableIsoTimestampSchema = z
   .string()
   .nullable()
   .optional()
-  .transform((val) => {
+  .transform((val, ctx) => {
     if (val === undefined) return undefined;
     if (val === null) return null;
     const trimmed = val.trim();
-    return trimmed.length > 0 ? new Date(trimmed).toISOString() : null;
-  })
-  .refine(
-    (val) => val === undefined || val === null || Number.isFinite(Date.parse(val)),
-    "Timestamp must be a valid ISO-8601 date.",
-  );
+    if (trimmed.length === 0) return null;
+    const ms = Date.parse(trimmed);
+    if (!Number.isFinite(ms)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Timestamp must be a valid ISO-8601 date.",
+      });
+      return z.NEVER;
+    }
+    return new Date(ms).toISOString();
+  });
 
 function optionalSanitizedTextSchema(label: string, maxLength: number) {
   return z

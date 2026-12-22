@@ -210,6 +210,15 @@ export function validateProductionEnv(
   }
 
   // 2. Database (PostgreSQL / Supabase Shared Pooler Session Mode)
+  if (
+    trimmed(env, "DATABASE_SSL_REJECT_UNAUTHORIZED").toLowerCase() === "false"
+  ) {
+    pushError(
+      "DATABASE_SSL_DISABLED",
+      "DATABASE_SSL_REJECT_UNAUTHORIZED",
+      "DATABASE_SSL_REJECT_UNAUTHORIZED=false disables PostgreSQL TLS certificate verification and is forbidden in production.",
+    );
+  }
   const dbUrlRaw = trimmed(env, "DATABASE_URL");
   if (!dbUrlRaw) {
     pushError(

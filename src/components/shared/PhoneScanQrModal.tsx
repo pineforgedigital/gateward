@@ -36,6 +36,8 @@ export function PhoneScanQrModal({
             copiedLabel="Copied"
             variant="secondary"
             size="sm"
+            sensitive={hasSecretFragment}
+            autoClearSeconds={hasSecretFragment ? 30 : 0}
           />
           <Button type="button" variant="primary" size="sm" onClick={onClose}>
             Done

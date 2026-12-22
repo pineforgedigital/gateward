@@ -71,7 +71,21 @@ const workerScope = globalThis as unknown as {
   postMessage: (message: OpfsWorkerResponse) => void;
 };
 
+const OPFS_TEMP_FILENAME_RE = /^gw-tmp-[A-Za-z0-9._-]{1,120}$/;
+const OPFS_FETCH_TIMEOUT_MS = 60_000;
+
+function assertValidTempFilename(tempFilename: string): void {
+  if (
+    typeof tempFilename !== "string" ||
+    !OPFS_TEMP_FILENAME_RE.test(tempFilename) ||
+    tempFilename.includes("..")
+  ) {
+    throw new Error("Invalid OPFS temporary filename.");
+  }
+}
+
 async function handleWipe(tempFilename: string): Promise<void> {
+  assertValidTempFilename(tempFilename);
   const root = await navigator.storage.getDirectory();
   try {
     const fileHandle = (await root.getFileHandle(
@@ -84,20 +98,40 @@ async function handleWipe(tempFilename: string): Promise<void> {
     } finally {
       syncHandle.close();
     }
-  } catch {
-    // Ignore if already removed or missing.
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "";
+    if (name !== "NotFoundError") {
+      // Proceed to removeEntry attempt even if truncate/handle failed.
+    }
   }
 
   try {
     await root.removeEntry(tempFilename);
-  } catch {
-    // Ignore missing entry.
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "";
+    if (name !== "NotFoundError") {
+      throw err instanceof Error
+        ? err
+        : new Error("Failed to remove temporary OPFS file.");
+    }
   }
 
   workerScope.postMessage({ type: "wiped", tempFilename });
 }
 
 async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
+  assertValidTempFilename(req.tempFilename);
+  if (
+    !Number.isInteger(req.expectedChunkCount) ||
+    req.expectedChunkCount < 1 ||
+    !Array.isArray(req.downloadUrls) ||
+    req.downloadUrls.length !== req.expectedChunkCount
+  ) {
+    throw new Error(
+      "Invalid OPFS decrypt request: expectedChunkCount must match downloadUrls length (>= 1).",
+    );
+  }
+
   const mtk = new Uint8Array(req.mtkBuffer);
   const pinKey = req.pinKeyBuffer ? new Uint8Array(req.pinKeyBuffer) : undefined;
   const serverKeyShare = req.serverKeyShareBuffer
@@ -145,8 +179,10 @@ async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
   ): Promise<Uint8Array> => {
     let lastError: unknown;
     for (let attempt = 0; attempt <= DEFAULT_RESILIENT_MAX_RETRIES; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), OPFS_FETCH_TIMEOUT_MS);
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: controller.signal });
         if (res.ok) {
           return new Uint8Array(await res.arrayBuffer());
         }
@@ -171,6 +207,8 @@ async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
         if (attempt >= DEFAULT_RESILIENT_MAX_RETRIES) {
           throw err;
         }
+      } finally {
+        clearTimeout(timeoutId);
       }
 
       const retryAttempt = attempt + 1;
@@ -200,48 +238,60 @@ async function handleDecryptToOpfs(req: OpfsDecryptRequest): Promise<void> {
   try {
     for (let batchStart = 0; batchStart < totalChunks; batchStart += concurrency) {
       const batchEnd = Math.min(totalChunks, batchStart + concurrency);
-      const cipherBatch = await Promise.all(
-        Array.from({ length: batchEnd - batchStart }, async (_, idxOffset) => {
-          const chunkIndex = batchStart + idxOffset;
-          const url = req.downloadUrls[chunkIndex];
-          if (!url) {
-            throw new Error(`Missing download URL for chunk ${chunkIndex}.`);
+      let cipherBatch: Uint8Array[] = [];
+      try {
+        cipherBatch = await Promise.all(
+          Array.from({ length: batchEnd - batchStart }, async (_, idxOffset) => {
+            const chunkIndex = batchStart + idxOffset;
+            const url = req.downloadUrls[chunkIndex];
+            if (!url) {
+              throw new Error(`Missing download URL for chunk ${chunkIndex}.`);
+            }
+            return fetchWithBackoff(url, chunkIndex);
+          }),
+        );
+
+        for (let i = 0; i < cipherBatch.length; i++) {
+          const chunkIndex = batchStart + i;
+          const encryptedChunk = cipherBatch[i]!;
+          let plaintext: Uint8Array;
+          try {
+            plaintext = await decryptChunk({
+              ciphertext: encryptedChunk,
+              payloadKey,
+              transferUuid: req.transferUuid,
+              chunkIndex,
+              isLastChunk: chunkIndex === totalChunks - 1,
+            });
+          } finally {
+            encryptedChunk.fill(0);
           }
-          return fetchWithBackoff(url, chunkIndex);
-        }),
-      );
 
-      for (let i = 0; i < cipherBatch.length; i++) {
-        const chunkIndex = batchStart + i;
-        const encryptedChunk = cipherBatch[i]!;
-        let plaintext: Uint8Array;
-        try {
-          plaintext = await decryptChunk({
-            ciphertext: encryptedChunk,
-            payloadKey,
-            transferUuid: req.transferUuid,
-            chunkIndex,
-            isLastChunk: chunkIndex === totalChunks - 1,
+          const bytesDecrypted = plaintext.byteLength;
+          try {
+            const written = syncHandle.write(plaintext, { at: writeOffset });
+            if (written !== bytesDecrypted) {
+              throw new Error(
+                `Partial OPFS write detected (wrote ${written} of ${bytesDecrypted} bytes).`,
+              );
+            }
+            writeOffset += bytesDecrypted;
+          } finally {
+            plaintext.fill(0);
+          }
+
+          completedChunksCount = chunkIndex + 1;
+          workerScope.postMessage({
+            type: "progress",
+            completedChunks: completedChunksCount,
+            totalChunks,
+            bytesDecrypted,
           });
-        } finally {
-          encryptedChunk.fill(0);
         }
-
-        const bytesDecrypted = plaintext.byteLength;
-        try {
-          syncHandle.write(plaintext, { at: writeOffset });
-          writeOffset += bytesDecrypted;
-        } finally {
-          plaintext.fill(0);
+      } finally {
+        for (const buf of cipherBatch) {
+          buf.fill(0);
         }
-
-        completedChunksCount = chunkIndex + 1;
-        workerScope.postMessage({
-          type: "progress",
-          completedChunks: completedChunksCount,
-          totalChunks,
-          bytesDecrypted,
-        });
       }
     }
 

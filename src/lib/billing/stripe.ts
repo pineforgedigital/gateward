@@ -122,9 +122,7 @@ export function getStripeExtraSeatPriceId(
   interval: "monthly" | "annual" = "monthly",
 ): string | null {
   return interval === "annual"
-    ? env.STRIPE_PRICE_TEAM_EXTRA_SEAT_ANNUAL?.trim() ||
-        env.STRIPE_PRICE_TEAM_EXTRA_SEAT?.trim() ||
-        null
+    ? env.STRIPE_PRICE_TEAM_EXTRA_SEAT_ANNUAL?.trim() || null
     : env.STRIPE_PRICE_TEAM_EXTRA_SEAT?.trim() || null;
 }
 
@@ -515,6 +513,16 @@ export function buildStripeCheckoutFormParams(params: {
   return form;
 }
 
+class StripeHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "StripeHttpError";
+    this.status = status;
+  }
+}
+
 export class StripeBillingProvider implements BillingProvider {
   readonly providerName = "stripe";
   readonly isDevSimulator = false;
@@ -544,7 +552,8 @@ export class StripeBillingProvider implements BillingProvider {
       | null;
 
     if (!res.ok || !data) {
-      throw new Error(
+      throw new StripeHttpError(
+        res.status,
         data?.error?.message ?? `Stripe API request failed (HTTP ${res.status}).`,
       );
     }
@@ -555,14 +564,19 @@ export class StripeBillingProvider implements BillingProvider {
   private async postStripeForm<T extends Record<string, unknown>>(
     path: string,
     params: URLSearchParams,
+    options?: { idempotencyKey?: string },
   ): Promise<T> {
     const baseUrl = getStripeApiBaseUrl();
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.getSecretKey()}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    };
+    if (options?.idempotencyKey) {
+      headers["Idempotency-Key"] = options.idempotencyKey;
+    }
     const res = await fetch(`${baseUrl}${path}`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.getSecretKey()}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers,
       body: params.toString(),
       signal: AbortSignal.timeout(STRIPE_API_TIMEOUT_MS),
     });
@@ -572,7 +586,8 @@ export class StripeBillingProvider implements BillingProvider {
       | null;
 
     if (!res.ok || !data) {
-      throw new Error(
+      throw new StripeHttpError(
+        res.status,
         data?.error?.message ?? `Stripe API request failed (HTTP ${res.status}).`,
       );
     }
@@ -659,9 +674,18 @@ export class StripeBillingProvider implements BillingProvider {
     }
 
     if (user.billing_subscription_id) {
-      const existingSub = await this.getStripeJson<Record<string, unknown>>(
-        `/v1/subscriptions/${encodeURIComponent(user.billing_subscription_id)}`,
-      ).catch(() => null);
+      let existingSub: Record<string, unknown> | null = null;
+      try {
+        existingSub = await this.getStripeJson<Record<string, unknown>>(
+          `/v1/subscriptions/${encodeURIComponent(user.billing_subscription_id)}`,
+        );
+      } catch (err) {
+        if (err instanceof StripeHttpError && err.status === 404) {
+          existingSub = null;
+        } else {
+          throw err;
+        }
+      }
       const existingStatus = asNonEmptyString(existingSub?.status);
       if (
         existingStatus === "active" ||
@@ -750,9 +774,18 @@ export class StripeBillingProvider implements BillingProvider {
     }
 
     if (user.billing_subscription_id) {
-      const existingSub = await this.getStripeJson<Record<string, unknown>>(
-        `/v1/subscriptions/${encodeURIComponent(user.billing_subscription_id)}`,
-      ).catch(() => null);
+      let existingSub: Record<string, unknown> | null = null;
+      try {
+        existingSub = await this.getStripeJson<Record<string, unknown>>(
+          `/v1/subscriptions/${encodeURIComponent(user.billing_subscription_id)}`,
+        );
+      } catch (err) {
+        if (err instanceof StripeHttpError && err.status === 404) {
+          existingSub = null;
+        } else {
+          throw err;
+        }
+      }
       const existingStatus = asNonEmptyString(existingSub?.status);
       if (
         existingStatus === "active" ||
@@ -774,18 +807,20 @@ export class StripeBillingProvider implements BillingProvider {
       const createdCustomer = await this.postStripeForm<{ id?: string }>(
         "/v1/customers",
         custForm,
+        { idempotencyKey: `gateward-cust-${userId}` },
       );
       if (!createdCustomer.id) {
         throw new Error("Stripe Customer response did not include an id.");
       }
-      customerId = createdCustomer.id;
-      await query(
+      const updatedCust = await query<{ billing_customer_id: string }>(
         `UPDATE users
          SET billing_customer_id = COALESCE(billing_customer_id, $2),
              updated_at = NOW()
-         WHERE id = $1`,
-        [userId, customerId],
+         WHERE id = $1
+         RETURNING billing_customer_id`,
+        [userId, createdCustomer.id],
       );
+      customerId = updatedCust.rows[0]?.billing_customer_id ?? createdCustomer.id;
     }
 
     const subForm = new URLSearchParams();
@@ -857,7 +892,10 @@ export class StripeBillingProvider implements BillingProvider {
     );
     const customerId = userRes.rows[0]?.billing_customer_id;
     if (!customerId) {
-      throw new Error("No active Stripe customer profile is attached to this account.");
+      throw new BillingActionError(
+        400,
+        "No active Stripe customer profile is attached to this account.",
+      );
     }
 
     const form = new URLSearchParams();
@@ -945,7 +983,13 @@ export class StripeBillingProvider implements BillingProvider {
     liveSubscription: LiveSubscriptionDetails;
   }> {
     const liveSubscription = parseStripeSubscriptionDetails(subObj);
-    const nextTier: PlanTier = liveSubscription.tier ?? "pro";
+    if (liveSubscription.tier === null) {
+      throw new BillingActionError(
+        500,
+        "Unable to map Stripe subscription price to a configured Gateward plan.",
+      );
+    }
+    const nextTier: PlanTier = liveSubscription.tier;
     const nextExtraSeats =
       nextTier === "team" ? liveSubscription.extraSeats : 0;
     const customerId =

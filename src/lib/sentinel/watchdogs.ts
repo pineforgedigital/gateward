@@ -352,8 +352,14 @@ export async function collectSentinelHealthSnapshot(
         unpurged_count: number;
       }>(
         `SELECT
-           (SELECT COALESCE(SUM(total_size_bytes), 0)::bigint FROM transfers WHERE status = 'active') AS active_bytes,
-           (SELECT COUNT(*)::int FROM transfers WHERE status IN ('expired', 'burned') AND storage_purged_at IS NULL) AS unpurged_count`,
+           (
+             (SELECT COALESCE(SUM(total_size_bytes), 0)::bigint FROM transfers WHERE status IN ('pending', 'active') AND storage_purged_at IS NULL AND expires_at > NOW()) +
+             (SELECT COALESCE(SUM(used_bytes), 0)::bigint FROM exchange_rooms WHERE status = 'active' AND storage_purged_at IS NULL AND expires_at > NOW())
+           ) AS active_bytes,
+           (
+             (SELECT COUNT(*)::int FROM transfers WHERE status IN ('expired', 'burned') AND storage_purged_at IS NULL) +
+             (SELECT COUNT(*)::int FROM exchange_rooms WHERE status IN ('expired', 'burned') AND storage_purged_at IS NULL)
+           ) AS unpurged_count`,
       ).catch(() => null),
       query<{
         email_sent_24h: number;

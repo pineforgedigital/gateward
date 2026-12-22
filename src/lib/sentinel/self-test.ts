@@ -336,7 +336,6 @@ export async function runSentinelSystemSelfTest(params: {
             summary: `[DRILL #${drillId}] Sentinel alert outbox verification passed`,
             extra: {
               drill_id: drillId,
-              initiated_by: params.operatorEmail,
             },
           },
         });

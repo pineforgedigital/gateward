@@ -39,7 +39,7 @@ export async function GET(request: Request): Promise<Response> {
   const announcementActive = isAnnouncementActive(
     {
       announcementBanner: effectiveSettings.announcementBanner,
-      announcementAudience: "all",
+      announcementAudience: effectiveSettings.announcementAudience,
       announcementExpiresAt: effectiveSettings.announcementExpiresAt,
     },
     "public",

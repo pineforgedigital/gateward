@@ -241,7 +241,7 @@ export async function burnAndPurgeRoom(params: {
   actorUserId: string | null;
   reason: "manual_burn" | "pin_lockout" | "operator_takedown";
   ipHash: string;
-}): Promise<{ burnedAt: string; storagePurgedAt: string }> {
+}): Promise<{ burnedAt: string; storagePurgedAt: string | null }> {
   const preRow = await query<{
     id: string;
     creator_user_id: string;
@@ -264,23 +264,32 @@ export async function burnAndPurgeRoom(params: {
     throw new Error("Exchange room not found.");
   }
 
-  await deleteRoomPrefixObjects(row.id, row.storage_org_id);
+  let storageDeleted = false;
+  try {
+    await deleteRoomPrefixObjects(row.id, row.storage_org_id);
+    storageDeleted = true;
+  } catch {
+    // Always complete DB key/note shredding even if S3/BYOS is degraded;
+    // leaving storage_purged_at NULL ensures the reaper retries object purge.
+    storageDeleted = false;
+  }
 
   const finalized = await withTransaction(async (client) => {
     const updated = await client.query<{
       burned_at: Date;
-      storage_purged_at: Date;
-      was_already_purged: boolean;
+      storage_purged_at: Date | null;
     }>(
       `UPDATE exchange_rooms
-       SET storage_purged_at = COALESCE(storage_purged_at, NOW()),
+       SET storage_purged_at = CASE
+             WHEN $3::boolean THEN COALESCE(storage_purged_at, NOW())
+             ELSE storage_purged_at
+           END,
            encrypted_room_meta = $2
        WHERE id = $1
        RETURNING
          burned_at,
-         storage_purged_at,
-         ($3::timestamptz IS NOT NULL) AS was_already_purged`,
-      [row.id, Buffer.alloc(0), row.storage_purged_at],
+         storage_purged_at`,
+      [row.id, Buffer.alloc(0), storageDeleted],
     );
 
     await client.query(`DELETE FROM room_key_envelopes WHERE room_id = $1`, [
@@ -327,6 +336,8 @@ export async function burnAndPurgeRoom(params: {
 
   return {
     burnedAt: finalized.burned_at.toISOString(),
-    storagePurgedAt: finalized.storage_purged_at.toISOString(),
+    storagePurgedAt: finalized.storage_purged_at
+      ? finalized.storage_purged_at.toISOString()
+      : null,
   };
 }

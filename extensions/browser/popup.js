@@ -508,13 +508,14 @@ el.onboardingConnectBtn.addEventListener("click", () => {
         return;
       }
 
-      state.settings = await saveSettings({ serverOrigin: origin, apiKey });
       const check = await testConnection({ serverOrigin: origin, apiKey });
       if (!check.ok) {
         setStatusBanner(el.onboardingStatus, check.message, "error");
         renderHeaderState();
         return;
       }
+
+      state.settings = await saveSettings({ serverOrigin: origin, apiKey });
 
       el.onboardingApiKeyInput.value = "";
       renderHeaderState();

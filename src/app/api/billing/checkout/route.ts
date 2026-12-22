@@ -5,6 +5,7 @@ import {
   getBillingProvider,
   isDevBillingSimulatorEnabled,
 } from "@/lib/billing/provider";
+import { BillingActionError } from "@/lib/billing/stripe";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -70,16 +71,14 @@ export async function POST(request: Request): Promise<Response> {
       provider: provider.providerName,
     });
   } catch (err) {
+    if (err instanceof BillingActionError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
     if (err instanceof BillingNotConfiguredError) {
       return jsonNoStore({ error: err.message, code: err.code }, 503);
     }
     return jsonNoStore(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Unable to create billing checkout session.",
-      },
+      { error: "Unable to create billing checkout session." },
       502,
     );
   }

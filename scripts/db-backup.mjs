@@ -151,15 +151,26 @@ async function runBackup({
       throw new Error("pg_dump produced an empty 0-byte dump file.");
     }
 
-    const plaintextSha256 = sha256Hex(plainBuf);
-    const plaintextByteLength = plainBuf.byteLength;
-    const encryptedBuf = encryptBackupBuffer(plainBuf, encryptionKey);
-    plainBuf.fill(0);
+    let plaintextSha256;
+    let plaintextByteLength;
+    let encryptedBuf;
+    let verifiedPlain;
+    try {
+      plaintextSha256 = sha256Hex(plainBuf);
+      plaintextByteLength = plainBuf.byteLength;
+      encryptedBuf = encryptBackupBuffer(plainBuf, encryptionKey);
+    } finally {
+      plainBuf.fill(0);
+    }
 
     // Self-verify the encrypted archive before uploading so corrupt/unreadable backups are never stored.
-    const verifiedPlain = decryptBackupBuffer(encryptedBuf, encryptionKey);
-    const verifiedSha256 = sha256Hex(verifiedPlain);
-    verifiedPlain.fill(0);
+    let verifiedSha256;
+    try {
+      verifiedPlain = decryptBackupBuffer(encryptedBuf, encryptionKey);
+      verifiedSha256 = sha256Hex(verifiedPlain);
+    } finally {
+      verifiedPlain?.fill(0);
+    }
     if (verifiedSha256 !== plaintextSha256) {
       throw new Error("Encrypted backup self-verification checksum mismatch.");
     }
@@ -216,9 +227,10 @@ async function runBackup({
 
     const expiredKeys = selectExpiredBackupKeys(existing, now.getTime(), retentionDays);
     let prunedCount = 0;
+    const deleteErrors = [];
     for (let i = 0; i < expiredKeys.length; i += 1000) {
       const chunk = expiredKeys.slice(i, i + 1000);
-      await client.send(
+      const deleteRes = await client.send(
         new DeleteObjectsCommand({
           Bucket: bucket,
           Delete: {
@@ -227,7 +239,19 @@ async function runBackup({
           },
         }),
       );
-      prunedCount += chunk.length;
+      if (Array.isArray(deleteRes?.Errors) && deleteRes.Errors.length > 0) {
+        deleteErrors.push(...deleteRes.Errors);
+      }
+      prunedCount += chunk.length - (deleteRes?.Errors?.length ?? 0);
+    }
+    if (deleteErrors.length > 0) {
+      const sample = deleteErrors
+        .slice(0, 5)
+        .map((e) => `${e.Key ?? "unknown"} (${e.Code ?? "error"})`)
+        .join(", ");
+      throw new Error(
+        `Backup uploaded, but failed to prune ${deleteErrors.length} expired snapshot(s): ${sample}`,
+      );
     }
 
     process.stdout.write(

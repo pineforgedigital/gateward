@@ -1,5 +1,9 @@
 import { getCurrentSession } from "@/lib/auth/session";
-import { getBillingProvider } from "@/lib/billing/provider";
+import {
+  BillingNotConfiguredError,
+  getBillingProvider,
+} from "@/lib/billing/provider";
+import { BillingActionError } from "@/lib/billing/stripe";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -35,11 +39,15 @@ export async function POST(): Promise<Response> {
       provider: provider.providerName,
     });
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Unable to open Stripe Billing Portal.";
-    const status = message.includes("No active Stripe customer") ? 400 : 502;
-    return jsonNoStore({ error: message }, status);
+    if (err instanceof BillingActionError) {
+      return jsonNoStore({ error: err.message }, err.status);
+    }
+    if (err instanceof BillingNotConfiguredError) {
+      return jsonNoStore({ error: err.message, code: err.code }, 503);
+    }
+    return jsonNoStore(
+      { error: "Unable to open Stripe Billing Portal." },
+      502,
+    );
   }
 }
