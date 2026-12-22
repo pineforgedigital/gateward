@@ -8718,6 +8718,7 @@ async function main() {
         m15OrgAuditRes.json.events.map((e) => e.event_type),
       );
       assert.ok(m15OrgEventTypes.has("portal.updated"));
+      assert.ok(m15OrgEventTypes.has("transfer.attested"));
 
       const m15UserAuditRes = await m15Jar.req(
         `/api/audit/governance?scope=user&verify=1`,
@@ -8731,7 +8732,6 @@ async function main() {
       const m15UserEventTypes = new Set(
         m15UserAuditRes.json.events.map((e) => e.event_type),
       );
-      assert.ok(m15UserEventTypes.has("transfer.attested"));
       assert.ok(m15UserEventTypes.has("reminder.sent"));
 
       console.log(
