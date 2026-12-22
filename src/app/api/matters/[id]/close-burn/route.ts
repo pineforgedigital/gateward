@@ -6,6 +6,7 @@ import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { matterIdSchema } from "@/lib/matters/validation";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   deleteRoomPrefixObjects,
@@ -91,6 +92,11 @@ export async function POST(
         403,
       );
     }
+    const mfaDenied = await assertOrgMemberMfa(
+      userId,
+      foundMatter.organization_id,
+    );
+    if (mfaDenied) return mfaDenied;
   }
 
   // Purge S3/BYOS objects cleanly outside Postgres transactions first,

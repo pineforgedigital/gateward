@@ -40,7 +40,10 @@ vi.mock("@/lib/jobs/handlers", async (importOriginal) => {
 
 import { GET as orgsGet } from "@/app/api/operator/orgs/route";
 import { GET as queuesGet } from "@/app/api/operator/queues/route";
+import { POST as bulkTakedownPost } from "@/app/api/operator/resources/bulk-takedown/route";
 import { GET as resourcesGet } from "@/app/api/operator/resources/route";
+import * as sessionModule from "@/lib/auth/session";
+import * as rateLimitModule from "@/lib/security/rate-limit";
 import {
   getOperatorQueuesData,
   listOperatorOrgs,
@@ -576,5 +579,45 @@ describe("Operator Phase 2 service functions (metadata-only & audited)", () => {
         ipHash: "iphash",
       }),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("requires operator step-up even for single-target bulk takedown requests", async () => {
+    const prevOps = process.env.OPERATOR_EMAILS;
+    process.env.OPERATOR_EMAILS = "ops@gateward.dev";
+    const sessionSpy = vi
+      .spyOn(sessionModule, "getCurrentSession")
+      .mockResolvedValue({
+        ...makeSession(),
+        operatorUnlockedUntil: new Date(Date.now() + 30 * 60_000).toISOString(),
+        operatorStepUpUntil: null,
+      });
+    const rlSpy = vi
+      .spyOn(rateLimitModule, "enforceUserRateLimit")
+      .mockResolvedValue(null);
+
+    try {
+      const res = await bulkTakedownPost(
+        new Request("http://localhost:3000/api/operator/resources/bulk-takedown", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            target_kind: "transfer",
+            target_ids: [SAMPLE_UUID_1],
+            reason: "Single target step-up bypass check",
+          }),
+        }),
+      );
+      expect(res.status).toBe(403);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("STEP_UP_REQUIRED");
+    } finally {
+      sessionSpy.mockRestore();
+      rlSpy.mockRestore();
+      if (prevOps === undefined) {
+        delete process.env.OPERATOR_EMAILS;
+      } else {
+        process.env.OPERATOR_EMAILS = prevOps;
+      }
+    }
   });
 });

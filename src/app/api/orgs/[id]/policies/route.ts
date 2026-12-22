@@ -5,7 +5,7 @@ import {
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { getOrgPolicy, updateOrgPolicySchema } from "@/lib/orgs/policies";
-import { isUserMfaCompliant } from "@/lib/orgs/mfa-enforcement";
+import { assertOrgMemberMfa, isUserMfaCompliant } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -16,11 +16,13 @@ export const dynamic = "force-dynamic";
 class PolicyRouteError extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly response?: Response;
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, response?: Response) {
     super(message);
     this.status = status;
     this.code = code;
+    this.response = response;
   }
 }
 
@@ -133,6 +135,11 @@ export async function PATCH(
         );
       }
 
+      const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId, client);
+      if (mfaDenied) {
+        throw new PolicyRouteError(403, "ORG_MFA_REQUIRED", "ORG_MFA_REQUIRED", mfaDenied);
+      }
+
       if (require_member_mfa) {
         const actorCompliant = await isUserMfaCompliant(
           session.user.id,
@@ -242,6 +249,9 @@ export async function PATCH(
     return jsonNoStore({ policy });
   } catch (error) {
     if (error instanceof PolicyRouteError) {
+      if (error.response) {
+        return error.response;
+      }
       return jsonNoStore(
         error.code
           ? { error: error.message, code: error.code }

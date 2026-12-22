@@ -2,6 +2,7 @@ import {
   assertApiKeyOrgAccess,
   resolveAuthContext,
 } from "@/lib/auth/context";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   burnAndPurgeRoom,
   isRoomOrgAdminOrCreator,
@@ -45,6 +46,8 @@ export async function POST(
       403,
     );
   }
+  const mfaDenied = await assertOrgMemberMfa(userId, room.organization_id);
+  if (mfaDenied) return mfaDenied;
 
   if (room.status === "burned" && room.storage_purged_at !== null) {
     return jsonNoStore({

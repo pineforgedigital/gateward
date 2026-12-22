@@ -1,8 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { decodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
+import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { recoveryCompleteSchema } from "@/lib/auth/validation";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -19,8 +22,20 @@ interface ChallengeRow {
   expected_proof_hash: string;
 }
 
+interface RecoveryTargetUserRow {
+  id: string;
+  email: string;
+  suspended_at: Date | null;
+}
+
 export async function POST(request: Request): Promise<Response> {
   const clientIpHash = hashClientIp(request);
+  if (await isIpHashBlocked(clientIpHash)) {
+    return jsonNoStore(
+      { error: "Access denied from this network address." },
+      403,
+    );
+  }
   const tightenedHit = await checkActiveSentinelContainment({
     targetType: "ip_hash",
     targetId: clientIpHash,
@@ -101,6 +116,26 @@ export async function POST(request: Request): Promise<Response> {
       };
     }
 
+    const userRes = await client.query<RecoveryTargetUserRow>(
+      `SELECT id, email, suspended_at
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [challenge.user_id],
+    );
+    const targetUser = userRes.rows[0];
+    if (
+      !targetUser ||
+      targetUser.suspended_at !== null ||
+      isOperatorEmail(targetUser.email)
+    ) {
+      return {
+        ok: false as const,
+        status: 401,
+        error: "Recovery challenge expired or invalid.",
+      };
+    }
+
     await client.query(
       `UPDATE users
        SET password_verifier_hash = $2,
@@ -143,6 +178,16 @@ export async function POST(request: Request): Promise<Response> {
        WHERE user_id = $1`,
       [challenge.user_id],
     );
+
+    await insertGovernanceAuditEvent(client, {
+      scopeType: "user",
+      scopeId: challenge.user_id,
+      actorUserId: challenge.user_id,
+      eventType: "password.changed",
+      targetId: challenge.user_id,
+      metadata: { via: "recovery_key", revoked_sessions: true },
+      ipHash: clientIpHash,
+    });
 
     return { ok: true as const };
   });

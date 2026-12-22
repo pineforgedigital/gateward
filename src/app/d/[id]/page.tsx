@@ -4,7 +4,10 @@ import { RevealTransferClient } from "@/components/reveal/RevealTransferClient";
 import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
-import { CUSTOM_HOSTNAME_HEADER } from "@/lib/orgs/domains";
+import {
+  CUSTOM_HOSTNAME_HEADER,
+  CUSTOM_ORG_ID_HEADER,
+} from "@/lib/orgs/domains";
 import {
   buildBrandAccentCss,
   sanitizeStoredBranding,
@@ -15,6 +18,7 @@ import { transferIdSchema } from "@/lib/transfers/validation";
 export const dynamic = "force-dynamic";
 
 interface AvailabilityRow {
+  organization_id: string | null;
   burn_after_view: boolean;
   max_downloads: number | null;
   download_count: number;
@@ -38,6 +42,7 @@ export default async function RevealPage({
   const hdrs = await headers();
   const nonce = hdrs.get("x-nonce") ?? undefined;
   const customHostname = hdrs.get(CUSTOM_HOSTNAME_HEADER);
+  const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
   const session = await getCurrentSession();
 
   let initialAvailable = false;
@@ -59,6 +64,7 @@ export default async function RevealPage({
     // Branding is loaded only when the transfer is active and unexpired (never leaked on 410).
     const result = await query<AvailabilityRow>(
       `SELECT
+         COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id) AS organization_id,
          t.burn_after_view,
          t.max_downloads,
          t.download_count,
@@ -68,11 +74,16 @@ export default async function RevealPage({
          t.delivery_mode,
          t.pin_salt,
          (t.pin_verifier_hash IS NOT NULL AND t.pin_salt IS NOT NULL) AS pin_required,
-         u.org_name,
-         u.brand_logo_url,
-         u.brand_accent_hex
+         COALESCE(o.name, u.org_name) AS org_name,
+         COALESCE(o.brand_logo_url, u.brand_logo_url) AS brand_logo_url,
+         COALESCE(o.brand_accent_hex, u.brand_accent_hex) AS brand_accent_hex
        FROM transfers t
        LEFT JOIN users u ON u.id = t.sender_id
+       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+       LEFT JOIN matters m ON m.id = t.matter_id
+       LEFT JOIN dispatch_batches b ON b.id = t.batch_id
+       LEFT JOIN organizations o
+         ON o.id = COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id)
        WHERE t.id = $1
          AND t.direction = 'outbound_link'
          AND t.status = 'active'
@@ -82,7 +93,7 @@ export default async function RevealPage({
       [id],
     );
     const row = result.rows[0];
-    if (row) {
+    if (row && (!customOrgId || row.organization_id === customOrgId)) {
       initialAvailable = true;
       initialBurnAfterView = row.burn_after_view;
       initialMaxDownloads = row.max_downloads;

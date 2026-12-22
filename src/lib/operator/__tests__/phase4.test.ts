@@ -39,12 +39,16 @@ vi.mock("@/lib/db/governance-audit", () => ({
 }));
 
 import { POST as sandboxExitPost } from "@/app/api/operator/sandbox/exit/route";
+import { POST as sandboxPublishPost } from "@/app/api/operator/sandbox/publish/route";
 import {
   GET as sandboxGet,
   PUT as sandboxPut,
 } from "@/app/api/operator/sandbox/route";
 import { POST as unlockPost } from "@/app/api/operator/unlock/route";
 import { GET as unlockStatusGet } from "@/app/api/operator/unlock/status/route";
+import * as sandboxModule from "@/lib/operator/sandbox";
+import * as settingsModule from "@/lib/operator/settings";
+import * as rateLimitModule from "@/lib/security/rate-limit";
 
 function makeMemberSession(
   overrides?: Partial<AuthenticatedSession["user"]> & {
@@ -303,6 +307,71 @@ describe("Operator Phase 4 maintenance state transitions & sandbox isolation", (
         ).status,
       ).toBe(404);
     } finally {
+      if (prevOps === undefined) {
+        delete process.env.OPERATOR_EMAILS;
+      } else {
+        process.env.OPERATOR_EMAILS = prevOps;
+      }
+    }
+  });
+
+  it("requires operator step-up when sandbox publish toggles protected kill-switches or disables maintenance", async () => {
+    const prevOps = process.env.OPERATOR_EMAILS;
+    process.env.OPERATOR_EMAILS = "ops@gateward.dev";
+    mocks.getCurrentSessionMock.mockResolvedValue({
+      ...makeMemberSession({
+        email: "ops@gateward.dev",
+        operatorUnlockedUntil: new Date(Date.now() + 30 * 60_000).toISOString(),
+      }),
+      operatorStepUpUntil: null,
+    });
+    const rlSpy = vi
+      .spyOn(rateLimitModule, "enforceUserRateLimit")
+      .mockResolvedValue(null);
+    const liveSpy = vi.spyOn(settingsModule, "getSystemSettings");
+    const sbSpy = vi.spyOn(sandboxModule, "getActiveOperatorSandbox");
+
+    try {
+      for (const scenario of [
+        {
+          live: { ...DEFAULT_SYSTEM_SETTINGS, signupsPaused: false },
+          draft: { signups_paused: true },
+        },
+        {
+          live: { ...DEFAULT_SYSTEM_SETTINGS, apiKeysPaused: false },
+          draft: { api_keys_paused: true },
+        },
+        {
+          live: { ...DEFAULT_SYSTEM_SETTINGS, maintenanceMode: true },
+          draft: { maintenance_mode: false },
+        },
+      ]) {
+        liveSpy.mockResolvedValueOnce(scenario.live);
+        sbSpy.mockResolvedValueOnce({
+          session_id: "sess-p4-member",
+          operator_user_id: "44444444-4444-4444-8444-444444444444",
+          draft_settings: scenario.draft,
+          preview_plan_tier: null,
+          expires_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+
+        const res = await sandboxPublishPost(
+          new Request("http://localhost:3000/api/operator/sandbox/publish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }),
+        );
+        expect(res.status).toBe(403);
+        const body = (await res.json()) as { code?: string };
+        expect(body.code).toBe("STEP_UP_REQUIRED");
+      }
+    } finally {
+      rlSpy.mockRestore();
+      liveSpy.mockRestore();
+      sbSpy.mockRestore();
       if (prevOps === undefined) {
         delete process.env.OPERATOR_EMAILS;
       } else {

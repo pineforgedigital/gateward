@@ -158,13 +158,35 @@ async function verifyTransferAuditSection(
   const anchoredFromGenesis = Boolean(section.anchored_from_genesis);
   const truncated = Boolean(section.truncated);
   if (section.events.length === 0) {
+    if (typeof section.event_count === "number" && section.event_count !== 0) {
+      return {
+        valid: false,
+        reason: `Transfer chain claims ${section.event_count} events, but events array is empty.`,
+        checkedCount: 0,
+        anchoredFromGenesis,
+        truncated,
+        headHash: null,
+        brokenAtSeq: null,
+      };
+    }
+    if ((section.head_hash ?? null) !== null) {
+      return {
+        valid: false,
+        reason: "Transfer chain declares a non-null head_hash with zero events.",
+        checkedCount: 0,
+        anchoredFromGenesis,
+        truncated,
+        headHash: null,
+        brokenAtSeq: null,
+      };
+    }
     return {
       valid: true,
       reason: null,
       checkedCount: 0,
       anchoredFromGenesis,
       truncated,
-      headHash: section.head_hash ?? null,
+      headHash: null,
       brokenAtSeq: null,
     };
   }
@@ -230,6 +252,33 @@ async function verifyTransferAuditSection(
     headHash = raw.event_hash;
   }
 
+  if (
+    typeof section.event_count === "number" &&
+    section.event_count !== ordered.length
+  ) {
+    return {
+      valid: false,
+      reason: `Transfer chain event_count mismatch (declared ${section.event_count}, found ${ordered.length}).`,
+      checkedCount: ordered.length,
+      anchoredFromGenesis,
+      truncated,
+      headHash,
+      brokenAtSeq: null,
+    };
+  }
+
+  if ((section.head_hash ?? null) !== headHash) {
+    return {
+      valid: false,
+      reason: "Transfer chain head_hash does not match the last verified event hash.",
+      checkedCount: ordered.length,
+      anchoredFromGenesis,
+      truncated,
+      headHash,
+      brokenAtSeq: ordered[ordered.length - 1]?.seq ?? null,
+    };
+  }
+
   return {
     valid: true,
     reason: null,
@@ -263,13 +312,35 @@ async function verifyGovernanceAuditSection(
   const anchoredFromGenesis = Boolean(section.anchored_from_genesis);
   const truncated = Boolean(section.truncated);
   if (section.events.length === 0) {
+    if (typeof section.event_count === "number" && section.event_count !== 0) {
+      return {
+        valid: false,
+        reason: `Governance chain claims ${section.event_count} events, but events array is empty.`,
+        checkedCount: 0,
+        anchoredFromGenesis,
+        truncated,
+        headHash: null,
+        brokenAtSeq: null,
+      };
+    }
+    if ((section.head_hash ?? null) !== null) {
+      return {
+        valid: false,
+        reason: "Governance chain declares a non-null head_hash with zero events.",
+        checkedCount: 0,
+        anchoredFromGenesis,
+        truncated,
+        headHash: null,
+        brokenAtSeq: null,
+      };
+    }
     return {
       valid: true,
       reason: null,
       checkedCount: 0,
       anchoredFromGenesis,
       truncated,
-      headHash: section.head_hash ?? null,
+      headHash: null,
       brokenAtSeq: null,
     };
   }
@@ -355,6 +426,33 @@ async function verifyGovernanceAuditSection(
     headHash = raw.event_hash;
   }
 
+  if (
+    typeof section.event_count === "number" &&
+    section.event_count !== ordered.length
+  ) {
+    return {
+      valid: false,
+      reason: `Governance chain event_count mismatch (declared ${section.event_count}, found ${ordered.length}).`,
+      checkedCount: ordered.length,
+      anchoredFromGenesis,
+      truncated,
+      headHash,
+      brokenAtSeq: null,
+    };
+  }
+
+  if ((section.head_hash ?? null) !== headHash) {
+    return {
+      valid: false,
+      reason: "Governance chain head_hash does not match the last verified event hash.",
+      checkedCount: ordered.length,
+      anchoredFromGenesis,
+      truncated,
+      headHash,
+      brokenAtSeq: ordered[ordered.length - 1]?.seq ?? null,
+    };
+  }
+
   return {
     valid: true,
     reason: null,
@@ -370,6 +468,7 @@ async function verifyPackAttestations(
   attestations: readonly SignedAttestationEnvelope[] | undefined,
   receiptKeys: readonly CompliancePackReceiptKey[],
   overridePublicKeyB64u?: string | null,
+  attestationsTruncated = false,
 ): Promise<ComplianceAttestationsCheck> {
   if (!Array.isArray(attestations)) {
     return {
@@ -389,11 +488,22 @@ async function verifyPackAttestations(
   }
 
   const grouped = new Map<string, SignedAttestationEnvelope[]>();
+  const trimmedOverrideKey = overridePublicKeyB64u?.trim() || null;
   for (let i = 0; i < attestations.length; i++) {
     const att = attestations[i]!;
     const pinnedKey =
-      overridePublicKeyB64u?.trim() ||
+      trimmedOverrideKey ??
       (typeof att?.key_id === "string" ? keyById.get(att.key_id) : undefined);
+
+    if (!pinnedKey) {
+      return {
+        valid: false,
+        reason: `Attestation #${i + 1} references key_id '${String(att?.key_id ?? "unknown")}' which is missing from pack.receipt_keys.`,
+        checkedCount: i,
+        transferCount: grouped.size,
+        multiStepTransfers: 0,
+      };
+    }
 
     const verified = await verifySignedReceipt(att, pinnedKey);
     if (!verified.valid || verified.receiptType !== "attestation") {
@@ -435,6 +545,27 @@ async function verifyPackAttestations(
         };
       }
 
+      if (idx === 0 && !attestationsTruncated) {
+        if (stepNum !== 1) {
+          return {
+            valid: false,
+            reason: `Transfer ${transferId} attestation chain starts at step ${stepNum} instead of step 1.`,
+            checkedCount: attestations.length,
+            transferCount: grouped.size,
+            multiStepTransfers,
+          };
+        }
+        if ((current.receipt.previous_attestation_hash ?? null) !== null) {
+          return {
+            valid: false,
+            reason: `Transfer ${transferId} attestation step 1 must have a null previous_attestation_hash.`,
+            checkedCount: attestations.length,
+            transferCount: grouped.size,
+            multiStepTransfers,
+          };
+        }
+      }
+
       if (idx > 0) {
         const prev = steps[idx - 1]!;
         const prevStepNum = prev.receipt.attestation_step ?? 1;
@@ -442,6 +573,15 @@ async function verifyPackAttestations(
           return {
             valid: false,
             reason: `Transfer ${transferId} contains duplicate or out-of-order attestation step ${stepNum}.`,
+            checkedCount: attestations.length,
+            transferCount: grouped.size,
+            multiStepTransfers,
+          };
+        }
+        if (!attestationsTruncated && stepNum !== prevStepNum + 1) {
+          return {
+            valid: false,
+            reason: `Transfer ${transferId} attestation chain is missing step(s) between ${prevStepNum} and ${stepNum}.`,
             checkedCount: attestations.length,
             transferCount: grouped.size,
             multiStepTransfers,
@@ -620,7 +760,12 @@ export async function verifyCompliancePack(
       pack.scope_type,
       pack.scope_id,
     ),
-    verifyPackAttestations(pack.attestations, receiptKeys, overridePublicKeyB64u),
+    verifyPackAttestations(
+      pack.attestations,
+      receiptKeys,
+      overridePublicKeyB64u,
+      Boolean(pack.attestations_truncated),
+    ),
   ]);
 
   const allValid =

@@ -9,6 +9,7 @@ import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { dispatchAttestationCompletedNotification } from "@/lib/email/notifications";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { signTransferAttestation } from "@/lib/receipts/ed25519";
 import {
   computeAttestationEnvelopeHash,
@@ -127,6 +128,8 @@ interface LockedTransferAttestRow {
   sender_id: string | null;
   dropbox_id: string | null;
   matter_id: string | null;
+  batch_id: string | null;
+  organization_id: string | null;
   status: string;
   require_attestation: boolean;
   required_attestation_count: number;
@@ -193,6 +196,7 @@ export async function POST(
     ? Buffer.from(decodeBase64Url(parsed.data.encrypted_signature))
     : null;
   const ipHash = hashClientIp(request);
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
 
   const outcome = await withTransaction(async (client) => {
     // Lock the transfer row directly without outer joins so sequential signers serialize cleanly
@@ -202,6 +206,8 @@ export async function POST(
          sender_id,
          dropbox_id,
          matter_id,
+         batch_id,
+         organization_id,
          status,
          require_attestation,
          required_attestation_count,
@@ -234,13 +240,24 @@ export async function POST(
              AND ae.event_type = 'burned_manual'
          ) AS manually_burned,
          COALESCE(
+           $4::uuid,
            (SELECT d.organization_id FROM dropboxes d WHERE d.id = $2),
-           (SELECT m.organization_id FROM matters m WHERE m.id = $3)
+           (SELECT m.organization_id FROM matters m WHERE m.id = $3),
+           (SELECT b.organization_id FROM dispatch_batches b WHERE b.id = $5)
          ) AS organization_id`,
-      [transfer.id, transfer.dropbox_id, transfer.matter_id],
+      [
+        transfer.id,
+        transfer.dropbox_id,
+        transfer.matter_id,
+        transfer.organization_id,
+        transfer.batch_id,
+      ],
     );
     const meta = burnMetaRes.rows[0];
-    if (meta?.manually_burned) {
+    if (
+      meta?.manually_burned ||
+      (customOrgId && (meta?.organization_id ?? null) !== customOrgId)
+    ) {
       return { kind: "unavailable" as const };
     }
 

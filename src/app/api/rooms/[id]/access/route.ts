@@ -7,6 +7,7 @@ import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
 import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   burnAndPurgeRoom,
   hasRoomHostAccess,
@@ -120,6 +121,11 @@ export async function POST(
 
       const isHost = await hasRoomHostAccess(room, authRes.auth.user.id);
       if (isHost) {
+        const mfaDenied = await assertOrgMemberMfa(
+          authRes.auth.user.id,
+          room.organization_id,
+        );
+        if (mfaDenied) return mfaDenied;
         const [envRes, items] = await Promise.all([
           query<HostEnvelopeRow>(
             `SELECT recipient_key_version, ephemeral_public_key, wrapped_room_key

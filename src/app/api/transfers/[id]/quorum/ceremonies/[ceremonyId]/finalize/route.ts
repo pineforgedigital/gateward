@@ -2,11 +2,15 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
   createPresignedGetUrls,
   deleteTransferPrefixObjects,
 } from "@/lib/storage/s3";
+import { computeBurnGraceSeconds } from "@/lib/storage/verify-chunks";
+import { createBurnToken } from "@/lib/transfers/burn-token";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
 
@@ -88,6 +92,12 @@ export async function POST(
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
 
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    RATE_LIMITS.reveal,
+  );
+  if (limited) return limited;
+
   const { id: transferId, ceremonyId } = await context.params;
   if (
     !transferIdSchema.safeParse(transferId).success ||
@@ -147,6 +157,15 @@ export async function POST(
         status: 403,
         error: "Active organization membership is required to finalize a quorum ceremony.",
       };
+    }
+
+    const mfaDenied = await assertOrgMemberMfa(
+      session.user.id,
+      tx.organization_id,
+      client,
+    );
+    if (mfaDenied) {
+      return { kind: "mfa_required" as const, response: mfaDenied };
     }
 
     if (tx.status !== "active") {
@@ -247,12 +266,20 @@ export async function POST(
       };
     }
 
+    const burnGraceSeconds = tx.burn_after_view
+      ? computeBurnGraceSeconds(tx.chunk_count)
+      : null;
+
     await client.query(
       `UPDATE transfers
        SET download_count = download_count + 1,
-           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END
+           status = CASE WHEN burn_after_view THEN 'burned' ELSE status END,
+           burn_grace_until = CASE
+             WHEN burn_after_view THEN NOW() + make_interval(secs => $2)
+             ELSE burn_grace_until
+           END
        WHERE id = $1`,
-      [tx.id],
+      [tx.id, burnGraceSeconds ?? 0],
     );
 
     await insertAuditEvent(client, {
@@ -285,6 +312,10 @@ export async function POST(
       );
     }
     return unavailableResponse();
+  }
+
+  if (outcome.kind === "mfa_required") {
+    return outcome.response;
   }
 
   if (outcome.kind === "error") {
@@ -337,6 +368,9 @@ export async function POST(
     chunk_count: outcome.row.chunk_count,
     total_size_bytes: Number(outcome.row.total_size_bytes),
     burn_after_view: outcome.row.burn_after_view,
+    ...(outcome.row.burn_after_view
+      ? { burn_token: createBurnToken(outcome.row.id) }
+      : {}),
     expires_at: outcome.row.expires_at.toISOString(),
     download_urls: downloadUrls,
   });

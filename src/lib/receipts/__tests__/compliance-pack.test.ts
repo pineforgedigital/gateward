@@ -357,4 +357,81 @@ describe("Auditor Compliance Pack (`gateward-compliance-pack-v1`)", () => {
     expect(mismatchRes.attestations.valid).toBe(false);
     expect(mismatchRes.attestations.reason).toContain("disagrees with step 1");
   });
+
+  it("rejects missing intermediate attestation steps, unknown attestation key_id, and mismatched event_count/head_hash", async () => {
+    const { signedPack, step1, step2, txId, payloadSha, now2 } =
+      await buildSignedTestPack();
+
+    // 1) Missing intermediate step (steps [1, 3]) when attestations_truncated is false
+    const step2Hash = await computeAttestationEnvelopeHash(step2);
+    const step3 = await signTransferAttestation(
+      {
+        version: "gateward-attestation-v1",
+        transfer_id: txId,
+        payload_sha256_hex: payloadSha,
+        statement_text: STANDARD_ATTESTATION_STATEMENT,
+        signer_label: "Signer Three",
+        attested_at: now2,
+        issued_at: now2,
+        attestation_step: 3,
+        required_attestation_count: 3,
+        previous_attestation_hash: step2Hash,
+      },
+      TEST_ENV,
+    );
+    const gapPack = await signCompliancePack(
+      {
+        ...signedPack.pack,
+        attestations: [step1, step3],
+        attestations_truncated: false,
+      },
+      TEST_ENV,
+    );
+    const gapRes = await verifyCompliancePack(gapPack);
+    expect(gapRes.valid).toBe(false);
+    expect(gapRes.attestations.valid).toBe(false);
+    expect(gapRes.attestations.reason).toContain("missing step");
+
+    // 2) Unknown attestation key_id not present in pack.receipt_keys (no override key)
+    const unknownKeyPack = await signCompliancePack(
+      {
+        ...signedPack.pack,
+        receipt_keys: [],
+      },
+      TEST_ENV,
+    );
+    const unknownKeyRes = await verifyCompliancePack(unknownKeyPack);
+    expect(unknownKeyRes.valid).toBe(false);
+    expect(unknownKeyRes.attestations.valid).toBe(false);
+    expect(unknownKeyRes.attestations.reason).toContain("receipt_keys");
+
+    // 3) Mismatched event_count and head_hash on transfer and governance audit chains
+    const badTxCountPack = await signCompliancePack(
+      {
+        ...signedPack.pack,
+        transfer_audit_chain: {
+          ...signedPack.pack.transfer_audit_chain,
+          event_count: 99,
+        },
+      },
+      TEST_ENV,
+    );
+    const badTxCountRes = await verifyCompliancePack(badTxCountPack);
+    expect(badTxCountRes.valid).toBe(false);
+    expect(badTxCountRes.transferAuditChain.reason).toContain("event_count");
+
+    const badGovHeadPack = await signCompliancePack(
+      {
+        ...signedPack.pack,
+        governance_audit_chain: {
+          ...signedPack.pack.governance_audit_chain,
+          head_hash: "f".repeat(64),
+        },
+      },
+      TEST_ENV,
+    );
+    const badGovHeadRes = await verifyCompliancePack(badGovHeadPack);
+    expect(badGovHeadRes.valid).toBe(false);
+    expect(badGovHeadRes.governanceAuditChain.reason).toContain("head_hash");
+  });
 });

@@ -3,6 +3,7 @@ import { encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { isRequestFromVerifiedOperator } from "@/lib/operator/auth";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
@@ -205,6 +206,7 @@ export async function POST(
     }
   }
 
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
   const outcome = await withTransaction(async (client) => {
     const lockedRes = await client.query<LockedTransferRow>(
       `SELECT
@@ -213,7 +215,7 @@ export async function POST(
          sender_u.public_key AS sender_public_key,
          t.recipient_id,
          t.direction,
-         COALESCE(t.organization_id, d.organization_id) AS organization_id,
+         COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id) AS organization_id,
          t.storage_org_id,
          t.encrypted_metadata,
          t.chunk_count,
@@ -250,6 +252,8 @@ export async function POST(
        FROM transfers t
        LEFT JOIN users sender_u ON sender_u.id = t.sender_id
        LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+       LEFT JOIN matters m ON m.id = t.matter_id
+       LEFT JOIN dispatch_batches b ON b.id = t.batch_id
        WHERE t.id = $1
          AND t.direction = 'outbound_link'
        FOR UPDATE OF t`,
@@ -257,7 +261,11 @@ export async function POST(
     );
 
     const row = lockedRes.rows[0];
-    if (!row || row.status !== "active") {
+    if (
+      !row ||
+      row.status !== "active" ||
+      (customOrgId && row.organization_id !== customOrgId)
+    ) {
       return { kind: "unavailable" as const, expiredChunkCount: null };
     }
 

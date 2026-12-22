@@ -838,7 +838,10 @@ async function main() {
     // Recovery for Alice
     const recInit = await alice.req("/api/auth/recovery/init", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await solvePowHeaders("password_reset", alice.ip)),
+      },
       body: JSON.stringify({ email: aliceBundle.email }),
     });
     assert.equal(recInit.status, 200);
@@ -7579,7 +7582,10 @@ async function main() {
       // Confirm recovery/init returns newly wrapped key (old fails, new succeeds)
       const recCheckInit = await userANewJar.req("/api/auth/recovery/init", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(await solvePowHeaders("password_reset", userANewJar.ip)),
+        },
         body: JSON.stringify({ email: userA.bundle.email }),
       });
       assert.equal(recCheckInit.status, 200);

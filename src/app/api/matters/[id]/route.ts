@@ -5,6 +5,7 @@ import {
 import { decodeBase64Url, encodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { matterIdSchema, updateMatterSchema } from "@/lib/matters/validation";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ async function authorizeMatterAccess(
   requireAdminForOrg = false,
 ): Promise<
   | { ok: true; row: MatterDetailRow; orgRole: string | null }
-  | { ok: false; status: 403 | 404; error: string }
+  | { ok: false; status: 403 | 404; error: string; response?: Response }
 > {
   const res = await query<MatterDetailRow>(
     `SELECT
@@ -92,6 +93,10 @@ async function authorizeMatterAccess(
       error: "Only the creator or an organization owner/admin may delete this matter.",
     };
   }
+  const mfaDenied = await assertOrgMemberMfa(userId, row.organization_id);
+  if (mfaDenied) {
+    return { ok: false, status: 403, error: "ORG_MFA_REQUIRED", response: mfaDenied };
+  }
   return { ok: true, row, orgRole: role };
 }
 
@@ -112,6 +117,7 @@ export async function GET(
 
   const authz = await authorizeMatterAccess(id, userId);
   if (!authz.ok) {
+    if (authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);
   }
   const scopeDenied = assertApiKeyOrgAccess(
@@ -294,6 +300,7 @@ export async function PATCH(
 
   const authz = await authorizeMatterAccess(id, userId);
   if (!authz.ok) {
+    if (authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);
   }
   const scopeDenied = assertApiKeyOrgAccess(
@@ -365,6 +372,7 @@ export async function DELETE(
 
   const authz = await authorizeMatterAccess(id, userId, true);
   if (!authz.ok) {
+    if (authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);
   }
   const scopeDenied = assertApiKeyOrgAccess(

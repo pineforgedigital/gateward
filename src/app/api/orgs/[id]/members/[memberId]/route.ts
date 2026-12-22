@@ -4,6 +4,7 @@ import {
 } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { validateMemberMutation } from "@/lib/orgs/rbac";
 import {
   orgIdSchema,
@@ -19,10 +20,12 @@ export const dynamic = "force-dynamic";
 
 class MemberMutationError extends Error {
   readonly status: number;
+  readonly response?: Response;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, response?: Response) {
     super(message);
     this.status = status;
+    this.response = response;
   }
 }
 
@@ -96,6 +99,11 @@ export async function PATCH(
           403,
           "Active organization membership required.",
         );
+      }
+
+      const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId, client);
+      if (mfaDenied) {
+        throw new MemberMutationError(403, "ORG_MFA_REQUIRED", mfaDenied);
       }
 
       const targetRes = await client.query<{
@@ -257,6 +265,9 @@ export async function PATCH(
     return jsonNoStore({ member: updatedMember });
   } catch (error) {
     if (error instanceof MemberMutationError) {
+      if (error.response) {
+        return error.response;
+      }
       return jsonNoStore({ error: error.message }, error.status);
     }
     throw error;

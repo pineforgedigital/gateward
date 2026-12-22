@@ -10,6 +10,7 @@ import {
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import { invalidateCustomDomainCache } from "@/lib/orgs/domains";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -82,6 +83,8 @@ export async function DELETE(
       403,
     );
   }
+  const mfaDenied = await assertOrgMemberMfa(auth.user.id, orgId);
+  if (mfaDenied) return mfaDenied;
 
   const teamViolation = checkOrgCreateEntitlement(
     resolveEffectivePlanTier(

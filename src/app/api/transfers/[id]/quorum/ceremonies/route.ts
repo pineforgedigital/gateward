@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
 import { decodeBase64Url, encodeBase64Url, X25519_PUBLIC_KEY_BYTES } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -90,6 +91,13 @@ async function loadAuthorizedQuorumContext(transferId: string, userId: string) {
       error: "Active organization membership is required for quorum ceremonies.",
     };
   }
+  const mfaDenied = await assertOrgMemberMfa(userId, tx.organization_id);
+  if (mfaDenied) {
+    return {
+      kind: "mfa_required" as const,
+      response: mfaDenied,
+    };
+  }
   if (tx.quorum_threshold === null || tx.quorum_threshold < 2) {
     return {
       kind: "bad_request" as const,
@@ -151,6 +159,9 @@ export async function GET(
   }
   if (authCtx.kind === "forbidden") {
     return jsonNoStore({ error: authCtx.error }, 403);
+  }
+  if (authCtx.kind === "mfa_required") {
+    return authCtx.response;
   }
   if (authCtx.kind === "bad_request") {
     return jsonNoStore({ error: authCtx.error }, 400);
@@ -294,6 +305,9 @@ export async function POST(
   }
   if (authCtx.kind === "forbidden") {
     return jsonNoStore({ error: authCtx.error }, 403);
+  }
+  if (authCtx.kind === "mfa_required") {
+    return authCtx.response;
   }
   if (authCtx.kind === "bad_request") {
     return jsonNoStore({ error: authCtx.error }, 400);

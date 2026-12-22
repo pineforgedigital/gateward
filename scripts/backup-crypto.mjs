@@ -20,15 +20,21 @@ const MS_PER_DAY = 86_400_000;
  * Caller is responsible for zeroing the returned Buffer in a finally block.
  */
 export function deriveBackupKey(secret, salt) {
-  if (typeof secret !== "string" || secret.trim().length < MIN_BACKUP_KEY_LENGTH) {
+  const trimmed = typeof secret === "string" ? secret.trim() : "";
+  if (trimmed.length < MIN_BACKUP_KEY_LENGTH) {
     throw new Error(
       `DB_BACKUP_ENCRYPTION_KEY must be at least ${MIN_BACKUP_KEY_LENGTH} characters long.`,
+    );
+  }
+  if (trimmed.toLowerCase().startsWith("replace-with-")) {
+    throw new Error(
+      "DB_BACKUP_ENCRYPTION_KEY is still set to a placeholder value. Generate a real 32-byte hex key.",
     );
   }
   if (!Buffer.isBuffer(salt) || salt.byteLength !== BACKUP_SALT_BYTES) {
     throw new Error(`Backup salt must be exactly ${BACKUP_SALT_BYTES} bytes.`);
   }
-  return scryptSync(secret.trim(), salt, 32, { N: 16384, r: 8, p: 1 });
+  return scryptSync(trimmed, salt, 32, { N: 16384, r: 8, p: 1 });
 }
 
 /**

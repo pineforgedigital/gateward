@@ -19,7 +19,7 @@ import {
 import { checkGlobalManagedStorageQuota } from "@/lib/storage/global-quota";
 import { createPresignedPutUrls, getEnabledByosOrgId } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
-import { transferIdSchema } from "@/lib/transfers/validation";
+import { MAX_TTL_SECONDS, transferIdSchema } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -245,7 +245,8 @@ export async function POST(
          FROM transfers
          WHERE dropbox_id = $1
            AND status = 'pending'
-           AND expires_at > NOW()`,
+           AND expires_at > NOW()
+           AND created_at > NOW() - INTERVAL '15 minutes'`,
         [dropbox.id],
       );
       const pendingCount = pendingCountRes.rows[0]?.pending_count ?? 0;
@@ -316,6 +317,21 @@ export async function POST(
         });
       }
 
+      let effectiveTtlSeconds = Math.min(ttl_seconds, MAX_TTL_SECONDS);
+      if (dropbox.organization_id) {
+        const policyRes = await client.query<{ max_ttl_seconds: number | null }>(
+          `SELECT max_ttl_seconds
+           FROM org_policies
+           WHERE organization_id = $1
+           LIMIT 1`,
+          [dropbox.organization_id],
+        );
+        const policyMaxTtl = policyRes.rows[0]?.max_ttl_seconds ?? null;
+        if (policyMaxTtl !== null && policyMaxTtl > 0) {
+          effectiveTtlSeconds = Math.min(effectiveTtlSeconds, policyMaxTtl);
+        }
+      }
+
       const insertRes = await client.query<InitTransferRow>(
         `INSERT INTO transfers (
            sender_id,
@@ -360,7 +376,7 @@ export async function POST(
           Buffer.alloc(0),
           chunk_count,
           total_size_bytes,
-          ttl_seconds,
+          effectiveTtlSeconds,
         ],
       );
       const created = insertRes.rows[0];

@@ -1880,6 +1880,12 @@ export async function revokeOperatorUserSessions(params: {
     if (!userRow) {
       throw new OperatorActionError(404, "User not found.");
     }
+    if (targetUserId !== operatorUserId && isOperatorEmail(userRow.email)) {
+      throw new OperatorActionError(
+        403,
+        "Operator admin accounts cannot have sessions revoked via this console.",
+      );
+    }
 
     const delRes =
       targetUserId === operatorUserId

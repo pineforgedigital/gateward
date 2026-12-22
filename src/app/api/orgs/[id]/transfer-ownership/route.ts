@@ -5,6 +5,7 @@ import {
 } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgMemberStatus, type OrgRole } from "@/lib/orgs/validation";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -19,6 +20,7 @@ class TransferOwnershipError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly response?: Response,
   ) {
     super(message);
   }
@@ -95,6 +97,11 @@ export async function POST(
           403,
           "Only an active organization owner can transfer ownership.",
         );
+      }
+
+      const mfaDenied = await assertOrgMemberMfa(session.user.id, orgId, client);
+      if (mfaDenied) {
+        throw new TransferOwnershipError(403, "ORG_MFA_REQUIRED", mfaDenied);
       }
 
       const targetRes = await client.query<{
@@ -176,6 +183,9 @@ export async function POST(
     });
   } catch (err) {
     if (err instanceof TransferOwnershipError) {
+      if (err.response) {
+        return err.response;
+      }
       return jsonNoStore({ error: err.message }, err.status);
     }
     throw err;

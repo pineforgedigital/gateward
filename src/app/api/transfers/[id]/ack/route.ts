@@ -1,5 +1,6 @@
 import { decodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
+import { CUSTOM_ORG_ID_HEADER } from "@/lib/orgs/domains";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { verifyAckToken } from "@/lib/transfers/ack-token";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 interface AckTransferRow {
   id: string;
+  organization_id: string | null;
   sender_id: string | null;
   status: string;
   expires_at: Date;
@@ -61,9 +63,11 @@ export async function POST(
     );
   }
 
+  const customOrgId = request.headers.get(CUSTOM_ORG_ID_HEADER);
   const transferRes = await query<AckTransferRow>(
     `SELECT
        t.id,
+       COALESCE(t.organization_id, d.organization_id, m.organization_id, b.organization_id) AS organization_id,
        t.sender_id,
        t.status,
        t.expires_at,
@@ -74,6 +78,9 @@ export async function POST(
            AND ae.event_type = 'burned_manual'
        ) AS manually_burned
      FROM transfers t
+     LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+     LEFT JOIN matters m ON m.id = t.matter_id
+     LEFT JOIN dispatch_batches b ON b.id = t.batch_id
      WHERE t.id = $1
      LIMIT 1`,
     [id],
@@ -82,6 +89,7 @@ export async function POST(
   const transfer = transferRes.rows[0];
   if (
     !transfer ||
+    (customOrgId && transfer.organization_id !== customOrgId) ||
     transfer.sender_id === null ||
     (transfer.status !== "active" && transfer.status !== "burned") ||
     transfer.expires_at.getTime() <= Date.now() ||

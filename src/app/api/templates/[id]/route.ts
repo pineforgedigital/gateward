@@ -4,6 +4,7 @@ import {
 } from "@/lib/auth/context";
 import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
   templateIdSchema,
@@ -54,6 +55,10 @@ async function authorizeTemplateMutation(templateId: string, userId: string) {
   ) {
     return { ok: false as const, status: 403, error: "Access denied." };
   }
+  const mfaDenied = await assertOrgMemberMfa(userId, row.organization_id);
+  if (mfaDenied) {
+    return { ok: false as const, status: 403, error: "ORG_MFA_REQUIRED", response: mfaDenied };
+  }
   return { ok: true as const, row };
 }
 
@@ -89,6 +94,7 @@ export async function PATCH(
 
   const authz = await authorizeTemplateMutation(id, userId);
   if (!authz.ok) {
+    if ("response" in authz && authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);
   }
   const scopeDenied = assertApiKeyOrgAccess(
@@ -199,6 +205,7 @@ export async function DELETE(
 
   const authz = await authorizeTemplateMutation(id, userId);
   if (!authz.ok) {
+    if ("response" in authz && authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);
   }
   const scopeDenied = assertApiKeyOrgAccess(

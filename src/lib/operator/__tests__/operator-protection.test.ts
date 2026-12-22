@@ -13,6 +13,7 @@ import {
   deleteOperatorUser,
   OperatorActionError,
   resetOperatorUserTotpMfa,
+  revokeOperatorUserSessions,
   suspendOperatorUser,
 } from "@/lib/operator/service";
 
@@ -93,6 +94,28 @@ describe("Sentinel operator account protection", () => {
         targetUserId: "00000000-0000-4000-8000-000000000020",
         confirmEmail: "admin@gateward.dev",
         reason: "Test",
+        operatorUserId: "00000000-0000-4000-8000-000000000010",
+        ipHash: "abc123",
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+    } satisfies Partial<OperatorActionError>);
+  });
+
+  it("blocks revokeOperatorUserSessions on another account in OPERATOR_EMAILS", async () => {
+    txQueryMock.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "00000000-0000-4000-8000-000000000020",
+          email: "SecOps@Gateward.dev",
+        },
+      ],
+    });
+
+    await expect(
+      revokeOperatorUserSessions({
+        targetUserId: "00000000-0000-4000-8000-000000000020",
+        currentSessionId: "sess-1",
         operatorUserId: "00000000-0000-4000-8000-000000000010",
         ipHash: "abc123",
       }),

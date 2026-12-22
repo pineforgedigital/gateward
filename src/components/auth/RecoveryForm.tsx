@@ -5,7 +5,6 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   AlertBanner,
@@ -36,8 +35,6 @@ import {
 import { buildPowHeaders } from "@/lib/security/pow-client";
 
 export function RecoveryForm() {
-  const router = useRouter();
-
   // Tier 1: Passkey sign-in -> Settings Passkey-assisted password reset
   const [passkeyEmail, setPasskeyEmail] = useState("");
   const [passkeyBusy, setPasskeyBusy] = useState(false);
@@ -107,8 +104,14 @@ export function RecoveryForm() {
         throw new Error(err?.error ?? "Passkey verification failed.");
       }
 
-      router.push("/app/settings?tab=security&action=passkey-reset");
-      router.refresh();
+      // Full document navigation loads /app's document CSP (including BYOS https: connect-src)
+      // instead of retaining /recovery's narrower pre-auth CSP across Next.js SPA transitions.
+      window.location.assign(
+        new URL(
+          "/app/settings?tab=security&action=passkey-reset",
+          window.location.origin,
+        ).toString(),
+      );
     } catch (err) {
       setPasskeyError(
         err instanceof Error ? err.message : "Passkey sign-in failed.",
@@ -139,9 +142,10 @@ export function RecoveryForm() {
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
+      const powHeaders = await buildPowHeaders("password_reset");
       const initRes = await fetch("/api/auth/recovery/init", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...powHeaders },
         body: JSON.stringify({ email: normalizedEmail }),
       });
 

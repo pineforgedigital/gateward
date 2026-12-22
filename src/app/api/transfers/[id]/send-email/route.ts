@@ -2,6 +2,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { query, withTransaction } from "@/lib/db";
 import { sendEmail } from "@/lib/email/mailer";
 import { renderSplitKeyHandoffEmail } from "@/lib/email/templates";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   evaluateRecipientDomainAgainstPolicy,
   loadEffectiveTransferPolicyForUser,
@@ -114,6 +115,12 @@ export async function POST(
   const { recipient_email, key_a } = parsed.data;
 
   if (scopeHint) {
+    const mfaDenied = await assertOrgMemberMfa(
+      session.user.id,
+      scopeHint.org_id,
+    );
+    if (mfaDenied) return mfaDenied;
+
     const effectivePolicy = await loadEffectiveTransferPolicyForUser(
       session.user.id,
       scopeHint.org_id,

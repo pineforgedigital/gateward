@@ -8,6 +8,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { validateByosStorageTarget } from "@/lib/security/ssrf";
@@ -87,6 +88,8 @@ export async function POST(
       403,
     );
   }
+  const mfaDenied = await assertOrgMemberMfa(auth.user.id, orgId);
+  if (mfaDenied) return mfaDenied;
   const teamViolation = checkOrgCreateEntitlement(
     resolveEffectivePlanTier(
       org.owner_plan_tier,

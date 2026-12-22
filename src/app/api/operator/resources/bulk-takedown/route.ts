@@ -37,10 +37,8 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  if (parsed.data.target_ids.length > 1) {
-    const stepUp = requireOperatorStepUp(auth.session);
-    if (!stepUp.ok) return stepUp.response;
-  }
+  const stepUp = requireOperatorStepUp(auth.session);
+  if (!stepUp.ok) return stepUp.response;
 
   try {
     const summary = await executeOperatorBulkTakedown({

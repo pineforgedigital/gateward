@@ -28,9 +28,15 @@ describe("Gateward encrypted database backup envelope (GWBK v1)", () => {
     }
   });
 
-  it("rejects short secrets, wrong secrets, and truncated envelopes", () => {
+  it("rejects short secrets, placeholder secrets, wrong secrets, and truncated envelopes", () => {
     const shortSecret = "x".repeat(MIN_BACKUP_KEY_LENGTH - 1);
     expect(() => encryptBackupBuffer(Buffer.from("data"), shortSecret)).toThrow();
+    expect(() =>
+      encryptBackupBuffer(Buffer.from("data"), "replace-with-32-byte-random-hex"),
+    ).toThrow(/placeholder/i);
+    expect(() =>
+      encryptBackupBuffer(Buffer.from("data"), "REPLACE-WITH-32-BYTE-RANDOM-HEX"),
+    ).toThrow(/placeholder/i);
 
     const envelope = encryptBackupBuffer(Buffer.from("sensitive-sql-rows"), TEST_SECRET);
     expect(() =>

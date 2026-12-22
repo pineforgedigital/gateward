@@ -9,6 +9,7 @@ import {
 import { query, withTransaction } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderDropboxInviteEmail } from "@/lib/email/templates";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   evaluateRecipientDomainAgainstPolicy,
   loadEffectiveTransferPolicyForUser,
@@ -174,6 +175,14 @@ export async function POST(
           "API key is restricted to a different organization scope.",
           batchScopeDenied,
         );
+      }
+      const mfaDenied = await assertOrgMemberMfa(
+        session.user.id,
+        batch.organization_id,
+        client,
+      );
+      if (mfaDenied) {
+        throw new InvitePrecheckError(403, "ORG_MFA_REQUIRED", mfaDenied);
       }
       if (batch.mode !== "dropbox_invite") {
         throw new InvitePrecheckError(

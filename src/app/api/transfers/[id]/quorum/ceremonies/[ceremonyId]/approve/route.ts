@@ -7,6 +7,7 @@ import {
 } from "@/lib/crypto";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore, unavailableResponse } from "@/lib/transfers/responses";
@@ -143,6 +144,15 @@ export async function POST(
       };
     }
 
+    const mfaDenied = await assertOrgMemberMfa(
+      session.user.id,
+      tx.organization_id,
+      client,
+    );
+    if (mfaDenied) {
+      return { kind: "mfa_required" as const, response: mfaDenied };
+    }
+
     const envelopeRes = await client.query<{ share_index: number | null }>(
       `SELECT share_index
        FROM transfer_key_envelopes
@@ -247,6 +257,9 @@ export async function POST(
 
   if (outcome.kind === "unavailable") {
     return unavailableResponse();
+  }
+  if (outcome.kind === "mfa_required") {
+    return outcome.response;
   }
   if (outcome.kind === "error") {
     return jsonNoStore({ error: outcome.error }, outcome.status);
