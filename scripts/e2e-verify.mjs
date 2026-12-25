@@ -7669,9 +7669,9 @@ async function main() {
       assert.equal(confirmFinal.status, 200);
       assert.equal((await confirmFinal.json()).email, finalNewEmail);
 
-      const meAfterEmail = await userANewJar.req("/api/auth/me");
-      assert.equal(meAfterEmail.status, 200);
-      assert.equal(meAfterEmail.json.user.email, finalNewEmail);
+      // Existing sessions must be revoked upon email change
+      const revokedAfterEmail = await userANewJar.req("/api/auth/me");
+      assert.equal(revokedAfterEmail.status, 401);
 
       // Login with new email + existing password still works cleanly
       const reloginJar = new ClientJar("198.51.100.244");
@@ -7699,8 +7699,12 @@ async function main() {
         200,
       );
 
+      const meAfterEmail = await reloginJar.req("/api/auth/me");
+      assert.equal(meAfterEmail.status, 200);
+      assert.equal(meAfterEmail.json.user.email, finalNewEmail);
+
       // 23e. Sole-Owner Guard + Org Ownership Transfer + Personal-Only Purge on Account Delete
-      const soleOwnerDelete = await userANewJar.req("/api/account/delete", {
+      const soleOwnerDelete = await reloginJar.req("/api/account/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm_email: finalNewEmail }),
@@ -7708,7 +7712,7 @@ async function main() {
       assert.equal(soleOwnerDelete.status, 409);
       assert.equal(soleOwnerDelete.json.code, "SOLE_ORG_OWNER");
 
-      const transferOwnRes = await userANewJar.req(
+      const transferOwnRes = await reloginJar.req(
         `/api/orgs/${orgId}/transfer-ownership`,
         {
           method: "POST",
@@ -7731,7 +7735,7 @@ async function main() {
         ),
       );
 
-      const deleteAccountRes = await userANewJar.req("/api/account/delete", {
+      const deleteAccountRes = await reloginJar.req("/api/account/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm_email: finalNewEmail }),
@@ -7739,7 +7743,7 @@ async function main() {
       assert.equal(deleteAccountRes.status, 200);
 
       // Verify sessions revoked, personal S3 object purged, personal room gone
-      assert.equal((await userANewJar.req("/api/auth/me")).status, 401);
+      assert.equal((await reloginJar.req("/api/auth/me")).status, 401);
       await assertS3Gone(s3, personalTransferId);
       const personalRoomCheck = await pool.query(
         `SELECT id FROM exchange_rooms WHERE id = $1`,
