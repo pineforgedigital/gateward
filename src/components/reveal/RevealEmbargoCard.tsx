@@ -34,11 +34,11 @@ export function RevealEmbargoCard({
   );
 
   return (
-    <Card variant="warning" padding="lg">
+    <Card variant="warning" padding="lg" className="gw-shadow-hero">
       <Badge variant="warning" size="sm" dot>
         {e.badge}
       </Badge>
-      <h1 className="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+      <h1 className="mt-3 font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
         {e.heading}
       </h1>
       <p className="mt-3 text-sm leading-relaxed text-fg-secondary">

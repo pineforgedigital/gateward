@@ -260,7 +260,7 @@ export function RevealAttestationCard({
     <Card variant="subtle" padding="md" className="mt-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={quotaMet ? "accent" : "info"} size="sm">
+          <Badge variant="accent" size="sm">
             {requiredCount > 1
               ? formatRecipientMessage(at.multiSignerBadge, {
                   completed: completedCount,
@@ -299,7 +299,7 @@ export function RevealAttestationCard({
             return (
               <li
                 key={`${stepNum}-${env.signature.slice(0, 12)}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-elevated px-3 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs"
               >
                 <div className="space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -320,7 +320,7 @@ export function RevealAttestationCard({
                       </Badge>
                     )}
                   </div>
-                  <p className="font-mono text-[11px] text-muted">
+                  <p className="font-mono text-[11px] tabular-nums text-muted">
                     {new Date(env.receipt.attested_at).toLocaleString(locale)}
                     {prevHash ? ` · prev ${prevHash.slice(0, 12)}…` : ""}
                   </p>

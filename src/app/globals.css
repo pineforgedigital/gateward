@@ -162,6 +162,15 @@
   );
 }
 
+.gw-portal-wash {
+  background-color: var(--gw-canvas);
+  background-image: radial-gradient(
+    ellipse 75% 45% at 50% -8%,
+    color-mix(in srgb, var(--brand-accent, var(--gw-accent)) 9%, transparent),
+    transparent 70%
+  );
+}
+
 /* Baseline native <progress> styling without inline style={{}} */
 .gw-progress {
   appearance: none;

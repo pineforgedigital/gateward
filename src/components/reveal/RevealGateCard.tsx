@@ -65,7 +65,7 @@ export function RevealGateCard({
   const splitReadyToDecrypt = /^\d{6}$/.test(otpInput.trim());
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -77,7 +77,7 @@ export function RevealGateCard({
           <Badge variant="accent" size="sm" dot>
             {isSplitKey ? g.splitKeyBadge : g.privateDeliveryBadge}
           </Badge>
-          <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-fg">
+          <h1 className="mt-3 font-display text-2xl font-semibold tracking-[-0.025em] text-fg">
             {isSplitKey ? g.splitKeyHeading : g.privateDeliveryHeading}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
@@ -180,9 +180,11 @@ export function RevealGateCard({
         )}
 
         {pinRequired && (
-          <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
+          <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-fg-secondary">
-              <LockIcon className="h-3.5 w-3.5 text-accent" />
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-accent/15 bg-accent-soft text-accent">
+                <LockIcon className="h-3.5 w-3.5" />
+              </span>
               <span>{g.pinRequiredHeading}</span>
             </div>
             <Input

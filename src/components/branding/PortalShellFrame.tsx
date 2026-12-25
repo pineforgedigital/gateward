@@ -53,13 +53,13 @@ function PortalShellInner({
           rightSlot={<RecipientLanguageSwitcher />}
         />
 
-        <div className="mx-auto mt-2.5 flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px] text-fg-secondary">
+        <div className="mx-auto mt-3 flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-border/80 bg-surface/85 px-3.5 py-2 text-[11px] text-fg-secondary shadow-2xs">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-sage" />
+            <ShieldIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span>{t.shell.trustBanner}</span>
           </span>
           <span className="inline-flex items-center gap-1 font-medium text-fg">
-            <LockIcon className="h-3 w-3 text-sage" />
+            <LockIcon className="h-3 w-3 text-accent" />
             <span>{t.shell.privatePortal}</span>
           </span>
         </div>

@@ -99,12 +99,12 @@ export function PublicDropboxUploader({
 
   if (!dropbox) {
     return (
-      <Card padding="lg" className="space-y-4">
+      <Card padding="lg" className="space-y-4 gw-shadow-hero">
         <div>
           <Badge variant="neutral" size="sm">
             {d.unavailableBadge}
           </Badge>
-          <h1 className="mt-3 text-xl font-semibold text-fg">
+          <h1 className="mt-3 font-display text-xl font-semibold tracking-[-0.025em] text-fg">
             {d.unavailableHeading}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
@@ -129,12 +129,12 @@ export function PublicDropboxUploader({
 
   if (activeDropbox.paused) {
     return (
-      <Card padding="lg" className="space-y-4">
+      <Card padding="lg" className="space-y-4 gw-shadow-hero">
         <div>
           <Badge variant="warning" size="sm">
             {d.pausedBadge}
           </Badge>
-          <h1 className="mt-3 text-xl font-semibold text-fg">
+          <h1 className="mt-3 font-display text-xl font-semibold tracking-[-0.025em] text-fg">
             {activeDropbox.title}
           </h1>
           <p className="mt-2 text-sm font-medium text-fg">{d.pausedHeading}</p>
@@ -178,7 +178,7 @@ export function PublicDropboxUploader({
     .join(", ");
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <form
         onSubmit={(e) => void uploader.handleSubmit(e)}
         className="space-y-6"
@@ -190,7 +190,7 @@ export function PublicDropboxUploader({
                 {d.headerBadge}
               </Badge>
               {uploader.isQuorum ? (
-                <Badge variant="info" size="sm">
+                <Badge variant="accent" size="sm">
                   {formatRecipientMessage(d.quorumBadge, {
                     threshold: activeDropbox.quorumThreshold ?? "?",
                     count: activeDropbox.recipients?.length ?? "?",
@@ -208,7 +208,7 @@ export function PublicDropboxUploader({
               ) : null}
             </div>
 
-            <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+            <h1 className="mt-3 font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
               {activeDropbox.title}
             </h1>
 

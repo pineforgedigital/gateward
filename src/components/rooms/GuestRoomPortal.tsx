@@ -952,11 +952,11 @@ export function GuestRoomPortal({
 
   if (gone) {
     return (
-      <Card padding="lg" className="space-y-4">
+      <Card padding="lg" className="space-y-4 gw-shadow-hero">
         <Badge variant="neutral" size="sm">
           {r.unavailableBadge}
         </Badge>
-        <h1 className="font-display text-xl font-semibold tracking-tight text-fg">
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">
           {r.unavailableHeading}
         </h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
@@ -973,11 +973,11 @@ export function GuestRoomPortal({
 
   if (missingKey) {
     return (
-      <Card variant="warning" padding="lg" className="space-y-4">
+      <Card variant="warning" padding="lg" className="space-y-4 gw-shadow-hero">
         <Badge variant="warning" size="sm">
           {r.incompleteBadge}
         </Badge>
-        <h1 className="font-display text-xl font-semibold tracking-tight text-fg">
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">
           {r.missingKeyHeading}
         </h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
@@ -998,12 +998,12 @@ export function GuestRoomPortal({
 
   if (!roomToken) {
     return (
-      <Card padding="lg" className="space-y-5">
+      <Card padding="lg" className="space-y-5 border-t-2 border-t-accent gw-shadow-hero">
         <div>
           <Badge variant="accent" size="sm" dot>
             {r.headerBadge}
           </Badge>
-          <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+          <h1 className="mt-3 font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
             {pinRequired ? r.pinGateHeading : r.openingHeading}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
@@ -1089,16 +1089,16 @@ export function GuestRoomPortal({
   const fileItems = items.filter((item) => item.kind === "file");
 
   return (
-    <Card padding="lg" className="min-w-0 space-y-6">
+    <Card padding="lg" className="min-w-0 space-y-6 border-t-2 border-t-accent gw-shadow-hero">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="info" size="sm" dot>
+            <Badge variant="accent" size="sm" dot>
               {r.headerBadge}
             </Badge>
             {pinRequired && (
-              <Badge variant="accent" size="sm">
-                <LockIcon className="mr-1 inline h-3 w-3" />
+              <Badge variant="neutral" size="sm">
+                <LockIcon className="mr-1 inline h-3 w-3 text-accent" />
                 {r.pinVerifiedBadge}
               </Badge>
             )}
@@ -1108,7 +1108,7 @@ export function GuestRoomPortal({
               </Badge>
             )}
           </div>
-          <h1 className="mt-3 break-words font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+          <h1 className="mt-3 break-words font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
             {roomTitle}
           </h1>
           {roomDescription && (
@@ -1138,7 +1138,7 @@ export function GuestRoomPortal({
           </Button>
           <div className="text-left text-[11px] text-muted sm:text-right">
             <p className="font-medium">{r.closesAutomatically}</p>
-            <p className="mt-0.5 text-fg-secondary">
+            <p className="mt-0.5 tabular-nums text-fg-secondary">
               {new Date(expiresAtIso).toLocaleString(locale)}
             </p>
           </div>
@@ -1211,12 +1211,12 @@ export function GuestRoomPortal({
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge
-                        variant={isGuest ? "accent" : "info"}
+                        variant={isGuest ? "accent" : "neutral"}
                         size="sm"
                       >
                         {item.authorRole === "host" ? r.hostBadge : r.guestBadge}
                       </Badge>
-                      <span className="text-[11px] text-muted">
+                      <span className="text-[11px] tabular-nums text-muted">
                         #{item.seq} ·{" "}
                         {item.kind === "file" ? r.fileLabel : r.noteLabel} ·{" "}
                         {formatBytes(item.originalSizeBytes)}

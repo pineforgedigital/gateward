@@ -179,13 +179,13 @@ export function FirmPortalHome({
 
   if (holdingMode || !portal.portalEnabled) {
     return (
-      <Card padding="lg" className="gw-animate-in text-center">
+      <Card padding="lg" className="gw-animate-in border-t-2 border-t-accent gw-shadow-hero text-center">
         <CardContent className="space-y-4 py-6">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-accent/20 bg-accent-soft text-accent">
             <ShieldIcon className="h-6 w-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-xl font-semibold tracking-tight text-fg">
+            <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">
               {portal.orgName}
             </h1>
             <p className="mx-auto max-w-md text-sm text-fg-secondary">
@@ -219,14 +219,14 @@ export function FirmPortalHome({
 
   return (
     <div className="gw-animate-in space-y-6">
-      <Card padding="lg">
+      <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="sage" size="sm" dot>
+            <Badge variant="accent" size="sm" dot>
               {copy.privatePortalBadge}
             </Badge>
             {portal.verifiedHostname && (
-              <Badge variant="info" size="sm">
+              <Badge variant="neutral" size="sm">
                 {localeCtx
                   ? formatRecipientMessage(localeCtx.t.shell.verifiedDomain, {
                       hostname: portal.verifiedHostname,
@@ -235,7 +235,7 @@ export function FirmPortalHome({
               </Badge>
             )}
           </div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-fg">
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg">
             {portal.headline ||
               formatRecipientMessage(copy.defaultHeadlinePrefix, {
                 orgName: portal.orgName,
@@ -267,17 +267,21 @@ export function FirmPortalHome({
               description={copy.noDropboxesDescription}
             />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {portal.listedDropboxes.map((box) => (
+            <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface sm:grid-cols-2 sm:divide-y-0">
+              {portal.listedDropboxes.map((box, idx) => (
                 <div
                   key={box.id}
-                  className="gw-card-lift flex flex-col justify-between gap-4 rounded-xl border border-border bg-canvas p-4"
+                  className={`flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-canvas/70 sm:p-5 ${
+                    idx < portal.listedDropboxes.length - (portal.listedDropboxes.length % 2 === 0 ? 2 : 1)
+                      ? "sm:border-b sm:border-border"
+                      : ""
+                  } ${idx % 2 === 0 ? "sm:border-r sm:border-border" : ""}`}
                 >
                   <div className="space-y-1.5">
                     <h2 className="font-display text-sm font-semibold text-fg">
                       {box.title}
                     </h2>
-                    <p className="text-xs text-muted">
+                    <p className="text-xs tabular-nums text-muted">
                       {formatRecipientMessage(copy.upToLimit, {
                         size: formatBytes(box.maxSizeBytes),
                       })}

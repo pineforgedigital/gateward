@@ -33,7 +33,7 @@ export function SecurityDetailsDisclosure({
   return (
     <details
       open={defaultOpen}
-      className={`group rounded-xl border border-border bg-surface-subtle/70 text-xs transition-colors open:bg-surface ${className}`.trim()}
+      className={`group rounded-xl border border-border bg-canvas/80 text-xs transition-colors open:bg-surface ${className}`.trim()}
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-medium text-fg-secondary hover:text-fg">
         <span className="inline-flex items-center gap-2">

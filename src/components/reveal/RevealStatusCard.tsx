@@ -53,11 +53,11 @@ export function RevealStatusCard({
 
   if (state.kind === "missing_key") {
     return (
-      <Card variant="warning" padding="lg" className="space-y-4">
+      <Card variant="warning" padding="lg" className="space-y-4 gw-shadow-hero">
         <Badge variant="warning" size="sm">
           {s.incompleteLinkBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">{s.missingKeyHeading}</h1>
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">{s.missingKeyHeading}</h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
           {s.missingKeyBeforeHash}{" "}
           <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
@@ -76,11 +76,11 @@ export function RevealStatusCard({
 
   if (state.kind === "unavailable") {
     return (
-      <Card padding="lg" className="space-y-4">
+      <Card padding="lg" className="space-y-4 gw-shadow-hero">
         <Badge variant="neutral" size="sm">
           {s.unavailableBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">{s.unavailableHeading}</h1>
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">{s.unavailableHeading}</h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
           {s.unavailableIntro}
         </p>
@@ -101,11 +101,11 @@ export function RevealStatusCard({
 
   if (state.kind === "decrypting") {
     return (
-      <Card padding="lg" className="space-y-4">
+      <Card padding="lg" className="space-y-4 border-t-2 border-t-accent gw-shadow-hero">
         <Badge variant="accent" size="sm" dot>
           {s.decryptingBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">{s.decryptingHeading}</h1>
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">{s.decryptingHeading}</h1>
         <TransferProgressPanel
           label={state.label}
           completedChunks={state.completedChunks}
@@ -119,11 +119,11 @@ export function RevealStatusCard({
 
   if (state.kind === "download_interrupted") {
     return (
-      <Card variant="warning" padding="lg" className="space-y-4">
+      <Card variant="warning" padding="lg" className="space-y-4 gw-shadow-hero">
         <Badge variant="warning" size="sm">
           {s.interruptedBadge}
         </Badge>
-        <h1 className="text-xl font-semibold text-fg">
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">
           {s.interruptedHeading}
         </h1>
         <AlertBanner variant="warning">{state.message}</AlertBanner>
@@ -153,11 +153,11 @@ export function RevealStatusCard({
   }
 
   return (
-    <Card variant="danger" padding="lg" className="space-y-4">
+    <Card variant="danger" padding="lg" className="space-y-4 gw-shadow-hero">
       <Badge variant="danger" size="sm">
         {s.failedBadge}
       </Badge>
-      <h1 className="text-xl font-semibold text-fg">{s.failedHeading}</h1>
+      <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">{s.failedHeading}</h1>
       <AlertBanner variant="danger">{state.message}</AlertBanner>
       {onRetryReveal && (
         <div className="flex justify-end">

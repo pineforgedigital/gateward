@@ -18,11 +18,13 @@ export function SendSomethingBackCallout({
   return (
     <aside
       aria-label={c.heading}
-      className={`rounded-xl border border-border bg-surface-subtle p-4 ${className}`.trim()}
+      className={`rounded-xl border border-border bg-canvas p-4 ${className}`.trim()}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5">
-          <SendIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+        <div className="flex items-start gap-3">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
+            <SendIcon className="h-4 w-4" />
+          </span>
           <div className="space-y-0.5">
             <p className="text-xs font-semibold text-fg">{c.heading}</p>
             <p className="text-xs leading-relaxed text-fg-secondary">

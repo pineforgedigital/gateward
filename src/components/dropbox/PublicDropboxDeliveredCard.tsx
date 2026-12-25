@@ -31,9 +31,9 @@ export function PublicDropboxDeliveredCard({
   const d = t.dropbox;
 
   return (
-    <Card variant="accent" padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-success gw-shadow-hero">
       <div className="flex items-center gap-2">
-        <Badge variant="accent" size="sm" dot>
+        <Badge variant="success" size="sm" dot>
           {isQuorum
             ? formatRecipientMessage(d.deliveredQuorumBadge, {
                 threshold: quorumThreshold ?? "?",
@@ -42,17 +42,19 @@ export function PublicDropboxDeliveredCard({
             : d.deliveredBadge}
         </Badge>
       </div>
-      <div className="mt-3 flex items-center gap-2.5">
-        <CheckCircleIcon className="h-5 w-5 shrink-0 text-accent" />
-        <h1 className="text-xl font-semibold text-fg sm:text-2xl">
+      <div className="mt-3 flex items-center gap-3">
+        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-success/20 bg-success-soft text-success-fg">
+          <CheckCircleIcon className="h-5 w-5" />
+        </span>
+        <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
           {d.deliveredHeading}
         </h1>
       </div>
-      <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+      <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
         {isQuorum ? d.deliveredBodyQuorum : d.deliveredBodyStandard}
       </p>
 
-      <dl className="mt-6 grid gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
+      <dl className="mt-6 grid gap-3 rounded-xl border border-border bg-canvas p-4 text-xs sm:grid-cols-2">
         <div>
           <dt className="font-medium text-muted">{d.deliveredRequestLabel}</dt>
           <dd className="mt-1 font-medium text-fg">{dropboxTitle}</dd>

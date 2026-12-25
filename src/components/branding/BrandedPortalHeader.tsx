@@ -27,7 +27,7 @@ export function BrandedPortalHeader({
   );
 
   return (
-    <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
+    <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface/95 px-4 py-3.5 gw-shadow-card backdrop-blur-sm sm:px-5">
       {hasCustomIdentity && branding ? (
         <div className="flex min-w-0 items-center gap-3">
           {branding.brandLogoUrl ? (
@@ -70,7 +70,7 @@ export function BrandedPortalHeader({
 
       <div className="flex flex-wrap items-center gap-2">
         {customHostname && (
-          <Badge variant="info" size="sm" dot>
+          <Badge variant="accent" size="sm" dot>
             {formatRecipientMessage(t.shell.verifiedDomain, {
               hostname: customHostname,
             })}

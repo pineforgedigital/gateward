@@ -47,26 +47,34 @@ export function PublicDropboxChecklistSection({
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-fg">
-            {d.checklistHeading}
-          </h2>
-          <p className="text-xs text-muted">
-            {formatRecipientMessage(d.checklistCounts, {
-              uploaded: submittedOrApprovedCount,
-              approved: approvedSlotCount,
-              total: slots.length,
-            })}
-          </p>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-fg">
+              {d.checklistHeading}
+            </h2>
+            <p className="text-xs tabular-nums text-muted">
+              {formatRecipientMessage(d.checklistCounts, {
+                uploaded: submittedOrApprovedCount,
+                approved: approvedSlotCount,
+                total: slots.length,
+              })}
+            </p>
+          </div>
+          {selectedSlot && (
+            <Badge variant="accent" size="sm">
+              {formatRecipientMessage(d.checklistSelected, {
+                label: selectedSlot.label,
+              })}
+            </Badge>
+          )}
         </div>
-        {selectedSlot && (
-          <Badge variant="accent" size="sm">
-            {formatRecipientMessage(d.checklistSelected, {
-              label: selectedSlot.label,
-            })}
-          </Badge>
-        )}
+        <progress
+          aria-label={d.checklistHeading}
+          className="gw-progress"
+          value={submittedOrApprovedCount}
+          max={Math.max(1, slots.length)}
+        />
       </div>
 
       <div className="space-y-2">
@@ -82,8 +90,8 @@ export function PublicDropboxChecklistSection({
               key={slot.id}
               className={`rounded-xl border p-3.5 transition-colors ${
                 isSelected
-                  ? "border-accent bg-surface shadow-xs"
-                  : "border-border bg-surface/80"
+                  ? "border-accent bg-surface shadow-xs ring-1 ring-accent/20"
+                  : "border-border bg-surface hover:border-border-strong"
               }`}
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -100,7 +108,7 @@ export function PublicDropboxChecklistSection({
                     </Badge>
                     {slot.acceptedExtensions &&
                       slot.acceptedExtensions.length > 0 && (
-                        <Badge size="sm" variant="info">
+                        <Badge size="sm" variant="neutral">
                           {formatRecipientMessage(d.slotAccepted, {
                             extensions: slot.acceptedExtensions
                               .map((e) => `.${e}`)

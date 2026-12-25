@@ -58,7 +58,7 @@ function RevealedStatusHeader({
         <Badge variant="accent" size="sm" dot>
           {p.verifiedBadge}
         </Badge>
-        <h1 className="mt-3 font-display text-xl font-semibold tracking-tight text-fg">
+        <h1 className="mt-3 font-display text-xl font-semibold tracking-[-0.025em] text-fg">
           {title}
         </h1>
         {subtitle && <p className="mt-1 text-xs text-muted">{subtitle}</p>}
@@ -122,7 +122,7 @@ export function RevealSecretView({
     : null;
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <RevealedStatusHeader
         title={p.privateMessageTitle}
         burnAfterView={burnAfterView}
@@ -175,7 +175,7 @@ export function RevealSecretView({
             watermarkLabel={watermarkLabel}
           />
         ) : (
-          <div className="relative overflow-hidden rounded-md border border-border bg-surface-subtle">
+          <div className="relative overflow-hidden rounded-xl border border-border bg-canvas">
             <pre
               className={`relative z-0 max-h-96 overflow-auto p-4 font-mono text-sm break-all whitespace-pre-wrap text-fg ${
                 showSecret ? "" : "select-none"
@@ -269,7 +269,7 @@ export function RevealFilesView({
   const formattedSize = formatBytes(metadata.originalSizeBytes);
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <RevealedStatusHeader
         title={
           files.length === 1
@@ -318,7 +318,7 @@ export function RevealFilesView({
         </AlertBanner>
       )}
 
-      <ul className="mt-6 divide-y divide-border rounded-md border border-border bg-surface-subtle">
+      <ul className="mt-6 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
         {files.map((entry, idx) => {
           const previewInfo = classifyPreviewableFile(
             entry.name,
@@ -331,13 +331,13 @@ export function RevealFilesView({
           return (
             <li
               key={`${entry.name}-${entry.byteOffset}-${idx}`}
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-canvas/60"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate font-mono text-sm font-medium text-fg">
                   {entry.name}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] text-muted">
+                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
                   {formatBytes(entry.size)}
                   {canPreview
                     ? formatRecipientMessage(p.previewableSuffix, {
