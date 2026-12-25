@@ -89,7 +89,7 @@ export function MarketingHero({
   trustBar,
 }: MarketingHeroProps) {
   return (
-    <section className="gw-hero-grid border-b border-border bg-surface">
+    <section className="border-b border-border bg-surface">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-24">
         <div
           className={
@@ -205,7 +205,7 @@ export function TrustCenterHeader({
 }) {
   const widthClass = maxWidth === "4xl" ? "max-w-4xl" : "max-w-6xl";
   return (
-    <section className="gw-hero-grid border-b border-border bg-surface">
+    <section className="border-b border-border bg-surface">
       <div className={`mx-auto w-full ${widthClass} px-4 py-10 sm:px-6 sm:py-14 lg:py-16`}>
         <MarketingBreadcrumbs items={breadcrumbs} className="mb-3 sm:mb-4" />
         <h1 className="font-display text-[1.85rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-4xl">
@@ -383,7 +383,7 @@ export function MarketingCtaBand({
   tertiaryCta,
 }: MarketingCtaBandProps) {
   return (
-    <section className="gw-canvas-grid bg-canvas">
+    <section className="bg-canvas">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
           <div className="rounded-2xl border border-border border-t-2 border-t-accent bg-surface px-6 py-8 gw-shadow-hero sm:px-12 sm:py-12">

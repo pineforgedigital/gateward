@@ -24,7 +24,7 @@ export default async function FeedbackPage() {
 
   return (
     <div>
-      <section className="gw-hero-grid border-b border-border bg-surface">
+      <section className="border-b border-border bg-surface">
         <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Beta feedback" }]}

@@ -18,7 +18,7 @@ export function AuthShell({
   const containerWidth = maxWidth === "lg" ? "max-w-2xl" : "max-w-lg";
 
   return (
-    <div className="gw-canvas-grid flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-fg sm:px-6 sm:py-10">
+    <div className="flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-fg sm:px-6 sm:py-10">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"

@@ -252,7 +252,7 @@ export function PricingSection({
   return (
     <div>
       {/* Hero & Plan Cards Band */}
-      <section className="gw-hero-grid border-b border-border bg-surface">
+      <section className="border-b border-border bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Pricing" }]}
