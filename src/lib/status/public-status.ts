@@ -294,8 +294,15 @@ async function probeDatabaseAndQueueHealth(): Promise<{
         `SELECT EXISTS (
            SELECT 1
            FROM background_jobs
-           WHERE status IN ('pending', 'failed')
+           WHERE (
+             status = 'pending'
              AND run_at < NOW() - ($1::int * INTERVAL '1 minute')
+           )
+           OR (
+             status = 'failed'
+             AND run_at < NOW() - ($1::int * INTERVAL '1 minute')
+             AND updated_at >= NOW() - INTERVAL '1 hour'
+           )
          ) AS has_stale_backlog`,
         [STALE_JOB_LAG_MINUTES],
       ),

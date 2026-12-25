@@ -370,6 +370,7 @@ export async function collectSentinelHealthSnapshot(
         dead_letter_count: number;
         overdue_count: number;
         last_completed_at: Date | null;
+        direct_email_sent_24h: number;
       }>(
         `SELECT
            COUNT(*) FILTER (WHERE job_type = 'email.send' AND status = 'completed' AND created_at >= NOW() - INTERVAL '24 hours')::int AS email_sent_24h,
@@ -379,7 +380,16 @@ export async function collectSentinelHealthSnapshot(
            COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
            COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS dead_letter_count,
            COUNT(*) FILTER (WHERE status IN ('pending', 'failed') AND run_at < NOW() - INTERVAL '15 minutes')::int AS overdue_count,
-           MAX(completed_at) AS last_completed_at
+           MAX(completed_at) AS last_completed_at,
+           COALESCE((
+             SELECT SUM(event_count)::int
+             FROM sentinel_telemetry_buckets
+             WHERE scope_type = 'global'
+               AND scope_key = 'email_direct'
+               AND signal_type = 'email.direct_sent'
+               AND window_minutes = 60
+               AND bucket_start >= NOW() - INTERVAL '24 hours'
+           ), 0) AS direct_email_sent_24h
          FROM background_jobs`,
       ).catch(() => null),
       query<{
@@ -409,7 +419,9 @@ export async function collectSentinelHealthSnapshot(
 
     const jr = jobsRes?.rows[0];
     if (jr) {
-      emailSent24h = (jr.email_sent_24h ?? 0) + directEmailSent24h;
+      emailSent24h =
+        (jr.email_sent_24h ?? 0) +
+        Math.max(jr.direct_email_sent_24h ?? 0, directEmailSent24h);
       emailFailed24h = jr.email_failed_24h ?? 0;
       emailDeadLetter24h = jr.email_dead_letter_24h ?? 0;
       jobsPending = jr.pending_count ?? 0;

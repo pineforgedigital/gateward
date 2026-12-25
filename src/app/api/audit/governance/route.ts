@@ -126,8 +126,8 @@ export async function GET(request: Request): Promise<Response> {
 
   const scopeId = scope === "org" ? org_id! : session.user.id;
   if (scope === "org") {
-    const memberCheck = await query<{ id: string }>(
-      `SELECT id
+    const memberCheck = await query<{ role: string }>(
+      `SELECT role
        FROM organization_members
        WHERE organization_id = $1
          AND user_id = $2
@@ -135,9 +135,16 @@ export async function GET(request: Request): Promise<Response> {
        LIMIT 1`,
       [scopeId, session.user.id],
     );
-    if (memberCheck.rows.length === 0) {
+    const role = memberCheck.rows[0]?.role ?? null;
+    if (!role) {
       return jsonNoStore(
         { error: "Active organization membership is required." },
+        403,
+      );
+    }
+    if (role !== "owner" && role !== "admin") {
+      return jsonNoStore(
+        { error: "Only organization owners or admins can view organization governance logs." },
         403,
       );
     }

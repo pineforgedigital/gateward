@@ -33,7 +33,7 @@ Gateward is a standalone, zero-knowledge encrypted file transfer, secret handoff
   - **Split-Key Email Delivery:** Splits keying material between `#<KeyA>` and server-held `KeyB`, gated by a 6-digit single-use OTP emailed to the recipient (`POST /otp/request`), plus an undo-send grace window before email dispatch.
   - **Verified Contact Drops:** Direct X25519-wrapped drops to paired Gateward accounts.
 - **Lifecycle & Access Controls:**
-  - Default **24h** TTL; configurable **Burn After Viewing** (1 reveal, up to 7 days unopened) or **1h to 7d** hard maximum.
+  - Default **24h** TTL; configurable **Burn After Viewing** (1 reveal, up to plan ceiling unopened) or **1h to 7d (Free) / 30d (Pro & Team)** hard maximum.
   - **Bot-Proof Reveal Gate:** `GET /d/[id]` serves only a neutral landing screen; payload fetch and burn-counter updates happen only on explicit human-triggered `POST /reveal`.
   - **Download Budgets (`1–25`), Embargoed Release (`available_at`), Optional 2FA PIN (PBKDF2-600k split-key + 5-strike auto-burn), Watermarked RAM Previews, Chained Client Attestations (1–5 steps), Encrypted Recipient Acknowledgements, and KEK-Encrypted Private Labels.**
 
@@ -45,7 +45,7 @@ Gateward is a standalone, zero-knowledge encrypted file transfer, secret handoff
 - **Branded Firm Portals (`/p/[slug]`):** Organizations can publish `listed_on_portal` dropboxes on a branded public directory page.
 
 ### 3.3 Bi-Directional Client Exchange Rooms (`/app/rooms` & `/r/[id]`)
-- Multi-day temporary workspaces (up to 7 days max) where hosts and accountless guests exchange encrypted notes and chunked files under a shared `roomKey` (kept in `#<roomKey>` for bookmarkable/refreshable guest access per `P1-10`).
+- Multi-day temporary workspaces (up to 7 days Free / 30 days Pro & Team max) where hosts and accountless guests exchange encrypted notes and chunked files under a shared `roomKey` (kept in `#<roomKey>` for bookmarkable/refreshable guest access per `P1-10`).
 - Protected by Knowledge-of-Key `access_verifier`, optional 2FA PIN with 5-strike auto-burn, 30-minute stateless `X-Gateward-Room-Token`, host/team X25519 vault envelopes, and one-click burn + Ed25519 room shredding receipts.
 
 ### 3.4 Client Matters, Templates & Bulk Dispatch
@@ -79,7 +79,7 @@ Gateward is a standalone, zero-knowledge encrypted file transfer, secret handoff
 
 ## 5. Strict Non-Goals (Permanent Product Boundaries)
 
-- **No Password Manager / Persistent Vault:** Gateward never stores or autofills long-term passwords; all payloads expire on or before 7 days.
+- **No Password Manager / Persistent Vault:** Gateward never stores or autofills long-term passwords; all payloads expire on or before 7 days (Free) or 30 days (Pro & Team).
 - **No Permanent Cloud Storage:** Ciphertext blobs and room/transfer records are never backed up or versioned and are purged on expiration or manual burn.
 - **No HIPAA / PHI Compliance:** Gateward does not sign BAAs or support healthcare PHI workflows; PHI is explicitly prohibited in the Terms of Service.
 - **No Mandatory Recipient Accounts:** External recipients, dropbox uploaders, and exchange room guests must never be required to create an account.
@@ -91,6 +91,6 @@ Gateward is a standalone, zero-knowledge encrypted file transfer, secret handoff
 
 Core product engineering (M2–M21) is implemented and verified. Remaining pre-launch items tracked in [`docs/DEVELOPMENT-LOG.md`](DEVELOPMENT-LOG.md) are operational and governance readiness tasks:
 - CI parity (`db:migrate` idempotency + full E2E suite in GitHub Actions)
-- Production deployment runbook (Docker standalone web + worker, managed Postgres, R2 without versioning, Resend/Postmark SMTP)
+- Production deployment runbook (Docker standalone web + worker, managed Postgres, R2 without versioning, Resend HTTPS API primary with SMTP fallback)
 - Production environment startup hardening checks & secret rotation runbooks
 - Observability alerting, rate-limit load testing, independent security review, and legal review.

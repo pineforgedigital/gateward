@@ -36,4 +36,11 @@ When a sender initiates a transfer:
 1. Generate a random 32-byte **Master Transfer Key (`MTK`)** via `crypto.getRandomValues(new Uint8Array(32))`.
 2. Encode `MTK` as **Base64URL** (no padding) for the URL fragment:
    ```text
-   [https://gateward.dev/d/](https://gateward.dev/d/)<transfer_uuid>#<base64url_MTK>
+   https://gateward.dev/d/<transfer_uuid>#<base64url_MTK>
+   ```
+
+---
+
+## 4. Source of Truth
+
+This file is a high-level summary of Gateward's cryptographic principles. For the complete, authoritative wire protocol (chunk headers, AAD layouts, HKDF info labels, X25519 envelopes, Shamir `GF(256)` quorum sharing, Exchange Room tokens, Ed25519 shredding receipts, and frozen golden test vectors), see [`docs/PROTOCOL.md`](PROTOCOL.md).

@@ -497,39 +497,6 @@ export async function listTransferChunks(
   });
 }
 
-/**
- * Deletes all encrypted chunk objects for a transfer in batches of up to 1,000 keys.
- */
-export async function deleteTransferChunks(
-  transferId: string,
-  chunkCount: number,
-  storageOrgId?: string | null,
-): Promise<void> {
-  if (chunkCount <= 0) {
-    return;
-  }
-
-  await withStorageBackend(storageOrgId, async ({ config, internalClient }) => {
-    for (let start = 0; start < chunkCount; start += DELETE_BATCH_LIMIT) {
-      const end = Math.min(start + DELETE_BATCH_LIMIT, chunkCount);
-      const objects: { Key: string }[] = [];
-      for (let i = start; i < end; i++) {
-        objects.push({ Key: getChunkObjectKey(transferId, i) });
-      }
-
-      await internalClient.send(
-        new DeleteObjectsCommand({
-          Bucket: config.bucket,
-          Delete: {
-            Objects: objects,
-            Quiet: true,
-          },
-        }),
-      );
-    }
-  });
-}
-
 export interface DeletePrefixOptions {
   readonly timeoutMs?: number;
 }

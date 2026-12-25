@@ -5,7 +5,7 @@ Standalone, zero-knowledge encrypted file transfer, secret handoff, inbound clie
 Gateward is designed as an **ephemeral armored truck**, not a password manager or permanent cloud drive:
 - All encryption, decryption, key derivation, and key wrapping happen strictly inside the browser via the native **Web Crypto API** (`crypto.subtle`).
 - Plaintext files, filenames, secrets, matter titles, and decryption keys never reach Gateward servers.
-- Every payload auto-expires on schedule (default 24 hours; configurable from Burn After Viewing or 1 hour up to 7 days max).
+- Every payload auto-expires on schedule (default 24 hours; configurable from Burn After Viewing or 1 hour up to 7 days on Free / 30 days on Pro & Team).
 - Recipients, dropbox uploaders, and exchange room guests require **zero accounts**.
 - **Scope boundary:** Gateward is not a persistent password vault and is not intended for HIPAA/PHI workloads.
 
@@ -15,9 +15,9 @@ Gateward is designed as an **ephemeral armored truck**, not a password manager o
 
 - **Framework:** Next.js 16 (App Router), React 19, TypeScript (strict mode)
 - **Styling:** Tailwind CSS v4 with the **Crisp Light** design system (`#F7F9FC` canvas, `#FFFFFF` cards, `#0A2540` primary ink, `#4F46E5` Indigo accent)
-- **Database:** PostgreSQL 18 (`pg`, idempotent migrations `0001`–`0023` in `migrations/` synced with `src/lib/db/schema.sql`)
+- **Database:** PostgreSQL 18 (`pg`, 46 idempotent migrations in `migrations/` synced with 60 tables in `src/lib/db/schema.sql`)
 - **Object Storage:** MinIO (local Docker dev), Cloudflare R2 (production), or organization BYOS S3/R2 buckets via presigned URLs (`@aws-sdk/client-s3`)
-- **Email:** Standard SMTP via `nodemailer` (Mailpit in local dev; Resend SMTP in production)
+- **Email:** Resend HTTPS API (primary when `RESEND_API_KEY` is set) with standard SMTP fallback via `nodemailer` (Mailpit in local dev)
 - **Authentication:** WebAuthn Passkeys (with optional PRF biometric vault unlock) and PBKDF2-600k split-key password authentication
 - **Testing:** Vitest (unit + frozen wire golden vectors + static security audit), Node E2E verification (`scripts/e2e-verify.mjs`), and Playwright real-browser smoke suite (`e2e/*.spec.ts` in both `next start` and `next dev` React Strict Mode)
 
@@ -85,12 +85,15 @@ node scripts/worker.mjs --once
 | `npm run lint` | `eslint` | Run ESLint across the repository (0 errors, 0 warnings required) |
 | `npm run typecheck` | `tsc --noEmit` | Run strict TypeScript type-checking |
 | `npm test` | `vitest run` | Run Vitest unit tests, wire golden vectors, and `security-audit.test.ts` |
-| `npm run test:e2e` | `node scripts/e2e-verify.mjs` | Run 33-section Node `fetch` E2E verification against running local stack |
-| `npm run test:browser` | `playwright test` | Run Playwright real-browser smoke suite against production build (`next start`) |
-| `npm run test:browser:dev` | `node scripts/run-playwright-dev.mjs` | Run Playwright real-browser smoke suite against `next dev` (React Strict Mode) |
+| `npm run test:e2e` | `node scripts/e2e-verify.mjs` | Run 35-section Node `fetch` E2E verification against running local stack |
+| `npm run test:browser` | `playwright test` | Run 15 Playwright real-browser specs against production build (`next start`) |
+| `npm run test:browser:dev` | `node scripts/run-playwright-dev.mjs` | Run Playwright real-browser suite against `next dev` (React Strict Mode) |
 | `npm run ext:check` | `node scripts/verify-extension.mjs` | Validate MV3 browser extension manifest, CSP, icons, and storage hygiene |
 | `npm run env:check` | `node scripts/env-check.mjs` | Validate environment variables (pass `--strict` or `NODE_ENV=production` to enforce prod rules) |
-| `npm run db:migrate` | `node scripts/migrate.mjs` | Apply idempotent SQL migrations (`0001`–`0023`) |
+| `npm run db:migrate` | `node scripts/migrate.mjs` | Apply idempotent SQL migrations (46 files) |
+| `npm run db:backup` | `node scripts/db-backup.mjs` | Create encrypted `GWBK` PostgreSQL backup snapshot and upload to backup R2 bucket |
+| `npm run db:restore` | `node scripts/db-restore.mjs` | Decrypt and optionally restore an encrypted `GWBK` PostgreSQL backup snapshot |
+| `npm run db:verify` | `node scripts/verify-backup-restore.mjs` | Verify backup encryption/decryption round-trip integrity |
 | `npm run worker` | `node scripts/worker.mjs` | Run `SKIP LOCKED` background worker daemon (reaper, webhooks, email, reminders) |
 | `npm run cli` | `node bin/gateward.mjs` | Run the Gateward CLI (`gateward`) |
 
@@ -105,8 +108,8 @@ Before committing or reporting completion, run the full verification gate:
 3. `npm run lint` (0 errors, 0 warnings)
 4. `npm test` (all Vitest unit tests + `security-audit.test.ts` passing)
 5. `npm run build` (clean production build)
-6. `npm run test:e2e` (29/29 Node E2E scenarios when changing routes, APIs, auth, crypto, or public pages)
-7. `npm run test:browser` & `npm run test:browser:dev` (all 5 Playwright real-browser smoke specs green in both production and React Strict Mode)
+6. `npm run test:e2e` (35/35 Node E2E sections when changing routes, APIs, auth, crypto, or public pages)
+7. `npm run test:browser` & `npm run test:browser:dev` (15 Playwright real-browser specs green in both production and React Strict Mode)
 
 ---
 
@@ -122,11 +125,11 @@ gateward/
 │   └── gateward.mjs            # CLI entrypoint (`gateward`)
 ├── docs/                       # Product, crypto, threat model, architecture, DB/API, UI specs & dev log
 ├── e2e/                        # Playwright real-browser smoke specs & CSP/console guard fixtures
-├── migrations/                 # Idempotent PostgreSQL migrations (0001–0020)
-├── scripts/                    # migrate.mjs, worker.mjs, e2e-verify.mjs, run-playwright-dev.mjs
+├── migrations/                 # Idempotent PostgreSQL migrations (46 files)
+├── scripts/                    # migrate.mjs, worker.mjs, db-backup/restore, e2e-verify.mjs
 └── src/
     ├── proxy.ts                # Per-request CSP nonce, security headers, and custom-domain tenant resolution
-    ├── app/                    # Next.js 16 App Router (43 page routes + 120 API route handlers)
+    ├── app/                    # Next.js 16 App Router (65 page routes + 197 API route handlers)
     ├── components/             # Crisp Light UI primitives, workspace consoles, and recipient portals
     ├── cli/                    # CLI implementation & tests
     └── lib/                    # Web Crypto engine, DB pool/schema, S3/BYOS storage, security, jobs, audit

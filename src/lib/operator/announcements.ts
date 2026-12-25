@@ -354,6 +354,64 @@ export async function sendOperatorEmailBroadcast(params: {
     };
   }
 
+  if (!input.test_only && recipients.length > 10) {
+    await withTransaction(async (client) => {
+      const rendered = recipients.map((recipientEmail) =>
+        renderOperatorAnnouncementEmail({
+          to: recipientEmail,
+          category: input.category,
+          subject: effectiveSubject,
+          heading: input.heading,
+          body: input.body,
+          ctaLabel: input.cta_label,
+          ctaUrl: input.cta_url,
+        }),
+      );
+
+      const BATCH_SIZE = 250;
+      for (let i = 0; i < rendered.length; i += BATCH_SIZE) {
+        const chunk = rendered.slice(i, i + BATCH_SIZE);
+        const payloads = chunk.map((msg) => JSON.stringify(msg));
+        const offsets = chunk.map((_, j) => (i + j) * 0.6);
+        await client.query(
+          `INSERT INTO background_jobs (job_type, payload_json, status, run_at)
+           SELECT 'email.send', p::jsonb, 'pending', NOW() + make_interval(secs => o)
+           FROM unnest($1::text[], $2::double precision[]) AS t(p, o)`,
+          [payloads, offsets],
+        );
+      }
+
+      queuedForRetry = rendered.length;
+
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "user",
+        scopeId: operatorUserId,
+        actorUserId: operatorUserId,
+        eventType: "operator.settings_updated",
+        metadata: {
+          action: "email_broadcast",
+          audience: input.audience,
+          category: input.category,
+          subject: input.subject.slice(0, 120),
+          total_recipients: recipients.length,
+          delivered: 0,
+          queued_for_retry: queuedForRetry,
+          failed: 0,
+          dispatch_mode: "queued",
+        },
+        ipHash,
+      });
+    });
+
+    return {
+      total_recipients: recipients.length,
+      delivered: 0,
+      queued_for_retry: queuedForRetry,
+      failed: 0,
+      sample_error: null,
+    };
+  }
+
   const shouldPaceResend =
     recipients.length > 1 &&
     Boolean(process.env.RESEND_API_KEY?.trim()) &&

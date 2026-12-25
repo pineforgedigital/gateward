@@ -3,7 +3,6 @@ import {
   verifyAuthenticationResponse,
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
-  type PublicKeyCredentialCreationOptionsJSON,
 } from "@simplewebauthn/server";
 import { verifyAuthVerifier } from "@/lib/auth/password";
 import type { AuthenticatedSession } from "@/lib/auth/session";
@@ -498,5 +497,3 @@ export async function lockOperatorConsole(params: {
 
   return { locked: true };
 }
-
-export type _UnusedTypeCheck = PublicKeyCredentialCreationOptionsJSON | undefined;

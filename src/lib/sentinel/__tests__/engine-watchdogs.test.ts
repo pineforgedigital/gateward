@@ -1331,6 +1331,7 @@ describe("Gateward Sentinel Scoring, Alerts & Watchdogs (Batch D)", () => {
       RESEND_API_KEY: "re_test_key",
       OPERATOR_EMAILS: "ops@gateward.dev",
       SENTINEL_ALERT_WEBHOOK_URL: "https://hooks.example.com/sentinel",
+      SENTINEL_ALERT_WEBHOOK_SECRET: "whsec_test_sentinel_secret",
     });
     expect(wdRun.alertsEnqueued).toBe(4);
     expect(watchdogChannels).toEqual(["console", "webhook", "console", "webhook"]);

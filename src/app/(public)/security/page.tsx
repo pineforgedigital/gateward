@@ -114,6 +114,11 @@ const OUT_OF_SCOPE_RISKS = [
     detail:
       "Because Gateward never stores unwrapped private keys or plaintext #fragment keys, losing both your password and your 256-bit Recovery Key permanently locks your asymmetric inbox.",
   },
+  {
+    title: "Split-Key Email Delivery (Transient Server Relay)",
+    detail:
+      "When you choose Split-Key Email delivery without a 2FA PIN, the email half (KeyA) passes briefly through server memory solely to dispatch the recipient handoff email before being discarded — it is never written to PostgreSQL, background jobs, or logs. For cryptographic isolation even from an actively compromised server process, add a 2FA PIN or share the magic link directly.",
+  },
 ] as const;
 
 export default function SecurityPage() {

@@ -17,7 +17,7 @@ Usage:
     --max-downloads <1..25>    Exact download budget before auto-burn
     --available-at <iso>       Embargo release until ISO-8601 timestamp (< expires_at)
     --pin <pin>                Protect transfer with 2FA PIN split-key KDF
-    --ttl <duration>           Lifetime (300s..7d, e.g. 1h, 24h, 7d; default 24h)
+    --ttl <duration>           Lifetime (1h..30d, subject to plan/policy cap; default 24h)
     --api-key <key>            Developer API key (or GATEWARD_API_KEY env var)
     --server <url>             Server origin (or GATEWARD_URL / GATEWARD_SERVER_URL)
     --stdin                    Force reading UTF-8 secret from stdin

@@ -12,13 +12,14 @@
 ### Protected Assets
 1. **Plaintext Payloads & Metadata:** Secrets, files, original filenames, MIME types, intake responses, matter titles, room notes, and private sender labels.
 2. **Cryptographic Keys:** Master Transfer Keys (`MTK`), Split-Key shares (`KeyA` / `KeyB`), Exchange Room keys (`roomKey`), user X25519 identity keypairs (`user_keys`), Vault KEKs, and Recovery Keys.
-3. **Server-Held Wrapping & Signing Secrets:** `RECEIPT_SIGNING_PRIVATE_KEY` (Ed25519), `BYOS_CREDENTIAL_ENCRYPTION_KEY`, `WEBHOOK_SECRET_ENCRYPTION_KEY`, `POW_HMAC_SECRET`, `IP_HASH_PEPPER`, and scoped `gw_live_` API keys.
+3. **Server-Held Wrapping & Signing Secrets:** `RECEIPT_SIGNING_PRIVATE_KEY` (Ed25519), `BYOS_CREDENTIAL_ENCRYPTION_KEY`, `WEBHOOK_SECRET_ENCRYPTION_KEY`, `TOTP_SECRET_ENCRYPTION_KEY`, `POW_HMAC_SECRET`, `IP_HASH_PEPPER`, and scoped `gw_live_` API keys.
 4. **Platform Integrity & Multi-Tenant Isolation:** Browser JavaScript served from `gateward.dev` and tenant isolation across verified custom domains.
 5. **Storage & Compute Quotas:** Object storage capacity (R2/MinIO/BYOS), PostgreSQL rate-limit/PoW tables, and SMTP/webhook dispatch capacity.
 
 ### Trust Boundaries
 - **Trusted Zone (Client Browser / CLI):** Plaintext data, unencrypted filenames, and raw symmetric/asymmetric decryption keys exist *only* in client RAM (and temporary OPFS Web Worker files wiped on download close/unmount).
 - **Untrusted / Blind Zone (Gateward App, Worker, PostgreSQL, R2/MinIO/BYOS):** Treated as honest-but-curious or potentially compromised for payload confidentiality. Never receives plaintext payloads, filenames, or `#fragment` keys.
+- **Explicit Exception — Split-Key Email Delivery (`KeyA`):** When a sender selects Split-Key Email delivery without a 2FA PIN, the email share (`KeyA`) passes transiently through server memory solely to dispatch the handoff email before being discarded. It is never written to PostgreSQL, `background_jobs`, or logs (enforced by `src/lib/email/delivery.ts`). For cryptographic isolation even from an actively compromised server process, senders should add a 2FA PIN or share the magic link out-of-band.
 
 ---
 
@@ -32,7 +33,9 @@
 | **PIN / Passphrase Brute Force** | Attacker guesses a 2FA PIN on `/d/[id]` or `/r/[id]`. | Client-side PBKDF2-HMAC-SHA-256 (600,000 iterations) split-key derivation + server Argon2id verification + sliding-window rate limits + **row-locked 5-strike auto-burn**. |
 | **Chunk Reordering or Truncation** | Compromised storage/server swaps or truncates 5 MiB chunks. | Every chunk binds `AES-256-GCM` AAD `UTF8(transferUuid) || uint32_be(chunkIndex) || uint8(isLastChunk)`. Missing, reordered, or truncated chunks fail GCM tag verification (`OperationError`). |
 | **Storage Exhaustion & Orphaned Chunks** | Abusive uploads or closed tabs leave orphaned ciphertext blobs. | Short-lived presigned `PUT` URLs, plan size/count quotas, PoW on public init endpoints, background reaper (`reaper.sweep`) purging `pending` transfers >4h and expired/burned blobs, plus a **32-day R2 Object Lifecycle backstop**. |
-| **URL `#fragment` Leakage & Strict Mode Scrub Loss** | Key leaks via Referer/history, or React Strict Mode double-mount drops scrubbed keys. | `Referrer-Policy: no-referrer` globally; `/d/[id]`, `/reset-password`, and `/verify-email` scrub via `src/lib/security/fragment-key-cache.ts` (see §3.1). |
+| **URL `#fragment` Leakage & Strict Mode Scrub Loss** | Key leaks via Referer/history, or React Strict Mode double-mount drops scrubbed keys. | `Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Referrer-Policy: no-referrer` globally; `/d/[id]`, `/reset-password`, and `/verify-email` scrub via `src/lib/security/fragment-key-cache.ts` (see §3.1). |
 | **Clickjacking / UI Redressing** | Attacker embeds `/d/[id]` or `/u/[id]` in an `<iframe>`. | `frame-ancestors 'none'` in CSP and `X-Frame-Options: DENY`. |
 | **MITM Key Substitution (Contacts & Teams)** | Compromised server swaps an X25519 public key. | Human-readable SHA-256 **Key Fingerprints** for out-of-band verification plus monotonic `user_keys` versioning (`recipient_key_version`). |
 | **Audit Log Tampering & IP Privacy Leaks** | Operator/attacker alters history or extracts visitor IPs. | Separate SHA-256 hash chains for transfers (`audit_events`) and governance (`governance_audit_events`), Ed25519 signed receipts verified offline at `/verify`, and HMAC-salted IP hashes only (`IP_HASH_PEPPER`). |
@@ -48,12 +51,14 @@
 
 ### 3.2 Exchange Rooms (`/r/[id]#<roomKey>`) & Locked Fragment Policy (`P1-10`)
 - **Locked Policy Decision (`P1-10`):** Unlike single-use `/d/[id]` transfers, `/r/[id]` intentionally **keeps `#<roomKey>` in the browser address bar** so accountless external guests can refresh tabs and bookmark multi-day exchange rooms without losing room access.
-- **Accepted Trade-Off:** Because `#<roomKey>` stays in the URL bar, it remains visible to local browser history, shoulder-surfing, screenshots, or privileged browser extensions on the guest's device. `#<roomKey>` is **never** sent in HTTP requests, `Referer` headers (`Referrer-Policy: no-referrer`), or server logs.
+- **Accepted Trade-Off:** Because `#<roomKey>` stays in the URL bar, it remains visible to local browser history, shoulder-surfing, screenshots, or privileged browser extensions on the guest's device. `#<roomKey>` is **never** sent in HTTP requests, `Referer` headers (`Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Referrer-Policy: no-referrer`), or server logs.
 - **Compensating Controls:**
   1. **Optional 2FA PIN Mixing:** When PIN protection is enabled, `roomKey || pinKey` forms the HKDF IKM—possessing `#<roomKey>` alone cannot decrypt room metadata/items or compute `access_verifier`.
   2. **Knowledge-of-Key Gate & 5-Strike Burn:** `POST /api/rooms/[id]/access` enforces PoW (`room_access`), rate limiting (`20 / 5 min`), Argon2id `access_verifier` + `pin_verifier` checks, and row-locked auto-burn (`burnAndPurgeRoom`) after 5 failed PIN attempts.
   3. **Short-Lived Session Token:** Successful unlock returns a 30-minute stateless HMAC-SHA-256 `X-Gateward-Room-Token` bound to `roomId`.
-  4. **Hard Ephemerality & Burn:** Rooms auto-expire at or before 7 days, support instant host burn (`burnAndPurgeRoom`), and issue Ed25519 room shredding receipts (`gateward-room-receipt-v1`).
+  4. **Hard Ephemerality & Burn:** Rooms auto-expire at or before 7 days (Free) or 30 days (Pro & Team), support instant host burn (`burnAndPurgeRoom`), and issue Ed25519 room shredding receipts (`gateward-room-receipt-v1`).
 
 ### 3.3 BYOS S3/R2 Storage
 - **Threats:** Credential theft from DB compromise, SSRF via malicious S3 endpoint URLs pointing at cloud metadata (`169.254.169.254`) or internal networks, and orphaned unpurged objects when an org deletes its BYOS config.
@@ -78,7 +83,7 @@
   - `assertSafeWebhookTarget()` validates HTTPS (loopback allowed only with `ALLOW_DEV_LOOPBACK_WEBHOOKS=true` in non-production) and blocks private/loopback/metadata IPs on resolved DNS records prior to every `fetch` (10s timeout, 4 KiB bounded error body read, exponential backoff + dead-lettering).
 
 ### 3.6 Zero-CAPTCHA Proof-of-Work Anti-Abuse (`pow_consumed_nonces`)
-- **Threat:** Automated spam/flooding against unauthenticated public endpoints (`dropbox_init`, `otp_request`, `auth_signup`, `room_access`) without introducing third-party CAPTCHA scripts that violate strict CSP.
+- **Threat:** Automated spam/flooding against unauthenticated public endpoints (`dropbox_init`, `otp_request`, `auth_signup`, `room_access`, `abuse_report`, `auth_recovery`) without introducing third-party CAPTCHA scripts that violate strict CSP.
 - **Defense:** Clients solve a signed SHA-256 leading-zero-bits challenge (`POW_DIFFICULTY_BITS`, default `16` in prod) inside a dedicated `worker-src 'self'` Web Worker (`pow-solver.worker.ts`). Verified challenges atomically insert the nonce into `pow_consumed_nonces` (`ON CONFLICT DO NOTHING`) to block replays (`403 POW_REPLAYED`), and expired nonces are swept by the reaper.
 
 ### 3.7 Bulk Dispatch Abuse
@@ -99,11 +104,11 @@
 - **Threats:**
   1. **Existence Oracle via Abuse Endpoint:** An attacker probes `POST /api/abuse/report` with arbitrary UUIDs to enumerate whether a transfer, dropbox, or room exists or is active.
   2. **Accidental `#fragment` Key Leakage in Reports:** A reporter pastes a full link (`https://gateward.dev/d/<id>#<key>`) into the free-text reason field, exposing decryption key material to Postgres and operators.
-  3. **Operator Privilege Escalation or Plaintext Exposure:** Unauthorized accounts discover `/app/operator` or `/api/operator/*`, an API key (`gw_live_*`) or unverified email gains operator elevation, or operators view user data/ciphertexts.
+  3. **Operator Privilege Escalation or Plaintext Exposure:** Unauthorized accounts discover `/operator` or `/api/operator/*`, an API key (`gw_live_*`) or unverified email gains operator elevation, or operators view user data/ciphertexts.
 - **Defenses:**
   1. **Strict Zero-Oracle Reporting:** `abuse_reports.target_id` has **no** foreign key constraint. `POST /api/abuse/report` enforces IP rate limiting (`5 / hr`) and Web Crypto PoW (`abuse_report`), never queries `transfers`/`dropboxes`/`exchange_rooms`, and uniformly returns `202 Accepted` for any valid UUID + category.
   2. **Client & Server `#fragment` Redaction:** `stripFragmentKeysFromText()` strips control characters, replaces any `#...` fragment attached to pasted URLs with `#[fragment-redacted]`, and redacts standalone `#[A-Za-z0-9_-]{16,}` tokens both in `ReportAbuseModal.tsx` and server-side in Zod validation before database persistence.
-  3. **Strict Operator Elevation & Non-Discoverability:** Operator access is disabled by default unless `OPERATOR_EMAILS` is explicitly configured. `requireOperatorApiSession()` rejects any `Authorization` header (`gw_live_*` API keys), requires an active interactive `gw_session` cookie, requires `email_verified_at IS NOT NULL`, and matches `OPERATOR_EMAILS` — returning uniform `404` on `/api/operator/*` and `notFound()` on `/app/operator` otherwise.
+  3. **Operator Elevation, Sentinel & Non-Discoverability:** Operator access is disabled by default unless `OPERATOR_EMAILS` is explicitly configured. `requireOperatorApiSession()` rejects any `Authorization` header (`gw_live_*` API keys), requires an active interactive `gw_session` cookie, requires `email_verified_at IS NOT NULL`, and matches `OPERATOR_EMAILS` — returning uniform `404` on `/api/operator/*` and `notFound()` on `/operator` otherwise. Operator Sentinel controls live under `/operator` and require a 30-minute operator unlock plus 10-minute step-up re-authentication for destructive/enforcement actions.
   4. **Metadata-Only Operator Takedowns & Audit Chain:** Operators see only UUIDs, lifecycle states, chunk/byte counts, salted IP hash prefixes, and sanitized report categories/reasons—never ciphertexts, filenames, titles, `reminder_email`, or user emails. Emergency burns immediately revoke access, purge S3/BYOS objects and Postgres envelopes/keys/schedules, close linked open reports, and append `operator.report_triaged` / `operator.resource_takedown` to the SHA-256 `governance_audit_events` hash chain.
 
 ---
@@ -128,6 +133,8 @@ Content-Security-Policy:
   form-action 'self';
   upgrade-insecure-requests;
 
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
 Referrer-Policy: no-referrer
 X-Frame-Options: DENY
 X-Content-Type-Options: nosniff

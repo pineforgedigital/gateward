@@ -52,7 +52,7 @@ export async function PATCH(request: Request): Promise<Response> {
     return jsonNoStore({ error: "Sentinel rule not found." }, 404);
   }
 
-  if (existing.mode === "enforce" || parsed.data.mode === "enforce") {
+  if (existing.mode === "enforce") {
     const stepUp = requireOperatorStepUp(auth.session);
     if (!stepUp.ok) return stepUp.response;
   }

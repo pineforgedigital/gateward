@@ -191,6 +191,8 @@ export function MaintenanceWatcher() {
         headers: { Accept: "application/json" },
       });
       window.location.reload();
+    } catch {
+      // Ignore transient network failures cleanly; operator can retry.
     } finally {
       setExitingSandbox(false);
     }

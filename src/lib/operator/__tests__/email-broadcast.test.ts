@@ -298,4 +298,57 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
     expect(overview.recent_broadcasts).toHaveLength(1);
     expect(overview.recent_broadcasts[0]?.subject).toBe("Welcome to Open Beta");
   });
+
+  it("queues broadcasts with >10 recipients onto background_jobs inside a single transaction", async () => {
+    const txQueryMock = vi.fn().mockResolvedValue({ rows: [] });
+    withTransactionMock.mockImplementationOnce(
+      async (fn: (client: { query: typeof txQueryMock }) => Promise<unknown>) =>
+        fn({ query: txQueryMock }),
+    );
+    queryMock.mockResolvedValueOnce({
+      rows: Array.from({ length: 12 }, (_, idx) => ({
+        email: `beta${idx + 1}@example.com`,
+      })),
+    });
+
+    const parsed = operatorEmailBroadcastSchema.parse({
+      audience: "verified_only",
+      category: "product_update",
+      subject: "Beta maintenance window",
+      body: "Scheduled upgrade will complete in under 2 minutes.",
+      test_only: false,
+    });
+
+    const result = await sendOperatorEmailBroadcast({
+      input: parsed,
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      operatorEmail: "ops@gateward.dev",
+      ipHash: "iphash1234",
+    });
+
+    expect(result).toEqual({
+      total_recipients: 12,
+      delivered: 0,
+      queued_for_retry: 12,
+      failed: 0,
+      sample_error: null,
+    });
+    expect(sendOperatorUserNotificationEmailMock).not.toHaveBeenCalled();
+    expect(txQueryMock).toHaveBeenCalledTimes(1);
+    expect(String(txQueryMock.mock.calls[0]?.[0])).toContain(
+      "INSERT INTO background_jobs",
+    );
+    expect(insertGovernanceAuditEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        eventType: "operator.settings_updated",
+        metadata: expect.objectContaining({
+          action: "email_broadcast",
+          total_recipients: 12,
+          queued_for_retry: 12,
+          dispatch_mode: "queued",
+        }),
+      }),
+    );
+  });
 });

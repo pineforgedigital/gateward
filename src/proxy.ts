@@ -54,11 +54,20 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     additionalConnectOrigins.push("http://localhost:9000", "http://127.0.0.1:9000");
   }
   const pathname = request.nextUrl.pathname;
-  const allowByosHttpsConnect =
-    pathname.startsWith("/u/") ||
-    pathname.startsWith("/d/") ||
-    pathname.startsWith("/r/") ||
-    pathname.startsWith("/app");
+  const BYOS_CONNECT_PREFIXES = [
+    "/u/",
+    "/d/",
+    "/r/",
+    "/app/send",
+    "/app/dropboxes",
+    "/app/rooms",
+    "/app/contacts",
+  ];
+  const allowByosHttpsConnect = BYOS_CONNECT_PREFIXES.some(
+    (prefix) =>
+      pathname === prefix ||
+      pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`),
+  );
   const allowStripeBilling =
     !isFreeOpenBetaEnabled() &&
     (pathname === "/app/billing" || pathname.startsWith("/app/billing/"));

@@ -3,7 +3,10 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderBetaFeedbackEmail } from "@/lib/email/templates";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal/config";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { recordBetaFeedbackSubmission } from "@/lib/operator/feedback";
+import { hashClientIp } from "@/lib/security/ip-hash";
+import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -35,6 +38,17 @@ function sanitizePagePath(raw: string | undefined): string | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const clientIpHash = hashClientIp(request);
+  if (await isIpHashBlocked(clientIpHash)) {
+    return jsonNoStore(
+      { error: "Access denied from this network address." },
+      403,
+    );
+  }
+
+  const powFailure = await enforcePow(request, "abuse_report");
+  if (powFailure) return powFailure;
+
   const limited = await enforceIpRateLimit(request, RATE_LIMITS.betaFeedback);
   if (limited) return limited;
 

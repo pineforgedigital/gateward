@@ -9,6 +9,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import type { BetaFeedbackCategory } from "@/lib/email/templates";
+import { buildPowHeaders } from "@/lib/security/pow-client";
 
 const FEEDBACK_CATEGORIES: readonly {
   readonly id: BetaFeedbackCategory;
@@ -83,9 +84,10 @@ export function BetaFeedbackForm({
     setErrorMessage(null);
 
     try {
+      const powHeaders = await buildPowHeaders("abuse_report");
       const res = await fetch("/api/feedback", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...powHeaders },
         body: JSON.stringify({
           category,
           rating,

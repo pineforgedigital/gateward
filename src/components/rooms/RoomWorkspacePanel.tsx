@@ -40,6 +40,7 @@ export interface OpenedRoomState {
   readonly description?: string;
   readonly guestUploadsPaused: boolean;
   readonly pinRequired: boolean;
+  readonly maxTotalBytes: number;
   readonly roomKey: Uint8Array<ArrayBuffer>;
   readonly pinKey?: Uint8Array<ArrayBuffer>;
   readonly items: readonly DecryptedRoomItemView[];
@@ -99,6 +100,8 @@ export function RoomWorkspacePanel({
       await onRotateRoomPin(openedRoom.roomId, newPinDraft.trim());
       setNewPinDraft("");
       setPinModalOpen(false);
+    } catch {
+      // RoomsConsole displays the actionable error banner; keep modal open for retry.
     } finally {
       setRotatingPin(false);
     }
@@ -329,7 +332,7 @@ export function RoomWorkspacePanel({
             <MultiFileDropzone
               inputId={`room-upload-${openedRoom.roomId}`}
               files={selectedFile ? [selectedFile] : []}
-              maxTotalBytes={100 * 1024 * 1024}
+              maxTotalBytes={openedRoom.maxTotalBytes}
               maxFiles={1}
               disabled={isRoomBusy}
               onChange={(nextFiles) =>
@@ -367,7 +370,7 @@ export function RoomWorkspacePanel({
         <DocumentCaptureModal
           isOpen={showCaptureModal}
           onClose={() => setShowCaptureModal(false)}
-          maxBytes={100 * 1024 * 1024}
+          maxBytes={Math.min(openedRoom.maxTotalBytes, 100 * 1024 * 1024)}
           title="Scan pages directly into Client Room"
           onConfirmFiles={(files) => onUploadCapturedFiles(files)}
         />

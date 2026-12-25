@@ -225,6 +225,7 @@ describe("Gateward Sentinel Full System Test Suite", () => {
       RESEND_API_KEY: "re_live_test",
       OPERATOR_EMAILS: "ops@gateward.dev",
       SENTINEL_ALERT_WEBHOOK_URL: "https://hooks.example.com/sentinel",
+      SENTINEL_ALERT_WEBHOOK_SECRET: "whsec_test_sentinel_secret",
     });
 
     expect(warnRun.alertsEnqueued).toBe(6); // console + email + webhook for email_quota and storage_reaper
@@ -313,6 +314,7 @@ describe("Gateward Sentinel Full System Test Suite", () => {
       RESEND_API_KEY: "re_live_test",
       OPERATOR_EMAILS: "ops@gateward.dev",
       SENTINEL_ALERT_WEBHOOK_URL: "https://hooks.example.com/sentinel",
+      SENTINEL_ALERT_WEBHOOK_SECRET: "whsec_test_sentinel_secret",
     });
     expect(enqueuedPass2).not.toContain("email");
     expect(enqueuedPass2).toEqual(["console", "webhook", "console", "webhook"]);

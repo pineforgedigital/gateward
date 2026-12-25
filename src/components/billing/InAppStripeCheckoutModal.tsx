@@ -254,7 +254,7 @@ function InAppStripeCheckoutModalInner({
           "Signer receipts, Client Folders, and priority audit exports",
         ]
       : [
-          "1.0 GiB max transfer size and 30-day retention",
+          "2.0 GiB max transfer size and 30-day retention",
           "Branded upload portal (/p/slug) with logo and accent color",
           "Watermarked safe previews, Privacy Curtain, and signature receipts",
           "Automated expiry chasing and expanded workspace quotas",

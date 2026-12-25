@@ -89,7 +89,7 @@ async function createFileHandleChunkSource(
         if (length === 0) {
           return new Uint8Array(0);
         }
-        const buffer = Buffer.allocUnsafe(length);
+        const buffer = Buffer.alloc(length);
         let offset = 0;
         while (offset < length) {
           const { bytesRead } = await handle.read(
@@ -358,15 +358,19 @@ export async function executeDropboxUploadCommand(
         const start = chunkIndex * CHUNK_SIZE_BYTES;
         const end = Math.min(start + CHUNK_SIZE_BYTES, chunkSource.size);
         const slice = await chunkSource.slice(start, end);
-        const encrypted = await encryptChunk({
-          plaintext: slice,
-          payloadKey: transferKeys.payloadKey,
-          transferUuid: initData.transfer_uuid,
-          chunkIndex,
-          isLastChunk: chunkIndex === metadata.chunkCount - 1,
-        });
-        await uploadChunkWithRetry(initData.upload_urls[chunkIndex]!, encrypted);
-        progress.update(chunkIndex + 1, end);
+        try {
+          const encrypted = await encryptChunk({
+            plaintext: slice,
+            payloadKey: transferKeys.payloadKey,
+            transferUuid: initData.transfer_uuid,
+            chunkIndex,
+            isLastChunk: chunkIndex === metadata.chunkCount - 1,
+          });
+          await uploadChunkWithRetry(initData.upload_urls[chunkIndex]!, encrypted);
+          progress.update(chunkIndex + 1, end);
+        } finally {
+          slice.fill(0);
+        }
       }
     }
     progress.finish("Uploaded");

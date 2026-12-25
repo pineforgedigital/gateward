@@ -369,11 +369,17 @@ export function useSendFormState({
   useEffect(() => {
     if (mode !== "file" || selectedFiles.length === 0) return undefined;
     let cancelled = false;
-    void scanFilesForPii(selectedFiles).then((summary) => {
-      if (!cancelled) {
-        setFilePiiSummary(summary);
-      }
-    });
+    void scanFilesForPii(selectedFiles)
+      .then((summary) => {
+        if (!cancelled) {
+          setFilePiiSummary(summary);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFilePiiSummary(null);
+        }
+      });
     return () => {
       cancelled = true;
     };

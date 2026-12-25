@@ -48,7 +48,7 @@ async function createFileHandleChunkSource(
         if (length === 0) {
           return new Uint8Array(0);
         }
-        const buffer = Buffer.allocUnsafe(length);
+        const buffer = Buffer.alloc(length);
         let offset = 0;
         while (offset < length) {
           const { bytesRead } = await handle.read(
@@ -74,7 +74,11 @@ async function readStdinBytes(): Promise<Uint8Array> {
   for await (const part of process.stdin) {
     chunks.push(Buffer.isBuffer(part) ? part : Buffer.from(part));
   }
-  return new Uint8Array(Buffer.concat(chunks));
+  const combined = new Uint8Array(Buffer.concat(chunks));
+  for (const chunk of chunks) {
+    chunk.fill(0);
+  }
+  return combined;
 }
 
 async function uploadChunkWithRetry(
@@ -188,8 +192,12 @@ export async function executeSendCommand(
     if (cmd.pin) {
       const pinSalt = generatePinSalt();
       const splitPin = await deriveSplitPinKeys(cmd.pin, pinSalt);
-      pinSaltB64u = encodeBase64Url(pinSalt);
-      pinAuthVerifierB64u = encodeBase64Url(splitPin.pinAuthVerifier);
+      try {
+        pinSaltB64u = encodeBase64Url(pinSalt);
+        pinAuthVerifierB64u = encodeBase64Url(splitPin.pinAuthVerifier);
+      } finally {
+        splitPin.pinAuthVerifier.fill(0);
+      }
       pinKeyCopy = splitPin.pinKey;
     }
 
@@ -261,13 +269,18 @@ export async function executeSendCommand(
         const start = chunkIndex * CHUNK_SIZE_BYTES;
         const end = Math.min(start + CHUNK_SIZE_BYTES, chunkSource.size);
         const slice = await chunkSource.slice(start, end);
-        const encrypted = await encryptChunk({
-          plaintext: slice,
-          payloadKey: keys.payloadKey,
-          transferUuid: initJson.transfer_uuid,
-          chunkIndex,
-          isLastChunk: chunkIndex === chunkCount - 1,
-        });
+        let encrypted: Uint8Array;
+        try {
+          encrypted = await encryptChunk({
+            plaintext: slice,
+            payloadKey: keys.payloadKey,
+            transferUuid: initJson.transfer_uuid,
+            chunkIndex,
+            isLastChunk: chunkIndex === chunkCount - 1,
+          });
+        } finally {
+          slice.fill(0);
+        }
         await uploadChunkWithRetry(initJson.upload_urls[chunkIndex]!, encrypted);
         progress.update(chunkIndex + 1, end);
       }

@@ -3,14 +3,14 @@
 ## 1. Project Identity & Philosophy
 - **Product:** Gateward (`gateward.dev`) — a standalone, zero-knowledge encrypted file, secret, dropbox, and client exchange platform.
 - **Publisher:** Pineforge Digital LLC (subtle footer attribution only; never frame Gateward as a side project).
-- **Product Boundary:** "Ephemeral armored truck," NOT a password manager or permanent archive. Payloads always auto-expire (default: 24 hours; configurable: Burn After Viewing, or 1 hour up to 7 days max).
+- **Product Boundary:** "Ephemeral armored truck," NOT a password manager or permanent archive. Payloads always auto-expire (default: 24 hours; configurable: Burn After Viewing, or 1 hour up to 7 days on Free / 30 days on Pro & Team).
 - **UX Philosophy ("Complex Engine, Simple Surface"):** Keep everyday workspace and client portal copy in calm, plain English. Tuck technical details (hashes, fingerprints, cipher specs) inside collapsible `<SecurityDetailsDisclosure>` panels while keeping `/security` and `/verify` full technical strength.
 
 ## 2. Tech Stack & Conventions
 - **Framework:** Next.js 16 (App Router), React, TypeScript (strict mode).
 - **Database:** PostgreSQL (local Docker in dev; managed Postgres in prod). All schema changes must be idempotent SQL files in `migrations/` **and** synced to `src/lib/db/schema.sql`.
 - **Object Storage:** MinIO (dev) / Cloudflare R2 (prod) / BYOS S3-compatible buckets via presigned URLs.
-- **Email:** Standard SMTP via `src/lib/email/mailer.ts` (Mailpit in local dev). All transactional emails use the Crisp Light layout in `src/lib/email/templates.ts` with WCAG-safe CTA contrast and zero leaked filenames/PII.
+- **Email:** Resend HTTPS API (primary when `RESEND_API_KEY` is set) with standard SMTP fallback via `src/lib/email/mailer.ts` (Mailpit in local dev). All transactional emails use the Crisp Light layout in `src/lib/email/templates.ts` with WCAG-safe CTA contrast and zero leaked filenames/PII.
 - **Cryptography & Browser APIs:** Native **Web Crypto API** (`crypto.subtle`), Canvas 2D, and pure SVG only. Do NOT install third-party JS crypto, QR, or heavy WASM libraries without explicit approval.
 - **Auth:** Passkeys (WebAuthn) and password auth for senders; **accountless** access for recipients and dropbox/room guests.
 

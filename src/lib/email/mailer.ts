@@ -249,6 +249,41 @@ export function resetDirectEmailSentTrackerForTests(): void {
   globalThis.__gatewardDirectEmailTimestamps = [];
 }
 
+function persistDirectEmailBucket(): void {
+  if (
+    !process.env.DATABASE_URL?.trim() ||
+    process.env.NODE_ENV === "test"
+  ) {
+    return;
+  }
+  void import("@/lib/db")
+    .then(({ query }) =>
+      query(
+        `INSERT INTO sentinel_telemetry_buckets (
+           bucket_start,
+           window_minutes,
+           scope_type,
+           scope_key,
+           signal_type,
+           event_count
+         )
+         VALUES (
+           date_trunc('hour', NOW()),
+           60,
+           'global',
+           'email_direct',
+           'email.direct_sent',
+           1
+         )
+         ON CONFLICT (bucket_start, window_minutes, scope_type, scope_key, signal_type)
+         DO UPDATE SET
+           event_count = sentinel_telemetry_buckets.event_count + 1,
+           updated_at = NOW()`,
+      ),
+    )
+    .catch(() => undefined);
+}
+
 /**
  * Sends a zero-knowledge Gateward email through the configured transport
  * without logging recipient addresses, keys, or bodies.
@@ -259,4 +294,5 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
     subject: sanitizeEmailSubject(message.subject),
   });
   recordDirectEmailSent();
+  persistDirectEmailBucket();
 }

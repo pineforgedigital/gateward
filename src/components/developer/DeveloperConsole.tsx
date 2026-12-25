@@ -297,15 +297,19 @@ export function DeveloperConsole({
 
   async function handleRevokeKey(keyId: string) {
     setError(null);
-    const res = await fetch(`/api/developer/keys/${keyId}`, {
-      method: "DELETE",
-    });
-    if (!res.ok) {
-      setError("Failed to revoke API key.");
-      return;
+    try {
+      const res = await fetch(`/api/developer/keys/${keyId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setError("Failed to revoke API key.");
+        return;
+      }
+      toast.info("API key revoked", "Bearer token access was disabled immediately.");
+      await loadDeveloperData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to revoke API key.");
     }
-    toast.info("API key revoked", "Bearer token access was disabled immediately.");
-    await loadDeveloperData();
   }
 
   async function handleCreateWebhook(e: React.FormEvent) {
@@ -345,19 +349,23 @@ export function DeveloperConsole({
 
   async function handleDeleteWebhook(webhookId: string) {
     setError(null);
-    const res = await fetch(`/api/developer/webhooks/${webhookId}`, {
-      method: "DELETE",
-    });
-    if (!res.ok) {
-      setError("Failed to delete webhook.");
-      return;
+    try {
+      const res = await fetch(`/api/developer/webhooks/${webhookId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setError("Failed to delete webhook.");
+        return;
+      }
+      toast.info("Webhook deleted", "Endpoint will no longer receive events.");
+      if (expandedWebhookId === webhookId) {
+        setExpandedWebhookId(null);
+        setDeliveries([]);
+      }
+      await loadDeveloperData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete webhook.");
     }
-    toast.info("Webhook deleted", "Endpoint will no longer receive events.");
-    if (expandedWebhookId === webhookId) {
-      setExpandedWebhookId(null);
-      setDeliveries([]);
-    }
-    await loadDeveloperData();
   }
 
   async function handleToggleDeliveries(webhookId: string) {

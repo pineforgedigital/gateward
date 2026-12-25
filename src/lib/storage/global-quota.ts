@@ -129,7 +129,7 @@ export async function checkGlobalManagedStorageQuota(params: {
     return { allowed: true };
   }
 
-  const sql = `SELECT
+  const baseSql = `SELECT
      (
        SELECT COALESCE(SUM(total_size_bytes), 0)::bigint
        FROM transfers
@@ -150,9 +150,15 @@ export async function checkGlobalManagedStorageQuota(params: {
          AND ri.status IN ('pending', 'active')
      ) AS managed_bytes`;
 
+  const lockedSql = `WITH _lock AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-storage-quota', 0))
+  )
+  ${baseSql}
+  FROM _lock`;
+
   const res = params.client
-    ? await params.client.query<{ managed_bytes: string | number }>(sql)
-    : await query<{ managed_bytes: string | number }>(sql);
+    ? await params.client.query<{ managed_bytes: string | number }>(lockedSql)
+    : await query<{ managed_bytes: string | number }>(baseSql);
 
   const rawBytes = res.rows[0]?.managed_bytes ?? 0;
   const parsedBytes = Number(rawBytes);

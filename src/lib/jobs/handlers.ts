@@ -961,6 +961,38 @@ export async function runReaperSweep(options?: {
     undefined,
   );
 
+  // Safety net: re-enqueue overdue multi-checkpoint Auto-Chase dropbox schedules
+  // that were skipped during nonCriticalEmailsPaused or transient enqueue errors.
+  await runIsolatedCleanup(
+    () =>
+      query(
+        `INSERT INTO background_jobs (job_type, payload_json, status, run_at)
+         SELECT
+           'reminder.send',
+           jsonb_build_object('target_kind', 'dropbox', 'target_id', d.id::text, 'schedule_id', drs.id::text),
+           'pending',
+           NOW()
+         FROM dropbox_reminder_schedules drs
+         JOIN dropboxes d ON d.id = drs.dropbox_id
+         WHERE drs.status = 'pending'
+           AND drs.scheduled_for <= NOW()
+           AND d.status = 'active'
+           AND d.expires_at > NOW()
+           AND d.reminder_email IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1
+             FROM background_jobs bj
+             WHERE bj.job_type = 'reminder.send'
+               AND bj.payload_json->>'target_kind' = 'dropbox'
+               AND bj.payload_json->>'target_id' = d.id::text
+               AND bj.payload_json->>'schedule_id' = drs.id::text
+               AND bj.status IN ('pending', 'running', 'failed')
+           )
+         LIMIT 50`,
+      ),
+    undefined,
+  );
+
   return {
     ok: true,
     purged_count: purgedCount,
@@ -1021,7 +1053,8 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
       const ids = dueRes.rows.map((row) => row.delivery_id);
       await client.query(
         `UPDATE webhook_deliveries
-         SET next_attempt_at = NOW() + INTERVAL '3 minutes'
+         SET next_attempt_at = NOW() + INTERVAL '3 minutes',
+             attempt_count = attempt_count + 1
          WHERE id = ANY($1::uuid[])`,
         [ids],
       );
@@ -1096,51 +1129,59 @@ export async function runWebhookDispatchBatch(): Promise<WebhookDispatchSummary>
           : "Webhook delivery request failed.";
     }
 
-    if (succeeded) {
+    try {
+      if (succeeded) {
+        await query(
+          `UPDATE webhook_deliveries
+           SET status = 'delivered',
+               last_status_code = $3,
+               last_error = NULL,
+               delivered_at = NOW()
+           WHERE id = $1
+             AND status IN ('pending', 'failed')
+             AND attempt_count = $2`,
+          [job.delivery_id, nextAttemptNumber, statusCode],
+        );
+        return "delivered";
+      }
+
+      if (nextAttemptNumber >= MAX_WEBHOOK_ATTEMPTS) {
+        await query(
+          `UPDATE webhook_deliveries
+           SET status = 'dead_letter',
+               last_status_code = $3,
+               last_error = $4
+           WHERE id = $1
+             AND status IN ('pending', 'failed')
+             AND attempt_count = $2`,
+          [job.delivery_id, nextAttemptNumber, statusCode, failureReason],
+        );
+        return "dead_letter";
+      }
+
+      const delaySec = computeWebhookRetryDelaySeconds(nextAttemptNumber);
       await query(
         `UPDATE webhook_deliveries
-         SET status = 'delivered',
-             attempt_count = $2,
+         SET status = 'failed',
              last_status_code = $3,
-             last_error = NULL,
-             delivered_at = NOW()
-         WHERE id = $1`,
-        [job.delivery_id, nextAttemptNumber, statusCode],
+             last_error = $4,
+             next_attempt_at = NOW() + make_interval(secs => $5)
+         WHERE id = $1
+           AND status IN ('pending', 'failed')
+           AND attempt_count = $2`,
+        [
+          job.delivery_id,
+          nextAttemptNumber,
+          statusCode,
+          failureReason,
+          delaySec,
+        ],
       );
-      return "delivered";
+      return "failed";
+    } catch {
+      // Isolate per-delivery DB update failures so sibling deliveries finish cleanly.
+      return "failed";
     }
-
-    if (nextAttemptNumber >= MAX_WEBHOOK_ATTEMPTS) {
-      await query(
-        `UPDATE webhook_deliveries
-         SET status = 'dead_letter',
-             attempt_count = $2,
-             last_status_code = $3,
-             last_error = $4
-         WHERE id = $1`,
-        [job.delivery_id, nextAttemptNumber, statusCode, failureReason],
-      );
-      return "dead_letter";
-    }
-
-    const delaySec = computeWebhookRetryDelaySeconds(nextAttemptNumber);
-    await query(
-      `UPDATE webhook_deliveries
-       SET status = 'failed',
-           attempt_count = $2,
-           last_status_code = $3,
-           last_error = $4,
-           next_attempt_at = NOW() + make_interval(secs => $5)
-       WHERE id = $1`,
-      [
-        job.delivery_id,
-        nextAttemptNumber,
-        statusCode,
-        failureReason,
-        delaySec,
-      ],
-    );
-    return "failed";
   });
 
   let deliveredCount = 0;

@@ -15,7 +15,7 @@ This runbook documents Gateward's locked-in production topology, provisioning st
 | **Background Worker** | **Railway** (same `Dockerfile`, separate service) | Custom start command `node scripts/worker.mjs` (zero public domain/port; runs `SKIP LOCKED` reaper, webhooks, emails, reminders) |
 | **PostgreSQL** | **Supabase PostgreSQL** (Shared Pooler **Session Mode**, port `5432`) | IPv4-compatible session pooler (`*.pooler.supabase.com:5432/postgres?...`) supporting `pg_advisory_xact_lock` & `db:migrate`; 7-day rolling metadata-only backups |
 | **Object Storage** | **Cloudflare R2** | Private non-public bucket, **versioning disabled**, zero backups, strict CORS for `https://gateward.dev`, 32-day incomplete-multipart/orphan fail-safe lifecycle rule |
-| **Transactional Email** | **Resend SMTP** (`smtp.resend.com`) | Port `465` (`SMTP_SECURE=true`) or `587` (`SMTP_SECURE=false`), user `resend`, domain-scoped `re_*` API key, sending as `Gateward <noreply@gateward.dev>` |
+| **Transactional Email** | **Resend HTTPS API** (primary via `RESEND_API_KEY`) with SMTP fallback (`smtp.resend.com`) | Primary uses HTTPS `443` (works on hosts blocking outbound SMTP); fallback uses port `465` (`SMTP_SECURE=true`) or `587` (`SMTP_SECURE=false`), sending as `Gateward <noreply@gateward.dev>` |
 | **Human Inboxes** | 3 monitored mailboxes | `support@gateward.dev` (support/billing/extension store), `security@gateward.dev` (disclosures/DMARC/abuse), `contact@gateward.dev` (founder & initial `OPERATOR_EMAILS`) |
 | **Billing** | **Stripe Live Mode** | Webhook endpoint `https://gateward.dev/api/billing/webhooks/stripe` |
 
@@ -164,7 +164,7 @@ Create one Railway project linked to the GitHub repository with two services sha
    - **Builder:** Same `Dockerfile`
    - **Start Command:** `node scripts/worker.mjs`
    - **Public Networking:** **None** (no public domain or port exposed).
-   - **Shared Environment Variables:** Share the exact same Railway variable group as `gateward-web` (must have `DATABASE_URL`, `S3_*`, `SMTP_*`, `IP_HASH_PEPPER`, `CRON_SECRET`, `WEBHOOK_SECRET_ENCRYPTION_KEY`, `BYOS_CREDENTIAL_ENCRYPTION_KEY`, `RECEIPT_SIGNING_PRIVATE_KEY`, `POW_HMAC_SECRET`, `NEXT_PUBLIC_APP_URL`).
+   - **Shared Environment Variables:** Share the exact same Railway variable group as `gateward-web` (must have `DATABASE_URL`, `DATABASE_POOL_MAX=3`, `S3_*`, `RESEND_API_KEY` / `SMTP_*`, `IP_HASH_PEPPER`, `CRON_SECRET`, `WEBHOOK_SECRET_ENCRYPTION_KEY`, `BYOS_CREDENTIAL_ENCRYPTION_KEY`, `RECEIPT_SIGNING_PRIVATE_KEY`, `POW_HMAC_SECRET`, `NEXT_PUBLIC_APP_URL`).
 3. **Preflight Check Before Going Live:**
    Run the built-in validator against your production environment (or locally via Railway CLI `railway run`):
    ```bash
@@ -261,10 +261,10 @@ Both `webhooks.secret_ciphertext` (`WEBHOOK_SECRET_ENCRYPTION_KEY`) and `org_sto
 
 ## 5. Incident Response & Recovery
 
-### 5.1 Emergency Abuse Triage & Resource Takedown (`/app/operator`)
+### 5.1 Emergency Abuse Triage & Operator Sentinel (`/operator`)
 
 1. Sign in to `https://gateward.dev/login` using an email listed in `OPERATOR_EMAILS` (`contact@gateward.dev`) whose `email_verified_at` is non-null. (Bearer API keys are strictly rejected on `/api/operator/*`.)
-2. Navigate to **`/app/operator`**.
+2. Navigate to **`/operator`**, complete the 30-minute operator unlock (and 10-minute step-up verification when performing takedowns or switching Sentinel rules to `enforce`).
 3. Review pending `abuse_reports` (`target_kind`, `target_id`, `reason`, redacted reporter notes — zero `#fragment` keys or plaintext ever stored).
 4. Execute **Burn / Takedown** by ID if AUP-violating; Gateward immediately burns the resource, purges R2 ciphertext chunks, clears envelopes, records `operator.resource_takedown` in `governance_audit_events`, and resolves the report.
 
@@ -296,7 +296,7 @@ WHERE status = 'dead_letter'
 ### 5.3 Backups vs. Ephemerality & Quarterly Restore Drill (`P1-15`)
 
 - **Object Storage (Cloudflare R2):** Intentionally **zero backups and zero versioning**. Burned/expired ciphertext cannot be recovered.
-- **Database (Supabase PostgreSQL):** **7-day rolling metadata-only backups**.
+- **Database (PostgreSQL):** 7-day rolling Supabase backups plus nightly encrypted `GWBK` snapshots to an isolated R2 bucket via [`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml). See [`docs/BACKUP-RESTORE.md`](BACKUP-RESTORE.md) for setup and decrypt/restore commands.
 - **Quarterly Restore Drill (15 min):**
   1. Restore the latest Supabase backup to a temporary staging branch/project.
   2. Run `npm run db:migrate` against the restored DB and verify `0` pending migrations and row integrity (`SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM transfers;`).

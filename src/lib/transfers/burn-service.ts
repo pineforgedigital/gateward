@@ -206,7 +206,7 @@ export async function executeManualTransferBurn(params: {
       [row.id],
     );
 
-    if (row.storage_purged_at === null) {
+    if (row.status !== "burned") {
       await insertAuditEvent(client, {
         transferId: row.id,
         actorUserId: auth.user.id,

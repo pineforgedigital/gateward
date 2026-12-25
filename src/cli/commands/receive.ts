@@ -17,7 +17,12 @@ function resolveSafeOutputPath(outDir: string, rawFilename: string): string {
   const safeName = sanitizeBundleFilename(rawFilename);
   const resolvedBase = path.resolve(outDir);
   const resolvedTarget = path.resolve(resolvedBase, safeName);
-  if (!resolvedTarget.startsWith(`${resolvedBase}${path.sep}`)) {
+  const rel = path.relative(resolvedBase, resolvedTarget);
+  if (
+    !rel ||
+    rel.startsWith("..") ||
+    path.isAbsolute(rel)
+  ) {
     throw new Error(`Refusing unsafe output file path: ${rawFilename}`);
   }
   return resolvedTarget;

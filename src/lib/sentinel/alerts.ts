@@ -49,6 +49,9 @@ export function resolveSentinelWebhookConfig(
     return null;
   }
   const secret = env.SENTINEL_ALERT_WEBHOOK_SECRET?.trim() || null;
+  if (env.NODE_ENV === "production" && !secret) {
+    return null;
+  }
   return { url, secret };
 }
 

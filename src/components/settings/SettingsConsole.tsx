@@ -42,6 +42,7 @@ interface SettingsConsoleProps {
   planTier: PlanTier;
   initialTab?: SettingsTabId;
   initialAction?: string | null;
+  cspNonce?: string;
 }
 
 export function SettingsConsole({
@@ -58,6 +59,7 @@ export function SettingsConsole({
   planTier,
   initialTab = "preferences",
   initialAction = null,
+  cspNonce,
 }: SettingsConsoleProps) {
   const [passkeysList, setPasskeysList] =
     useState<PasskeySummary[]>(initialPasskeys);
@@ -132,7 +134,11 @@ export function SettingsConsole({
       id: "branding",
       label: "Branding",
       content: (
-        <BrandingEditor initialBranding={initialBranding} planTier={planTier} />
+        <BrandingEditor
+          initialBranding={initialBranding}
+          planTier={planTier}
+          cspNonce={cspNonce}
+        />
       ),
     },
   ];

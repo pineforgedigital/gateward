@@ -16,9 +16,13 @@ export interface EmailDeliveryOptions {
   ) => Promise<{ id: string }>;
 }
 
+const TRANSFER_FRAGMENT_LINK_PATTERN = /\/d\/[0-9a-f-]{36}#/i;
+
 /**
- * Attempts immediate SMTP delivery for non-OTP emails and transparently enqueues
- * a bounded `email.send` background retry job on transient SMTP errors.
+ * Attempts immediate delivery for non-OTP emails and transparently enqueues
+ * a bounded `email.send` background retry job on transient failures.
+ * Transfer decryption links (`/d/<uuid>#...`) are strictly refused from being
+ * persisted into `background_jobs`.
  */
 export async function sendEmailWithRetryFallback(
   message: EmailMessage,
@@ -32,6 +36,14 @@ export async function sendEmailWithRetryFallback(
     await sendFn(message);
     return { delivered: true, queuedForRetry: false };
   } catch {
+    if (
+      TRANSFER_FRAGMENT_LINK_PATTERN.test(message.text) ||
+      TRANSFER_FRAGMENT_LINK_PATTERN.test(message.html)
+    ) {
+      throw new Error(
+        "Refusing to enqueue email retry containing a transfer decryption link fragment.",
+      );
+    }
     await enqueueFn(
       "email.send",
       {

@@ -87,19 +87,25 @@ if (!fs.existsSync(manifestPath)) {
   }
 }
 
-const popupHtmlPath = path.join(extDir, "popup.html");
-if (!fs.existsSync(popupHtmlPath)) {
+const htmlFiles = fs.existsSync(extDir)
+  ? fs
+      .readdirSync(extDir)
+      .filter((name) => name.endsWith(".html"))
+  : [];
+
+if (!htmlFiles.includes("popup.html")) {
   fail("Missing extensions/browser/popup.html");
-} else {
-  const html = fs.readFileSync(popupHtmlPath, "utf8");
+}
+for (const htmlName of htmlFiles) {
+  const html = fs.readFileSync(path.join(extDir, htmlName), "utf8");
   if (/<script\b(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
-    fail("Inline <script> tag found in popup.html");
+    fail(`Inline <script> tag found in ${htmlName}`);
   }
   if (/\sstyle\s*=/i.test(html)) {
-    fail("Inline style attribute found in popup.html");
+    fail(`Inline style attribute found in ${htmlName}`);
   }
   if (/\son[a-z]+\s*=/i.test(html)) {
-    fail("Inline event handler attribute found in popup.html");
+    fail(`Inline event handler attribute found in ${htmlName}`);
   }
 }
 

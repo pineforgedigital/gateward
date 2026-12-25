@@ -57,4 +57,24 @@ describe("Non-OTP email retry fallback helper", () => {
       sendEmailWithRetryFallback(SAMPLE_MESSAGE, { sendFn, enqueueFn }),
     ).rejects.toThrow("Postgres offline");
   });
+
+  it("refuses to enqueue background retry when body contains a transfer /d/<uuid># fragment key", async () => {
+    const sendFn = vi.fn(async () => {
+      throw new Error("SMTP offline");
+    });
+    const enqueueFn = vi.fn(async () => ({ id: "job-blocked" }));
+
+    await expect(
+      sendEmailWithRetryFallback(
+        {
+          to: "recipient@example.com",
+          subject: "Transfer Link",
+          text: "Open https://gateward.dev/d/11111111-2222-3333-4444-555555555555#secretKeyHere",
+          html: "<p>Transfer</p>",
+        },
+        { sendFn, enqueueFn },
+      ),
+    ).rejects.toThrow(/transfer decryption link fragment/i);
+    expect(enqueueFn).not.toHaveBeenCalled();
+  });
 });

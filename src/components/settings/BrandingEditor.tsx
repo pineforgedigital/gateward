@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { BrandedPortalHeader } from "@/components/branding/BrandedPortalHeader";
 import {
   AlertBanner,
@@ -19,6 +19,7 @@ import {
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import {
   type BrandingConfig,
+  buildBrandAccentCss,
   DEFAULT_BRAND_ACCENT_HEX,
   MAX_BRAND_LOGO_BYTES,
   MAX_ORG_NAME_LENGTH,
@@ -29,11 +30,13 @@ import {
 interface BrandingEditorProps {
   initialBranding: BrandingConfig;
   planTier: PlanTier;
+  cspNonce?: string;
 }
 
 export function BrandingEditor({
   initialBranding,
   planTier,
+  cspNonce,
 }: BrandingEditorProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewScopeRef = useRef<HTMLDivElement | null>(null);
@@ -53,19 +56,10 @@ export function BrandingEditor({
 
   const validatedAccent = sanitizeBrandAccentHex(accentHexInput);
   const canCustomizeBranding = getPlanLimits(planTier).customBranding;
-
-  useEffect(() => {
-    const scopeEl = previewScopeRef.current;
-    if (!scopeEl) return;
-
-    if (validatedAccent) {
-      scopeEl.style.setProperty("--color-accent", validatedAccent);
-      scopeEl.style.setProperty("--brand-accent", validatedAccent);
-    } else {
-      scopeEl.style.removeProperty("--color-accent");
-      scopeEl.style.removeProperty("--brand-accent");
-    }
-  }, [validatedAccent]);
+  const livePreviewAccentCss = buildBrandAccentCss(
+    validatedAccent,
+    ".brand-preview-scope",
+  );
 
   const previewBranding: BrandingConfig = {
     orgName: orgName.trim() || null,
@@ -312,6 +306,9 @@ export function BrandingEditor({
             <p className="text-xs font-medium text-muted">
               Live branded header preview
             </p>
+            {livePreviewAccentCss && (
+              <style nonce={cspNonce}>{livePreviewAccentCss}</style>
+            )}
             <div
               ref={previewScopeRef}
               className="brand-preview-scope rounded-md border border-border bg-canvas p-5"

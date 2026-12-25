@@ -30,6 +30,11 @@ In GitHub -> **Settings -> Secrets and variables -> Actions -> New repository se
 | `BACKUP_S3_ACCESS_KEY_ID` | R2 Access Key ID for `gateward-db-backups` |
 | `BACKUP_S3_SECRET_ACCESS_KEY` | R2 Secret Access Key for `gateward-db-backups` |
 
+Optional backup script overrides:
+- `BACKUP_S3_REGION` (defaults to `auto`)
+- `BACKUP_S3_FORCE_PATH_STYLE` (defaults to `false` for R2; set `true` for MinIO)
+- `BACKUP_RETENTION_DAYS` (defaults to `14`)
+
 ### Step D: Run Your First Test Backup
 1. Open your GitHub repository -> **Actions -> Nightly Encrypted DB Backup -> Run workflow**.
 2. Confirm the job succeeds and logs the uploaded `s3://gateward-db-backups/backups/...` object key and SHA-256 checksum.
@@ -47,9 +52,14 @@ npm run db:restore -- --latest --out ./gateward-latest.dump
 ```
 
 ### Restore Into a Fresh or Recovery Database
-Always test into a staging/recovery database first if possible (`RESTORE_DATABASE_URL`), then run:
+Requires local PostgreSQL 18 `pg_restore` installed on `PATH`. Always test into a staging/recovery database first if possible (`RESTORE_DATABASE_URL`; falls back to `DATABASE_URL` when unset), then run:
 ```bash
 RESTORE_DATABASE_URL="postgresql://..." npm run db:restore -- --latest --apply --confirm-database-overwrite
+```
+
+On Windows PowerShell:
+```powershell
+$env:RESTORE_DATABASE_URL="postgresql://..."; npm run db:restore -- --latest --apply --confirm-database-overwrite
 ```
 
 You can also target a specific snapshot key (`--key backups/YYYY-MM-DD/gateward-....dump.gwbk`) or a local encrypted file (`--file ./backup.dump.gwbk`).

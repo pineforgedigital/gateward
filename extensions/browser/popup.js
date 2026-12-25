@@ -33,8 +33,6 @@ const el = {
   statusSubtitle: document.getElementById("status-subtitle"),
   connectionPill: document.getElementById("connection-pill"),
   settingsToggleBtn: document.getElementById("settings-toggle-btn"),
-  bannerUnconfigured: document.getElementById("banner-unconfigured"),
-  openSettingsInlineBtn: document.getElementById("open-settings-inline-btn"),
   errorBanner: document.getElementById("error-banner"),
   errorMessage: document.getElementById("error-message"),
   dismissErrorBtn: document.getElementById("dismiss-error-btn"),
@@ -206,11 +204,9 @@ function renderHeaderState() {
   if (configured) {
     el.connectionPill.textContent = "Ready";
     el.connectionPill.className = "pill pill-ready";
-    el.bannerUnconfigured.classList.add("hidden");
   } else {
     el.connectionPill.textContent = "Setup needed";
     el.connectionPill.className = "pill pill-muted";
-    el.bannerUnconfigured.classList.add("hidden");
   }
 }
 
@@ -469,7 +465,6 @@ el.settingsToggleBtn.addEventListener("click", () => {
   switchView(isSettingsOpen ? "encrypt" : "settings");
 });
 
-el.openSettingsInlineBtn.addEventListener("click", () => switchView("settings"));
 el.backToEncryptBtn.addEventListener("click", () => switchView("encrypt"));
 el.dismissErrorBtn.addEventListener("click", clearError);
 

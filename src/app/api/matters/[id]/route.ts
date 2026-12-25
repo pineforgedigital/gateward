@@ -90,7 +90,7 @@ async function authorizeMatterAccess(
     return {
       ok: false,
       status: 403,
-      error: "Only the creator or an organization owner/admin may delete this matter.",
+      error: "Only the creator or an organization owner/admin may modify or delete this matter.",
     };
   }
   const mfaDenied = await assertOrgMemberMfa(userId, row.organization_id);
@@ -115,7 +115,7 @@ export async function GET(
     return jsonNoStore({ error: "Invalid matter identifier." }, 400);
   }
 
-  const authz = await authorizeMatterAccess(id, userId);
+  const authz = await authorizeMatterAccess(id, userId, true);
   if (!authz.ok) {
     if (authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);
@@ -298,7 +298,7 @@ export async function PATCH(
     );
   }
 
-  const authz = await authorizeMatterAccess(id, userId);
+  const authz = await authorizeMatterAccess(id, userId, true);
   if (!authz.ok) {
     if (authz.response) return authz.response;
     return jsonNoStore({ error: authz.error }, authz.status);

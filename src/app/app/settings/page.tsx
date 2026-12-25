@@ -297,6 +297,7 @@ export default async function SettingsPage({
         planTier={session.user.planTier}
         initialTab={initialTab}
         initialAction={resolvedSearchParams.action ?? null}
+        cspNonce={nonce}
       />
     </div>
   );

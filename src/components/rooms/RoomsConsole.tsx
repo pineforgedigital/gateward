@@ -217,8 +217,9 @@ export function RoomsConsole({
     if (!isUnlocked || rooms.length === 0) return;
     let cancelled = false;
     void (async () => {
-      const next: Record<string, { title: string; description?: string }> = {};
-      for (const room of rooms) {
+      try {
+        const next: Record<string, { title: string; description?: string }> = {};
+        for (const room of rooms) {
         if (cancelled) return;
         if (!room.encrypted_room_meta || !room.key_envelope) continue;
         const privKey =
@@ -253,8 +254,11 @@ export function RoomsConsole({
           unwrapped?.pinKey?.fill(0);
         }
       }
-      if (!cancelled) {
-        setDecryptedRoomsById(next);
+        if (!cancelled) {
+          setDecryptedRoomsById(next);
+        }
+      } catch {
+        // Ignore transient decryption errors across room metadata refresh.
       }
     })();
     return () => {
@@ -550,6 +554,7 @@ export function RoomsConsole({
           accessJson.room.guest_uploads_paused ?? room.guest_uploads_paused,
         ),
         pinRequired: Boolean(accessJson.room.pin_required ?? room.pin_required),
+        maxTotalBytes: Number(room.max_total_bytes),
         roomKey: unwrapped.roomKey,
         pinKey: unwrapped.pinKey,
         items: decryptedItems,
@@ -858,7 +863,7 @@ export function RoomsConsole({
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to decrypt file.",
@@ -906,7 +911,7 @@ export function RoomsConsole({
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       toast.success(
         "ZIP downloaded",
         `Packaged ${fileItems.length} ${fileItems.length === 1 ? "file" : "files"} locally in your browser.`,
@@ -1044,45 +1049,57 @@ export function RoomsConsole({
 
   async function handleBurnRoom(roomId: string) {
     setErrorMsg(null);
-    const res = await fetch(`/api/rooms/${roomId}/burn`, { method: "POST" });
-    if (!res.ok) {
-      const err = (await res.json().catch(() => null)) as {
-        error?: string;
-      } | null;
-      setErrorMsg(err?.error ?? "Failed to close and burn Client Room.");
-      return;
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/burn`, { method: "POST" });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setErrorMsg(err?.error ?? "Failed to close and burn Client Room.");
+        return;
+      }
+      if (openedRoom?.roomId === roomId) {
+        openedRoom.roomKey.fill(0);
+        openedRoom.pinKey?.fill(0);
+        setOpenedRoom(null);
+      }
+      toast.success(
+        "Client Room deleted",
+        "Room closed and all notes and encrypted files were permanently removed.",
+      );
+      await refreshRooms();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to close and burn Client Room.",
+      );
     }
-    if (openedRoom?.roomId === roomId) {
-      openedRoom.roomKey.fill(0);
-      openedRoom.pinKey?.fill(0);
-      setOpenedRoom(null);
-    }
-    toast.success(
-      "Client Room deleted",
-      "Room closed and all notes and encrypted files were permanently removed.",
-    );
-    await refreshRooms();
   }
 
   async function handleDownloadReceipt(roomId: string) {
     setErrorMsg(null);
-    const res = await fetch(`/api/rooms/${roomId}/receipt`, {
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      setErrorMsg("Unable to fetch signed room receipt.");
-      return;
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/receipt`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setErrorMsg("Unable to fetch signed room receipt.");
+        return;
+      }
+      const jsonText = await res.text();
+      const blob = new Blob([jsonText], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `gateward-room-receipt-${roomId}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Unable to fetch signed room receipt.",
+      );
     }
-    const jsonText = await res.text();
-    const blob = new Blob([jsonText], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `gateward-room-receipt-${roomId}.json`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
   }
 
   return (

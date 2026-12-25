@@ -4,7 +4,7 @@ import {
 } from "@/lib/auth/context";
 import { hashAuthVerifier } from "@/lib/auth/password";
 import { decodeBase64Url } from "@/lib/crypto";
-import { query, withTransaction } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { isRoomOrgAdminOrCreator, loadExchangeRoom } from "@/lib/rooms/auth";
@@ -195,6 +195,3 @@ export async function PATCH(
     token_epoch: updated.token_epoch,
   });
 }
-
-// Unused import suppression check: query is intentionally omitted above; withTransaction handles locking cleanly.
-void query;

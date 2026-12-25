@@ -148,16 +148,13 @@ export function AccountPreferencesPanel({
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
-      try {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = `gateward-account-metadata-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `gateward-account-metadata-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setExportSuccess("Account metadata JSON downloaded.");
     } catch (err) {
       setExportError(

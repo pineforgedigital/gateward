@@ -41,12 +41,12 @@ export async function POST(request: Request): Promise<Response> {
       user_id: string;
       new_email: string;
     }>(
-      `UPDATE email_change_tokens
-       SET consumed_at = NOW()
+      `SELECT id, user_id, new_email
+       FROM email_change_tokens
        WHERE token_hash = $1
          AND consumed_at IS NULL
          AND expires_at > NOW()
-       RETURNING id, user_id, new_email`,
+       FOR UPDATE`,
       [tokenHash],
     );
     const tokenRow = tokenRes.rows[0];
@@ -74,6 +74,13 @@ export async function POST(request: Request): Promise<Response> {
       };
     }
 
+    await client.query(
+      `UPDATE email_change_tokens
+       SET consumed_at = NOW()
+       WHERE id = $1`,
+      [tokenRow.id],
+    );
+
     const updatedRes = await client.query<{ billing_customer_id: string | null }>(
       `UPDATE users
        SET email = $2,
@@ -83,6 +90,11 @@ export async function POST(request: Request): Promise<Response> {
        RETURNING billing_customer_id`,
       [tokenRow.user_id, tokenRow.new_email],
     );
+
+    // Revoke existing sessions so a hijacked session cannot persist after email change.
+    await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
+      tokenRow.user_id,
+    ]);
 
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",

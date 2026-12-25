@@ -23,10 +23,12 @@ export function SignOutButton({
     lockKeys();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
-      router.refresh();
+    } catch {
+      // Clear local session state and redirect even if logout request fails offline.
     } finally {
       setIsPending(false);
+      router.push("/login");
+      router.refresh();
     }
   }
 

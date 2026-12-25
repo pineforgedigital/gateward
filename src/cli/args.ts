@@ -6,7 +6,7 @@ import {
 import type { ParsedVersionCommand } from "@/cli/commands/version";
 
 export const CLI_DEFAULT_TTL_SECONDS = 86_400;
-export const CLI_MIN_TTL_SECONDS = 300;
+export const CLI_MIN_TTL_SECONDS = 3_600;
 export const CLI_MAX_TTL_SECONDS = 2_592_000;
 
 export interface ParsedSendCommand {

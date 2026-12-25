@@ -63,7 +63,7 @@ export function EmergencyKitModal({ kit, onClose }: EmergencyKitModalProps) {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   function handlePrint() {

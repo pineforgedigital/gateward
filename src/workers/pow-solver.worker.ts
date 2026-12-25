@@ -1,7 +1,4 @@
-import {
-  countLeadingZeroBits,
-  solvePowChallenge,
-} from "@/lib/security/pow-shared";
+import { solvePowChallenge } from "@/lib/security/pow-shared";
 
 interface PowWorkerInput {
   readonly challenge: string;
@@ -19,8 +16,6 @@ const workerScope = globalThis as unknown as {
   ) => void;
   postMessage: (message: PowWorkerOutput) => void;
 };
-
-void countLeadingZeroBits;
 
 workerScope.addEventListener("message", (event: MessageEvent<PowWorkerInput>) => {
   const { challenge, difficultyBits } = event.data;
