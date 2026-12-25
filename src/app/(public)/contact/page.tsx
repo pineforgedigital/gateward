@@ -40,7 +40,6 @@ export const metadata: Metadata = {
 const CONTACT_CHANNELS = [
   {
     icon: BuildingIcon,
-    iconToneClass: "bg-accent-soft text-accent",
     title: "General, early access & team inquiries",
     email: LEGAL_CONTACT_EMAIL,
     href: `mailto:${LEGAL_CONTACT_EMAIL}?subject=Gateward%20Early%20Access%20%26%20Team%20Inquiry`,
@@ -50,7 +49,6 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: HelpCircleIcon,
-    iconToneClass: "bg-info-soft text-info-fg",
     title: "Account & technical support",
     email: LEGAL_SUPPORT_EMAIL,
     href: `mailto:${LEGAL_SUPPORT_EMAIL}?subject=Gateward%20Support%20Request`,
@@ -60,7 +58,6 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: ShieldIcon,
-    iconToneClass: "bg-sage-soft text-sage-fg",
     title: "Security & vulnerability disclosures",
     email: LEGAL_SECURITY_EMAIL,
     href: `mailto:${LEGAL_SECURITY_EMAIL}?subject=Gateward%20Security%20Report`,
@@ -73,7 +70,6 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: AlertTriangleIcon,
-    iconToneClass: "bg-bronze-soft text-bronze-fg",
     title: "Abuse & urgent takedowns",
     email: LEGAL_SECURITY_EMAIL,
     href: LEGAL_REPORT_ABUSE_MAILTO,
@@ -147,19 +143,19 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
           </AlertBanner>
         )}
 
-        <div className="grid gap-6 md:grid-cols-2">
-          {CONTACT_CHANNELS.map((channel) => {
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-2 md:divide-y-0">
+          {CONTACT_CHANNELS.map((channel, idx) => {
             const Icon = channel.icon;
             return (
               <div
                 key={channel.title}
-                className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+                className={`flex flex-col justify-between p-7 ${
+                  idx < 2 ? "md:border-b md:border-border" : ""
+                } ${idx % 2 === 0 ? "md:border-r md:border-border" : ""}`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <span
-                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${channel.iconToneClass}`}
-                    >
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
                       <Icon className="h-5 w-5" />
                     </span>
                     <CopyButton
@@ -170,7 +166,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                       size="sm"
                     />
                   </div>
-                  <h3 className="mt-4 font-display text-lg font-semibold text-fg">
+                  <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                     {channel.title}
                   </h3>
                   <p className="mt-1 font-mono text-xs text-accent">

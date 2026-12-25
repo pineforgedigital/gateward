@@ -39,133 +39,51 @@ const ARCHITECTURE_STAGES = [
   },
 ] as const;
 
-function StageConnector({
-  orientation,
-}: {
-  orientation: "horizontal" | "vertical";
-}) {
-  if (orientation === "vertical") {
-    return (
-      <div
-        aria-hidden="true"
-        className="flex justify-center py-1 text-border-strong md:hidden"
-      >
-        <svg
-          viewBox="0 0 24 28"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-5 w-5"
-        >
-          <path d="M12 4v18" />
-          <path d="m7 17 5 5 5-5" />
-        </svg>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      aria-hidden="true"
-      className="hidden items-center justify-center px-1 text-accent/60 md:flex"
-    >
-      <svg
-        viewBox="0 0 28 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-5 w-6"
-      >
-        <path d="M4 12h19" />
-        <path d="m17 6 6 6-6 6" />
-      </svg>
-    </div>
-  );
-}
-
 function renderStageIcon(kind: "key" | "shield" | "file") {
-  if (kind === "key") return <KeyIcon className="h-4 w-4 text-accent" />;
-  if (kind === "shield") return <ShieldIcon className="h-4 w-4 text-sage-fg" />;
-  return <FileCheckIcon className="h-4 w-4 text-bronze-fg" />;
+  if (kind === "key") return <KeyIcon className="h-4 w-4" />;
+  if (kind === "shield") return <ShieldIcon className="h-4 w-4" />;
+  return <FileCheckIcon className="h-4 w-4" />;
 }
-
-const STAGE_STYLES = [
-  {
-    stepBg: "bg-accent-soft text-accent",
-    iconBg: "border-accent/20 bg-accent-soft/60",
-    dot: "bg-accent/70",
-  },
-  {
-    stepBg: "bg-sage-soft text-sage-fg",
-    iconBg: "border-sage/20 bg-sage-soft/60",
-    dot: "bg-sage/70",
-  },
-  {
-    stepBg: "bg-bronze-soft text-bronze-fg",
-    iconBg: "border-bronze/20 bg-bronze-soft/60",
-    dot: "bg-bronze/70",
-  },
-] as const;
 
 export function ArchitectureDiagram() {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-2">
-      {ARCHITECTURE_STAGES.map((stage, idx) => {
-        const tone = STAGE_STYLES[idx % STAGE_STYLES.length]!;
-        return (
+    <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-3 md:divide-x md:divide-y-0">
+      {ARCHITECTURE_STAGES.map((stage) => (
         <div
           key={stage.step}
-          className="flex flex-1 flex-col md:flex-row md:items-stretch md:gap-2"
+          className="flex flex-1 flex-col justify-between p-6 sm:p-7"
         >
-          <div className="flex flex-1 flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-semibold ${tone.stepBg}`}
-                >
-                  {stage.step}
-                </span>
-                <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border ${tone.iconBg}`}
-                >
-                  {renderStageIcon(stage.icon)}
-                </span>
-              </div>
-
-              <h3 className="mt-5 font-display text-base font-semibold tracking-tight text-fg">
-                {stage.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {stage.summary}
-              </p>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-subtle font-mono text-xs font-semibold tabular-nums text-fg">
+                {stage.step}
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary">
+                {renderStageIcon(stage.icon)}
+              </span>
             </div>
 
-            <ul className="mt-5 space-y-2 border-t border-border pt-4 text-xs text-muted">
-              {stage.specs.map((spec) => (
-                <li key={spec} className="flex items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`}
-                  />
-                  <span>{spec}</span>
-                </li>
-              ))}
-            </ul>
+            <h3 className="mt-5 font-display text-base font-semibold tracking-[-0.015em] text-fg">
+              {stage.title}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+              {stage.summary}
+            </p>
           </div>
 
-          {idx < ARCHITECTURE_STAGES.length - 1 && (
-            <>
-              <StageConnector orientation="horizontal" />
-              <StageConnector orientation="vertical" />
-            </>
-          )}
+          <ul className="mt-5 space-y-2 border-t border-border pt-4 text-xs text-muted">
+            {stage.specs.map((spec) => (
+              <li key={spec} className="flex items-start gap-2">
+                <span
+                  aria-hidden="true"
+                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                />
+                <span>{spec}</span>
+              </li>
+            ))}
+          </ul>
         </div>
-        );
-      })}
+      ))}
     </div>
   );
 }

@@ -108,30 +108,17 @@ const COMPARE_LINKS = [
 ] as const;
 
 function renderIndustryBadge(icon: (typeof INDUSTRY_HUBS)[number]["icon"]) {
-  if (icon === "accounting") {
-    return (
-      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
-        <BuildingIcon className="h-5 w-5" />
-      </span>
-    );
-  }
-  if (icon === "legal") {
-    return (
-      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
-        <FolderLockIcon className="h-5 w-5" />
-      </span>
-    );
-  }
-  if (icon === "agencies") {
-    return (
-      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
-        <CodeIcon className="h-5 w-5" />
-      </span>
-    );
-  }
+  const Icon =
+    icon === "accounting"
+      ? BuildingIcon
+      : icon === "legal"
+        ? FolderLockIcon
+        : icon === "agencies"
+          ? CodeIcon
+          : ShieldIcon;
   return (
-    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-info-soft text-info-fg">
-      <ShieldIcon className="h-5 w-5" />
+    <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-fg transition-colors group-hover:border-accent/30 group-hover:bg-accent-soft/60 group-hover:text-accent">
+      <Icon className="h-5 w-5" />
     </span>
   );
 }
@@ -193,22 +180,24 @@ export default async function SolutionsPage() {
           </span>
         </Link>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          {INDUSTRY_HUBS.map((sol) => (
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-2 md:divide-y-0">
+          {INDUSTRY_HUBS.map((sol, idx) => (
             <Link
               key={sol.href}
               href={sol.href}
-              className="gw-card-lift group flex flex-col justify-between rounded-2xl border border-border bg-surface p-7 gw-shadow-card"
+              className={`group flex flex-col justify-between p-7 transition-colors hover:bg-canvas/70 ${
+                idx < 2 ? "md:border-b md:border-border" : ""
+              } ${idx % 2 === 0 ? "md:border-r md:border-border" : ""}`}
             >
               <div>
                 <div className="flex items-center justify-between gap-3">
                   {renderIndustryBadge(sol.icon)}
-                  <span className="text-xs font-semibold text-muted">
+                  <span className="text-xs font-medium text-muted">
                     {sol.segment}
                   </span>
                 </div>
 
-                <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-fg">
+                <h3 className="mt-5 font-display text-xl font-semibold tracking-[-0.02em] text-fg">
                   {sol.headline}
                 </h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
@@ -242,15 +231,15 @@ export default async function SolutionsPage() {
         title="How Gateward compares to what you use today"
         description="Gateward is built for short-lived encrypted transfers, not permanent cloud storage. Compare trade-offs openly before switching."
       >
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-3 md:divide-x md:divide-y-0">
           {COMPARE_LINKS.map((cmp) => (
             <Link
               key={cmp.href}
               href={cmp.href}
-              className="group flex flex-col justify-between rounded-2xl border border-border bg-canvas p-6 transition-colors hover:border-accent/50 hover:bg-surface"
+              className="group flex flex-col justify-between p-6 transition-colors hover:bg-canvas/70"
             >
               <div>
-                <h3 className="font-display text-base font-semibold text-fg">
+                <h3 className="font-display text-base font-semibold tracking-[-0.015em] text-fg">
                   {cmp.title}
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
@@ -259,7 +248,7 @@ export default async function SolutionsPage() {
               </div>
               <span className="mt-5 inline-flex items-center gap-1 text-xs font-medium text-accent">
                 <span>Read honest comparison</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
+                <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </span>
             </Link>
           ))}

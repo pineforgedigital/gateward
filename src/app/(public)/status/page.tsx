@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
+import { TrustCenterHeader } from "@/components/public/marketing/MarketingPrimitives";
 import {
   AlertBanner,
   Badge,
   type BadgeVariant,
   Card,
-  SectionHeader,
 } from "@/components/ui";
 import {
   loadPublicStatusSnapshot,
@@ -76,49 +75,19 @@ export default async function PublicStatusPage() {
   }
 
   return (
-    <div className="gw-animate-in mx-auto w-full max-w-4xl space-y-8 px-4 py-12 sm:px-6">
-      <MarketingBreadcrumbs
-        items={[
+    <div>
+      <TrustCenterHeader
+        breadcrumbs={[
           { label: "Home", href: "/" },
           { label: "System Status" },
         ]}
-      />
-      <SectionHeader
-        eyebrow="System status"
         title="Gateward service status"
         description="Current availability across our zero-knowledge transfer infrastructure and scheduled maintenance windows."
+        activeTab="status"
+        maxWidth="4xl"
       />
 
-      <nav
-        aria-label="Trust center sections"
-        className="flex flex-wrap items-center gap-2"
-      >
-        <Link
-          href="/security"
-          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
-        >
-          Security Architecture
-        </Link>
-        <Link
-          href="/verify"
-          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
-        >
-          Verification Tools
-        </Link>
-        <Link
-          href="/status"
-          aria-current="page"
-          className="rounded-lg border border-accent bg-accent-soft px-3.5 py-1.5 text-xs font-semibold text-accent"
-        >
-          System Status
-        </Link>
-        <Link
-          href="/legal/dpa"
-          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
-        >
-          DPA &amp; Privacy
-        </Link>
-      </nav>
+      <div className="gw-animate-in mx-auto w-full max-w-4xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
 
       {snapshot.announcement && (
         <AlertBanner
@@ -266,33 +235,39 @@ export default async function PublicStatusPage() {
       <section aria-labelledby="components-heading" className="space-y-4">
         <h2
           id="components-heading"
-          className="font-display text-base font-semibold text-fg"
+          className="font-display text-base font-semibold tracking-[-0.015em] text-fg"
         >
           Core components
         </h2>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
           {snapshot.components.map((component) => (
-            <Card key={component.id} padding="md" className="space-y-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+            <div
+              key={component.id}
+              className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-display text-sm font-semibold text-fg">
                     {component.name}
                   </h3>
-                  <p className="text-xs text-muted">{component.description}</p>
+                  <span className="text-xs text-muted">
+                    {component.description}
+                  </span>
                 </div>
-                <Badge
-                  variant={stateBadgeVariant(component.state)}
-                  size="sm"
-                  dot
-                >
-                  {stateBadgeLabel(component.state)}
-                </Badge>
+                <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
+                  {component.summary}
+                </p>
               </div>
-              <p className="border-t border-border/80 pt-2.5 text-xs leading-relaxed text-fg-secondary">
-                {component.summary}
-              </p>
-            </Card>
+              <Badge
+                variant={stateBadgeVariant(component.state)}
+                size="sm"
+                dot
+                className="shrink-0 self-start sm:self-center"
+              >
+                {stateBadgeLabel(component.state)}
+              </Badge>
+            </div>
           ))}
         </div>
       </section>
@@ -319,6 +294,7 @@ export default async function PublicStatusPage() {
           </div>
         </div>
       </Card>
+      </div>
     </div>
   );
 }

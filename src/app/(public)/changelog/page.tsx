@@ -146,34 +146,36 @@ export default async function ChangelogPage() {
         eyebrow="Release timeline"
         title="Continuous progress across privacy, usability, and audit proof"
       >
-        <div className="space-y-5">
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
           {RELEASES.map((rel) => (
             <article
               key={rel.title}
-              className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card sm:p-7"
+              className="grid gap-4 p-6 sm:p-7 lg:grid-cols-[220px_1fr] lg:gap-8"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge variant="accent" size="sm">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tabular-nums text-fg">
+                  {rel.date}
+                </p>
+                <Badge variant="neutral" size="sm">
                   {rel.category}
                 </Badge>
-                <span className="text-xs font-medium text-muted">
-                  {rel.date}
-                </span>
               </div>
-              <h3 className="mt-3 font-display text-lg font-semibold text-fg sm:text-xl">
-                {rel.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
-                {rel.summary}
-              </p>
-              <ul className="mt-4 space-y-2 border-t border-border pt-4 text-xs text-fg-secondary">
-                {rel.highlights.map((bullet) => (
-                  <li key={bullet} className="flex items-start gap-2">
-                    <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                    <span>{bullet}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg sm:text-xl">
+                  {rel.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
+                  {rel.summary}
+                </p>
+                <ul className="mt-4 space-y-2 text-xs text-fg-secondary">
+                  {rel.highlights.map((bullet) => (
+                    <li key={bullet} className="flex items-start gap-2">
+                      <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </article>
           ))}
         </div>

@@ -80,6 +80,7 @@ interface MarketingHeroProps {
 
 export function MarketingHero({
   breadcrumbs,
+  eyebrow,
   title,
   description,
   primaryCta,
@@ -88,12 +89,12 @@ export function MarketingHero({
   trustBar,
 }: MarketingHeroProps) {
   return (
-    <section className="border-b border-border/80 bg-surface">
-      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-24">
+    <section className="gw-hero-grid border-b border-border bg-surface">
+      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-24">
         <div
           className={
             visual
-              ? "grid items-center gap-8 lg:grid-cols-12 lg:gap-12"
+              ? "grid items-center gap-10 lg:grid-cols-12 lg:gap-12"
               : "max-w-3xl"
           }
         >
@@ -101,10 +102,21 @@ export function MarketingHero({
             {breadcrumbs && breadcrumbs.length > 0 && (
               <MarketingBreadcrumbs
                 items={breadcrumbs}
-                className="gw-animate-in mb-3 sm:mb-4"
+                className="gw-animate-in mb-4"
               />
             )}
-            <h1 className="gw-animate-in gw-animate-delay-1 font-display text-[1.75rem] leading-[1.16] font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.12]">
+            {eyebrow && (
+              <div className="gw-animate-in mb-4">
+                <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-fg-secondary shadow-2xs">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-accent"
+                  />
+                  <span>{eyebrow}</span>
+                </span>
+              </div>
+            )}
+            <h1 className="gw-animate-in gw-animate-delay-1 font-display text-[1.9rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-5xl sm:leading-[1.08]">
               {title}
             </h1>
             <p className="gw-animate-in gw-animate-delay-2 mt-4 max-w-xl text-sm leading-relaxed text-fg-secondary sm:mt-5 sm:text-base">
@@ -138,7 +150,7 @@ export function MarketingHero({
         </div>
 
         {trustBar && trustBar.length > 0 && (
-          <dl className="gw-animate-in gw-animate-delay-3 mt-10 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-border pt-6 sm:mt-14 sm:pt-8 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
+          <dl className="gw-animate-in gw-animate-delay-3 mt-12 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-7 sm:mt-16 sm:pt-8 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border">
             {trustBar.map((item, idx) => (
               <div
                 key={item.label}
@@ -153,13 +165,78 @@ export function MarketingHero({
                 <dt className="text-xs font-medium text-muted">
                   {item.label}
                 </dt>
-                <dd className="mt-1.5 font-display text-sm font-semibold text-fg">
+                <dd className="mt-1 font-display text-sm font-semibold tabular-nums text-fg">
                   {item.value}
                 </dd>
               </div>
             ))}
           </dl>
         )}
+      </div>
+    </section>
+  );
+}
+
+export type TrustCenterTabId = "security" | "verify" | "status" | "dpa";
+
+const TRUST_CENTER_TABS: readonly {
+  readonly id: TrustCenterTabId;
+  readonly href: string;
+  readonly label: string;
+}[] = [
+  { id: "security", href: "/security", label: "Security Architecture" },
+  { id: "verify", href: "/verify", label: "Verification Tools" },
+  { id: "status", href: "/status", label: "System Status" },
+  { id: "dpa", href: "/legal/dpa", label: "DPA & Privacy" },
+];
+
+export function TrustCenterHeader({
+  breadcrumbs,
+  title,
+  description,
+  activeTab,
+  maxWidth = "6xl",
+}: {
+  readonly breadcrumbs: readonly BreadcrumbItem[];
+  readonly title: string;
+  readonly description: string;
+  readonly activeTab: TrustCenterTabId;
+  readonly maxWidth?: "4xl" | "6xl";
+}) {
+  const widthClass = maxWidth === "4xl" ? "max-w-4xl" : "max-w-6xl";
+  return (
+    <section className="gw-hero-grid border-b border-border bg-surface">
+      <div className={`mx-auto w-full ${widthClass} px-4 py-10 sm:px-6 sm:py-14 lg:py-16`}>
+        <MarketingBreadcrumbs items={breadcrumbs} className="mb-3 sm:mb-4" />
+        <h1 className="font-display text-[1.85rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-4xl">
+          {title}
+        </h1>
+        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-fg-secondary sm:text-base">
+          {description}
+        </p>
+
+        <nav
+          aria-label="Trust center sections"
+          className="mt-7 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface-subtle/80 p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:items-center"
+        >
+          {TRUST_CENTER_TABS.map((tab) => {
+            const isActive = tab.id === activeTab;
+            return (
+              <Link
+                key={tab.id}
+                href={tab.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`rounded-lg px-3 py-2 text-center text-xs transition-all sm:px-3.5 sm:py-1.5 ${
+                  isActive
+                    ? "bg-surface font-semibold text-fg shadow-2xs ring-1 ring-border"
+                    : "font-medium text-fg-secondary hover:text-fg"
+                }`}
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </section>
   );
@@ -186,15 +263,15 @@ export function MarketingSection({
 }: MarketingSectionProps) {
   const bgClass =
     tone === "white"
-      ? "border-b border-border/80 bg-surface"
-      : "border-b border-border/80 bg-canvas";
+      ? "border-b border-border bg-surface"
+      : "border-b border-border bg-canvas";
 
   return (
     <section
       id={id}
       className={`${id ? "scroll-mt-20 " : ""}${bgClass}`}
     >
-      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-20">
+      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
           {(eyebrow || title || description) && (
             <div className="max-w-2xl space-y-2">
@@ -204,7 +281,7 @@ export function MarketingSection({
                 </p>
               )}
               {title && (
-                <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-3xl">
                   {title}
                   {copyableAnchor && id && (
                     <SectionAnchorCopyButton sectionId={id} label={title} />
@@ -254,7 +331,7 @@ export function FeatureSplit({
         {eyebrow && (
           <p className="text-xs font-medium text-accent">{eyebrow}</p>
         )}
-        <h3 className="font-display text-2xl font-semibold tracking-tight text-fg">
+        <h3 className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg">
           {title}
         </h3>
         <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">
@@ -306,13 +383,13 @@ export function MarketingCtaBand({
   tertiaryCta,
 }: MarketingCtaBandProps) {
   return (
-    <section className="bg-canvas">
-      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16 lg:py-20">
+    <section className="gw-canvas-grid bg-canvas">
+      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
-          <div className="rounded-2xl border border-border bg-surface px-5 py-7 gw-shadow-card sm:px-12 sm:py-12">
+          <div className="rounded-2xl border border-border border-t-2 border-t-accent bg-surface px-6 py-8 gw-shadow-hero sm:px-12 sm:py-12">
             <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center lg:gap-8">
               <div className="max-w-xl space-y-2.5 sm:space-y-3">
-                <h2 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-3xl">
                   {title}
                 </h2>
                 <p className="text-sm leading-relaxed text-fg-secondary sm:text-base">

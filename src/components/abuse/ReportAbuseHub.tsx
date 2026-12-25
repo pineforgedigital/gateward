@@ -229,23 +229,35 @@ function ReportAbuseHubInner({
   }
 
   return (
-    <div className="gw-animate-in mx-auto w-full max-w-3xl space-y-8 px-4 py-12 sm:px-6">
-      <MarketingBreadcrumbs
-        items={[
-          {
-            label:
-              locale === "es" ? "Inicio" : locale === "fr" ? "Accueil" : "Home",
-            href: "/",
-          },
-          { label: t.shell.reportAbuse },
-        ]}
-      />
-      <SectionHeader
-        eyebrow={t.abuse.hub.eyebrow}
-        title={t.abuse.hub.title}
-        description={t.abuse.hub.description}
-        actions={<RecipientLanguageSwitcher />}
-      />
+    <div>
+      <section className="gw-hero-grid border-b border-border bg-surface">
+        <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+          <MarketingBreadcrumbs
+            items={[
+              {
+                label:
+                  locale === "es"
+                    ? "Inicio"
+                    : locale === "fr"
+                      ? "Accueil"
+                      : "Home",
+                href: "/",
+              },
+              { label: t.shell.reportAbuse },
+            ]}
+            className="mb-3 sm:mb-4"
+          />
+          <SectionHeader
+            eyebrow={t.abuse.hub.eyebrow}
+            title={t.abuse.hub.title}
+            description={t.abuse.hub.description}
+            actions={<RecipientLanguageSwitcher />}
+            className="border-b-0 pb-0"
+          />
+        </div>
+      </section>
+
+      <div className="gw-animate-in mx-auto w-full max-w-3xl space-y-8 px-4 py-8 sm:px-6 sm:py-12">
 
       <Card padding="lg">
         {referenceId ? (
@@ -253,7 +265,7 @@ function ReportAbuseHubInner({
             <AlertBanner variant="success" title={t.abuse.successTitle}>
               <p>{t.abuse.successBody}</p>
             </AlertBanner>
-            <div className="rounded-lg border border-warm-border bg-warm-canvas px-3.5 py-3 text-xs">
+            <div className="rounded-lg border border-border bg-canvas px-3.5 py-3 text-xs">
               <p className="font-medium text-muted">{t.abuse.referenceLabel}</p>
               <p className="mt-1 break-all font-mono text-fg">{referenceId}</p>
             </div>
@@ -406,6 +418,7 @@ function ReportAbuseHubInner({
           </p>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

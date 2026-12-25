@@ -19,15 +19,15 @@ export interface ButtonStyleOptions {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "border border-transparent bg-accent text-accent-fg font-semibold gw-shadow-button hover:bg-accent-hover",
+    "border border-transparent bg-accent text-accent-fg font-semibold gw-shadow-button hover:bg-accent-hover active:scale-[0.99]",
   secondary:
-    "border border-border bg-surface text-fg font-medium shadow-2xs hover:bg-surface-subtle hover:border-border-strong",
+    "border border-border bg-surface text-fg font-medium shadow-2xs hover:bg-surface-subtle hover:border-border-strong active:scale-[0.99]",
   outline:
-    "border border-border bg-transparent text-fg-secondary font-medium hover:bg-surface hover:text-fg hover:border-border-strong",
+    "border border-border bg-transparent text-fg-secondary font-medium hover:bg-surface hover:text-fg hover:border-border-strong active:scale-[0.99]",
   ghost:
-    "border border-transparent bg-transparent text-fg-secondary font-medium hover:bg-elevated hover:text-fg",
+    "border border-transparent bg-transparent text-fg-secondary font-medium hover:bg-surface-subtle hover:text-fg active:scale-[0.99]",
   danger:
-    "border border-danger/30 bg-danger-soft text-danger-fg font-semibold hover:bg-danger/15 hover:border-danger/50",
+    "border border-danger/30 bg-danger-soft text-danger-fg font-semibold hover:bg-danger/15 hover:border-danger/50 active:scale-[0.99]",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

@@ -10,10 +10,10 @@ import {
 export type AlertBannerVariant = "info" | "success" | "warning" | "danger";
 
 const VARIANT_CLASSES: Record<AlertBannerVariant, string> = {
-  info: "border-info/25 bg-info-soft text-info-fg",
-  success: "border-success/25 bg-success-soft text-success-fg",
-  warning: "border-warning/25 bg-warning-soft text-warning-fg",
-  danger: "border-danger/25 bg-danger-soft text-danger-fg",
+  info: "border-border bg-surface text-accent shadow-2xs",
+  success: "border-success/25 bg-success-soft/70 text-success-fg",
+  warning: "border-warning/30 bg-warning-soft/80 text-warning-fg",
+  danger: "border-danger/30 bg-danger-soft/80 text-danger-fg",
 };
 
 function renderAlertIcon(variant: AlertBannerVariant) {

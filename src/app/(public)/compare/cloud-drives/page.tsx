@@ -85,9 +85,9 @@ export default async function CompareCloudDrivesPage() {
         title="When to keep a cloud drive vs. use Gateward"
         description="You shouldn't replace Google Drive with Gateward; you should stop leaving tax IDs and credentials in shared Drive links."
       >
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-lg font-semibold text-fg">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          <div className="p-6 sm:p-7">
+            <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
               Where Google Drive &amp; Dropbox win
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
@@ -106,8 +106,8 @@ export default async function CompareCloudDrivesPage() {
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-lg font-semibold text-fg">
+          <div className="bg-canvas/55 p-6 sm:p-7">
+            <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
               Where Gateward replaces risky shared links
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">

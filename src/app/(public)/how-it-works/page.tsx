@@ -153,11 +153,7 @@ export default async function HowItWorksPage() {
           href: "/verify",
           label: "Test encryption live",
         }}
-        visual={
-          <div className="sm:rounded-2xl sm:border sm:border-border sm:bg-canvas sm:p-4">
-            <DeletionCertificateMockup />
-          </div>
-        }
+        visual={<DeletionCertificateMockup />}
       />
 
       {/* Visual 3-Step Lifecycle */}
@@ -169,17 +165,17 @@ export default async function HowItWorksPage() {
       >
         <ArchitectureDiagram />
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-3">
+        <div className="mt-6 grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card lg:grid-cols-3 lg:divide-x lg:divide-y-0">
           {LIFECYCLE_STEPS.map((item) => (
             <div
               key={item.step}
-              className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
+              className="flex flex-col justify-between p-6 sm:p-7"
             >
               <div>
-                <span className="inline-flex rounded-lg bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent">
+                <span className="inline-flex rounded-md border border-border bg-surface-subtle px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-fg">
                   {item.step}
                 </span>
-                <h3 className="mt-4 font-display text-lg font-semibold text-fg">
+                <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                   {item.title}
                 </h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
@@ -202,11 +198,11 @@ export default async function HowItWorksPage() {
         title="What Gateward never sees vs. what it sees temporarily"
         description="Instead of vague promises, here is an exact breakdown of what touches our servers and what stays strictly inside your browser."
       >
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card lg:grid-cols-2 lg:divide-x lg:divide-y-0">
           {/* Never Sees */}
-          <div className="rounded-2xl border border-border bg-canvas p-4 sm:p-6">
+          <div className="bg-canvas/55 p-5 sm:p-7">
             <div className="flex items-center gap-2.5 border-b border-border pb-4">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success-fg">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-success-fg">
                 <EyeOffIcon className="h-4 w-4" />
               </span>
               <div>
@@ -238,9 +234,9 @@ export default async function HowItWorksPage() {
           </div>
 
           {/* Temporarily Sees */}
-          <div className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-6">
+          <div className="bg-surface p-5 sm:p-7">
             <div className="flex items-center gap-2.5 border-b border-border pb-4">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
                 <LockIcon className="h-4 w-4" />
               </span>
               <div>
@@ -289,16 +285,18 @@ export default async function HowItWorksPage() {
         title="Verify Gateward in 30 seconds using Chrome DevTools"
         description="You do not need a security degree to check that your files stay scrambled on the wire."
       >
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {DEVTOOLS_STEPS.map((step) => (
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          {DEVTOOLS_STEPS.map((step, idx) => (
             <div
               key={step.num}
-              className="rounded-2xl border border-border bg-surface p-5 gw-shadow-card"
+              className={`p-5 sm:p-6 ${
+                idx < 2 ? "sm:border-b sm:border-border lg:border-b-0" : ""
+              } ${idx % 2 === 0 ? "sm:border-r sm:border-border" : ""}`}
             >
-              <span className="font-mono text-xs font-semibold text-accent">
+              <span className="font-mono text-xs font-semibold tabular-nums text-accent">
                 {step.num}
               </span>
-              <h3 className="mt-2 font-display text-base font-semibold text-fg">
+              <h3 className="mt-2 font-display text-base font-semibold tracking-[-0.015em] text-fg">
                 {step.title}
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-fg-secondary">

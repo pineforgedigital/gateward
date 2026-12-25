@@ -85,9 +85,9 @@ export default async function CompareClientPortalsPage() {
         title="Traditional portals vs. streamlined encrypted collection"
         description="Keep long-term records inside your practice archive, and use Gateward to collect and deliver documents effortlessly."
       >
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-lg font-semibold text-fg">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          <div className="p-6 sm:p-7">
+            <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
               When traditional portals make sense
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">
@@ -106,8 +106,8 @@ export default async function CompareClientPortalsPage() {
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-lg font-semibold text-fg">
+          <div className="bg-canvas/55 p-6 sm:p-7">
+            <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
               Why teams add or switch to Gateward
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary">

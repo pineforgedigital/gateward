@@ -233,7 +233,7 @@ export function PricingSection({
       return (
         <span className="inline-flex items-center gap-1.5 font-medium text-fg">
           <CheckIcon
-            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-sage"}`}
+            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-fg-secondary"}`}
           />
           <span>Included</span>
         </span>
@@ -252,16 +252,16 @@ export function PricingSection({
   return (
     <div>
       {/* Hero & Plan Cards Band */}
-      <section className="border-b border-border/80 bg-surface">
-        <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:py-20">
+      <section className="gw-hero-grid border-b border-border bg-surface">
+        <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Pricing" }]}
-            className="gw-animate-in mb-3 sm:mb-4"
+            className="gw-animate-in mb-4"
           />
 
           <div className="flex flex-col items-start justify-between gap-5 lg:flex-row lg:items-end lg:gap-6">
             <div className="gw-animate-in max-w-2xl">
-              <h1 className="font-display text-[1.75rem] leading-[1.16] font-semibold tracking-tight text-fg sm:text-4xl lg:text-5xl">
+              <h1 className="font-display text-[1.9rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-4xl lg:text-5xl">
                 Pay for scale and team controls, never for encryption.
               </h1>
               <p className="mt-3.5 text-sm leading-relaxed text-fg-secondary sm:mt-4 sm:text-base">
@@ -442,11 +442,7 @@ export function PricingSection({
                         <li key={bullet} className="flex items-start gap-2">
                           <CheckIcon
                             className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                              tier === "free"
-                                ? "text-sage"
-                                : tier === "team"
-                                  ? "text-bronze"
-                                  : "text-accent"
+                              highlighted ? "text-accent" : "text-fg-secondary"
                             }`}
                           />
                           <span>{bullet}</span>
@@ -630,17 +626,14 @@ export function PricingSection({
         title="Pricing & billing FAQ"
         description="Straightforward answers on free allowances, team seats, custom storage, and cancellations."
       >
-        <div className="space-y-3">
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
           {PRICING_FAQS.map((item) => (
-            <details
-              key={item.q}
-              className="group rounded-2xl border border-border bg-surface transition-colors hover:border-border-strong"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5 text-sm font-semibold text-fg sm:px-6 sm:py-4 sm:text-base">
+            <details key={item.q} className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-semibold text-fg transition-colors hover:bg-canvas/60 sm:px-6 sm:text-base">
                 <span>{item.q}</span>
                 <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
               </summary>
-              <div className="border-t border-border px-4 py-3.5 text-sm leading-relaxed text-fg-secondary sm:px-6 sm:py-4">
+              <div className="border-t border-border/70 bg-canvas/40 px-5 py-4 text-sm leading-relaxed text-fg-secondary sm:px-6">
                 {item.a}
               </div>
             </details>

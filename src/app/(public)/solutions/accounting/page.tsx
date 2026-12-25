@@ -95,11 +95,7 @@ export default async function AccountingSolutionsPage() {
           href: "/compare/client-portals",
           label: "Compare with client portals",
         }}
-        visual={
-          <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
-            <DropboxMockup />
-          </div>
-        }
+        visual={<DropboxMockup />}
       />
 
       <MarketingSection
@@ -108,18 +104,22 @@ export default async function AccountingSolutionsPage() {
         title="Faster document collection with lower security exposure"
         description="Save reusable tax-intake templates once, enforce team retention limits across staff, and track every checklist in one view."
       >
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {ACCOUNTING_WORKFLOWS.map((item) => {
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
+          {ACCOUNTING_WORKFLOWS.map((item, idx) => {
             const Icon = item.icon;
             return (
               <div
                 key={item.title}
-                className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
+                className={`p-6 transition-colors hover:bg-canvas/70 ${
+                  idx < 4 ? "sm:border-b sm:border-border" : ""
+                } ${idx < 3 ? "lg:border-b" : "lg:border-b-0"} ${
+                  idx % 2 === 0 ? "sm:border-r sm:border-border lg:border-r-0" : ""
+                } ${idx % 3 !== 2 ? "lg:border-r lg:border-border" : ""}`}
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
                   <Icon className="h-4 w-4" />
                 </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                <h3 className="mt-4 font-display text-base font-semibold tracking-[-0.015em] text-fg">
                   {item.title}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
@@ -142,11 +142,7 @@ export default async function AccountingSolutionsPage() {
             "Revoking a seasonal contractor immediately prevents decryption on new client drops",
             "Safe in-browser preview lets preparers check PDFs without cluttering Downloads",
           ]}
-          visual={
-            <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
-              <ChecklistReviewMockup />
-            </div>
-          }
+          visual={<ChecklistReviewMockup />}
           cta={{
             href: "/product/dropboxes",
             label: "Explore File Requests in detail",

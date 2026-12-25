@@ -35,24 +35,20 @@ function HelpTopicList({
   readonly toggleItemOpen: (itemKey: string) => void;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
       {topics.map((item) => (
-        <details
-          key={item.q}
-          open={isItemOpen(item.q)}
-          className="group rounded-2xl border border-border bg-surface gw-shadow-card"
-        >
+        <details key={item.q} open={isItemOpen(item.q)} className="group">
           <summary
             onClick={(e) => {
               e.preventDefault();
               toggleItemOpen(item.q);
             }}
-            className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-sm font-semibold text-fg sm:text-base"
+            className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-semibold text-fg transition-colors hover:bg-canvas/60 sm:px-6 sm:text-base"
           >
             <span>{item.q}</span>
             <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" />
           </summary>
-          <div className="space-y-3 border-t border-border px-6 py-4 text-sm leading-relaxed text-fg-secondary">
+          <div className="space-y-3 border-t border-border/70 bg-canvas/40 px-5 py-4 text-sm leading-relaxed text-fg-secondary sm:px-6">
             <p>{item.a}</p>
             {item.cta && (
               <div>
@@ -159,7 +155,7 @@ export function HelpCenterClient({
   return (
     <>
       {/* Pure-HTML sticky filter & jump bar */}
-      <div className="border-b border-border bg-surface-subtle">
+      <div className="sticky top-[57px] z-20 border-b border-border bg-surface/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-medium text-muted">Filter topics:</span>

@@ -12,11 +12,14 @@ import {
 import { HomepageHandoffMockup } from "@/components/public/marketing/ProductMockups";
 import {
   ArrowRightIcon,
+  BuildingIcon,
   buttonStyles,
+  CodeIcon,
   FolderLockIcon,
   InboxIcon,
   MessageSquareLockIcon,
   SendIcon,
+  ShieldIcon,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
 import {
@@ -92,33 +95,59 @@ const PRIVACY_STEPS = [
   },
 ] as const;
 
+const INDUSTRY_LINKS = [
+  {
+    href: "/solutions/accounting",
+    label: "CPA & Tax Firms",
+    detail: "Tax checklists, phone QR scans & bulk seasonal dispatch.",
+    icon: "accounting" as const,
+  },
+  {
+    href: "/solutions/legal",
+    label: "Law Firms & Legal",
+    detail: "Private Client Folders, sign-offs & clean closing burns.",
+    icon: "legal" as const,
+  },
+  {
+    href: "/solutions/agencies",
+    label: "Agencies & MSPs",
+    detail: "Passwords, API keys & deliverables with auto-deletion.",
+    icon: "agencies" as const,
+  },
+  {
+    href: "/solutions/it-security",
+    label: "IT & Security Teams",
+    detail: "Custom S3/R2 storage, Team Approval & signed receipts.",
+    icon: "security" as const,
+  },
+] as const;
+
 function renderToolBadge(icon: (typeof PRODUCT_TOOLS)[number]["icon"]) {
-  if (icon === "send") {
-    return (
-      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-        <SendIcon className="h-5 w-5" />
-      </span>
-    );
-  }
-  if (icon === "inbox") {
-    return (
-      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
-        <InboxIcon className="h-5 w-5" />
-      </span>
-    );
-  }
-  if (icon === "rooms") {
-    return (
-      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-info-soft text-info-fg">
-        <MessageSquareLockIcon className="h-5 w-5" />
-      </span>
-    );
-  }
+  const Icon =
+    icon === "send"
+      ? SendIcon
+      : icon === "inbox"
+        ? InboxIcon
+        : icon === "rooms"
+          ? MessageSquareLockIcon
+          : FolderLockIcon;
   return (
-    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bronze-soft text-bronze-fg">
-      <FolderLockIcon className="h-5 w-5" />
+    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-fg transition-colors group-hover:border-accent/30 group-hover:bg-accent-soft/60 group-hover:text-accent">
+      <Icon className="h-5 w-5" />
     </span>
   );
+}
+
+function renderIndustryIcon(icon: (typeof INDUSTRY_LINKS)[number]["icon"]) {
+  const Icon =
+    icon === "accounting"
+      ? BuildingIcon
+      : icon === "legal"
+        ? FolderLockIcon
+        : icon === "agencies"
+          ? CodeIcon
+          : ShieldIcon;
+  return <Icon className="h-4 w-4 text-fg-secondary transition-colors group-hover:text-accent" />;
 }
 
 export default async function HomePage() {
@@ -153,6 +182,7 @@ export default async function HomePage() {
     <div>
       {/* Section 1: Focused Hero */}
       <MarketingHero
+        eyebrow="Zero-knowledge encrypted transfers"
         title="Encrypted file sharing that disappears when you're done."
         description="Lock files, passwords, and client documents right in your browser before upload. Share a private link or request documents back, and everything deletes automatically on schedule."
         primaryCta={{
@@ -163,11 +193,7 @@ export default async function HomePage() {
           href: "/how-it-works",
           label: "See how it works",
         }}
-        visual={
-          <div className="sm:rounded-2xl sm:border sm:border-border sm:bg-canvas sm:p-4">
-            <HomepageHandoffMockup />
-          </div>
-        }
+        visual={<HomepageHandoffMockup />}
         trustBar={[
           {
             label: "Browser-side encryption",
@@ -188,24 +214,28 @@ export default async function HomePage() {
         ]}
       />
 
-      {/* Section 2: Clean 4-Card Overview */}
+      {/* Section 2: 2x2 Architectural Hairline Grid */}
       <MarketingSection
         tone="canvas"
         eyebrow="What you can do"
         title="Four tools for private file handoffs"
         description="Use a quick link for a single password or file, or organize an entire client exchange in one place."
       >
-        <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-          {PRODUCT_TOOLS.map((tool) => (
+        <div className="grid overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-2">
+          {PRODUCT_TOOLS.map((tool, idx) => (
             <Link
               key={tool.href}
               href={tool.href}
-              className="gw-card-lift group flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-surface p-5 gw-shadow-card sm:p-6"
+              className={`group flex min-w-0 flex-col justify-between p-6 transition-colors hover:bg-canvas/70 sm:p-8 ${
+                idx < 3 ? "border-b border-border" : ""
+              } ${idx < 2 ? "md:border-b" : "md:border-b-0"} ${
+                idx % 2 === 0 ? "md:border-r md:border-border" : ""
+              }`}
             >
               <div className="flex min-w-0 items-start gap-4">
                 {renderToolBadge(tool.icon)}
                 <div className="min-w-0">
-                  <h3 className="font-display text-lg font-semibold text-fg">
+                  <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                     {tool.title}
                   </h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-fg-secondary">
@@ -213,7 +243,7 @@ export default async function HomePage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1.5 pl-14 text-sm font-medium text-accent">
+              <div className="mt-5 inline-flex items-center gap-1.5 pl-14 text-sm font-medium text-accent">
                 <span>Learn more</span>
                 <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </div>
@@ -222,23 +252,20 @@ export default async function HomePage() {
         </div>
       </MarketingSection>
 
-      {/* Section 3: Concise 3-Step Privacy Overview */}
+      {/* Section 3: Concise 3-Step Hairline Pipeline */}
       <MarketingSection
         tone="white"
         eyebrow="How privacy works"
         title="Private by design, not by promise."
         description="Your files are locked on your device before they ever touch our servers."
       >
-        <div className="grid gap-4 sm:gap-5 md:grid-cols-3">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-3 md:divide-x md:divide-y-0">
           {PRIVACY_STEPS.map((item) => (
-            <div
-              key={item.step}
-              className="min-w-0 rounded-2xl border border-border bg-canvas p-5 sm:p-6"
-            >
-              <span className="inline-flex rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
-                Step {item.step}
+            <div key={item.step} className="min-w-0 p-6 sm:p-7">
+              <span className="inline-flex items-center rounded-md border border-border bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-fg">
+                {item.step}
               </span>
-              <h3 className="mt-3 font-display text-lg font-semibold text-fg">
+              <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                 {item.title}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
@@ -248,9 +275,9 @@ export default async function HomePage() {
           ))}
         </div>
 
-        <div className="mt-6 flex flex-col gap-3 rounded-xl border border-border bg-surface-subtle/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-6 flex flex-col gap-3 rounded-xl border border-border bg-canvas px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-fg-secondary">
-            Want to check the technical details?
+            Want to inspect the cryptography and live interactive proof?
           </p>
           <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             <Link
@@ -270,7 +297,54 @@ export default async function HomePage() {
         </div>
       </MarketingSection>
 
-      {/* Section 4: Short Closing CTA */}
+      {/* Section 4: Compact Industry & Comparison Strip */}
+      <MarketingSection
+        tone="canvas"
+        eyebrow="Built for teams & everyday use"
+        title="Ready for client-facing workflows"
+        description="Explore dedicated guides for your industry or compare Gateward directly with email, cloud drives, and client portals."
+      >
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          {INDUSTRY_LINKS.map((item, idx) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`group flex flex-col justify-between p-5 transition-colors hover:bg-canvas/70 sm:p-6 ${
+                idx < 2 ? "sm:border-b sm:border-border lg:border-b-0" : ""
+              } ${idx % 2 === 0 ? "sm:border-r sm:border-border" : ""}`}
+            >
+              <div>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle">
+                  {renderIndustryIcon(item.icon)}
+                </span>
+                <h3 className="mt-4 font-display text-sm font-semibold text-fg">
+                  {item.label}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+                  {item.detail}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-accent">
+                <span>View guide</span>
+                <ArrowRightIcon className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>Switching from email attachments, shared drives, or password portals?</span>
+          <Link
+            href="/compare"
+            className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+          >
+            <span>Compare Gateward side by side</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </MarketingSection>
+
+      {/* Section 5: Pure-Light Closing CTA */}
       <MarketingCtaBand
         title="Ready to send your first private link?"
         description="Create a free account in under a minute. No credit card needed."

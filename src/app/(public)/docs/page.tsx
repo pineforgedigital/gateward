@@ -119,8 +119,8 @@ export default async function DocsPage() {
         }}
       />
 
-      {/* Guardrail #2: Pure-HTML sticky jump index bar */}
-      <div className="border-b border-border bg-surface-subtle">
+      {/* Pure-HTML sticky jump index bar */}
+      <div className="sticky top-[57px] z-20 border-b border-border bg-surface/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl items-center gap-2 overflow-x-auto whitespace-nowrap px-4 py-3 text-xs sm:flex-wrap sm:px-6 sm:py-3.5">
           <span className="shrink-0 font-medium text-muted">Jump to:</span>
           <a
@@ -172,8 +172,8 @@ export default async function DocsPage() {
         description="Create bearer keys in Settings → Developer API Keys (up to 25 active keys per user, 1 to 365 day expiration). Raw keys use the gw_live_ prefix and only their SHA-256 digest is stored."
       >
         <div className="space-y-6">
-          <div className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2.5 sm:px-5">
               <p className="text-xs font-medium text-muted">
                 HTTP Bearer header format
               </p>
@@ -185,7 +185,7 @@ export default async function DocsPage() {
                 size="sm"
               />
             </div>
-            <pre className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-surface-subtle px-3.5 py-3 font-mono text-xs leading-relaxed text-fg">
+            <pre className="overflow-x-auto bg-surface px-4 py-3.5 font-mono text-xs leading-relaxed text-fg sm:px-5">
               Authorization: Bearer gw_live_...
             </pre>
           </div>
@@ -284,8 +284,8 @@ export default async function DocsPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2.5 sm:px-5">
               <p className="text-xs font-medium text-muted">
                 Node.js HMAC-SHA-256 verification example
               </p>
@@ -297,7 +297,7 @@ export default async function DocsPage() {
                 size="sm"
               />
             </div>
-            <pre className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-surface-subtle px-3.5 py-3 font-mono text-xs leading-relaxed text-fg sm:p-4">
+            <pre className="overflow-x-auto bg-surface px-4 py-4 font-mono text-xs leading-relaxed text-fg sm:px-5">
               {WEBHOOK_SAMPLE}
             </pre>
           </div>
@@ -313,14 +313,11 @@ export default async function DocsPage() {
         title="Zero-knowledge gateward CLI"
         description="Configure GATEWARD_API_KEY and GATEWARD_URL (or GATEWARD_SERVER_URL) in your environment or pass --api-key and --server flags."
       >
-        <div className="space-y-3">
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
           {CLI_COMMANDS.map((entry) => {
             const commandTitle = entry.cmd.split(" ").slice(0, 2).join(" ");
             return (
-              <div
-                key={entry.cmd}
-                className="rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-5"
-              >
+              <div key={entry.cmd} className="p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-fg">
                     {commandTitle}
@@ -333,10 +330,10 @@ export default async function DocsPage() {
                     size="sm"
                   />
                 </div>
-                <pre className="mt-2.5 overflow-x-auto rounded-xl border border-border bg-surface-subtle px-3.5 py-3 font-mono text-xs leading-relaxed text-accent">
+                <pre className="mt-2.5 overflow-x-auto rounded-lg border border-border bg-canvas px-3.5 py-2.5 font-mono text-xs leading-relaxed text-accent">
                   {entry.cmd}
                 </pre>
-                <p className="mt-2.5 text-xs leading-relaxed text-fg-secondary">
+                <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
                   {entry.desc}
                 </p>
               </div>
@@ -504,9 +501,9 @@ export default async function DocsPage() {
         title="Ed25519 receipts, public keys & gateward-compliance-pack-v1"
         description="Verify deletion receipts, signed delivery attestations, and full compliance exports locally without querying Gateward at audit time."
       >
-        <div className="grid gap-5 md:grid-cols-3">
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-base font-semibold text-fg">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="p-6">
+            <h3 className="font-display text-base font-semibold tracking-[-0.015em] text-fg">
               Public verification keys
             </h3>
             <p className="mt-2 font-mono text-xs text-accent">
@@ -517,8 +514,8 @@ export default async function DocsPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-base font-semibold text-fg">
+          <div className="p-6">
+            <h3 className="font-display text-base font-semibold tracking-[-0.015em] text-fg">
               Transfer &amp; room receipts
             </h3>
             <p className="mt-2 font-mono text-xs text-accent">
@@ -532,8 +529,8 @@ export default async function DocsPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-border bg-surface p-6 gw-shadow-card">
-            <h3 className="font-display text-base font-semibold text-fg">
+          <div className="p-6">
+            <h3 className="font-display text-base font-semibold tracking-[-0.015em] text-fg">
               Auditor Compliance Pack
             </h3>
             <p className="mt-2 font-mono text-xs text-accent">

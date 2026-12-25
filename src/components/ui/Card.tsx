@@ -12,11 +12,11 @@ export type CardVariant =
 export type CardPadding = "none" | "sm" | "md" | "lg";
 
 const VARIANT_CLASSES: Record<CardVariant, string> = {
-  default: "border-border bg-surface gw-shadow-card",
-  subtle: "border-border bg-surface-subtle",
+  default: "border-border/90 bg-surface gw-shadow-card",
+  subtle: "border-border/90 bg-surface-subtle",
   warm: "border-warm-border bg-warm-canvas",
-  elevated: "border-border bg-surface gw-shadow-elevated",
-  accent: "border-accent/25 bg-surface gw-shadow-card",
+  elevated: "border-border/90 bg-surface gw-shadow-elevated",
+  accent: "border-accent/30 bg-surface gw-shadow-card",
   warning: "border-warning/30 bg-surface gw-shadow-card",
   danger: "border-danger/30 bg-surface gw-shadow-card",
 };

@@ -25,32 +25,24 @@ export const metadata: Metadata = {
 const PRINCIPLES = [
   {
     step: "01",
-    badgeClass: "bg-accent-soft text-accent",
-    borderClass: "border-t-accent",
     title: "Strong encryption without the learning curve",
     description:
       "Recipients shouldn't need cryptography training just to open a password or return a signed W-9. Gateward keeps strong browser encryption working quietly underneath while giving senders and recipients clear, human workflows.",
   },
   {
     step: "02",
-    badgeClass: "bg-sage-soft text-sage-fg",
-    borderClass: "border-t-sage",
     title: "Auto-deleting by design, never a permanent archive",
     description:
       "Most security headaches happen because old attachments and shared folders outlive their purpose by years. Every delivery, File Request, and Client Room in Gateward auto-deletes on schedule (up to 7 days on Free or 30 days on Pro & Team).",
   },
   {
     step: "03",
-    badgeClass: "bg-info-soft text-info-fg",
-    borderClass: "border-t-info",
     title: "Core security is never paywalled",
     description:
       "Every Free account receives full browser encryption, passkey unlock, 6-digit email verification, Client Rooms, and Verified Deletion Certificates. Paid plans scale file size limits, retention limits, branding, and team governance.",
   },
   {
     step: "04",
-    badgeClass: "bg-bronze-soft text-bronze-fg",
-    borderClass: "border-t-bronze",
     title: "Clear boundaries, verifiable claims",
     description:
       "No software solves every threat. We document what Gateward never sees, what minimal metadata exists temporarily, what threats remain out of scope (like malware on a local device), and invite anyone to verify proofs offline.",
@@ -112,19 +104,19 @@ export default async function AboutPage() {
         title="Four principles behind every feature we ship"
         description="Designed by Pineforge Digital LLC for everyday private sharing as well as accounting, legal, agency, and security teams."
       >
-        <div className="grid gap-6 md:grid-cols-2">
-          {PRINCIPLES.map((item) => (
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-2 md:divide-y-0">
+          {PRINCIPLES.map((item, idx) => (
             <div
               key={item.title}
-              className={`rounded-2xl border border-border border-t-2 ${item.borderClass} bg-surface p-7 gw-shadow-card`}
+              className={`p-7 ${
+                idx < 2 ? "md:border-b md:border-border" : ""
+              } ${idx % 2 === 0 ? "md:border-r md:border-border" : ""}`}
             >
               <div className="flex items-center gap-3">
-                <span
-                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${item.badgeClass}`}
-                >
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle font-mono text-xs font-semibold tabular-nums text-fg">
                   {item.step}
                 </span>
-                <h3 className="font-display text-lg font-semibold text-fg">
+                <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                   {item.title}
                 </h3>
               </div>

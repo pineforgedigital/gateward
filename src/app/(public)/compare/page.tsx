@@ -91,7 +91,6 @@ const DEEP_DIVES = [
   {
     href: "/compare/email",
     icon: MailIcon,
-    iconToneClass: "bg-bronze-soft text-bronze-fg",
     title: "Gateward vs. Email Attachments",
     description:
       "Why email should stay your conversation layer while tax packages, IDs, and passwords move through auto-deleting links.",
@@ -103,7 +102,6 @@ const DEEP_DIVES = [
   {
     href: "/compare/cloud-drives",
     icon: ShieldIcon,
-    iconToneClass: "bg-sage-soft text-sage-fg",
     title: "Gateward vs. Cloud Drives",
     description:
       "Why Google Drive and Dropbox work for long-term co-editing while Gateward stops forgotten public share links.",
@@ -115,7 +113,6 @@ const DEEP_DIVES = [
   {
     href: "/compare/client-portals",
     icon: InboxIcon,
-    iconToneClass: "bg-accent-soft text-accent",
     title: "Gateward vs. Client Portals",
     description:
       "How password-free checklists and built-in phone QR scanning raise client completion rates before busy deadlines.",
@@ -231,22 +228,20 @@ export default async function CompareHubPage() {
         title="Read each head-to-head comparison"
         description="Dive deeper into practical workflows, team rollout trade-offs, and day-to-day examples."
       >
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card lg:grid-cols-3 lg:divide-x lg:divide-y-0">
           {DEEP_DIVES.map((card) => {
             const Icon = card.icon;
             return (
               <Link
                 key={card.href}
                 href={card.href}
-                className="gw-card-lift group flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
+                className="group flex flex-col justify-between p-6 transition-colors hover:bg-canvas/70 sm:p-7"
               >
                 <div>
-                  <span
-                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${card.iconToneClass}`}
-                  >
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg transition-colors group-hover:border-accent/30 group-hover:bg-accent-soft/60 group-hover:text-accent">
                     <Icon className="h-5 w-5" />
                   </span>
-                  <h3 className="mt-4 font-display text-lg font-semibold text-fg">
+                  <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                     {card.title}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-fg-secondary">

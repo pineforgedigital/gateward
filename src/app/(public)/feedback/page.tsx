@@ -24,13 +24,13 @@ export default async function FeedbackPage() {
 
   return (
     <div>
-      <section className="border-b border-border/80 bg-surface">
+      <section className="gw-hero-grid border-b border-border bg-surface">
         <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Beta feedback" }]}
             className="mb-3 sm:mb-4"
           />
-          <h1 className="font-display text-[1.75rem] leading-[1.16] font-semibold tracking-tight text-fg sm:text-4xl">
+          <h1 className="font-display text-[1.85rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-4xl">
             Share beta feedback
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-fg-secondary sm:text-base">

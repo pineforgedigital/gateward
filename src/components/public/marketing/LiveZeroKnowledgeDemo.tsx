@@ -181,13 +181,13 @@ export function LiveZeroKnowledgeDemo() {
         </Button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+      <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         {/* Left: Browser side (Plaintext + #fragment key) */}
-        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-surface p-4 gw-shadow-card sm:p-6">
+        <div className="flex min-w-0 flex-col justify-between bg-surface p-4 sm:p-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-subtle text-accent">
                   <LockIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -234,7 +234,7 @@ export function LiveZeroKnowledgeDemo() {
             </div>
           </div>
 
-          <div className="mt-5 rounded-xl border border-accent/25 bg-accent-soft/50 p-3.5 text-xs">
+          <div className="mt-5 rounded-xl border border-accent/25 bg-accent-soft/45 p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-fg">
                 Private share URL (unlock key stays after #)
@@ -253,11 +253,11 @@ export function LiveZeroKnowledgeDemo() {
         </div>
 
         {/* Right: Server side (Blind ciphertext only) */}
-        <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-canvas p-4 sm:p-6">
+        <div className="flex min-w-0 flex-col justify-between bg-canvas/80 p-4 sm:p-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-slate-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary">
                   <EyeOffIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -308,7 +308,7 @@ export function LiveZeroKnowledgeDemo() {
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs">
             <span className="inline-flex items-center gap-1.5 text-muted">
-              <ShieldIcon className="h-3.5 w-3.5 text-sage" />
+              <ShieldIcon className="h-3.5 w-3.5 text-accent" />
               <span>Encrypted locally with zero server calls</span>
             </span>
             <Link

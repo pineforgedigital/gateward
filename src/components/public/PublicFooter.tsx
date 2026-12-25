@@ -209,12 +209,24 @@ export function PublicFooter() {
         </div>
 
         <div className="mt-8 flex flex-col gap-3 border-t border-border pt-6 sm:mt-10 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <GatewardLogo className="h-6 w-6 shrink-0" />
-            <p>Gateward by Pineforge Digital LLC</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2.5">
+              <GatewardLogo className="h-5 w-5 shrink-0" />
+              <p className="text-fg-secondary">Gateward by Pineforge Digital LLC</p>
+            </div>
+            <Link
+              href="/status"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-fg-secondary transition-colors hover:border-border-strong hover:text-fg"
+            >
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-success"
+              />
+              <span>System status</span>
+            </Link>
           </div>
-          <p className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
-            <ShieldIcon className="h-3.5 w-3.5 text-sage" />
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted">
+            <ShieldIcon className="h-3.5 w-3.5 text-accent" />
             <span>
               Encrypted in your browser · Automatically deletes on schedule
             </span>

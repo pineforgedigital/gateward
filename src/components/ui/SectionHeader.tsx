@@ -30,7 +30,7 @@ export function SectionHeader({
           <p className="text-xs font-medium text-accent">{eyebrow}</p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <HeadingTag className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-[26px]">
+          <HeadingTag className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[26px]">
             {title}
           </HeadingTag>
           {titleAddon}

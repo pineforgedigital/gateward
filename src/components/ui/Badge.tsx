@@ -12,14 +12,14 @@ export type BadgeVariant =
 export type BadgeSize = "sm" | "md";
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: "bg-elevated text-fg-secondary",
-  accent: "bg-accent-soft text-accent",
-  sage: "bg-sage-soft text-sage-fg",
-  bronze: "bg-bronze-soft text-bronze-fg",
-  success: "bg-success-soft text-success-fg",
-  warning: "bg-warning-soft text-warning-fg",
-  danger: "bg-danger-soft text-danger-fg",
-  info: "bg-info-soft text-info-fg",
+  neutral: "bg-surface-subtle text-fg-secondary ring-1 ring-inset ring-border",
+  accent: "bg-accent-soft text-accent ring-1 ring-inset ring-accent/20",
+  sage: "bg-sage-soft text-sage-fg ring-1 ring-inset ring-sage/20",
+  bronze: "bg-bronze-soft text-bronze-fg ring-1 ring-inset ring-bronze/20",
+  success: "bg-success-soft text-success-fg ring-1 ring-inset ring-success/20",
+  warning: "bg-warning-soft text-warning-fg ring-1 ring-inset ring-warning/25",
+  danger: "bg-danger-soft text-danger-fg ring-1 ring-inset ring-danger/20",
+  info: "bg-info-soft text-info-fg ring-1 ring-inset ring-info/20",
 };
 
 const DOT_CLASSES: Record<BadgeVariant, string> = {

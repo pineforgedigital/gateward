@@ -94,11 +94,7 @@ export default async function ProductDropboxesPage() {
           href: "/how-it-works",
           label: "How Gateward works",
         }}
-        visual={
-          <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
-            <DropboxMockup />
-          </div>
-        }
+        visual={<DropboxMockup />}
       />
 
       <MarketingSection
@@ -107,18 +103,22 @@ export default async function ProductDropboxesPage() {
         title="Guided checklists instead of messy email reply chains"
         description="Replace vague 'please send everything back' emails with clear document slots, instant phone scanning, and real-time completion tracking."
       >
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {DROPBOX_FEATURES.map((feat) => {
+        <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
+          {DROPBOX_FEATURES.map((feat, idx) => {
             const Icon = feat.icon;
             return (
               <div
                 key={feat.title}
-                className="gw-card-lift rounded-2xl border border-border bg-surface p-6 gw-shadow-card"
+                className={`p-6 transition-colors hover:bg-canvas/70 ${
+                  idx < 4 ? "sm:border-b sm:border-border" : ""
+                } ${idx < 3 ? "lg:border-b" : "lg:border-b-0"} ${
+                  idx % 2 === 0 ? "sm:border-r sm:border-border lg:border-r-0" : ""
+                } ${idx % 3 !== 2 ? "lg:border-r lg:border-border" : ""}`}
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
                   <Icon className="h-4 w-4" />
                 </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-fg">
+                <h3 className="mt-4 font-display text-base font-semibold tracking-[-0.015em] text-fg">
                   {feat.title}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-fg-secondary">
@@ -141,11 +141,7 @@ export default async function ProductDropboxesPage() {
             "Pause or clone intake requests anytime without breaking completed submissions",
             "Automatic expiration timers ensure old uploads never linger past 7 days (Free) or 30 days (Pro & Team)",
           ]}
-          visual={
-            <div className="rounded-2xl border border-border bg-canvas p-3 sm:p-4">
-              <ChecklistReviewMockup />
-            </div>
-          }
+          visual={<ChecklistReviewMockup />}
           cta={{ href: "/solutions", label: "See CPA, agency & legal workflows" }}
         />
       </MarketingSection>
