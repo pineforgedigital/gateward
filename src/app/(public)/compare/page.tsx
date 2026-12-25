@@ -238,7 +238,7 @@ export default async function CompareHubPage() {
                 className="group flex flex-col justify-between p-6 transition-colors hover:bg-canvas/70 sm:p-7"
               >
                 <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg transition-colors group-hover:border-accent/30 group-hover:bg-accent-soft/60 group-hover:text-accent">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent transition-colors group-hover:border-accent group-hover:bg-accent group-hover:text-accent-fg">
                     <Icon className="h-5 w-5" />
                   </span>
                   <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">

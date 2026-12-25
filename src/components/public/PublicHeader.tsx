@@ -334,8 +334,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                         <span
                           className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                             active
-                              ? "border-accent/25 bg-accent-soft text-accent"
-                              : "border-border bg-surface text-fg-secondary group-hover/item:border-accent/25 group-hover/item:bg-accent-soft/60 group-hover/item:text-accent"
+                              ? "border-accent bg-accent text-accent-fg"
+                              : "border-accent/15 bg-accent-soft/75 text-accent group-hover/item:border-accent group-hover/item:bg-accent group-hover/item:text-accent-fg"
                           }`}
                         >
                           {item.icon}
@@ -401,8 +401,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                         <span
                           className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                             active
-                              ? "border-accent/25 bg-accent-soft text-accent"
-                              : "border-border bg-surface text-fg-secondary group-hover/item:border-accent/25 group-hover/item:bg-accent-soft/60 group-hover/item:text-accent"
+                              ? "border-accent bg-accent text-accent-fg"
+                              : "border-accent/15 bg-accent-soft/75 text-accent group-hover/item:border-accent group-hover/item:bg-accent group-hover/item:text-accent-fg"
                           }`}
                         >
                           {item.icon}
@@ -513,8 +513,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                           <span
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                               active
-                                ? "border-accent/25 bg-accent-soft text-accent"
-                                : "border-border bg-surface text-fg-secondary group-hover/item:border-accent/25 group-hover/item:bg-accent-soft/60 group-hover/item:text-accent"
+                                ? "border-accent bg-accent text-accent-fg"
+                                : "border-accent/15 bg-accent-soft/75 text-accent group-hover/item:border-accent group-hover/item:bg-accent group-hover/item:text-accent-fg"
                             }`}
                           >
                             {item.icon}
@@ -738,8 +738,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                           active
-                            ? "border-accent/25 bg-accent-soft text-accent"
-                            : "border-border bg-surface text-fg-secondary"
+                            ? "border-accent bg-accent text-accent-fg"
+                            : "border-accent/15 bg-accent-soft/75 text-accent"
                         }`}
                       >
                         {item.icon}
@@ -794,8 +794,8 @@ export function PublicHeader({ isAuthenticated }: PublicHeaderProps) {
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                           active
-                            ? "border-accent/25 bg-accent-soft text-accent"
-                            : "border-border bg-surface text-fg-secondary"
+                            ? "border-accent bg-accent text-accent-fg"
+                            : "border-accent/15 bg-accent-soft/75 text-accent"
                         }`}
                       >
                         {item.icon}

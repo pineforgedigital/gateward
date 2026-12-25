@@ -89,7 +89,7 @@ export function MarketingHero({
   trustBar,
 }: MarketingHeroProps) {
   return (
-    <section className="border-b border-border bg-surface">
+    <section className="gw-hero-wash border-b border-border bg-surface">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-24">
         <div
           className={
@@ -107,7 +107,7 @@ export function MarketingHero({
             )}
             {eyebrow && (
               <div className="gw-animate-in mb-4">
-                <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-fg-secondary shadow-2xs">
+                <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft/80 px-3 py-1 text-xs font-medium text-accent shadow-2xs">
                   <span
                     aria-hidden="true"
                     className="h-1.5 w-1.5 rounded-full bg-accent"
@@ -205,7 +205,7 @@ export function TrustCenterHeader({
 }) {
   const widthClass = maxWidth === "4xl" ? "max-w-4xl" : "max-w-6xl";
   return (
-    <section className="border-b border-border bg-surface">
+    <section className="gw-hero-wash border-b border-border bg-surface">
       <div className={`mx-auto w-full ${widthClass} px-4 py-10 sm:px-6 sm:py-14 lg:py-16`}>
         <MarketingBreadcrumbs items={breadcrumbs} className="mb-3 sm:mb-4" />
         <h1 className="font-display text-[1.85rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-4xl">
@@ -386,7 +386,7 @@ export function MarketingCtaBand({
     <section className="bg-canvas">
       <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <RevealOnScroll>
-          <div className="rounded-2xl border border-border border-t-2 border-t-accent bg-surface px-6 py-8 gw-shadow-hero sm:px-12 sm:py-12">
+          <div className="gw-cta-wash rounded-2xl border border-accent/20 px-6 py-8 gw-shadow-hero sm:px-12 sm:py-12">
             <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center lg:gap-8">
               <div className="max-w-xl space-y-2.5 sm:space-y-3">
                 <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-3xl">

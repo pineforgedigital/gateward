@@ -233,7 +233,7 @@ export function PricingSection({
       return (
         <span className="inline-flex items-center gap-1.5 font-medium text-fg">
           <CheckIcon
-            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-fg-secondary"}`}
+            className={`h-3.5 w-3.5 ${highlight ? "text-accent" : "text-accent/80"}`}
           />
           <span>Included</span>
         </span>
@@ -252,7 +252,7 @@ export function PricingSection({
   return (
     <div>
       {/* Hero & Plan Cards Band */}
-      <section className="border-b border-border bg-surface">
+      <section className="gw-hero-wash border-b border-border bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
           <MarketingBreadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Pricing" }]}
@@ -442,7 +442,7 @@ export function PricingSection({
                         <li key={bullet} className="flex items-start gap-2">
                           <CheckIcon
                             className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                              highlighted ? "text-accent" : "text-fg-secondary"
+                              highlighted ? "text-accent" : "text-accent/80"
                             }`}
                           />
                           <span>{bullet}</span>

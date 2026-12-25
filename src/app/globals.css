@@ -126,6 +126,42 @@
     inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
 }
 
+/* Pure-light Indigo/Sky gradient atmosphere (zero grid lines, CSP-safe) */
+.gw-hero-wash {
+  background-color: var(--gw-surface);
+  background-image:
+    radial-gradient(
+      ellipse 75% 55% at 22% -10%,
+      rgba(79, 70, 229, 0.085),
+      transparent 68%
+    ),
+    radial-gradient(
+      ellipse 65% 50% at 82% 0%,
+      rgba(14, 165, 233, 0.07),
+      transparent 65%
+    );
+}
+
+.gw-mockup-stage {
+  border: 1px solid rgba(79, 70, 229, 0.14);
+  background-image: linear-gradient(
+    135deg,
+    #eef2ff 0%,
+    #f0f9ff 52%,
+    #f5f3ff 100%
+  );
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8);
+}
+
+.gw-cta-wash {
+  background-image: linear-gradient(
+    135deg,
+    #eef2ff 0%,
+    #ffffff 55%,
+    #f0f9ff 100%
+  );
+}
+
 /* Baseline native <progress> styling without inline style={{}} */
 .gw-progress {
   appearance: none;

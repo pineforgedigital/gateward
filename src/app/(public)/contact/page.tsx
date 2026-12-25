@@ -155,7 +155,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
               >
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft/75 text-accent">
                       <Icon className="h-5 w-5" />
                     </span>
                     <CopyButton

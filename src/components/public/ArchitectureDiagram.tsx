@@ -55,10 +55,10 @@ export function ArchitectureDiagram() {
         >
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-subtle font-mono text-xs font-semibold tabular-nums text-fg">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/20 bg-accent-soft font-mono text-xs font-semibold tabular-nums text-accent">
                 {stage.step}
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft/75 text-accent">
                 {renderStageIcon(stage.icon)}
               </span>
             </div>

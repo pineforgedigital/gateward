@@ -132,7 +132,7 @@ function renderToolBadge(icon: (typeof PRODUCT_TOOLS)[number]["icon"]) {
           ? MessageSquareLockIcon
           : FolderLockIcon;
   return (
-    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-fg transition-colors group-hover:border-accent/30 group-hover:bg-accent-soft/60 group-hover:text-accent">
+    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent transition-colors group-hover:border-accent group-hover:bg-accent group-hover:text-accent-fg">
       <Icon className="h-5 w-5" />
     </span>
   );
@@ -147,7 +147,7 @@ function renderIndustryIcon(icon: (typeof INDUSTRY_LINKS)[number]["icon"]) {
         : icon === "agencies"
           ? CodeIcon
           : ShieldIcon;
-  return <Icon className="h-4 w-4 text-fg-secondary transition-colors group-hover:text-accent" />;
+  return <Icon className="h-4 w-4" />;
 }
 
 export default async function HomePage() {
@@ -262,7 +262,7 @@ export default async function HomePage() {
         <div className="grid divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card md:grid-cols-3 md:divide-x md:divide-y-0">
           {PRIVACY_STEPS.map((item) => (
             <div key={item.step} className="min-w-0 p-6 sm:p-7">
-              <span className="inline-flex items-center rounded-md border border-border bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-fg">
+              <span className="inline-flex items-center rounded-md border border-accent/20 bg-accent-soft px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-accent">
                 {item.step}
               </span>
               <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">
@@ -314,7 +314,7 @@ export default async function HomePage() {
               } ${idx % 2 === 0 ? "sm:border-r sm:border-border" : ""}`}
             >
               <div>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft/75 text-accent transition-colors group-hover:border-accent group-hover:bg-accent group-hover:text-accent-fg">
                   {renderIndustryIcon(item.icon)}
                 </span>
                 <h3 className="mt-4 font-display text-sm font-semibold text-fg">

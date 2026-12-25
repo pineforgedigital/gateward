@@ -156,7 +156,7 @@ export default async function ChangelogPage() {
                 <p className="text-xs font-semibold tabular-nums text-fg">
                   {rel.date}
                 </p>
-                <Badge variant="neutral" size="sm">
+                <Badge variant="accent" size="sm">
                   {rel.category}
                 </Badge>
               </div>

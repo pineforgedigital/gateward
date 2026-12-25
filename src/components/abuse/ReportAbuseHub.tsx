@@ -230,7 +230,7 @@ function ReportAbuseHubInner({
 
   return (
     <div>
-      <section className="border-b border-border bg-surface">
+      <section className="gw-hero-wash border-b border-border bg-surface">
         <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
           <MarketingBreadcrumbs
             items={[

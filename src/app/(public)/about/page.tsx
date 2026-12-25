@@ -113,7 +113,7 @@ export default async function AboutPage() {
               } ${idx % 2 === 0 ? "md:border-r md:border-border" : ""}`}
             >
               <div className="flex items-center gap-3">
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle font-mono text-xs font-semibold tabular-nums text-fg">
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-accent/20 bg-accent-soft font-mono text-xs font-semibold tabular-nums text-accent">
                   {item.step}
                 </span>
                 <h3 className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">

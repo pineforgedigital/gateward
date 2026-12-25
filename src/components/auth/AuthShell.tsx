@@ -18,7 +18,7 @@ export function AuthShell({
   const containerWidth = maxWidth === "lg" ? "max-w-2xl" : "max-w-lg";
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-fg sm:px-6 sm:py-10">
+    <div className="gw-hero-wash flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-fg sm:px-6 sm:py-10">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
@@ -36,8 +36,8 @@ export function AuthShell({
               Gateward
             </span>
           </Link>
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-fg-secondary shadow-2xs sm:inline-flex">
-            <ShieldIcon className="h-3 w-3 text-accent" />
+          <span className="hidden items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft/80 px-2.5 py-0.5 text-[11px] font-medium text-accent shadow-2xs sm:inline-flex">
+            <ShieldIcon className="h-3 w-3" />
             <span>Zero-knowledge</span>
           </span>
         </div>

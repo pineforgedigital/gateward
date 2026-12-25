@@ -172,7 +172,7 @@ export default async function HowItWorksPage() {
               className="flex flex-col justify-between p-6 sm:p-7"
             >
               <div>
-                <span className="inline-flex rounded-md border border-border bg-surface-subtle px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-fg">
+                <span className="inline-flex rounded-md border border-accent/20 bg-accent-soft px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-accent">
                   {item.step}
                 </span>
                 <h3 className="mt-4 font-display text-lg font-semibold tracking-[-0.015em] text-fg">
@@ -236,7 +236,7 @@ export default async function HowItWorksPage() {
           {/* Temporarily Sees */}
           <div className="bg-surface p-5 sm:p-7">
             <div className="flex items-center gap-2.5 border-b border-border pb-4">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
                 <LockIcon className="h-4 w-4" />
               </span>
               <div>

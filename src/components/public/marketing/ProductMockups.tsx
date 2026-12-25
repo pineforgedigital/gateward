@@ -22,19 +22,21 @@ function BrowserWindowFrame({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-hero">
-      <div className="flex items-center gap-3 border-b border-border bg-canvas px-3.5 py-2.5">
-        <span aria-hidden="true" className="hidden items-center gap-1.5 sm:flex">
-          <span className="h-2.5 w-2.5 rounded-full bg-border-strong/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-border-strong/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-border-strong/70" />
-        </span>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-mono text-fg-secondary">
-          <LockIcon className="h-3 w-3 shrink-0 text-success" />
-          <span className="truncate">{url}</span>
+    <div className="gw-mockup-stage rounded-2xl p-2.5 sm:p-3.5">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface gw-shadow-hero">
+        <div className="flex items-center gap-3 border-b border-border bg-canvas px-3.5 py-2.5">
+          <span aria-hidden="true" className="hidden items-center gap-1.5 sm:flex">
+            <span className="h-2.5 w-2.5 rounded-full bg-border-strong/70" />
+            <span className="h-2.5 w-2.5 rounded-full bg-border-strong/70" />
+            <span className="h-2.5 w-2.5 rounded-full bg-border-strong/70" />
+          </span>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-mono text-fg-secondary">
+            <LockIcon className="h-3 w-3 shrink-0 text-success" />
+            <span className="truncate">{url}</span>
+          </div>
         </div>
+        <div className="p-4 sm:p-5">{children}</div>
       </div>
-      <div className="p-4 sm:p-5">{children}</div>
     </div>
   );
 }
@@ -206,7 +208,7 @@ export function DropboxMockup() {
     <BrowserWindowFrame url="docs.milleradvisory.com/u/tax-2026">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
             <InboxIcon className="h-4 w-4" />
           </span>
           <div>
@@ -278,7 +280,7 @@ export function RoomsMockup() {
     <BrowserWindowFrame url="gateward.dev/r/9b4e#key">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
             <MessageSquareLockIcon className="h-4 w-4" />
           </span>
           <div>
@@ -346,7 +348,7 @@ export function MattersMockup() {
     <BrowserWindowFrame url="gateward.dev/app/matters">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
             <FolderLockIcon className="h-4 w-4" />
           </span>
           <div>
@@ -463,7 +465,7 @@ export function ChecklistReviewMockup() {
     <BrowserWindowFrame url="gateward.dev/app/dropboxes">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
             <CheckCircleIcon className="h-4 w-4" />
           </span>
           <div>
@@ -520,7 +522,7 @@ export function RoomControlsMockup() {
     <BrowserWindowFrame url="gateward.dev/app/rooms">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
             <KeyIcon className="h-4 w-4" />
           </span>
           <div>
@@ -588,7 +590,7 @@ export function CompliancePackMockup() {
     <BrowserWindowFrame url="gateward.dev/app/audit">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft text-accent">
             <ShieldIcon className="h-4 w-4" />
           </span>
           <div>

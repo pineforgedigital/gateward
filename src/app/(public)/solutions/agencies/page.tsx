@@ -115,7 +115,7 @@ export default async function AgenciesSolutionsPage() {
                   idx % 2 === 0 ? "sm:border-r sm:border-border lg:border-r-0" : ""
                 } ${idx % 3 !== 2 ? "lg:border-r lg:border-border" : ""}`}
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-subtle text-fg">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-accent/15 bg-accent-soft/75 text-accent">
                   <Icon className="h-4 w-4" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold tracking-[-0.015em] text-fg">
