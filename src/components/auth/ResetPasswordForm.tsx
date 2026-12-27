@@ -266,7 +266,7 @@ export function ResetPasswordForm() {
 
   if (validating) {
     return (
-      <Card padding="lg">
+      <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
         <CardHeader>
           <CardTitle as="h1">Validating reset link</CardTitle>
           <CardDescription>
@@ -282,7 +282,7 @@ export function ResetPasswordForm() {
 
   if (tokenError) {
     return (
-      <Card padding="lg">
+      <Card padding="lg" className="border-t-2 border-t-danger gw-shadow-hero">
         <CardHeader>
           <CardTitle as="h1">Reset link unavailable</CardTitle>
           <CardDescription>{tokenError}</CardDescription>
@@ -301,12 +301,12 @@ export function ResetPasswordForm() {
 
   if (completed) {
     return (
-      <Card variant="accent" padding="lg">
+      <Card variant="accent" padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
         <div className="flex items-center gap-2 text-xs font-semibold text-accent">
           <CheckCircleIcon className="h-4 w-4" />
           <span>Password reset complete</span>
         </div>
-        <h1 className="font-display mt-2 text-xl font-semibold text-fg sm:text-2xl">
+        <h1 className="font-display mt-2 text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
           Fresh account keys are active (v{completed.keyVersion})
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
@@ -338,7 +338,7 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       {prepared ? (
         <form onSubmit={handleFinalizeReset} className="space-y-5">
           <CardHeader>
@@ -470,7 +470,7 @@ export function ResetPasswordForm() {
               onChange={(e) => setConfirmPassword(e.target.value)}
             />
 
-            <div className="flex flex-wrap gap-3 rounded-lg border border-warm-border bg-warm-canvas px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs">
               <span
                 className={`inline-flex items-center gap-1.5 ${
                   meetsLength ? "text-accent" : "text-muted"

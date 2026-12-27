@@ -489,9 +489,9 @@ export function SignupForm({
   const displayStep = step === 3 && prepared ? 4 : step;
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
           <Badge
             variant={displayStep === 1 ? "accent" : "success"}
             size="sm"
@@ -542,7 +542,7 @@ export function SignupForm({
             4. Recovery key
           </Badge>
         </div>
-        <span className="text-xs font-medium text-muted">
+        <span className="text-xs font-medium tabular-nums text-muted">
           Step {displayStep} of 4
         </span>
       </div>
@@ -655,7 +655,7 @@ export function SignupForm({
             )}
 
             {progressStage && (
-              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
+              <div className="rounded-lg border border-border bg-canvas p-3">
                 <ProgressBar
                   label={progressStage.label}
                   detail={progressStage.detail}
@@ -720,7 +720,7 @@ export function SignupForm({
               }
               placeholder="000000"
               wrapperClassName="w-44"
-              className="tracking-widest"
+              className="tabular-nums tracking-widest"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -743,7 +743,7 @@ export function SignupForm({
             )}
 
             {progressStage && (
-              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
+              <div className="rounded-lg border border-border bg-canvas p-3">
                 <ProgressBar
                   label={progressStage.label}
                   detail={progressStage.detail}
@@ -866,7 +866,7 @@ export function SignupForm({
             )}
 
             {progressStage && (
-              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
+              <div className="rounded-lg border border-border bg-canvas p-3">
                 <ProgressBar
                   label={progressStage.label}
                   detail={progressStage.detail}
@@ -948,7 +948,7 @@ export function SignupForm({
                 onChange={(e) => setConfirmPassword(e.target.value)}
               />
 
-              <div className="flex flex-wrap gap-3 rounded-lg border border-warm-border bg-warm-canvas px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs">
                 <span
                   className={`inline-flex items-center gap-1.5 ${
                     meetsLength ? "text-accent" : "text-muted"
@@ -967,7 +967,7 @@ export function SignupForm({
                 </span>
               </div>
 
-              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3.5">
+              <div className="rounded-lg border border-border bg-canvas p-3.5">
                 <Checkbox
                   id="signup-tos"
                   checked={tosAccepted}
@@ -1011,7 +1011,7 @@ export function SignupForm({
               </div>
 
               {progressStage && (
-                <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
+                <div className="rounded-lg border border-border bg-canvas p-3">
                   <ProgressBar
                     label={progressStage.label}
                     detail={progressStage.detail}

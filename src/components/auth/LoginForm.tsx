@@ -252,7 +252,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
   }
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-medium text-accent">
@@ -292,13 +292,13 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
               placeholder="123456 or XXXXX-XXXXX"
               required
               wrapperClassName="w-60"
-              className="tracking-wider"
+              className="tabular-nums tracking-wider"
               value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value)}
             />
 
             {statusLabel && (
-              <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
+              <div className="rounded-lg border border-border bg-canvas p-3">
                 <ProgressBar
                   label={statusLabel}
                   detail="Two-factor check"
@@ -401,7 +401,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
           />
 
           {statusLabel && (
-            <div className="rounded-lg border border-warm-border bg-warm-canvas p-3">
+            <div className="rounded-lg border border-border bg-canvas p-3">
               <ProgressBar
                 label={statusLabel}
                 detail="In-browser verification"
@@ -433,7 +433,7 @@ export function LoginForm({ initialEmail = "" }: LoginFormProps) {
 
       <CardFooter className="mt-6">
         <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-          <ShieldIcon className="h-3.5 w-3.5 text-sage" />
+          <ShieldIcon className="h-3.5 w-3.5 text-accent" />
           <span>Protected end-to-end inside your browser</span>
         </span>
         <Link

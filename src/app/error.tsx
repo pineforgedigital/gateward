@@ -17,8 +17,8 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-canvas px-6 py-10 text-fg">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border/80 pb-6">
+    <div className="gw-hero-wash flex min-h-screen flex-col justify-between bg-canvas px-6 py-10 text-fg">
+      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-border pb-6">
         <Link href="/" className="flex items-center gap-2.5">
           <GatewardLogo className="h-7 w-7 shrink-0" />
           <span className="font-display text-base font-semibold tracking-tight text-fg">
@@ -31,12 +31,12 @@ export default function GlobalError({
       </header>
 
       <main className="mx-auto my-12 w-full max-w-3xl">
-        <Card variant="danger" padding="lg">
+        <Card variant="danger" padding="lg" className="border-t-2 border-t-danger gw-shadow-hero">
           <div className="flex items-center gap-2 text-xs font-medium text-danger-fg">
             <AlertCircleIcon className="h-4 w-4" />
             <span>Application error</span>
           </div>
-          <h1 className="mt-2 font-display text-xl font-semibold tracking-tight text-fg sm:text-2xl">
+          <h1 className="mt-2 font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
             Something went wrong
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
@@ -63,7 +63,7 @@ export default function GlobalError({
         </Card>
       </main>
 
-      <footer className="mx-auto w-full max-w-3xl border-t border-border/80 pt-6 text-xs text-muted">
+      <footer className="mx-auto w-full max-w-3xl border-t border-border pt-6 text-xs text-muted">
         Gateward by Pineforge Digital LLC
       </footer>
     </div>

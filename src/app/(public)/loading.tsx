@@ -1,7 +1,7 @@
 export default function PublicLoading() {
   return (
     <div aria-busy="true" aria-label="Loading page">
-      <section className="border-b border-border/80 bg-surface">
+      <section className="border-b border-border bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="space-y-4 lg:col-span-6">

@@ -96,12 +96,12 @@ export function VerifyEmailForm() {
 
   if (confirmedEmail) {
     return (
-      <Card variant="accent" padding="lg">
+      <Card variant="accent" padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
         <div className="flex items-center gap-2 text-xs font-semibold text-accent">
           <CheckCircleIcon className="h-4 w-4" />
           <span>Email address updated</span>
         </div>
-        <h1 className="font-display mt-2 text-xl font-semibold text-fg">
+        <h1 className="font-display mt-2 text-xl font-semibold tracking-[-0.025em] text-fg">
           {confirmedEmail} is now active
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
@@ -127,7 +127,7 @@ export function VerifyEmailForm() {
   }
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <CardHeader>
         <p className="text-xs font-semibold text-accent">
           Email verification

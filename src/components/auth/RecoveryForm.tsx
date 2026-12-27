@@ -263,12 +263,12 @@ export function RecoveryForm() {
 
   if (recovered) {
     return (
-      <Card variant="accent" padding="lg">
+      <Card variant="accent" padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
         <div className="flex items-center gap-2 text-xs font-semibold text-accent">
           <CheckCircleIcon className="h-4 w-4" />
           <span>Keys re-wrapped cleanly</span>
         </div>
-        <h1 className="font-display mt-2 text-xl font-semibold text-fg sm:text-2xl">
+        <h1 className="font-display mt-2 text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
           Account password updated
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-fg-secondary">
@@ -347,7 +347,7 @@ export function RecoveryForm() {
             onChange={(e) => setConfirmPassword(e.target.value)}
           />
 
-          <div className="flex flex-wrap gap-3 rounded-lg border border-warm-border bg-warm-canvas px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs">
             <span
               className={`inline-flex items-center gap-1.5 ${
                 meetsLength ? "text-accent" : "text-muted"
@@ -508,7 +508,7 @@ export function RecoveryForm() {
   ];
 
   return (
-    <Card padding="lg">
+    <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
       <CardHeader>
         <p className="text-xs font-semibold text-accent">Account recovery</p>
         <CardTitle as="h1">Recover access to Gateward</CardTitle>
