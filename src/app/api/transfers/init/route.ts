@@ -42,6 +42,12 @@ import {
 
 export const dynamic = "force-dynamic";
 
+class GlobalQuotaExceededError extends Error {
+  constructor(readonly response: Response) {
+    super("GLOBAL_STORAGE_CAP_REACHED");
+  }
+}
+
 class BatchInitError extends Error {
   constructor(
     readonly status: number,
@@ -284,18 +290,20 @@ export async function POST(request: Request): Promise<Response> {
       : null;
 
   const storageOrgId = await getEnabledByosOrgId(targetOrgId);
-  const globalStorageCheck = await checkGlobalManagedStorageQuota({
-    additionalBytes: total_size_bytes,
-    storageOrgId,
-    routeKey: "POST /api/transfers/init",
-  });
-  if (!globalStorageCheck.allowed) {
-    return globalStorageCheck.response;
-  }
 
   let created: InitRow | undefined;
   try {
     created = await withTransaction(async (client) => {
+      const globalStorageCheck = await checkGlobalManagedStorageQuota({
+        additionalBytes: total_size_bytes,
+        storageOrgId,
+        routeKey: "POST /api/transfers/init",
+        client,
+      });
+      if (!globalStorageCheck.allowed) {
+        throw new GlobalQuotaExceededError(globalStorageCheck.response);
+      }
+
       let resolvedBatchId: string | null = null;
       if (batch_id) {
         const batchRes = await client.query<{
@@ -456,6 +464,9 @@ export async function POST(request: Request): Promise<Response> {
       return result.rows[0];
     });
   } catch (err) {
+    if (err instanceof GlobalQuotaExceededError) {
+      return err.response;
+    }
     if (err instanceof BatchInitError) {
       return jsonNoStore(
         { error: err.message, ...(err.code ? { code: err.code } : {}) },

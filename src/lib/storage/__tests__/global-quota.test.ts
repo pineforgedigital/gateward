@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -127,10 +129,13 @@ describe("Global managed R2 storage circuit breaker & security.txt", () => {
       expect(sql).not.toContain("pg_advisory_xact_lock");
     });
 
-    it("acquires pg_advisory_xact_lock when a transactional client is passed", async () => {
-      const fakeClientQuery = vi.fn().mockResolvedValueOnce({
-        rows: [{ managed_bytes: "1000" }],
-      });
+    it("acquires pg_advisory_xact_lock in a separate statement before reading managed_bytes when a transactional client is passed", async () => {
+      const fakeClientQuery = vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({
+          rows: [{ managed_bytes: "1000" }],
+        });
 
       const result = await checkGlobalManagedStorageQuota({
         additionalBytes: 500,
@@ -145,17 +150,41 @@ describe("Global managed R2 storage circuit breaker & security.txt", () => {
 
       expect(result.allowed).toBe(true);
       expect(mocks.queryMock).not.toHaveBeenCalled();
-      expect(fakeClientQuery).toHaveBeenCalledTimes(1);
-      const lockedSql = String(fakeClientQuery.mock.calls[0]?.[0] ?? "");
-      expect(lockedSql).toContain(
+      expect(fakeClientQuery).toHaveBeenCalledTimes(2);
+      const lockSql = String(fakeClientQuery.mock.calls[0]?.[0] ?? "");
+      const usageSql = String(fakeClientQuery.mock.calls[1]?.[0] ?? "");
+      expect(lockSql).toContain(
         "pg_advisory_xact_lock(hashtextextended('gateward:global-storage-quota', 0))",
       );
+      expect(usageSql).toContain("managed_bytes");
+      expect(usageSql).not.toContain("pg_advisory_xact_lock");
+    });
+
+    it("ensures every API route caller passes a transactional client to checkGlobalManagedStorageQuota", () => {
+      const callers = [
+        "src/app/api/transfers/init/route.ts",
+        "src/app/api/transfers/contact-drop/init/route.ts",
+        "src/app/api/dropboxes/[id]/init/route.ts",
+        "src/app/api/rooms/[id]/items/init/route.ts",
+      ];
+      for (const rel of callers) {
+        const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+        const match = /checkGlobalManagedStorageQuota\(\{[\s\S]*?\}\)/.exec(src);
+        expect(match, `${rel} should invoke checkGlobalManagedStorageQuota`).not.toBeNull();
+        expect(
+          match?.[0],
+          `${rel} must pass transactional \`client\` so pg_advisory_xact_lock serializes concurrent uploads`,
+        ).toMatch(/\bclient\b/);
+      }
     });
 
     it("blocks with HTTP 503, Retry-After 300, and dispatches critical Sentinel alert when cap is exceeded", async () => {
-      const fakeClientQuery = vi.fn().mockResolvedValueOnce({
-        rows: [{ managed_bytes: "1800" }],
-      });
+      const fakeClientQuery = vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({
+          rows: [{ managed_bytes: "1800" }],
+        });
       mocks.isSentinelWebhookConfiguredMock.mockReturnValue(true);
 
       const result = await checkGlobalManagedStorageQuota({

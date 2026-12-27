@@ -18,6 +18,12 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
 
+class ContactDropQuotaError extends Error {
+  constructor(readonly response: Response) {
+    super("GLOBAL_STORAGE_CAP_REACHED");
+  }
+}
+
 interface InitContactDropRow {
   id: string;
   expires_at: Date;
@@ -132,67 +138,76 @@ export async function POST(request: Request): Promise<Response> {
     return planUpgradeRequiredResponse(violation);
   }
 
-  const globalStorageCheck = await checkGlobalManagedStorageQuota({
-    additionalBytes: total_size_bytes,
-    storageOrgId: null,
-    routeKey: "POST /api/transfers/contact-drop/init",
-  });
-  if (!globalStorageCheck.allowed) {
-    return globalStorageCheck.response;
-  }
-
-  const created = await withTransaction(async (client) => {
-    const stillAccepted = await hasAcceptedContactPair(
-      session.user.id,
-      recipient_id,
-      client,
-    );
-    if (!stillAccepted) {
-      return null;
-    }
-
-    const inserted = await client.query<InitContactDropRow>(
-      `INSERT INTO transfers (
-         sender_id,
-         recipient_id,
-         dropbox_id,
-         direction,
-         encrypted_metadata,
-         chunk_count,
-         total_size_bytes,
-         burn_after_view,
-         max_downloads,
-         status,
-         expires_at
-       )
-       VALUES (
-         $1,
-         $2,
-         NULL,
-         'contact_drop',
-         $3,
-         $4,
-         $5,
-         $6,
-         $7,
-         'pending',
-         NOW() + make_interval(secs => $8)
-       )
-       RETURNING id, expires_at`,
-      [
+  let created: InitContactDropRow | null = null;
+  try {
+    created = await withTransaction(async (client) => {
+      const stillAccepted = await hasAcceptedContactPair(
         session.user.id,
         recipient_id,
-        Buffer.alloc(0),
-        chunk_count,
-        total_size_bytes,
-        burn_after_view,
-        burn_after_view ? 1 : null,
-        ttl_seconds,
-      ],
-    );
+        client,
+      );
+      if (!stillAccepted) {
+        return null;
+      }
 
-    return inserted.rows[0] ?? null;
-  });
+      const globalStorageCheck = await checkGlobalManagedStorageQuota({
+        additionalBytes: total_size_bytes,
+        storageOrgId: null,
+        routeKey: "POST /api/transfers/contact-drop/init",
+        client,
+      });
+      if (!globalStorageCheck.allowed) {
+        throw new ContactDropQuotaError(globalStorageCheck.response);
+      }
+
+      const inserted = await client.query<InitContactDropRow>(
+        `INSERT INTO transfers (
+           sender_id,
+           recipient_id,
+           dropbox_id,
+           direction,
+           encrypted_metadata,
+           chunk_count,
+           total_size_bytes,
+           burn_after_view,
+           max_downloads,
+           status,
+           expires_at
+         )
+         VALUES (
+           $1,
+           $2,
+           NULL,
+           'contact_drop',
+           $3,
+           $4,
+           $5,
+           $6,
+           $7,
+           'pending',
+           NOW() + make_interval(secs => $8)
+         )
+         RETURNING id, expires_at`,
+        [
+          session.user.id,
+          recipient_id,
+          Buffer.alloc(0),
+          chunk_count,
+          total_size_bytes,
+          burn_after_view,
+          burn_after_view ? 1 : null,
+          ttl_seconds,
+        ],
+      );
+
+      return inserted.rows[0] ?? null;
+    });
+  } catch (err) {
+    if (err instanceof ContactDropQuotaError) {
+      return err.response;
+    }
+    throw err;
+  }
 
   if (!created) {
     return jsonNoStore(

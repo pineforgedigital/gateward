@@ -150,14 +150,16 @@ export async function checkGlobalManagedStorageQuota(params: {
          AND ri.status IN ('pending', 'active')
      ) AS managed_bytes`;
 
-  const lockedSql = `WITH _lock AS MATERIALIZED (
-    SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-storage-quota', 0))
-  )
-  ${baseSql}
-  FROM _lock`;
+  if (params.client) {
+    // Acquire the advisory lock in its own statement BEFORE querying usage so
+    // Postgres takes a fresh READ COMMITTED MVCC snapshot after the lock is held.
+    await params.client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-storage-quota', 0))`,
+    );
+  }
 
   const res = params.client
-    ? await params.client.query<{ managed_bytes: string | number }>(lockedSql)
+    ? await params.client.query<{ managed_bytes: string | number }>(baseSql)
     : await query<{ managed_bytes: string | number }>(baseSql);
 
   const rawBytes = res.rows[0]?.managed_bytes ?? 0;
