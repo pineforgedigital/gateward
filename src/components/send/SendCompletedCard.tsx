@@ -70,7 +70,7 @@ export function SendCompletedCard({
               Deletes after viewing
             </Badge>
           ) : (
-            <Badge variant="sage" size="sm" dot>
+            <Badge variant="success" size="sm" dot>
               Active
             </Badge>
           )}
@@ -163,7 +163,7 @@ export function SendCompletedCard({
       )}
 
       {completed.pinProtected && (
-        <AlertBanner variant="info">
+        <AlertBanner variant="neutral">
           Share the passcode with your recipient over a{" "}
           <strong className="font-semibold text-fg">separate channel</strong>{" "}
           (such as SMS or a phone call). The transfer locks and deletes after 5
@@ -178,7 +178,7 @@ export function SendCompletedCard({
         </div>
         <div>
           <dt className="font-medium text-muted">Automatically deletes at</dt>
-          <dd className="mt-1 font-mono text-fg">
+          <dd className="mt-1 font-mono tabular-nums text-fg">
             {new Date(completed.expiresAt).toLocaleString()}
           </dd>
         </div>

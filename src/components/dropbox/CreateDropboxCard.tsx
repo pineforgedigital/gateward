@@ -204,7 +204,7 @@ export function CreateDropboxCard({
 
       <CardContent className="space-y-4">
         {policyClampedNotice && (
-          <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
+          <AlertBanner variant="neutral">{policyClampedNotice}</AlertBanner>
         )}
         <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-4">
           {templates.length > 0 && (

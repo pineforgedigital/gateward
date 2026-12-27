@@ -7,9 +7,15 @@ import {
   InfoIcon,
 } from "@/components/ui/icons";
 
-export type AlertBannerVariant = "info" | "success" | "warning" | "danger";
+export type AlertBannerVariant =
+  | "neutral"
+  | "info"
+  | "success"
+  | "warning"
+  | "danger";
 
 const VARIANT_CLASSES: Record<AlertBannerVariant, string> = {
+  neutral: "border-border bg-canvas text-fg-secondary",
   info: "border-border bg-surface text-accent shadow-2xs",
   success: "border-success/25 bg-success-soft/70 text-success-fg",
   warning: "border-warning/30 bg-warning-soft/80 text-warning-fg",

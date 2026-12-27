@@ -33,33 +33,33 @@ const HIGHLIGHT_TONE_CLASSES: Record<
   TourTone,
   { iconWrap: string; label: string }
 > = {
-  accent: {
+  send: {
     iconWrap: "bg-accent-soft text-accent",
     label: "text-fg",
   },
-  sage: {
-    iconWrap: "bg-sage-soft text-sage-fg",
+  request: {
+    iconWrap: "bg-accent-soft text-accent",
     label: "text-fg",
   },
-  info: {
-    iconWrap: "bg-info-soft text-info-fg",
+  room: {
+    iconWrap: "bg-surface-subtle text-fg-secondary border border-border",
     label: "text-fg",
   },
-  bronze: {
-    iconWrap: "bg-bronze-soft text-bronze-fg",
+  folder: {
+    iconWrap: "bg-surface-subtle text-fg-secondary border border-border",
     label: "text-fg",
   },
 };
 
 function renderWorkflowIcon(tone: TourTone) {
   switch (tone) {
-    case "accent":
+    case "send":
       return <SendIcon className="h-3.5 w-3.5" />;
-    case "sage":
+    case "request":
       return <InboxIcon className="h-3.5 w-3.5" />;
-    case "info":
+    case "room":
       return <MessageSquareLockIcon className="h-3.5 w-3.5" />;
-    case "bronze":
+    case "folder":
       return <FolderLockIcon className="h-3.5 w-3.5" />;
   }
 }
@@ -356,7 +356,7 @@ export function WorkspaceOnboardingTour({
                     straight into Overview now.
                   </p>
                 </div>
-                <span className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                <span className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
                   <CheckCircleIcon className="h-4.5 w-4.5" />
                 </span>
               </div>
@@ -453,7 +453,7 @@ export function WorkspaceOnboardingTour({
                   </div>
                   <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sage-soft text-sage-fg">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
                         <ShieldIcon className="h-3.5 w-3.5" />
                       </span>
                       <span>2. Private link</span>
@@ -464,7 +464,7 @@ export function WorkspaceOnboardingTour({
                   </div>
                   <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-info-soft text-info-fg">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-surface-subtle text-fg-secondary border border-border">
                         <UnlockIcon className="h-3.5 w-3.5" />
                       </span>
                       <span>3. Client opens</span>

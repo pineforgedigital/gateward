@@ -107,12 +107,12 @@ export function BulkDispatchTab({
           {/* Scope, Matter, Template & Private Batch Label */}
           <div className="space-y-4 rounded-xl border border-border bg-surface-subtle p-4">
             {bulk.policyClampedNotice && (
-              <AlertBanner variant="info">{bulk.policyClampedNotice}</AlertBanner>
+              <AlertBanner variant="neutral">{bulk.policyClampedNotice}</AlertBanner>
             )}
 
             {bulk.activePolicy?.allowedRecipientDomains &&
               bulk.activePolicy.allowedRecipientDomains.length > 0 && (
-                <AlertBanner variant="info">
+                <AlertBanner variant="neutral">
                   Organization domain guardrail active: recipients must match{" "}
                   <span className="font-medium">
                     {bulk.activePolicy.allowedRecipientDomains.join(", ")}

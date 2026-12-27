@@ -471,7 +471,7 @@ export function TransfersDashboard({
                 size: "sm",
               })}`}
             >
-              <InboxIcon className="h-3.5 w-3.5 text-sage-fg" />
+              <InboxIcon className="h-3.5 w-3.5 text-muted" />
               <span>Request Files</span>
             </Link>
             <Link
@@ -500,7 +500,7 @@ export function TransfersDashboard({
 
       {pendingOrgInviteCount > 0 && (
         <AlertBanner
-          variant="info"
+          variant="neutral"
           title={`You have ${pendingOrgInviteCount} pending team ${
             pendingOrgInviteCount === 1 ? "invitation" : "invitations"
           }`}
@@ -556,7 +556,7 @@ export function TransfersDashboard({
               className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
             >
               <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sage-soft text-sage-fg">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
                   <InboxIcon className="h-5 w-5" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -567,7 +567,7 @@ export function TransfersDashboard({
                   checklists so clients can send files safely.
                 </p>
               </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-fg transition-transform group-hover:translate-x-0.5">
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
                 <span>Create File Request</span>
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </span>
@@ -578,7 +578,7 @@ export function TransfersDashboard({
               className="gw-card-lift group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 gw-shadow-card"
             >
               <div>
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-info-soft text-info-fg">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
                   <MessageSquareLockIcon className="h-5 w-5" />
                 </span>
                 <h3 className="mt-4 font-display text-base font-semibold text-fg">
@@ -589,7 +589,7 @@ export function TransfersDashboard({
                   notes back and forth.
                 </p>
               </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-info-fg transition-transform group-hover:translate-x-0.5">
+              <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-accent transition-transform group-hover:translate-x-0.5">
                 <span>Open Client Room</span>
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </span>
@@ -656,10 +656,10 @@ export function TransfersDashboard({
             >
               <dl>
                 <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-danger" />
                   <span>Burned transfers</span>
                 </dt>
-                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-bronze-fg">
+                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                   {burnedCount}
                 </dd>
               </dl>
@@ -667,10 +667,10 @@ export function TransfersDashboard({
             <Card padding="sm">
               <dl>
                 <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
                   <span>Active encrypted storage</span>
                 </dt>
-                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-sage-fg">
+                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                   {formatBytes(activeStorageBytes)}
                 </dd>
               </dl>
@@ -685,10 +685,9 @@ export function TransfersDashboard({
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 href="/app/dropboxes"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-sage/40 hover:bg-sage-soft/60"
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent-soft/60"
               >
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
-                <InboxIcon className="h-3.5 w-3.5 text-sage-fg" />
+                <InboxIcon className="h-3.5 w-3.5 text-muted" />
                 <span>File Requests</span>
                 <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
                   {workspaceCounts.dropboxes}
@@ -696,10 +695,9 @@ export function TransfersDashboard({
               </Link>
               <Link
                 href="/app/rooms"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-info/40 hover:bg-info-soft/60"
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent-soft/60"
               >
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-info" />
-                <MessageSquareLockIcon className="h-3.5 w-3.5 text-info-fg" />
+                <MessageSquareLockIcon className="h-3.5 w-3.5 text-muted" />
                 <span>Client Rooms</span>
                 <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
                   {workspaceCounts.rooms}
@@ -707,10 +705,9 @@ export function TransfersDashboard({
               </Link>
               <Link
                 href="/app/matters"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-bronze/40 hover:bg-bronze-soft/60"
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent-soft/60"
               >
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-bronze" />
-                <FolderLockIcon className="h-3.5 w-3.5 text-bronze-fg" />
+                <FolderLockIcon className="h-3.5 w-3.5 text-muted" />
                 <span>Client Folders</span>
                 <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
                   {workspaceCounts.folders}
@@ -721,7 +718,7 @@ export function TransfersDashboard({
 
           {!isUnlocked && hasEncryptedLabels && (
             <AlertBanner
-              variant="info"
+              variant="neutral"
               title="Private transfer labels are encrypted"
               action={
                 <Button
@@ -1038,7 +1035,7 @@ export function TransfersDashboard({
                             )}
                             {item.deliveryMode === "split_key_email" &&
                               !item.emailSentAt && (
-                                <Badge variant="info" size="sm">
+                                <Badge variant="warning" size="sm">
                                   Email queued
                                 </Badge>
                               )}

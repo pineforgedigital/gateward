@@ -84,7 +84,7 @@ export function QuorumCeremoniesTab({
                     {item.dropboxTitle ?? "Team Approval submission"}
                   </CardTitle>
                   {item.organizationName && (
-                    <Badge variant="info">Team · {item.organizationName}</Badge>
+                    <Badge variant="accent">Team · {item.organizationName}</Badge>
                   )}
                   <Badge variant="warning">
                     Team approval ({item.quorumThreshold}-of-N)

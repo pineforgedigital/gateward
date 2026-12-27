@@ -1,6 +1,6 @@
 export type TourPhase = "required" | "checkpoint" | "optional" | "completed";
 
-export type TourTone = "accent" | "sage" | "info" | "bronze";
+export type TourTone = "send" | "request" | "room" | "folder";
 
 export interface TourHighlight {
   readonly label: string;
@@ -50,22 +50,22 @@ export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
       {
         label: "Send",
         detail: "Share files or secrets via private link or 6-digit email verification.",
-        tone: "accent",
+        tone: "send",
       },
       {
         label: "File Requests",
         detail: "Collect client documents using guided checklists or phone camera uploads.",
-        tone: "sage",
+        tone: "request",
       },
       {
         label: "Client Rooms",
         detail: "Open a temporary two-way encrypted room to trade notes and files.",
-        tone: "info",
+        tone: "room",
       },
       {
         label: "Client Folders",
         detail: "Keep a client's transfers and requests grouped, then close and delete together.",
-        tone: "bronze",
+        tone: "folder",
       },
     ],
   },

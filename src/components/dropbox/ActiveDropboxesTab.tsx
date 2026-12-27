@@ -264,7 +264,7 @@ export function ActiveDropboxesTab({
                       {d.title}
                     </span>
                     {d.organizationName && (
-                      <Badge variant="info">
+                      <Badge variant="accent">
                         Team · {d.organizationName}
                         {d.activeRecipientCount !== null
                           ? ` · ${d.activeRecipientCount} keys`

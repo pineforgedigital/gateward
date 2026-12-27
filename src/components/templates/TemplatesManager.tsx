@@ -701,14 +701,14 @@ export function TemplatesManager({
                 return (
                   <div
                     key={tpl.id}
-                    className="flex flex-col justify-between gap-3 rounded-md border border-border bg-elevated p-4"
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-canvas p-4"
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold text-fg">
                           {tpl.name}
                         </span>
-                        <Badge variant="info" size="sm">
+                        <Badge variant="accent" size="sm">
                           {TARGET_LABEL[tpl.target_kind]}
                         </Badge>
                         <Badge variant="neutral" size="sm">
@@ -808,7 +808,7 @@ export function TemplatesManager({
                       <span className="text-sm font-semibold text-fg">
                         {preset.name}
                       </span>
-                      <Badge variant="info" size="sm">
+                      <Badge variant="accent" size="sm">
                         {TARGET_LABEL[preset.target_kind]}
                       </Badge>
                       <Badge variant="neutral" size="sm">

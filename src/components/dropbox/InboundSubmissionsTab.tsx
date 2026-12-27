@@ -201,7 +201,7 @@ export function InboundSubmissionsTab({
                     {item.dropboxTitle ?? "File Request submission"}
                   </span>
                   {item.organizationName && (
-                    <Badge variant="info">Team · {item.organizationName}</Badge>
+                    <Badge variant="accent">Team · {item.organizationName}</Badge>
                   )}
                   {isQuorumItem && (
                     <Badge variant="warning">
