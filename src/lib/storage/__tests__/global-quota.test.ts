@@ -123,6 +123,33 @@ describe("Global managed R2 storage circuit breaker & security.txt", () => {
 
       expect(result.allowed).toBe(true);
       expect(mocks.enqueueSentinelAlertMock).not.toHaveBeenCalled();
+      const sql = String(mocks.queryMock.mock.calls[0]?.[0] ?? "");
+      expect(sql).not.toContain("pg_advisory_xact_lock");
+    });
+
+    it("acquires pg_advisory_xact_lock when a transactional client is passed", async () => {
+      const fakeClientQuery = vi.fn().mockResolvedValueOnce({
+        rows: [{ managed_bytes: "1000" }],
+      });
+
+      const result = await checkGlobalManagedStorageQuota({
+        additionalBytes: 500,
+        storageOrgId: null,
+        routeKey: "POST /api/transfers/init",
+        client: { query: fakeClientQuery },
+        env: {
+          NODE_ENV: "production",
+          MAX_GLOBAL_STORAGE_BYTES: "2000",
+        },
+      });
+
+      expect(result.allowed).toBe(true);
+      expect(mocks.queryMock).not.toHaveBeenCalled();
+      expect(fakeClientQuery).toHaveBeenCalledTimes(1);
+      const lockedSql = String(fakeClientQuery.mock.calls[0]?.[0] ?? "");
+      expect(lockedSql).toContain(
+        "pg_advisory_xact_lock(hashtextextended('gateward:global-storage-quota', 0))",
+      );
     });
 
     it("blocks with HTTP 503, Retry-After 300, and dispatches critical Sentinel alert when cap is exceeded", async () => {
