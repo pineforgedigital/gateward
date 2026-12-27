@@ -133,16 +133,25 @@ export function SendPresetsBar({
             <button
               key={card.key}
               type="button"
+              aria-pressed={isActive}
               disabled={disabled}
               onClick={() => onSelectPreset(card.key)}
-              className={`cursor-pointer rounded-md border px-3.5 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`cursor-pointer rounded-xl border px-3.5 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
                 isActive
-                  ? "border-accent bg-accent/10 text-fg ring-1 ring-accent/25"
-                  : "border-border bg-surface-subtle text-fg-secondary hover:border-border-strong hover:text-fg"
+                  ? "border-accent bg-accent-soft/60 text-fg shadow-2xs ring-1 ring-accent/25"
+                  : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:bg-canvas/70 hover:text-fg"
               }`}
             >
-              <div className="text-xs font-semibold text-fg">{card.title}</div>
-              <div className="mt-0.5 text-[11px] leading-snug text-muted">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-fg">{card.title}</span>
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 shrink-0 rounded-full transition-colors ${
+                    isActive ? "bg-accent" : "border border-border-strong bg-transparent"
+                  }`}
+                />
+              </div>
+              <div className="mt-1 text-[11px] leading-snug text-muted">
                 {card.subtitle}
               </div>
             </button>

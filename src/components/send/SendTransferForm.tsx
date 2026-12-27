@@ -99,7 +99,7 @@ export function SendTransferForm({
           <div
             role="tablist"
             aria-label="Payload type"
-            className="inline-flex max-w-full flex-wrap rounded-md border border-border bg-surface-subtle p-1"
+            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-canvas p-0.5"
           >
             <button
               type="button"
@@ -107,9 +107,9 @@ export function SendTransferForm({
               aria-selected={form.quickSecretMode}
               disabled={submission.isSubmitting}
               onClick={form.enterQuickSecretMode}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 form.quickSecretMode
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                  ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
                   : "text-muted hover:text-fg"
               }`}
             >
@@ -121,9 +121,9 @@ export function SendTransferForm({
               aria-selected={!form.quickSecretMode && form.mode === "secret"}
               disabled={submission.isSubmitting}
               onClick={() => form.exitQuickSecretMode("secret")}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 !form.quickSecretMode && form.mode === "secret"
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                  ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
                   : "text-muted hover:text-fg"
               }`}
             >
@@ -135,9 +135,9 @@ export function SendTransferForm({
               aria-selected={!form.quickSecretMode && form.mode === "file"}
               disabled={submission.isSubmitting}
               onClick={() => form.exitQuickSecretMode("file")}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 !form.quickSecretMode && form.mode === "file"
-                  ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+                  ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
                   : "text-muted hover:text-fg"
               }`}
             >
@@ -369,7 +369,7 @@ export function SendTransferForm({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-            <span className="text-xs text-muted">
+            <span className="text-xs tabular-nums text-muted">
               {form.plannedChunks > 0
                 ? `${formatBytes(form.activePayloadBytes)} · ${form.plannedChunks} ${
                     form.plannedChunks === 1 ? "encrypted part" : "encrypted parts"

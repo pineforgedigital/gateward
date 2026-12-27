@@ -31,7 +31,7 @@ export function SendContextSelectors({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface p-3.5">
+    <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
       {policyClampedNotice && (
         <AlertBanner variant="neutral">{policyClampedNotice}</AlertBanner>
       )}

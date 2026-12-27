@@ -374,10 +374,6 @@ function CommandPaletteInner({
     filteredItems.length === 0
       ? 0
       : Math.min(selectedIndex, filteredItems.length - 1);
-  const activeOptionId =
-    filteredItems[safeActiveIndex] !== undefined
-      ? `cmd-opt-${filteredItems[safeActiveIndex]!.id}`
-      : undefined;
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "ArrowDown") {
@@ -443,11 +439,6 @@ function CommandPaletteInner({
           <input
             ref={inputRef}
             type="text"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="command-palette-listbox"
-            aria-activedescendant={activeOptionId}
-            aria-autocomplete="list"
             aria-label="Search workspace actions, pages, folders, and templates"
             value={queryText}
             onChange={(e) => {

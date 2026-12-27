@@ -695,13 +695,13 @@ export function TemplatesManager({
               description="Create a custom template above or clone one of the starter blueprints below."
             />
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-2">
               {templates.map((tpl) => {
                 const launchHref = buildTemplateLaunchHref(tpl, activeMatterId);
                 return (
                   <div
                     key={tpl.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-canvas p-4"
+                    className="flex flex-col justify-between gap-3 bg-surface p-4 transition-colors hover:bg-canvas/70"
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -720,7 +720,7 @@ export function TemplatesManager({
                           </Badge>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-2 text-xs text-muted">
+                      <div className="flex flex-wrap gap-2 text-xs tabular-nums text-muted">
                         <span>TTL {formatTtlShort(tpl.default_ttl_seconds)}</span>
                         {tpl.require_pin && <span>· PIN</span>}
                         {tpl.burn_after_view && <span>· Burn After View</span>}
@@ -784,7 +784,7 @@ export function TemplatesManager({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-2">
             {STARTER_TEMPLATE_PRESETS.map((preset) => {
               const alreadySaved = templates.some(
                 (t) =>
@@ -801,7 +801,7 @@ export function TemplatesManager({
               return (
                 <div
                   key={preset.slug}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4"
+                  className="flex flex-col justify-between gap-3 bg-surface p-4 transition-colors hover:bg-canvas/70"
                 >
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5">

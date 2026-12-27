@@ -335,9 +335,9 @@ export function BulkRecipientTable({
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+        <div className="overflow-x-auto rounded-xl border border-border bg-surface gw-shadow-card">
           <table className="min-w-full divide-y divide-border text-left text-xs">
-            <thead className="bg-surface-subtle text-fg-secondary">
+            <thead className="bg-surface-subtle/70 text-[11px] font-medium text-muted">
               <tr>
                 <th className="px-3 py-2.5 font-medium">#</th>
                 <th className="px-3 py-2.5 font-medium">Recipient email</th>
@@ -377,7 +377,7 @@ export function BulkRecipientTable({
                         : "hover:bg-surface-subtle/60"
                     }
                   >
-                    <td className="px-3 py-2 font-mono text-muted">
+                    <td className="px-3 py-2 font-mono tabular-nums text-muted">
                       {idx + 1}
                     </td>
                     <td className="min-w-52 px-3 py-2">

@@ -194,8 +194,70 @@ export function SendSecurityPolicyCard({
     }
   }
 
+  const hasOrgPolicyLocks =
+    policyEnforcesPin ||
+    policyEnforcesWatermark ||
+    policyForceBurn ||
+    policyRequireSplitKeyEmail ||
+    maxPolicyTtlSeconds !== null;
+
+  const selectedPresetLabel =
+    EXPIRATION_PRESETS.find((p) => p.id === presetId)?.label ?? "24 hours";
+
   return (
     <div className="space-y-5">
+      {/* Live Protection Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] font-medium text-muted">
+            Active protection:
+          </span>
+          <Badge variant={effectiveBurnSelected ? "warning" : "neutral"} size="sm">
+            {effectiveBurnSelected ? "Burn after view" : `TTL ${selectedPresetLabel}`}
+          </Badge>
+          {!effectiveBurnSelected && maxDownloads !== null && (
+            <Badge variant="neutral" size="sm">
+              <span className="tabular-nums">Max {maxDownloads} opens</span>
+            </Badge>
+          )}
+          <Badge
+            variant={
+              deliveryChannel === "email" || policyRequireSplitKeyEmail
+                ? "accent"
+                : "neutral"
+            }
+            size="sm"
+          >
+            {deliveryChannel === "email" || policyRequireSplitKeyEmail
+              ? matchedContact
+                ? "Direct contact"
+                : "Email OTP"
+              : "Private link"}
+          </Badge>
+          {effectivePinRequired && (
+            <Badge variant="accent" size="sm">
+              PIN lock
+            </Badge>
+          )}
+          {effectiveWatermark && (
+            <Badge variant="neutral" size="sm">
+              Watermark
+            </Badge>
+          )}
+          {requireFenceView && (
+            <Badge variant="neutral" size="sm">
+              Privacy Curtain
+            </Badge>
+          )}
+        </div>
+        {hasOrgPolicyLocks && (
+          <Badge variant="warning" size="sm">
+            <LockIcon className="h-3 w-3" />
+            <span>Org policy active</span>
+          </Badge>
+        )}
+      </div>
+
       <fieldset disabled={isSubmitting}>
         <div className="flex items-center gap-1.5">
           <legend className="text-xs font-medium text-fg-secondary">
@@ -243,14 +305,14 @@ export function SendSecurityPolicyCard({
                       : undefined
                 }
                 onClick={() => onSelectPreset(preset.id)}
-                className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                className={`rounded-xl border px-3 py-2.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   isDisabled
                     ? "cursor-not-allowed border-border/60 bg-surface-subtle/50 text-muted opacity-60"
                     : active
                       ? preset.burnAfterView
-                        ? "cursor-pointer border-warning bg-warning/10 text-warning-fg"
-                        : "cursor-pointer border-accent bg-accent/10 text-accent"
-                      : "cursor-pointer border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                        ? "cursor-pointer border-warning bg-warning-soft/75 text-warning-fg shadow-2xs ring-1 ring-warning/25"
+                        : "cursor-pointer border-accent bg-accent-soft/60 text-accent shadow-2xs ring-1 ring-accent/25"
+                      : "cursor-pointer border-border bg-surface text-fg-secondary hover:border-border-strong hover:bg-canvas/70 hover:text-fg"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-xs font-semibold">
@@ -373,12 +435,12 @@ export function SendSecurityPolicyCard({
                   : undefined
               }
               onClick={() => onDeliveryChannelChange("magic_link")}
-              className={`rounded-lg border px-4 py-3 text-left transition-colors ${
+              className={`rounded-xl border px-4 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 policyRequireSplitKeyEmail
                   ? "cursor-not-allowed border-border/60 bg-surface/50 text-muted opacity-60"
                   : deliveryChannel === "magic_link"
-                    ? "cursor-pointer border-accent bg-accent/10 text-fg"
-                    : "cursor-pointer border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                    ? "cursor-pointer border-accent bg-accent-soft/60 text-fg shadow-2xs ring-1 ring-accent/25"
+                    : "cursor-pointer border-border bg-surface text-fg-secondary hover:border-border-strong hover:bg-canvas/70 hover:text-fg"
               }`}
             >
               <div className="text-xs font-semibold text-accent">
@@ -392,10 +454,10 @@ export function SendSecurityPolicyCard({
             <button
               type="button"
               onClick={() => onDeliveryChannelChange("email")}
-              className={`cursor-pointer rounded-lg border px-4 py-3 text-left transition-colors ${
+              className={`cursor-pointer rounded-xl border px-4 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 deliveryChannel === "email"
-                  ? "border-accent bg-accent/10 text-fg"
-                  : "border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                  ? "border-accent bg-accent-soft/60 text-fg shadow-2xs ring-1 ring-accent/25"
+                  : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:bg-canvas/70 hover:text-fg"
               }`}
             >
               <div className="text-xs font-semibold text-accent">

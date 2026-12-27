@@ -70,7 +70,7 @@ export function BulkDispatchTab({
           <div
             role="tablist"
             aria-label="Bulk dispatch mode"
-            className="inline-flex rounded-md border border-border bg-surface-subtle p-1"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-canvas p-0.5"
           >
             <button
               type="button"
@@ -78,8 +78,8 @@ export function BulkDispatchTab({
               aria-selected={bulk.batchMode === "transfer"}
               disabled={bulk.isRunning}
               onClick={() => bulk.switchBatchMode("transfer")}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${bulk.batchMode === "transfer"
-                ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${bulk.batchMode === "transfer"
+                ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
                 : "text-muted hover:text-fg"
                 }`}
             >
@@ -91,8 +91,8 @@ export function BulkDispatchTab({
               aria-selected={bulk.batchMode === "dropbox_invite"}
               disabled={bulk.isRunning}
               onClick={() => bulk.switchBatchMode("dropbox_invite")}
-              className={`cursor-pointer rounded px-3.5 py-1.5 text-xs font-medium transition-colors ${bulk.batchMode === "dropbox_invite"
-                ? "bg-elevated text-fg shadow-xs ring-1 ring-border-strong"
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${bulk.batchMode === "dropbox_invite"
+                ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
                 : "text-muted hover:text-fg"
                 }`}
             >

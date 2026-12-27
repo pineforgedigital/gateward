@@ -39,7 +39,7 @@ export function SendUndoBanner({
           <p className="text-xs font-medium text-warning-fg">
             Ready to send
           </p>
-          <h1 className="mt-1 text-xl font-semibold text-fg sm:text-2xl">
+          <h1 className="mt-1 font-display text-xl font-semibold tracking-tight tabular-nums text-fg sm:text-2xl">
             {isDispatchingEmail
               ? "Sending notification..."
               : `Sending to ${pendingUndo.recipientEmail} in ${undoSecondsLeft}s`}

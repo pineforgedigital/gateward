@@ -292,13 +292,13 @@ export function BulkBatchHistoryPanel({
           description="Send a bulk file batch or dropbox invite wave above to monitor recipient status here."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
           {batches.map((batch) => {
             const label = renderBatchHeading(batch);
             return (
               <div
                 key={batch.id}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-surface-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-canvas/70 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +327,7 @@ export function BulkBatchHistoryPanel({
                     )}
                   </div>
 
-                  <p className="text-xs text-fg-secondary">
+                  <p className="text-xs tabular-nums text-fg-secondary">
                     Created {formatUtcTimestamp(batch.createdAt)} · Dispatched{" "}
                     {batch.dispatchedCount} of {batch.recipientCount} planned
                     {batch.mode === "transfer"
