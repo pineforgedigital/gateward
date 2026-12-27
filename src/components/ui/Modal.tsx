@@ -67,7 +67,7 @@ export function Modal({
 
   const modalContent = (
     <div
-      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-fg/30 p-4 backdrop-blur-xs`}
+      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-fg/25 p-4 backdrop-blur-xs`}
       onClick={handleBackdropClick}
     >
       <div
@@ -87,7 +87,7 @@ export function Modal({
             )}
             <h2
               id={titleId}
-              className="font-display text-lg font-semibold tracking-tight text-fg"
+              className="font-display text-lg font-semibold tracking-[-0.02em] text-fg"
             >
               {title}
             </h2>

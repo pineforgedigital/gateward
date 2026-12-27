@@ -406,7 +406,7 @@ function CommandPaletteInner({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-fg/30 px-4 pt-16 backdrop-blur-[2px] sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-fg/25 px-4 pt-16 backdrop-blur-[2px] sm:pt-24"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -501,7 +501,7 @@ function CommandPaletteInner({
                       onClick={() => item.onSelect()}
                       className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
                         isSelected
-                          ? "bg-accent-soft text-fg"
+                          ? "bg-accent-soft text-accent"
                           : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                       }`}
                     >

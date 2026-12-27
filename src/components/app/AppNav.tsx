@@ -50,8 +50,6 @@ interface NavItem {
   label: string;
   exact: boolean;
   icon: (className: string) => ReactNode;
-  iconAccentClass?: string;
-  inactiveIconAccentClass?: string;
   tourTargetId?: string;
   hardNavigate?: boolean;
 }
@@ -62,8 +60,6 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     label: "Overview",
     exact: true,
     icon: (cls) => <LayoutDashboardIcon className={cls} />,
-    iconAccentClass: "text-accent",
-    inactiveIconAccentClass: "text-accent/75",
     tourTargetId: "nav-overview",
   },
   {
@@ -71,8 +67,6 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     label: "Send",
     exact: false,
     icon: (cls) => <SendIcon className={cls} />,
-    iconAccentClass: "text-accent",
-    inactiveIconAccentClass: "text-accent/75",
     tourTargetId: "nav-send",
   },
   {
@@ -80,8 +74,6 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     label: "File Requests",
     exact: false,
     icon: (cls) => <InboxIcon className={cls} />,
-    iconAccentClass: "text-sage-fg",
-    inactiveIconAccentClass: "text-sage-fg/75",
     tourTargetId: "nav-dropboxes",
   },
   {
@@ -89,8 +81,6 @@ const CORE_NAV_ITEMS: readonly NavItem[] = [
     label: "Client Rooms",
     exact: false,
     icon: (cls) => <MessageSquareLockIcon className={cls} />,
-    iconAccentClass: "text-info-fg",
-    inactiveIconAccentClass: "text-info-fg/75",
     tourTargetId: "nav-rooms",
   },
 ];
@@ -101,8 +91,6 @@ const ORGANIZE_NAV_ITEMS: readonly NavItem[] = [
     label: "Client Folders",
     exact: false,
     icon: (cls) => <FolderLockIcon className={cls} />,
-    iconAccentClass: "text-bronze-fg",
-    inactiveIconAccentClass: "text-bronze-fg/75",
   },
   {
     href: "/app/contacts",
@@ -384,7 +372,7 @@ export function AppShell({
                   window.location.assign(item.href);
                 }
               }}
-              className={`flex items-center rounded-lg text-[13px] transition-colors ${
+              className={`group flex items-center rounded-lg text-[13px] transition-colors ${
                 isCompactRail
                   ? "justify-center px-2 py-2"
                   : "gap-2.5 px-3 py-2"
@@ -395,10 +383,10 @@ export function AppShell({
               }`}
             >
               {item.icon(
-                `h-4 w-4 shrink-0 ${
+                `h-4 w-4 shrink-0 transition-colors ${
                   active
-                    ? item.iconAccentClass ?? "text-accent"
-                    : item.inactiveIconAccentClass ?? "text-muted"
+                    ? "text-accent"
+                    : "text-muted group-hover:text-fg"
                 }`,
               )}
               {!isCompactRail && (
@@ -430,7 +418,7 @@ export function AppShell({
       {/* Desktop Left Sidebar Rail */}
       <aside
         className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-border md:bg-surface md:transition-[width] md:duration-150 ${
-          collapsed ? "md:w-16" : "md:w-64"
+          collapsed ? "md:w-16" : "md:w-60"
         }`}
       >
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
@@ -658,7 +646,7 @@ export function AppShell({
             ctaLabel={announcementCtaLabel}
             ctaHref={announcementCtaHref}
           />
-          <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md">
+          <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">
               <div className="flex items-center gap-2.5">
@@ -727,7 +715,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setCommandPaletteOpen(true)}
-                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 text-xs text-muted transition-colors hover:border-border-strong hover:text-fg"
+                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-canvas px-3 text-xs text-muted transition-colors hover:border-border-strong hover:bg-surface hover:text-fg"
                 >
                   <svg
                     viewBox="0 0 24 24"

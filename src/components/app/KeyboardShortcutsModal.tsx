@@ -56,7 +56,7 @@ export function KeyboardShortcutsModal({
         </div>
       }
     >
-      <ul className="divide-y divide-border/80 rounded-xl border border-border bg-canvas">
+      <ul className="divide-y divide-border rounded-xl border border-border bg-canvas">
         {SHORTCUTS.map((item) => (
           <li
             key={item.label}

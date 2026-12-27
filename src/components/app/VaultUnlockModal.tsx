@@ -95,11 +95,11 @@ export function VaultUnlockModal({
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="sage" size="sm" dot>
+          <Badge variant="accent" size="sm" dot>
             Unlocked in this browser only
           </Badge>
           {canUnlockWithPasskeyPrf && (
-            <Badge variant="info" size="sm">
+            <Badge variant="neutral" size="sm">
               Biometric unlock ready
             </Badge>
           )}
@@ -155,7 +155,7 @@ export function VaultUnlockModal({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                <ShieldIcon className="h-3.5 w-3.5 text-sage-fg" />
+                <ShieldIcon className="h-3.5 w-3.5 text-accent" />
                 <span>Encrypted locally in this browser</span>
               </span>
               <div className="flex flex-wrap items-center gap-2">

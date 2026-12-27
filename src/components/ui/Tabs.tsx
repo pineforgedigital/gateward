@@ -93,12 +93,12 @@ export function Tabs({
           const tabDomId = `${baseId}-tab-${item.id}`;
           const panelDomId = `${baseId}-panel-${item.id}`;
           const tabClassName = wrap
-            ? `inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+            ? `inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium tabular-nums transition-colors sm:text-sm ${
                 isSelected
-                  ? "border-accent bg-accent-soft text-accent"
+                  ? "border-accent/40 bg-accent-soft text-accent"
                   : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
               }`
-            : `-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 text-sm font-medium transition-colors ${
+            : `-mb-px inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 text-sm font-medium tabular-nums transition-colors ${
                 isSelected
                   ? "border-accent text-accent"
                   : "border-transparent text-muted hover:border-border-strong hover:text-fg"

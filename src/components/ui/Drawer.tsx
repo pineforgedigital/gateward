@@ -57,7 +57,7 @@ export function Drawer({
 
   const drawerContent = (
     <div
-      className={`fixed inset-0 z-50 flex bg-fg/30 backdrop-blur-xs ${
+      className={`fixed inset-0 z-50 flex bg-fg/25 backdrop-blur-xs ${
         side === "left" ? "justify-start" : "justify-end"
       }`}
       onClick={() => {
@@ -93,7 +93,7 @@ export function Drawer({
               )}
               <h2
                 id={titleId}
-                className="font-display text-base font-semibold tracking-tight text-fg"
+                className="font-display text-base font-semibold tracking-[-0.02em] text-fg"
               >
                 {title}
               </h2>
