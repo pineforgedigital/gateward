@@ -605,115 +605,99 @@ export function TransfersDashboard({
         />
       )}
 
-      {/* KPI Strip */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Unified 4-column hairline-divided KPI stat strip */}
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border gw-shadow-card lg:grid-cols-4">
             <button
               type="button"
-              onClick={() => setActiveTab("active")}
-              className={`gw-card-lift cursor-pointer rounded-xl border bg-surface p-4 text-left gw-shadow-card sm:p-5 ${
-                activeTab === "active"
-                  ? "border-accent/50 ring-2 ring-accent/25"
-                  : "border-border"
+              onClick={() =>
+                setActiveTab(activeTab === "active" ? "all" : "active")
+              }
+              className={`group flex cursor-pointer flex-col justify-between bg-surface p-4 text-left transition-colors hover:bg-canvas/70 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-5 ${
+                activeTab === "active" ? "bg-accent-soft/45" : ""
               }`}
             >
-              <dl>
-                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
-                  <span>Active transfers</span>
-                </dt>
-                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                  {activeCount}
-                </dd>
-              </dl>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted">
+                  Active transfers
+                </span>
+                <SendIcon
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    activeTab === "active" ? "text-accent" : "text-muted/80"
+                  }`}
+                />
+              </div>
+              <p className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {activeCount}
+              </p>
+              <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] tabular-nums text-muted">
+                <span>{formatBytes(activeStorageBytes)} active</span>
+                <span aria-hidden="true">·</span>
+                <span>{totalCount} total</span>
+                {burnedCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{burnedCount} burned</span>
+                  </>
+                )}
+              </p>
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("all")}
-              className={`gw-card-lift cursor-pointer rounded-xl border bg-surface p-4 text-left gw-shadow-card sm:p-5 ${
-                activeTab === "all"
-                  ? "border-accent/50 ring-2 ring-accent/25"
-                  : "border-border"
-              }`}
-            >
-              <dl>
-                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-accent" />
-                  <span>Total recorded</span>
-                </dt>
-                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                  {totalCount}
-                </dd>
-              </dl>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("burned")}
-              className={`gw-card-lift cursor-pointer rounded-xl border bg-surface p-4 text-left gw-shadow-card sm:p-5 ${
-                activeTab === "burned"
-                  ? "border-accent/50 ring-2 ring-accent/25"
-                  : "border-border"
-              }`}
-            >
-              <dl>
-                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-danger" />
-                  <span>Burned transfers</span>
-                </dt>
-                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                  {burnedCount}
-                </dd>
-              </dl>
-            </button>
-            <Card padding="sm">
-              <dl>
-                <dt className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
-                  <span>Active encrypted storage</span>
-                </dt>
-                <dd className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                  {formatBytes(activeStorageBytes)}
-                </dd>
-              </dl>
-            </Card>
-          </div>
 
-          {/* Workspace Areas Quick-Jump Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-xs gw-shadow-card">
-            <span className="font-medium text-fg-secondary">
-              Active workspace items
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/app/dropboxes"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent-soft/60"
-              >
-                <InboxIcon className="h-3.5 w-3.5 text-muted" />
-                <span>File Requests</span>
-                <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
-                  {workspaceCounts.dropboxes}
+            <Link
+              href="/app/dropboxes"
+              className="group flex flex-col justify-between bg-surface p-4 text-left transition-colors hover:bg-canvas/70 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted">
+                  File Requests
                 </span>
-              </Link>
-              <Link
-                href="/app/rooms"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent-soft/60"
-              >
-                <MessageSquareLockIcon className="h-3.5 w-3.5 text-muted" />
-                <span>Client Rooms</span>
-                <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
-                  {workspaceCounts.rooms}
+                <InboxIcon className="h-3.5 w-3.5 shrink-0 text-muted/80 transition-colors group-hover:text-accent" />
+              </div>
+              <p className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {workspaceCounts.dropboxes}
+              </p>
+              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-fg-secondary transition-colors group-hover:text-accent">
+                <span>Open upload links</span>
+                <ArrowRightIcon className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+              </p>
+            </Link>
+
+            <Link
+              href="/app/rooms"
+              className="group flex flex-col justify-between bg-surface p-4 text-left transition-colors hover:bg-canvas/70 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted">
+                  Client Rooms
                 </span>
-              </Link>
-              <Link
-                href="/app/matters"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent-soft/60"
-              >
-                <FolderLockIcon className="h-3.5 w-3.5 text-muted" />
-                <span>Client Folders</span>
-                <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg-secondary">
-                  {workspaceCounts.folders}
+                <MessageSquareLockIcon className="h-3.5 w-3.5 shrink-0 text-muted/80 transition-colors group-hover:text-accent" />
+              </div>
+              <p className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {workspaceCounts.rooms}
+              </p>
+              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-fg-secondary transition-colors group-hover:text-accent">
+                <span>Two-way rooms</span>
+                <ArrowRightIcon className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+              </p>
+            </Link>
+
+            <Link
+              href="/app/matters"
+              className="group flex flex-col justify-between bg-surface p-4 text-left transition-colors hover:bg-canvas/70 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted">
+                  Client Folders
                 </span>
-              </Link>
-            </div>
+                <FolderLockIcon className="h-3.5 w-3.5 shrink-0 text-muted/80 transition-colors group-hover:text-accent" />
+              </div>
+              <p className="mt-2 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {workspaceCounts.folders}
+              </p>
+              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-fg-secondary transition-colors group-hover:text-accent">
+                <span>Encrypted workspaces</span>
+                <ArrowRightIcon className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+              </p>
+            </Link>
           </div>
 
           {!isUnlocked && hasEncryptedLabels && (
@@ -737,13 +721,13 @@ export function TransfersDashboard({
             </AlertBanner>
           )}
 
-          <Card padding="none">
+          <Card padding="none" className="overflow-hidden">
             {/* Filter & Search Toolbar */}
-            <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex flex-col gap-3 border-b border-border px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
               <div
                 role="tablist"
                 aria-label="Transfer status filter"
-                className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-surface-subtle p-1"
+                className="inline-flex w-fit flex-wrap items-center gap-0.5 rounded-lg border border-border bg-canvas p-0.5"
               >
                 {FILTER_TABS.map((tab) => {
                   const count = transfersWithLiveStatus.filter((item) =>
@@ -757,19 +741,25 @@ export function TransfersDashboard({
                       role="tab"
                       aria-selected={selected}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${selected
-                          ? "bg-surface text-fg shadow-2xs"
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected
+                          ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
                           : "text-muted hover:text-fg"
                         }`}
                     >
                       <span>{tab.label}</span>
-                      <span className="tabular-nums text-muted">{count}</span>
+                      <span
+                        className={`tabular-nums ${
+                          selected ? "text-accent" : "text-muted"
+                        }`}
+                      >
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {hasOrgTransfers && (
                   <Select
                     aria-label="Filter by workspace scope"
@@ -798,7 +788,7 @@ export function TransfersDashboard({
                   ))}
                 </Select>
 
-                <div className="w-full sm:w-64">
+                <div className="w-full sm:w-60">
                   <Input
                     type="search"
                     aria-label="Search transfers by private label, tag, or UUID"
@@ -812,15 +802,17 @@ export function TransfersDashboard({
                     className="py-1.5 text-xs"
                   />
                 </div>
-
-                <span className="text-xs tabular-nums text-muted">
-                  {filteredTransfers.length} shown
-                </span>
               </div>
             </div>
 
-            {/* Cross-workspace quick filters + Bulk Burn selection bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle/60 px-5 py-2.5 sm:px-6">
+            {/* Quick filters & contextual bulk-select action bar */}
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2 sm:px-5 ${
+                selectedBulkIds.length > 0
+                  ? "border-accent/25 bg-accent-soft/55"
+                  : "border-border bg-canvas/60"
+              }`}
+            >
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
@@ -837,15 +829,18 @@ export function TransfersDashboard({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setQuickFilter(chip.id)}
-                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${active
-                          ? "border-accent bg-accent-soft text-accent"
-                          : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                      className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active
+                          ? "border-accent/40 bg-surface text-accent shadow-2xs"
+                          : "border-transparent text-fg-secondary hover:border-border hover:bg-surface hover:text-fg"
                         }`}
                     >
                       {chip.label}
                     </button>
                   );
                 })}
+                <span className="ml-1 text-[11px] tabular-nums text-muted">
+                  {filteredTransfers.length} shown
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -864,6 +859,11 @@ export function TransfersDashboard({
 
                   return (
                     <>
+                      {selectedBulkIds.length > 0 && (
+                        <span className="text-[11px] font-medium tabular-nums text-accent">
+                          {selectedBulkIds.length} selected
+                        </span>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -954,171 +954,372 @@ export function TransfersDashboard({
                 />
               </div>
             ) : (
-              <div className="divide-y divide-border">
-                {filteredTransfers.map((item) => {
-                  const canRevoke =
-                    item.liveStatus === "active" ||
-                    item.liveStatus === "viewed" ||
-                    item.liveStatus === "pending";
-                  const isConfirming = confirmingBurnId === item.id;
-                  const isBurning = burningId === item.id;
-                  const dec = visibleLabels[item.id];
+              <>
+                {/* Desktop Hairline-Divided Table */}
+                <div className="hidden overflow-x-auto lg:block">
+                  <table className="min-w-full divide-y divide-border text-left text-xs">
+                    <thead className="bg-surface-subtle/70 text-[11px] font-medium text-muted">
+                      <tr>
+                        <th scope="col" className="w-10 py-2.5 pl-5 pr-2">
+                          <span className="sr-only">Select</span>
+                        </th>
+                        <th scope="col" className="px-3 py-2.5">
+                          Transfer
+                        </th>
+                        <th scope="col" className="px-3 py-2.5">
+                          Channel
+                        </th>
+                        <th scope="col" className="px-3 py-2.5">
+                          Status
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 text-right">
+                          Size
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 text-right">
+                          Opens
+                        </th>
+                        <th scope="col" className="px-3 py-2.5">
+                          Lifecycle
+                        </th>
+                        <th scope="col" className="py-2.5 pl-3 pr-5 text-right">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border bg-surface">
+                      {filteredTransfers.map((item) => {
+                        const canRevoke =
+                          item.liveStatus === "active" ||
+                          item.liveStatus === "viewed" ||
+                          item.liveStatus === "pending";
+                        const isConfirming = confirmingBurnId === item.id;
+                        const isBurning = burningId === item.id;
+                        const dec = visibleLabels[item.id];
+                        const isSelected = selectedBulkIds.includes(item.id);
 
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setSelectedTransferId(item.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (
-                          (e.target as HTMLElement).closest(
-                            "button, a, input, select, textarea, label",
-                          )
-                        ) {
-                          return;
-                        }
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setSelectedTransferId(item.id);
-                        }
-                      }}
-                      className="flex cursor-pointer flex-col gap-4 px-5 py-4 transition-colors hover:bg-surface-subtle sm:px-6 lg:flex-row lg:items-center lg:justify-between"
-                    >
-                      <div className="flex min-w-0 items-start gap-3">
-                        {canRevoke && (
-                          <div
-                            className="pt-0.5"
-                            onClick={(e) => e.stopPropagation()}
+                        return (
+                          <tr
+                            key={`row-${item.id}`}
+                            onClick={() => setSelectedTransferId(item.id)}
+                            className={`cursor-pointer transition-colors hover:bg-canvas/70 ${
+                              isSelected ? "bg-accent-soft/30" : ""
+                            }`}
                           >
-                            <Checkbox
-                              label={
-                                <span className="sr-only">
-                                  {`Select transfer ${item.id} for bulk burn`}
-                                </span>
-                              }
-                              aria-label={`Select transfer ${item.id} for bulk burn`}
-                              checked={selectedBulkIds.includes(item.id)}
-                              disabled={
-                                !selectedBulkIds.includes(item.id) &&
-                                selectedBulkIds.length >= 25
-                              }
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setSelectedBulkIds((prev) =>
-                                  checked
-                                    ? prev.includes(item.id)
-                                      ? prev
-                                      : [...prev, item.id].slice(0, 25)
-                                    : prev.filter((id) => id !== item.id),
-                                );
-                              }}
-                            />
-                          </div>
-                        )}
-                        <div className="min-w-0 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            {dec ? (
-                              <span className="font-display text-sm font-semibold text-fg">
-                                {dec.label}
-                              </span>
-                            ) : (
-                              <span className="font-mono text-xs font-medium break-all text-fg">
-                                {item.id}
-                              </span>
-                            )}
-                            <StatusBadge status={item.liveStatus} />
-                            {item.burnAfterView && (
-                              <Badge variant="warning" size="sm">
-                                Delete after viewing
-                              </Badge>
-                            )}
-                            {item.deliveryMode === "split_key_email" &&
-                              !item.emailSentAt && (
-                                <Badge variant="warning" size="sm">
-                                  Email queued
-                                </Badge>
-                              )}
-                            {!isUnlocked && item.encryptedSenderLabel && (
-                              <Badge variant="neutral" size="sm">
-                                <LockIcon className="h-3 w-3" />
-                                <span>Locked label</span>
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                            <span className="font-medium text-fg-secondary">
+                            <td
+                              className="py-3 pl-5 pr-2 align-middle"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {canRevoke ? (
+                                <Checkbox
+                                  label={
+                                    <span className="sr-only">
+                                      {`Select transfer ${item.id} for bulk burn`}
+                                    </span>
+                                  }
+                                  aria-label={`Select transfer ${item.id} for bulk burn`}
+                                  checked={isSelected}
+                                  disabled={
+                                    !isSelected && selectedBulkIds.length >= 25
+                                  }
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setSelectedBulkIds((prev) =>
+                                      checked
+                                        ? prev.includes(item.id)
+                                          ? prev
+                                          : [...prev, item.id].slice(0, 25)
+                                        : prev.filter((id) => id !== item.id),
+                                    );
+                                  }}
+                                />
+                              ) : null}
+                            </td>
+                            <td className="max-w-xs px-3 py-3 align-middle">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {dec ? (
+                                    <span className="truncate font-medium text-fg">
+                                      {dec.label}
+                                    </span>
+                                  ) : (
+                                    <span className="truncate font-mono text-xs font-medium text-fg">
+                                      {item.id}
+                                    </span>
+                                  )}
+                                  {!isUnlocked && item.encryptedSenderLabel && (
+                                    <Badge variant="neutral" size="sm">
+                                      <LockIcon className="h-3 w-3" />
+                                      <span>Locked</span>
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {dec && (
+                                    <span className="font-mono text-[11px] text-muted">
+                                      {item.id.slice(0, 8)}
+                                    </span>
+                                  )}
+                                  {item.burnAfterView && (
+                                    <Badge variant="warning" size="sm">
+                                      Delete after view
+                                    </Badge>
+                                  )}
+                                  {item.deliveryMode === "split_key_email" &&
+                                    !item.emailSentAt && (
+                                      <Badge variant="warning" size="sm">
+                                        Email queued
+                                      </Badge>
+                                    )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 align-middle text-fg-secondary">
                               {getChannelLabel(item)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {formatBytes(item.totalSizeBytes)} ({item.chunkCount}{" "}
-                              {item.chunkCount === 1 ? "part" : "parts"})
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {item.downloadCount}{" "}
-                              {item.downloadCount === 1 ? "reveal" : "reveals"}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 align-middle">
+                              <StatusBadge status={item.liveStatus} size="sm" />
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-right align-middle tabular-nums text-fg-secondary">
+                              {formatBytes(item.totalSizeBytes)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-right align-middle tabular-nums text-fg-secondary">
+                              {item.maxDownloads !== null
+                                ? `${item.downloadCount}/${item.maxDownloads}`
+                                : item.downloadCount}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 align-middle tabular-nums text-muted">
                               {item.liveStatus === "burned" ||
-                                item.liveStatus === "expired"
+                              item.liveStatus === "expired"
                                 ? item.storagePurgedAt
                                   ? "Storage purged"
                                   : "Purge queued"
                                 : formatRemainingTime(item.expiresAt, nowMs)}
-                            </span>
-                            {dec && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono text-[11px]">
-                                  {item.id.slice(0, 8)}
+                            </td>
+                            <td
+                              className="whitespace-nowrap py-3 pl-3 pr-5 text-right align-middle"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setSelectedTransferId(item.id)}
+                                >
+                                  Inspect
+                                </Button>
+                                {canRevoke &&
+                                  (isConfirming ? (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="danger"
+                                        size="sm"
+                                        loading={isBurning}
+                                        loadingLabel="Purging..."
+                                        onClick={() =>
+                                          void handleConfirmBurn(item.id)
+                                        }
+                                      >
+                                        Confirm Burn
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={isBurning}
+                                        onClick={() => setConfirmingBurnId(null)}
+                                      >
+                                        Cancel
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="danger"
+                                        size="sm"
+                                        onClick={() => {
+                                          setConfirmingBurnId(item.id);
+                                          setErrorMessage(null);
+                                        }}
+                                      >
+                                        Revoke
+                                      </Button>
+                                      <HelpTip
+                                        align="end"
+                                        label="About Revoke"
+                                        text="Immediately disables this link and permanently deletes its encrypted files from storage."
+                                      />
+                                    </>
+                                  ))}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Stacked Mobile Cards (zero horizontal overflow at 390px) */}
+                <div className="divide-y divide-border lg:hidden">
+                  {filteredTransfers.map((item) => {
+                    const canRevoke =
+                      item.liveStatus === "active" ||
+                      item.liveStatus === "viewed" ||
+                      item.liveStatus === "pending";
+                    const isConfirming = confirmingBurnId === item.id;
+                    const isBurning = burningId === item.id;
+                    const dec = visibleLabels[item.id];
+
+                    return (
+                      <div
+                        key={`card-${item.id}`}
+                        onClick={() => setSelectedTransferId(item.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (
+                            (e.target as HTMLElement).closest(
+                              "button, a, input, select, textarea, label",
+                            )
+                          ) {
+                            return;
+                          }
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedTransferId(item.id);
+                          }
+                        }}
+                        className="flex cursor-pointer flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-canvas/70 sm:px-5"
+                      >
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          {canRevoke && (
+                            <div
+                              className="pt-0.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Checkbox
+                                label={
+                                  <span className="sr-only">
+                                    {`Select transfer ${item.id} for bulk burn`}
+                                  </span>
+                                }
+                                aria-label={`Select transfer ${item.id} for bulk burn`}
+                                checked={selectedBulkIds.includes(item.id)}
+                                disabled={
+                                  !selectedBulkIds.includes(item.id) &&
+                                  selectedBulkIds.length >= 25
+                                }
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setSelectedBulkIds((prev) =>
+                                    checked
+                                      ? prev.includes(item.id)
+                                        ? prev
+                                        : [...prev, item.id].slice(0, 25)
+                                      : prev.filter((id) => id !== item.id),
+                                  );
+                                }}
+                              />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {dec ? (
+                                <span className="font-display text-sm font-semibold text-fg">
+                                  {dec.label}
                                 </span>
-                              </>
-                            )}
+                              ) : (
+                                <span className="font-mono text-xs font-medium break-all text-fg">
+                                  {item.id}
+                                </span>
+                              )}
+                              <StatusBadge status={item.liveStatus} size="sm" />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.burnAfterView && (
+                                <Badge variant="warning" size="sm">
+                                  Delete after viewing
+                                </Badge>
+                              )}
+                              {item.deliveryMode === "split_key_email" &&
+                                !item.emailSentAt && (
+                                  <Badge variant="warning" size="sm">
+                                    Email queued
+                                  </Badge>
+                                )}
+                              {!isUnlocked && item.encryptedSenderLabel && (
+                                <Badge variant="neutral" size="sm">
+                                  <LockIcon className="h-3 w-3" />
+                                  <span>Locked label</span>
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
+                              <span className="font-medium text-fg-secondary">
+                                {getChannelLabel(item)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">
+                                {formatBytes(item.totalSizeBytes)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">
+                                {item.downloadCount}{" "}
+                                {item.downloadCount === 1 ? "reveal" : "reveals"}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">
+                                {item.liveStatus === "burned" ||
+                                item.liveStatus === "expired"
+                                  ? item.storagePurgedAt
+                                    ? "Storage purged"
+                                    : "Purge queued"
+                                  : formatRemainingTime(item.expiresAt, nowMs)}
+                              </span>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div
-                        className="flex shrink-0 items-center gap-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setSelectedTransferId(item.id)}
+                        <div
+                          className="flex flex-wrap items-center gap-2 pl-7"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          Inspect
-                        </Button>
-                        {canRevoke &&
-                          (isConfirming ? (
-                            <div className="flex items-center gap-2">
-                              <Button
-                                type="button"
-                                variant="danger"
-                                size="sm"
-                                loading={isBurning}
-                                loadingLabel="Purging..."
-                                onClick={() => void handleConfirmBurn(item.id)}
-                              >
-                                Confirm Burn
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={isBurning}
-                                onClick={() => setConfirmingBurnId(null)}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setSelectedTransferId(item.id)}
+                          >
+                            Inspect
+                          </Button>
+                          {canRevoke &&
+                            (isConfirming ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  size="sm"
+                                  loading={isBurning}
+                                  loadingLabel="Purging..."
+                                  onClick={() => void handleConfirmBurn(item.id)}
+                                >
+                                  Confirm Burn
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={isBurning}
+                                  onClick={() => setConfirmingBurnId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
                               <Button
                                 type="button"
                                 variant="danger"
@@ -1130,18 +1331,13 @@ export function TransfersDashboard({
                               >
                                 Revoke
                               </Button>
-                              <HelpTip
-                                align="end"
-                                label="About Revoke"
-                                text="Immediately disables this link and permanently deletes its encrypted files from storage."
-                              />
-                            </div>
-                          ))}
+                            ))}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </Card>
 

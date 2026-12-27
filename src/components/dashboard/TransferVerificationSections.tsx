@@ -106,7 +106,7 @@ export function TransferVerificationSections({
   return (
     <>
       {(item.requireAttestation || item.attestation) && (
-        <section className="rounded-md border border-border bg-surface-subtle p-4">
+        <section className="rounded-xl border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-muted">
               Signed delivery confirmation
@@ -311,7 +311,7 @@ export function TransferVerificationSections({
       )}
 
       {item.acknowledgement && (
-        <section className="rounded-md border border-border bg-surface-subtle p-4">
+        <section className="rounded-xl border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-muted">
               Recipient confirmation note

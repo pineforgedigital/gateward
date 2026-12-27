@@ -51,7 +51,7 @@ export function TransferPrivateLabelSection({
   onClearLabel,
 }: TransferPrivateLabelSectionProps) {
   return (
-    <section className="rounded-md border border-border bg-surface-subtle p-4">
+    <section className="rounded-xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-muted">
           Private label &amp; notes

@@ -80,15 +80,17 @@ export function TransferAuditTimelineSection({
           No audit events recorded for this transfer yet.
         </p>
       ) : (
-        <ol className="space-y-2">
+        <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
           {auditEvents.map((ev) => (
             <li
               key={ev.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs transition-colors hover:bg-canvas/70"
             >
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-muted">#{ev.seq}</span>
+                  <span className="font-mono tabular-nums text-muted">
+                    #{ev.seq}
+                  </span>
                   <span className="font-semibold text-fg">
                     {formatAuditEventType(ev.event_type)}
                   </span>
@@ -101,7 +103,7 @@ export function TransferAuditTimelineSection({
                   {ev.event_hash.slice(0, 12)}…
                 </p>
               </div>
-              <span className="text-[11px] text-muted">
+              <span className="text-[11px] tabular-nums text-muted">
                 {new Date(ev.created_at).toLocaleString()}
               </span>
             </li>

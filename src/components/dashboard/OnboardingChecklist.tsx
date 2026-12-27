@@ -82,17 +82,28 @@ export function OnboardingChecklist({
   }
 
   return (
-    <Card className="gw-animate-panel border-accent/25 bg-surface">
+    <Card className="gw-animate-panel border-border bg-surface">
       <CardHeader className="flex flex-row items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold text-accent">
-            Getting started · {completedCount} of 3 complete
-          </p>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-accent">
+              Getting started
+            </span>
+            <span className="text-xs tabular-nums text-muted">
+              {completedCount} of 3 complete
+            </span>
+          </div>
           <CardTitle>Secure your zero-knowledge workspace</CardTitle>
           <CardDescription>
             Complete these three quick steps so you never lose access and can
             unlock your vault with a single touch.
           </CardDescription>
+          <progress
+            className="gw-progress mt-2 max-w-xs"
+            value={completedCount}
+            max={3}
+            aria-label="Onboarding setup progress"
+          />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {onReplayTour && initialStatus.tourCompleted && (
@@ -118,10 +129,10 @@ export function OnboardingChecklist({
       </CardHeader>
 
       <CardContent className="mt-4 space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3">
           <div
-            className={`flex flex-col justify-between rounded-lg border bg-canvas p-4 ${
-              nextStepKey === "kit" ? "border-accent/50" : "border-border"
+            className={`flex flex-col justify-between p-4 ${
+              nextStepKey === "kit" ? "bg-accent-soft/25" : "bg-surface"
             }`}
           >
             <div>
@@ -166,8 +177,8 @@ export function OnboardingChecklist({
           </div>
 
           <div
-            className={`flex flex-col justify-between rounded-lg border bg-canvas p-4 ${
-              nextStepKey === "passkey" ? "border-accent/50" : "border-border"
+            className={`flex flex-col justify-between p-4 ${
+              nextStepKey === "passkey" ? "bg-accent-soft/25" : "bg-surface"
             }`}
           >
             <div>
@@ -208,8 +219,8 @@ export function OnboardingChecklist({
           </div>
 
           <div
-            className={`flex flex-col justify-between rounded-lg border bg-canvas p-4 ${
-              nextStepKey === "transfer" ? "border-accent/50" : "border-border"
+            className={`flex flex-col justify-between p-4 ${
+              nextStepKey === "transfer" ? "bg-accent-soft/25" : "bg-surface"
             }`}
           >
             <div>
