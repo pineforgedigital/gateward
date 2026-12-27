@@ -564,7 +564,7 @@ export function AccountPreferencesPanel({
               description="Sends a metadata-only owner summary when scheduled reminders go out (never mutes the recipient's configured reminder)."
             />
 
-            <AlertBanner variant="info" title="Always-on security emails">
+            <AlertBanner variant="neutral" title="Always-on security emails">
               <p>
                 Email address verification links, password resets, split-key
                 access codes, and account or key security alerts remain always

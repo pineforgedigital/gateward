@@ -123,7 +123,7 @@ export function CreateRoomCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {policyClampedNotice && (
-          <AlertBanner variant="info">{policyClampedNotice}</AlertBanner>
+          <AlertBanner variant="neutral">{policyClampedNotice}</AlertBanner>
         )}
         <form onSubmit={onSubmit} className="space-y-4">
           {(initialTemplates.length > 0 || initialMatters.length > 0) && (

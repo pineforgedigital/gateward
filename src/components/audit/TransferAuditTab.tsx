@@ -42,7 +42,7 @@ function EventBadge({ eventType }: { eventType: string }) {
       return <Badge variant="accent">{label}</Badge>;
     case "revealed":
     case "downloaded":
-      return <Badge variant="sage">{label}</Badge>;
+      return <Badge variant="accent">{label}</Badge>;
     case "burned_manual":
     case "burned_auto":
     case "failed_pin":

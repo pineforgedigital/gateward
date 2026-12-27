@@ -110,11 +110,11 @@ export function RoomWorkspacePanel({
   const fileItems = openedRoom.items.filter((item) => item.kind === "file");
 
   return (
-    <Card className="min-w-0 border-info/35 shadow-sm">
+    <Card className="min-w-0 border-border gw-shadow-card">
       <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="info" size="sm" dot>
+            <Badge variant="accent" size="sm" dot>
               Open room
             </Badge>
             <span className="font-mono text-[11px] text-muted">

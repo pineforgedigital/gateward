@@ -1076,7 +1076,7 @@ export function DeveloperConsole({
                 <Badge variant="success" size="sm">
                   Live on Chrome Web Store
                 </Badge>
-                <Badge variant="info" size="sm">
+                <Badge variant="neutral" size="sm">
                   Chrome · Edge · Brave
                 </Badge>
               </div>

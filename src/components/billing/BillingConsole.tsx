@@ -645,7 +645,7 @@ export function BillingConsole({
           </CardHeader>
 
           <CardContent className="space-y-5">
-            <AlertBanner variant="info">
+            <AlertBanner variant="neutral">
               Simulate Free, Pro, and Team upgrades locally without Stripe keys.
               Automatically disabled in production unless explicitly opted in.
             </AlertBanner>
@@ -976,7 +976,7 @@ export function BillingConsole({
                             : "Add or remove extra seats anytime with automatic Stripe proration."}
                         </p>
                       </div>
-                      <p className="font-mono text-sm font-semibold text-fg">
+                      <p className="font-mono text-sm font-semibold tabular-nums text-fg">
                         $
                         {PLAN_CATALOG.team.monthlyPriceUsd +
                           seatDraft *
@@ -986,7 +986,7 @@ export function BillingConsole({
                     </div>
 
                     {!billingCapabilities.teamExtraSeatAvailable && seatDraft === 0 ? (
-                      <AlertBanner variant="info">
+                      <AlertBanner variant="neutral">
                         Additional Team seats are temporarily unavailable for
                         self-serve changes. Contact support if you need more
                         seats added to your workspace.
@@ -1338,7 +1338,7 @@ export function BillingConsole({
               </>
             ) : planTier !== "free" && !hasBillingCustomer ? (
               <AlertBanner
-                variant="info"
+                variant="neutral"
                 title="Active via account entitlement override"
               >
                 Your workspace currently has full {limits.displayName} plan
@@ -1544,7 +1544,7 @@ export function BillingConsole({
                 </AlertBanner>
               ) : (
                 <>
-                  <AlertBanner variant="info">
+                  <AlertBanner variant="neutral">
                     Your Free account includes full browser-side AES-256-GCM
                     encryption, File Requests, Client Rooms, passkeys, and signed
                     deletion receipts with no credit card required.
@@ -1817,7 +1817,7 @@ export function BillingConsole({
 
             {planChangeModal.tier === "pro" &&
               liveSubscription.tier === "team" && (
-                <AlertBanner variant="info">
+                <AlertBanner variant="neutral">
                   Downgrading to Pro reduces your max file size to 2.0 GiB and
                   your organization seat limit to 1 seat.
                 </AlertBanner>

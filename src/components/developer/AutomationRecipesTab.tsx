@@ -101,7 +101,7 @@ export function AutomationRecipesTab({
           </div>
         </div>
 
-        <div className="rounded-xl border border-info/30 bg-info-soft/35 p-4 text-xs leading-relaxed text-fg-secondary space-y-1.5">
+        <div className="rounded-xl border border-border bg-canvas p-4 text-xs leading-relaxed text-fg-secondary space-y-1.5">
           <p className="font-semibold text-fg">
             Direct paste vs. small relay
           </p>

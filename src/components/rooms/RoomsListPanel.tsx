@@ -119,7 +119,7 @@ export function RoomsListPanel({
         <div className="space-y-3">
           {!isUnlocked && onOpenUnlockModal && (
             <AlertBanner
-              variant="info"
+              variant="neutral"
               title="Client Room titles are encrypted"
               action={
                 <Button
@@ -258,7 +258,7 @@ export function RoomsListPanel({
                       </Badge>
                     )}
                     {room.organization_name && (
-                      <Badge variant="info" size="sm">
+                      <Badge variant="accent" size="sm">
                         {room.organization_name}
                       </Badge>
                     )}

@@ -103,7 +103,7 @@ export function PasswordRecoveryCards({
 
         <CardContent className="space-y-4">
           {!hasPrfPasskeys && !canUnlockWithPasskeyPrf ? (
-            <AlertBanner variant="info">
+            <AlertBanner variant="neutral">
               Enroll Passkey Vault Unlock (PRF) in the{" "}
               <strong>Passkeys &amp; MFA</strong> tab to enable zero-data
               password reset without entering your old password.
@@ -225,7 +225,7 @@ export function PasswordRecoveryCards({
 
         <CardContent>
           {!canChangePassword ? (
-            <AlertBanner variant="info">
+            <AlertBanner variant="neutral">
               Password rotation is unavailable because this account uses
               Passkey-only enrollment without a password verifier.
             </AlertBanner>

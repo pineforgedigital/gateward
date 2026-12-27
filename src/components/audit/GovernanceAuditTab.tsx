@@ -156,8 +156,8 @@ export function GovernanceAuditTab({
               {govEvents.map((ev) => (
                 <div key={ev.id} className="min-w-0 space-y-2 p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-muted">#{ev.seq}</span>
-                    <Badge variant="info">{ev.event_type}</Badge>
+                    <span className="font-mono tabular-nums text-muted">#{ev.seq}</span>
+                    <Badge variant="accent">{ev.event_type}</Badge>
                   </div>
                   <p className="break-all font-mono text-fg-secondary">
                     Target: {ev.target_id ?? "-"}
@@ -187,11 +187,11 @@ export function GovernanceAuditTab({
                 <tbody className="divide-y divide-border">
                   {govEvents.map((ev) => (
                     <tr key={ev.id} className="hover:bg-elevated/40">
-                      <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">
+                      <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap text-muted">
                         #{ev.seq}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <Badge variant="info">{ev.event_type}</Badge>
+                        <Badge variant="accent">{ev.event_type}</Badge>
                       </td>
                       <td className="px-4 py-3 font-mono text-fg-secondary">
                         {ev.target_id ?? "-"}
@@ -202,7 +202,7 @@ export function GovernanceAuditTab({
                       <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
                         {ev.event_hash.slice(0, 12)}…
                       </td>
-                      <td className="px-4 py-3 font-mono whitespace-nowrap text-fg-secondary">
+                      <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap text-fg-secondary">
                         {ev.created_at}
                       </td>
                     </tr>

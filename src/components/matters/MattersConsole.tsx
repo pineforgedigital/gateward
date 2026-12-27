@@ -628,7 +628,7 @@ export function MattersConsole({
                               label={m.status === "closed" ? "Closed" : undefined}
                             />
                             {m.organization_name ? (
-                              <Badge variant="info" size="sm">
+                              <Badge variant="accent" size="sm">
                                 {m.organization_name}
                               </Badge>
                             ) : (
@@ -761,7 +761,7 @@ export function MattersConsole({
 
       {!isUnlocked && (
         <AlertBanner
-          variant="info"
+          variant="neutral"
           action={
             <Button
               type="button"

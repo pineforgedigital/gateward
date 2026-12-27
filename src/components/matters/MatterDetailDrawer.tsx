@@ -133,7 +133,7 @@ export function MatterDetailDrawer({
             }
             label={raw.status === "closed" ? "Closed" : undefined}
           />
-          <Badge variant="sage" size="sm">
+          <Badge variant="accent" size="sm">
             Zero-Knowledge Encrypted
           </Badge>
           {metadata?.clientRef && (
@@ -146,7 +146,7 @@ export function MatterDetailDrawer({
         <div className="grid grid-cols-3 gap-3">
           <Card padding="none">
             <CardContent className="p-3.5 text-center">
-              <div className="font-mono text-lg font-semibold text-fg">
+              <div className="font-mono text-lg font-semibold tabular-nums text-fg">
                 {raw.counts.transfers}
               </div>
               <div className="text-xs text-muted">Transfers</div>
@@ -272,7 +272,7 @@ export function MatterDetailDrawer({
 
         {!unlocked && !isBurned && (
           <AlertBanner
-            variant="info"
+            variant="neutral"
             action={
               canUnlockVault && onOpenUnlockModal ? (
                 <Button

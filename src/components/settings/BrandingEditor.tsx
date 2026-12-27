@@ -210,7 +210,7 @@ export function BrandingEditor({
         >
           {!canCustomizeBranding && (
             <AlertBanner
-              variant="info"
+              variant="neutral"
               action={
                 <Link
                   href="/app/billing"
