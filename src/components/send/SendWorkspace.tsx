@@ -58,15 +58,17 @@ export function SendWorkspace({
             id: "single",
             label: "Single transfer",
             content: (
-              <SendTransferForm
-                acceptedContacts={acceptedContacts}
-                initialMatters={initialMatters}
-                initialTemplates={transferTemplates}
-                policiesSummary={policiesSummary}
-                initialTemplateId={initialTemplateId}
-                initialMatterId={initialMatterId}
-                planTier={planTier}
-              />
+              <div className="max-w-4xl">
+                <SendTransferForm
+                  acceptedContacts={acceptedContacts}
+                  initialMatters={initialMatters}
+                  initialTemplates={transferTemplates}
+                  policiesSummary={policiesSummary}
+                  initialTemplateId={initialTemplateId}
+                  initialMatterId={initialMatterId}
+                  planTier={planTier}
+                />
+              </div>
             ),
           },
           {

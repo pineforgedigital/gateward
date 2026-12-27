@@ -360,7 +360,7 @@ export function OperatorShell({
         </div>
       </Drawer>
 
-      <div className="mx-auto flex min-h-screen max-w-7xl flex-col lg:flex-row">
+      <div className="flex min-h-screen w-full flex-col lg:flex-row">
         {/* Desktop sidebar */}
         <aside className="hidden w-64 shrink-0 border-r border-border bg-surface px-4 py-6 lg:flex lg:flex-col">
           <div className="mb-6 flex items-center justify-between gap-2 px-1">
@@ -379,7 +379,7 @@ export function OperatorShell({
         <main
           id="operator-main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
+          className="min-w-0 w-full max-w-[1600px] flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
         >
           {children}
         </main>

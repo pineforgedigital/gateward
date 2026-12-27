@@ -218,7 +218,7 @@ export default async function SettingsPage({
     .trim();
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-5xl space-y-8">
       {previewAccentCss && <style nonce={nonce}>{previewAccentCss}</style>}
 
       <SectionHeader

@@ -406,7 +406,7 @@ function CommandPaletteInner({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-fg/25 px-4 pt-16 backdrop-blur-[2px] sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-fg/25 px-4 pt-[min(12vh,5rem)] pb-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -420,9 +420,9 @@ function CommandPaletteInner({
         aria-modal="true"
         aria-label="Workspace command palette"
         tabIndex={-1}
-        className="gw-animate-panel w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-elevated focus:outline-none"
+        className="gw-animate-panel flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-elevated focus:outline-none"
       >
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -459,7 +459,7 @@ function CommandPaletteInner({
         </div>
 
         {!isUnlocked && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2 text-xs">
             <span className="text-muted">
               Unlock vault to search private Client Folders in your browser.
             </span>
@@ -479,7 +479,7 @@ function CommandPaletteInner({
           </div>
         )}
 
-        <div className="max-h-96 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 max-h-96 overflow-y-auto p-2">
           {filteredItems.length === 0 ? (
             <div className="px-4 py-10 text-center text-xs text-muted">
               {isLoadingData
@@ -548,7 +548,7 @@ function CommandPaletteInner({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-canvas px-4 py-2 text-[11px] text-muted">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-canvas px-4 py-2 text-[11px] text-muted">
           <span className="inline-flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1">
               <kbd className="rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px] text-fg-secondary">

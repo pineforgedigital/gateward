@@ -772,7 +772,7 @@ export function AppShell({
           <main
             id="main-content"
             tabIndex={-1}
-            className="mx-auto w-full max-w-6xl px-4 py-6 focus:outline-none sm:px-8 sm:py-8"
+            className="w-full max-w-[1600px] px-4 py-6 focus:outline-none sm:px-8 sm:py-8"
           >
             {mfaRequiredOrgNames.length > 0 && (
               <div className="mb-6">
@@ -804,7 +804,7 @@ export function AppShell({
         </div>
 
         <footer className="border-t border-border px-4 py-5 text-xs text-muted sm:px-8">
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4">
+          <div className="flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-4">
             <span>Gateward by Pineforge Digital LLC</span>
             <nav
               aria-label="Public site links"

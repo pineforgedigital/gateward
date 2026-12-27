@@ -71,7 +71,28 @@ export function FieldWrapper({
 }
 
 const BASE_CONTROL_CLASSES =
-  "w-full rounded-lg border bg-surface text-fg shadow-2xs placeholder:text-muted/75 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60";
+  "rounded-lg border bg-surface text-fg shadow-2xs placeholder:text-muted/75 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60";
+
+function buildControlSizeClasses(
+  className: string,
+  defaultPy: "py-2" | "py-2.5",
+  monospace = false,
+): string {
+  const tokens: string[] = [];
+  if (!/(?:^|\s)w-/.test(className)) {
+    tokens.push("w-full");
+  }
+  if (!/(?:^|\s)(?:px-|p-)/.test(className)) {
+    tokens.push("px-3.5");
+  }
+  if (!/(?:^|\s)(?:py-|p-)/.test(className)) {
+    tokens.push(defaultPy);
+  }
+  if (!monospace && !/(?:^|\s)text-(?:xs|sm|base|lg|xl|\[)/.test(className)) {
+    tokens.push("text-sm");
+  }
+  return tokens.join(" ");
+}
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: ReactNode;
@@ -126,7 +147,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         required={required}
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={describedBy}
-        className={`${BASE_CONTROL_CLASSES} px-3.5 py-2 text-sm ${
+        className={`${BASE_CONTROL_CLASSES} ${buildControlSizeClasses(className, "py-2", monospace)} ${
           error
             ? "border-danger focus:border-danger focus:ring-danger/15"
             : "border-border focus:border-accent"
@@ -213,7 +234,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         required={required}
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={describedBy}
-        className={`${BASE_CONTROL_CLASSES} px-3.5 py-2.5 text-sm ${
+        className={`${BASE_CONTROL_CLASSES} ${buildControlSizeClasses(className, "py-2.5", monospace)} ${
           error
             ? "border-danger focus:border-danger focus:ring-danger/15"
             : "border-border focus:border-accent"
@@ -280,7 +301,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       required={required}
       aria-invalid={Boolean(error) || undefined}
       aria-describedby={describedBy}
-      className={`${BASE_CONTROL_CLASSES} px-3.5 py-2 text-sm ${
+      className={`${BASE_CONTROL_CLASSES} ${buildControlSizeClasses(className, "py-2", false)} ${
         error
           ? "border-danger focus:border-danger focus:ring-danger/15"
           : "border-border focus:border-accent"
