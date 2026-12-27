@@ -166,4 +166,30 @@ describe("Public status derivation and sanitization", () => {
     expect(serialized).not.toContain("HeadBucket");
     expect(serialized).not.toContain("system_settings");
   });
+
+  it("keeps background delivery operational when failed jobs are older than 1 hour", async () => {
+    const db = await import("@/lib/db");
+    const s3 = await import("@/lib/storage/s3");
+    const settingsMod = await import("@/lib/operator/settings");
+
+    vi.spyOn(settingsMod, "hasConfiguredDatabase").mockReturnValue(true);
+    const querySpy = vi.spyOn(db, "query").mockResolvedValue({
+      rows: [{ has_stale_backlog: false }],
+    } as never);
+    vi.spyOn(s3, "checkDefaultStorageHealth").mockResolvedValue(true);
+    vi.spyOn(settingsMod, "getSystemSettings").mockResolvedValue(
+      settingsMod.DEFAULT_SYSTEM_SETTINGS,
+    );
+
+    const snapshot = await loadPublicStatusSnapshot();
+    const bgComponent = snapshot.components.find(
+      (c) => c.id === "background_delivery",
+    );
+
+    expect(bgComponent?.state).toBe("operational");
+    expect(snapshot.overallState).toBe("operational");
+    expect(querySpy).toHaveBeenCalledTimes(1);
+    const sqlText = String(querySpy.mock.calls[0]?.[0] ?? "");
+    expect(sqlText).toContain("updated_at >= NOW() - INTERVAL '1 hour'");
+  });
 });
