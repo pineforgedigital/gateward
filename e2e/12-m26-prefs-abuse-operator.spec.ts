@@ -453,7 +453,7 @@ test.describe("Flow 12: M26 Notification Preferences, Abuse Reporting & Operator
     createGuardedContext,
   }) => {
     const { page } = await createGuardedContext();
-    await page.goto("/report");
+    await page.goto("/report", { waitUntil: "networkidle" });
 
     await expect(
       page.getByRole("heading", { name: /Report an abusive Gateward link/i }),

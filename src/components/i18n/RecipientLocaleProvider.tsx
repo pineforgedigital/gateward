@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -58,6 +59,7 @@ export function RecipientLocaleProvider({
   const [locale, setLocaleState] = useState<RecipientLocale>(
     initialLocale ?? "en",
   );
+  const hasUserSelectedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +82,7 @@ export function RecipientLocaleProvider({
     const resolved = resolveInitialRecipientLocale(stored, browserLanguages);
 
     queueMicrotask(() => {
-      if (cancelled) return;
+      if (cancelled || hasUserSelectedRef.current) return;
       setLocaleState(resolved);
       if (typeof document !== "undefined") {
         document.documentElement.lang = resolved;
@@ -93,6 +95,7 @@ export function RecipientLocaleProvider({
   }, [initialLocale]);
 
   const setLocale = useCallback((next: RecipientLocale) => {
+    hasUserSelectedRef.current = true;
     setLocaleState(next);
     writeStoredLocaleSafe(next);
     if (typeof document !== "undefined") {
