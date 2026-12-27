@@ -185,7 +185,7 @@ export function OperatorUnlockForm({
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-warm-canvas px-4 py-12 text-fg">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12 text-fg">
       <div className="gw-animate-in w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
           <Link
@@ -195,7 +195,7 @@ export function OperatorUnlockForm({
             <ChevronLeftIcon className="h-3.5 w-3.5" />
             <span>Back to Workspace</span>
           </Link>
-          <Badge variant="sage">Sentinel Gate</Badge>
+          <Badge variant="accent">Sentinel Gate</Badge>
         </div>
 
         <Card>

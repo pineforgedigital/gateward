@@ -696,7 +696,7 @@ export function OperatorSiteControlsConsole({
 
             {maintenanceState === "scheduled" && (
               <AlertBanner
-                variant="info"
+                variant="neutral"
                 title="Planned maintenance scheduled"
                 className="mt-3"
               >

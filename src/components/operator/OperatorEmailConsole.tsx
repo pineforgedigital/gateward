@@ -907,7 +907,7 @@ export function OperatorEmailConsole({
                         {draft.name}
                       </span>
                       {isCurrent && (
-                        <Badge variant="info" size="sm">
+                        <Badge variant="accent" size="sm">
                           Open in composer
                         </Badge>
                       )}
@@ -1034,7 +1034,7 @@ export function OperatorEmailConsole({
                       <span className="text-sm font-semibold text-fg">
                         {tpl.name}
                       </span>
-                      <Badge variant="info" size="sm">
+                      <Badge variant="neutral" size="sm">
                         {CATEGORY_LABELS[tpl.category]}
                       </Badge>
                     </div>
@@ -1321,7 +1321,7 @@ export function OperatorEmailConsole({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {activeDraft && (
-                  <Badge variant="info" size="sm">
+                  <Badge variant="accent" size="sm">
                     Draft: {activeDraft.name.slice(0, 28)}
                   </Badge>
                 )}
@@ -1750,7 +1750,7 @@ export function OperatorEmailConsole({
                       <Badge variant="neutral" size="sm">
                         {CATEGORY_LABELS[entry.category]}
                       </Badge>
-                      <Badge variant="info" size="sm">
+                      <Badge variant="neutral" size="sm">
                         {AUDIENCE_LABELS[entry.audience]}
                       </Badge>
                     </div>

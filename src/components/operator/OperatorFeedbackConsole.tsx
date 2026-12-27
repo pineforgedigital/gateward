@@ -355,7 +355,7 @@ export function OperatorFeedbackConsole({
                           {CATEGORY_LABELS[item.category]}
                         </Badge>
                         {item.rating !== null && (
-                          <Badge variant="info" size="sm">
+                          <Badge variant="neutral" size="sm">
                             {item.rating} / 5 stars
                           </Badge>
                         )}

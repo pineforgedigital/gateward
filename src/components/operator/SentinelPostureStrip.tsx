@@ -91,7 +91,7 @@ export function SentinelPostureStrip({
   const tileStateClasses = (selected: boolean) =>
     selected
       ? "border-accent/40 bg-accent-soft/50"
-      : "border-warm-border bg-warm-canvas hover:border-border-strong hover:bg-surface";
+      : "border-border bg-canvas hover:border-border-strong hover:bg-surface";
 
   const healthyChecksCount = Math.max(
     0,

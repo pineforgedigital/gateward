@@ -181,7 +181,7 @@ export function OperatorShell({
           <Link
             href="/app"
             onClick={onNavigate}
-            className="flex items-center gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2 text-xs font-medium text-fg-secondary transition hover:border-border-strong hover:bg-surface hover:text-fg"
+            className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs font-medium text-fg-secondary transition hover:border-border-strong hover:bg-surface hover:text-fg"
           >
             <ChevronLeftIcon className="h-3.5 w-3.5 shrink-0" />
             <span>Back to Workspace</span>
@@ -208,7 +208,7 @@ export function OperatorShell({
                       className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
                         active
                           ? "bg-accent-soft text-accent"
-                          : "text-fg-secondary hover:bg-warm-canvas hover:text-fg"
+                          : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -240,8 +240,8 @@ export function OperatorShell({
           </nav>
         </div>
 
-        <div className="space-y-3 border-t border-warm-border/80 pt-4">
-          <div className="min-w-0 space-y-1.5 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5">
+        <div className="space-y-3 border-t border-border pt-4">
+          <div className="min-w-0 space-y-1.5 rounded-lg border border-border bg-canvas px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {unlockMinutesLeft > 0 && (
                 <Badge variant="success">
@@ -312,7 +312,7 @@ export function OperatorShell({
   }
 
   return (
-    <div className="min-h-screen bg-warm-canvas text-fg">
+    <div className="min-h-screen bg-canvas text-fg">
       <a
         href="#operator-main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-fg focus:shadow-lg"
@@ -320,7 +320,7 @@ export function OperatorShell({
         Skip to Sentinel content
       </a>
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-warm-border/80 bg-surface/90 px-4 py-3 backdrop-blur-md lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface/95 px-4 py-3 backdrop-blur-md lg:hidden">
         <div className="flex items-center gap-2.5">
           <Button
             type="button"
@@ -337,7 +337,7 @@ export function OperatorShell({
               Gateward Sentinel
             </span>
           </div>
-          <Badge variant="sage">Operator</Badge>
+          <Badge variant="accent">Operator</Badge>
         </div>
         <Link
           href="/app"
@@ -362,7 +362,7 @@ export function OperatorShell({
 
       <div className="mx-auto flex min-h-screen max-w-7xl flex-col lg:flex-row">
         {/* Desktop sidebar */}
-        <aside className="hidden w-64 shrink-0 border-r border-warm-border/80 bg-surface px-4 py-6 lg:flex lg:flex-col">
+        <aside className="hidden w-64 shrink-0 border-r border-border bg-surface px-4 py-6 lg:flex lg:flex-col">
           <div className="mb-6 flex items-center justify-between gap-2 px-1">
             <Link href="/operator" className="flex items-center gap-2.5">
               <GatewardLogo className="h-7 w-7 shrink-0" />
@@ -370,7 +370,7 @@ export function OperatorShell({
                 Gateward Sentinel
               </span>
             </Link>
-            <Badge variant="sage">Operator</Badge>
+            <Badge variant="accent">Operator</Badge>
           </div>
           {renderNavLinks()}
         </aside>

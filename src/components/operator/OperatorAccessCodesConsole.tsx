@@ -418,7 +418,7 @@ export function OperatorAccessCodesConsole({
                         <Badge variant={status.variant} size="sm">
                           {status.label}
                         </Badge>
-                        <Badge variant="info" size="sm">
+                        <Badge variant="accent" size="sm">
                           {item.plan_tier === "team" ? "Team" : "Pro"} ·{" "}
                           {item.duration_days}d
                         </Badge>

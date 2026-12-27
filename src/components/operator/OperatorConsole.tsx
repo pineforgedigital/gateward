@@ -447,7 +447,7 @@ export function OperatorConsole({
         description="Triage public safety reports, inspect non-sensitive resource status by ID, and execute emergency burns without ever accessing plaintext payloads, filenames, or decryption keys."
       />
 
-      <AlertBanner variant="info" title="Zero-Knowledge Operator Boundary">
+      <AlertBanner variant="neutral" title="Zero-Knowledge Operator Boundary">
         <p>
           Operators can see only UUIDs, lifecycle states, chunk/byte counts,
           salted IP hash prefixes, and user-submitted report categories.
@@ -570,7 +570,7 @@ export function OperatorConsole({
               {reports.map((report) => (
                 <div
                   key={report.id}
-                  className="rounded-xl border border-warm-border bg-warm-canvas p-4"
+                  className="rounded-xl border border-border bg-canvas p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">
@@ -746,7 +746,7 @@ export function OperatorConsole({
           )}
 
           {lookupResult && (
-            <div className="rounded-xl border border-warm-border bg-warm-canvas p-4 space-y-3">
+            <div className="rounded-xl border border-border bg-canvas p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -892,7 +892,7 @@ export function OperatorConsole({
               {overview.recent_audit.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warm-border bg-warm-canvas px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="neutral" size="sm">
@@ -931,7 +931,7 @@ export function OperatorConsole({
             onSubmit={(e) => void handleConfirmTakedown(e)}
             className="space-y-4"
           >
-            <div className="rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5 text-xs">
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-xs">
               <p className="font-medium text-muted">
                 Target ({takedownTarget.kind})
               </p>
@@ -991,7 +991,7 @@ export function OperatorConsole({
             onSubmit={(e) => void handleConfirmBanReporterIp(e)}
             className="space-y-4"
           >
-            <div className="rounded-lg border border-warm-border bg-warm-canvas px-3 py-2.5 text-xs">
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-xs">
               <p className="font-medium text-muted">Reporter IP hash prefix</p>
               <p className="mt-1 font-mono text-fg">
                 {banReportTarget.reporter_ip_hash_prefix}

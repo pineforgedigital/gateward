@@ -734,7 +734,7 @@ export function OperatorUsersConsole({
                               {user.email}
                             </span>
                             {user.is_operator && (
-                              <Badge variant="sage" size="sm">
+                              <Badge variant="accent" size="sm">
                                 Operator
                               </Badge>
                             )}
@@ -752,7 +752,7 @@ export function OperatorUsersConsole({
                                 user.effective_plan_tier === "team"
                                   ? "accent"
                                   : user.effective_plan_tier === "pro"
-                                    ? "info"
+                                    ? "accent"
                                     : "neutral"
                               }
                             >
@@ -796,16 +796,16 @@ export function OperatorUsersConsole({
                           )}
                           {user.totp_enabled && (
                             <div className="mt-1">
-                              <Badge variant="info">TOTP MFA</Badge>
+                              <Badge variant="neutral">TOTP MFA</Badge>
                             </div>
                           )}
                         </td>
 
                         <td className="px-4 py-3 text-fg-secondary">
-                          <p className="font-medium text-fg">
+                          <p className="font-medium tabular-nums text-fg">
                             {formatBytes(user.active_storage_bytes)}
                           </p>
-                          <p className="mt-0.5 text-muted">
+                          <p className="mt-0.5 tabular-nums text-muted">
                             {user.active_transfer_count} links ·{" "}
                             {user.active_room_count} rooms ·{" "}
                             {user.active_session_count} sessions
