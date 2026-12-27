@@ -27,7 +27,7 @@ import {
 const LEGACY_DARK_COLORS = ["#09090B", "#111114", "#18181B", "#27272A"];
 
 function assertCrispLightHtml(html: string) {
-  expect(html).toContain("#F7F9FC");
+  expect(html).toContain("#F8FAFC");
   expect(html).toContain("#FFFFFF");
   expect(html).toContain("#0A2540");
   for (const hex of LEGACY_DARK_COLORS) {

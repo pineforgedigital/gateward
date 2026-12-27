@@ -78,8 +78,8 @@ function wrapLightEmailLayout(params: {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>${escapeHtml(params.heading)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#F7F9FC;color:#0A2540;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F7F9FC;padding:32px 16px;">
+<body style="margin:0;padding:0;background-color:#F8FAFC;color:#0A2540;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FAFC;padding:32px 16px;">
     <tr>
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
@@ -331,8 +331,8 @@ export function renderRevealOtpEmail(
       <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#475569;">
         Enter the 6-digit code below on the Gateward page to confirm your email address and unlock your files.
       </p>
-      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #E2E8F0;background-color:#F7F9FC;border-radius:10px;text-align:center;">
-        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.28em;color:${safeAccent};">
+      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #E2E8F0;background-color:#F8FAFC;border-radius:10px;text-align:center;">
+        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.28em;font-variant-numeric:tabular-nums;color:${safeAccent};">
           ${safeOtp}
         </span>
       </div>
@@ -387,8 +387,8 @@ export function renderSignupOtpEmail(
       <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#475569;">
         Enter the 6-digit verification code below on Gateward to confirm your email address before setting up your encryption keys.
       </p>
-      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #E2E8F0;background-color:#F7F9FC;border-radius:10px;text-align:center;">
-        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.28em;color:${DEFAULT_BRAND_ACCENT};">
+      <div style="margin:0 0 18px 0;padding:16px;border:1px solid #E2E8F0;background-color:#F8FAFC;border-radius:10px;text-align:center;">
+        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.28em;font-variant-numeric:tabular-nums;color:${DEFAULT_BRAND_ACCENT};">
           ${safeOtp}
         </span>
       </div>
