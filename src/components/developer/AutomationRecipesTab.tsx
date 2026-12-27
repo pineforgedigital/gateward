@@ -143,8 +143,8 @@ export function AutomationRecipesTab({
                 onClick={() => setSelectedId(recipe.id)}
                 className={`rounded-xl border p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   isSelected
-                    ? "border-accent bg-accent-soft/40 shadow-2xs"
-                    : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
+                    ? "border-accent bg-accent-soft/50 shadow-2xs ring-1 ring-accent/25"
+                    : "border-border bg-surface hover:border-border-strong hover:bg-canvas/70"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">

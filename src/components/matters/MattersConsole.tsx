@@ -604,7 +604,7 @@ export function MattersConsole({
               }
             />
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border gw-shadow-card md:grid-cols-2">
               {visibleMatters.map((m) => {
                 const meta = effectiveDecryptedById[m.id];
                 const displayName = meta
@@ -612,8 +612,10 @@ export function MattersConsole({
                   : `Encrypted Client Folder (${m.id.slice(0, 8)})`;
 
                 return (
-                  <Card key={m.id} padding="none">
-                    <CardContent className="flex flex-col justify-between gap-4 p-5">
+                  <div
+                    key={m.id}
+                    className="flex flex-col justify-between gap-4 bg-surface p-5 transition-colors hover:bg-canvas/70"
+                  >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
@@ -705,8 +707,7 @@ export function MattersConsole({
                           </div>
                         )}
                       </div>
-                    </CardContent>
-                  </Card>
+                  </div>
                 );
               })}
             </div>

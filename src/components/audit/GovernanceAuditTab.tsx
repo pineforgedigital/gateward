@@ -134,7 +134,7 @@ export function GovernanceAuditTab({
         </AlertBanner>
       )}
 
-      <Card padding="none">
+      <Card padding="none" className="overflow-hidden">
         {govLoading ? (
           <div className="space-y-3 p-6" aria-busy="true">
             <span className="sr-only">Loading governance events...</span>
@@ -166,7 +166,7 @@ export function GovernanceAuditTab({
                     <span className="font-mono">
                       Hash {ev.event_hash.slice(0, 12)}…
                     </span>
-                    <span className="font-mono">{ev.created_at}</span>
+                    <span className="font-mono tabular-nums">{ev.created_at}</span>
                   </div>
                 </div>
               ))}
@@ -175,7 +175,7 @@ export function GovernanceAuditTab({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-border bg-canvas text-xs font-medium text-muted">
+                  <tr className="border-b border-border bg-surface-subtle/70 text-[11px] font-medium text-muted">
                     <th scope="col" className="px-4 py-3">Seq</th>
                     <th scope="col" className="px-4 py-3">Event</th>
                     <th scope="col" className="px-4 py-3">Target</th>
@@ -186,7 +186,7 @@ export function GovernanceAuditTab({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {govEvents.map((ev) => (
-                    <tr key={ev.id} className="hover:bg-elevated/40">
+                    <tr key={ev.id} className="transition-colors hover:bg-canvas/70">
                       <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap text-muted">
                         #{ev.seq}
                       </td>

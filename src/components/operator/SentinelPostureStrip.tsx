@@ -90,7 +90,7 @@ export function SentinelPostureStrip({
     "flex flex-col justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer gw-card-lift";
   const tileStateClasses = (selected: boolean) =>
     selected
-      ? "border-accent/40 bg-accent-soft/50"
+      ? "border-accent/50 bg-accent-soft/50 ring-1 ring-inset ring-accent/20"
       : "border-border bg-canvas hover:border-border-strong hover:bg-surface";
 
   const healthyChecksCount = Math.max(
@@ -131,7 +131,7 @@ export function SentinelPostureStrip({
                 <Badge variant={posture.badgeVariant} dot>
                   {posture.label}
                 </Badge>
-                <span className="text-xs text-muted">
+                <span className="text-xs tabular-nums text-muted">
                   Checked {formatShortTimestamp(data.health.checkedAt)}
                 </span>
               </div>

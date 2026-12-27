@@ -384,66 +384,58 @@ export function OperatorOverviewConsole({
             </AlertBanner>
           )}
 
-          {/* Platform KPI Strip */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
-              <CardContent>
-                <p className="text-xs font-medium text-muted">Registered users</p>
-                <p className="mt-1 text-2xl font-semibold text-fg">
-                  {overview.platform.total_users}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  +{overview.platform.signups_24h} in 24h · +
-                  {overview.platform.signups_7d} in 7d
-                </p>
-              </CardContent>
-            </Card>
+          {/* Unified Platform KPI Strip */}
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border bg-border gw-shadow-card sm:grid-cols-2 xl:grid-cols-4">
+            <div className="bg-surface p-5">
+              <p className="text-xs font-medium text-muted">Registered users</p>
+              <p className="mt-1.5 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {overview.platform.total_users}
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-muted">
+                +{overview.platform.signups_24h} in 24h · +
+                {overview.platform.signups_7d} in 7d
+              </p>
+            </div>
 
-            <Card>
-              <CardContent>
-                <p className="text-xs font-medium text-muted">Effective plan split</p>
-                <p className="mt-1 text-lg font-semibold text-fg">
-                  {overview.platform.users_by_plan.free} Free ·{" "}
-                  {overview.platform.users_by_plan.pro} Pro ·{" "}
-                  {overview.platform.users_by_plan.team} Team
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  Includes active operator plan overrides
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-surface p-5">
+              <p className="text-xs font-medium text-muted">Effective plan split</p>
+              <p className="mt-1.5 font-display text-lg font-semibold tabular-nums text-fg">
+                {overview.platform.users_by_plan.free} Free ·{" "}
+                {overview.platform.users_by_plan.pro} Pro ·{" "}
+                {overview.platform.users_by_plan.team} Team
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Includes active operator plan overrides
+              </p>
+            </div>
 
-            <Card>
-              <CardContent>
-                <p className="text-xs font-medium text-muted">
-                  Active ciphertext usage
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-fg">
-                  {formatBytes(overview.platform.active_storage_bytes)}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {overview.platform.active_transfers} links ·{" "}
-                  {overview.platform.active_dropboxes} file requests ·{" "}
-                  {overview.platform.active_rooms} rooms
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-surface p-5">
+              <p className="text-xs font-medium text-muted">
+                Active ciphertext usage
+              </p>
+              <p className="mt-1.5 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {formatBytes(overview.platform.active_storage_bytes)}
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-muted">
+                {overview.platform.active_transfers} links ·{" "}
+                {overview.platform.active_dropboxes} file requests ·{" "}
+                {overview.platform.active_rooms} rooms
+              </p>
+            </div>
 
-            <Card>
-              <CardContent>
-                <p className="text-xs font-medium text-muted">
-                  Queue &amp; safety health
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-fg">
-                  {overview.counts.open_reports} open reports
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {overview.counts.pending_jobs} pending ·{" "}
-                  {overview.counts.failed_jobs} retrying ·{" "}
-                  {overview.counts.dead_letter_jobs} dead-letter jobs
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-surface p-5">
+              <p className="text-xs font-medium text-muted">
+                Queue &amp; safety health
+              </p>
+              <p className="mt-1.5 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
+                {overview.counts.open_reports} open reports
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-muted">
+                {overview.counts.pending_jobs} pending ·{" "}
+                {overview.counts.failed_jobs} retrying ·{" "}
+                {overview.counts.dead_letter_jobs} dead-letter jobs
+              </p>
+            </div>
           </div>
 
           {/* Sentinel System Self-Test & Alert Drill */}

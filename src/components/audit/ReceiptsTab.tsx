@@ -63,12 +63,12 @@ export function ReceiptsTab({
           description="Send a link or create a Client Room to download its signed delivery or deletion receipt."
         />
       ) : (
-        <Card padding="none">
+        <Card padding="none" className="overflow-hidden">
           <div className="divide-y divide-border">
             {receiptResources.map((item) => (
               <div
                 key={`${item.kind}-${item.id}`}
-                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs transition-colors hover:bg-canvas/70"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

@@ -142,7 +142,7 @@ export function OrgMembersTab({
         <h3 className="text-xs font-semibold text-muted">
           Member roster ({org.members.length})
         </h3>
-        <div className="mt-2 divide-y divide-border rounded-lg border border-border bg-canvas">
+        <div className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
           {org.members.map((member) => {
             const isSoleOwner =
               member.role === "owner" &&

@@ -555,47 +555,47 @@ export function BillingConsole({
 
       <Card>
         <CardContent className="space-y-6">
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-lg border border-border bg-canvas p-4">
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-5">
+            <div className="bg-surface p-4">
               <dt className="text-xs font-medium text-muted">
                 Max transfer size
               </dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-fg">
+              <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-fg">
                 {formatBytes(limits.maxTransferSizeBytes)}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas p-4">
+            <div className="bg-surface p-4">
               <dt className="text-xs font-medium text-muted">
                 Max retention window
               </dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-fg">
+              <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-fg">
                 {`${Math.round(limits.maxTtlSeconds / 86_400)} days`}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas p-4">
+            <div className="bg-surface p-4">
               <dt className="text-xs font-medium text-muted">
                 Custom branding
               </dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-fg">
+              <dd className="mt-1 font-display text-lg font-semibold text-fg">
                 {limits.customBranding ? "Enabled" : "Pro / Team"}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas p-4">
+            <div className="bg-surface p-4">
               <dt className="text-xs font-medium text-muted">
                 Team seat allowance
               </dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-fg">
+              <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-fg">
                 {effectiveSeatAllowance}
                 {planTier === "team" && extraTeamSeats > 0
                   ? ` (3 + ${extraTeamSeats})`
                   : ""}
               </dd>
             </div>
-            <div className="rounded-lg border border-border bg-canvas p-4">
+            <div className="col-span-2 bg-surface p-4 lg:col-span-1">
               <dt className="text-xs font-medium text-muted">
                 Active storage
               </dt>
-              <dd className="mt-1 font-mono text-lg font-semibold text-accent">
+              <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-accent">
                 {formatBytes(usage.activeStorageBytes)}
               </dd>
             </div>

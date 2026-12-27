@@ -656,13 +656,13 @@ export function DeveloperConsole({
             )}
           </div>
 
-          <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="overflow-hidden rounded-xl border border-border bg-surface gw-shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2.5">
               <div>
                 <p className="text-xs font-semibold text-fg">
                   How to use an API key (5-second test)
                 </p>
-                <p className="mt-0.5 text-xs text-fg-secondary">
+                <p className="mt-0.5 text-[11px] text-fg-secondary">
                   Send your token in the{" "}
                   <code className="font-mono text-fg">Authorization</code>{" "}
                   header, store it in your CI secret manager or shell
@@ -678,7 +678,7 @@ export function DeveloperConsole({
                 onError={setError}
               />
             </div>
-            <pre className="overflow-x-auto rounded-lg border border-border bg-surface p-3 font-mono text-xs text-accent">
+            <pre className="overflow-x-auto bg-surface px-4 py-3 font-mono text-xs leading-relaxed text-accent">
               {API_CURL_QUICK_TEST}
             </pre>
           </div>
@@ -1045,9 +1045,9 @@ export function DeveloperConsole({
               {CLI_SNIPPETS.map((snippet) => (
                 <div
                   key={snippet.title}
-                  className="min-w-0 space-y-2 rounded-lg border border-border bg-canvas p-4"
+                  className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface gw-shadow-card"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2">
                     <p className="text-xs font-semibold text-fg">
                       {snippet.title}
                     </p>
@@ -1059,7 +1059,7 @@ export function DeveloperConsole({
                       onError={setError}
                     />
                   </div>
-                  <pre className="overflow-x-auto font-mono text-xs text-accent">
+                  <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-relaxed text-accent">
                     {snippet.command}
                   </pre>
                 </div>
