@@ -43,7 +43,7 @@ export function SignOutButton({
       leftIcon={!isPending ? <LogOutIcon className="h-3.5 w-3.5" /> : undefined}
       aria-label={compact ? "Sign Out" : undefined}
       title={compact ? "Sign Out" : undefined}
-      className={className}
+      className={`text-xs font-medium text-fg-secondary hover:text-fg ${className}`}
     >
       {compact ? null : "Sign Out"}
     </Button>

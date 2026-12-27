@@ -374,6 +374,10 @@ function CommandPaletteInner({
     filteredItems.length === 0
       ? 0
       : Math.min(selectedIndex, filteredItems.length - 1);
+  const activeOptionId =
+    filteredItems[safeActiveIndex] !== undefined
+      ? `cmd-opt-${filteredItems[safeActiveIndex]!.id}`
+      : undefined;
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "ArrowDown") {
@@ -439,6 +443,11 @@ function CommandPaletteInner({
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-listbox"
+            aria-activedescendant={activeOptionId}
+            aria-autocomplete="list"
             aria-label="Search workspace actions, pages, folders, and templates"
             value={queryText}
             onChange={(e) => {
@@ -452,7 +461,7 @@ function CommandPaletteInner({
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="shrink-0 cursor-pointer rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted hover:text-fg"
+            className="shrink-0 cursor-pointer rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Esc
           </button>
@@ -481,39 +490,53 @@ function CommandPaletteInner({
 
         <div className="max-h-96 overflow-y-auto p-2">
           {filteredItems.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-muted">
+            <div className="px-4 py-10 text-center text-xs text-muted">
               {isLoadingData
                 ? "Loading workspace items..."
                 : "No matching actions, pages, folders, or templates."}
             </div>
           ) : (
-            <ul className="space-y-1">
+            <ul
+              id="command-palette-listbox"
+              role="listbox"
+              aria-label="Workspace commands"
+              className="space-y-0.5"
+            >
               {filteredItems.map((item, idx) => {
                 const isSelected = idx === safeActiveIndex;
+                const showGroupHeader =
+                  idx === 0 || filteredItems[idx - 1]?.group !== item.group;
                 return (
-                  <li key={item.id}>
+                  <li key={item.id} role="presentation">
+                    {showGroupHeader && (
+                      <div
+                        className={`px-3 text-[11px] font-medium text-muted ${
+                          idx === 0 ? "pt-1 pb-1" : "mt-2 border-t border-border/70 pt-2.5 pb-1"
+                        }`}
+                      >
+                        {item.group}
+                      </div>
+                    )}
                     <button
+                      id={`cmd-opt-${item.id}`}
+                      role="option"
+                      aria-selected={isSelected}
                       ref={(el) => {
                         itemRefs.current[idx] = el;
                       }}
                       type="button"
                       onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => item.onSelect()}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         isSelected
-                          ? "bg-accent-soft text-accent"
-                          : "text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                          ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/20"
+                          : "text-fg-secondary hover:bg-canvas hover:text-fg"
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-xs font-semibold text-fg">
-                            {item.label}
-                          </span>
-                          <span className="shrink-0 text-[10px] text-muted">
-                            {item.group}
-                          </span>
-                        </div>
+                        <span className="block truncate text-xs font-semibold text-fg">
+                          {item.label}
+                        </span>
                         <p className="truncate text-[11px] text-muted">
                           {item.description}
                         </p>
@@ -534,8 +557,30 @@ function CommandPaletteInner({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle px-4 py-2 text-[11px] text-muted">
-          <span>↑↓ Navigate · ↵ Open · Esc Close</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-canvas px-4 py-2 text-[11px] text-muted">
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px] text-fg-secondary">
+                ↑
+              </kbd>
+              <kbd className="rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px] text-fg-secondary">
+                ↓
+              </kbd>
+              <span>Navigate</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px] text-fg-secondary">
+                ↵
+              </kbd>
+              <span>Open</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-secondary">
+                Esc
+              </kbd>
+              <span>Close</span>
+            </span>
+          </span>
           <span>Zero-knowledge search: plaintext stays in browser RAM</span>
         </div>
       </div>

@@ -56,11 +56,11 @@ export function KeyboardShortcutsModal({
         </div>
       }
     >
-      <ul className="divide-y divide-border rounded-xl border border-border bg-canvas">
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
         {SHORTCUTS.map((item) => (
           <li
             key={item.label}
-            className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-canvas/70 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0">
               <p className="text-xs font-semibold text-fg">{item.label}</p>
@@ -72,7 +72,7 @@ export function KeyboardShortcutsModal({
               {item.keys.map((keyLabel, idx) => (
                 <span key={keyLabel} className="inline-flex items-center gap-1">
                   {idx > 0 && <span className="text-[11px] text-muted">+</span>}
-                  <kbd className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-fg shadow-2xs">
+                  <kbd className="min-w-[1.6rem] rounded-md border border-border bg-canvas px-2 py-0.5 text-center font-mono text-[11px] font-medium tabular-nums text-fg shadow-2xs">
                     {keyLabel}
                   </kbd>
                 </span>

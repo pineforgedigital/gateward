@@ -153,7 +153,7 @@ export function VaultUnlockModal({
               <AlertBanner variant="danger">{errorMessage}</AlertBanner>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
                 <ShieldIcon className="h-3.5 w-3.5 text-accent" />
                 <span>Encrypted locally in this browser</span>

@@ -171,6 +171,16 @@ function getSectionLabel(pathname: string, isOperator: boolean): string {
   return matched?.label ?? "Workspace";
 }
 
+function getUserInitials(displayName: string | null, email: string): string {
+  const source = (displayName ?? "").trim() || email.trim();
+  if (!source) return "G";
+  const parts = source.split(/[\s._@+-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 function formatPlanLabel(tier: PlanTier): string {
   return `${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
 }
@@ -202,8 +212,9 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
           );
         }}
         title="Click to lock and clear decrypted keys from this browser"
-        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-success/25 bg-success-soft px-3 text-xs font-medium text-success-fg transition-colors hover:border-warning/40 hover:bg-warning-soft hover:text-warning-fg"
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-success/25 bg-success-soft px-2.5 text-xs font-medium text-success-fg transition-colors hover:border-warning/40 hover:bg-warning-soft hover:text-warning-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1"
       >
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
         <UnlockIcon className="h-3.5 w-3.5 shrink-0" />
         <span>{compact ? "Lock" : "Lock Vault"}</span>
       </button>
@@ -223,7 +234,7 @@ export function VaultStatusPill({ compact = false }: VaultStatusPillProps) {
           ? "Unlock workspace keys with a passkey or password"
           : "Unlock workspace keys in this browser"
       }
-      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
+      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:bg-canvas hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45"
     >
       {canUnlockWithPasskeyPrf ? (
         <FingerprintIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
@@ -319,6 +330,7 @@ export function AppShell({
   const collapsed = sidebarPref === "collapsed";
   const currentSection = getSectionLabel(pathname, isOperator);
   const isOnSendPage = isActiveRoute(pathname, "/app/send", false);
+  const userInitials = getUserInitials(userDisplayName, userEmail);
 
   function toggleSidebar() {
     const next: SidebarPreference =
@@ -342,9 +354,9 @@ export function AppShell({
     onNavigate?: () => void,
   ) {
     return (
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         {!isCompactRail && (
-          <p className="px-3 pb-1 text-[11px] font-semibold text-muted">
+          <p className="px-2.5 pb-1 text-[11px] font-medium text-muted">
             {heading}
           </p>
         )}
@@ -372,21 +384,21 @@ export function AppShell({
                   window.location.assign(item.href);
                 }
               }}
-              className={`group flex items-center rounded-lg text-[13px] transition-colors ${
+              className={`group relative flex items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
                 isCompactRail
                   ? "justify-center px-2 py-2"
-                  : "gap-2.5 px-3 py-2"
+                  : "gap-2.5 px-2.5 py-1.5"
               } ${
                 active
-                  ? "bg-accent-soft font-medium text-accent"
-                  : "font-normal text-fg-secondary hover:bg-surface-subtle hover:text-fg"
+                  ? "bg-accent-soft font-medium text-accent ring-1 ring-inset ring-accent/15 before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
+                  : "font-normal text-fg-secondary hover:bg-canvas hover:text-fg"
               }`}
             >
               {item.icon(
                 `h-4 w-4 shrink-0 transition-colors ${
                   active
                     ? "text-accent"
-                    : "text-muted group-hover:text-fg"
+                    : "text-muted group-hover:text-fg-secondary"
                 }`,
               )}
               {!isCompactRail && (
@@ -418,23 +430,23 @@ export function AppShell({
       {/* Desktop Left Sidebar Rail */}
       <aside
         className={`hidden md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:justify-between md:border-r md:border-border md:bg-surface md:transition-[width] md:duration-150 ${
-          collapsed ? "md:w-16" : "md:w-60"
+          collapsed ? "md:w-16" : "md:w-[236px]"
         }`}
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div
-            className={`flex items-center ${
-              collapsed ? "justify-center" : "justify-between px-2"
+            className={`flex h-14 shrink-0 items-center border-b border-border/70 ${
+              collapsed ? "justify-center px-2" : "justify-between px-4"
             }`}
           >
             <Link
               href="/app"
-              className="flex items-center gap-2.5 rounded-lg py-0.5"
+              className="flex items-center gap-2 rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
               title="Gateward Workspace Overview"
             >
-              <GatewardLogo className="h-7 w-7 shrink-0" />
+              <GatewardLogo className="h-6 w-6 shrink-0" />
               {!collapsed && (
-                <span className="font-display text-base font-semibold tracking-tight text-fg">
+                <span className="font-display text-[15px] font-semibold tracking-tight text-fg">
                   Gateward
                 </span>
               )}
@@ -447,92 +459,97 @@ export function AppShell({
                 aria-expanded={!collapsed}
                 aria-label="Collapse navigation sidebar"
                 title="Collapse sidebar"
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-subtle hover:text-fg"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <PanelLeftCloseIcon className="h-4 w-4" />
+                <PanelLeftCloseIcon className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {collapsed && (
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                aria-expanded={!collapsed}
-                aria-label="Expand navigation sidebar"
-                title="Expand sidebar"
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-muted shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
-              >
-                <PanelLeftOpenIcon className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-
-          <nav aria-label="Workspace navigation" className="space-y-5">
-            {renderNavGroup("Core", CORE_NAV_ITEMS, collapsed)}
-            {renderNavGroup("Organize", ORGANIZE_NAV_ITEMS, collapsed)}
-            {renderNavGroup(
-              "Team & Compliance",
-              TEAM_COMPLIANCE_NAV_ITEMS,
-              collapsed,
+          <div className="flex flex-1 flex-col gap-4 px-2.5 py-3.5">
+            {collapsed && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  aria-expanded={!collapsed}
+                  aria-label="Expand navigation sidebar"
+                  title="Expand sidebar"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-muted shadow-2xs transition-colors hover:border-border-strong hover:bg-canvas hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <PanelLeftOpenIcon className="h-3.5 w-3.5" />
+                </button>
+              </div>
             )}
-            {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, collapsed)}
-            {isOperator &&
-              renderNavGroup("Safety", OPERATOR_NAV_ITEMS, collapsed)}
-          </nav>
+
+            <nav aria-label="Workspace navigation" className="space-y-4">
+              {renderNavGroup("Core", CORE_NAV_ITEMS, collapsed)}
+              {renderNavGroup("Organize", ORGANIZE_NAV_ITEMS, collapsed)}
+              {renderNavGroup(
+                "Team & Compliance",
+                TEAM_COMPLIANCE_NAV_ITEMS,
+                collapsed,
+              )}
+              {renderNavGroup("Account", ACCOUNT_NAV_ITEMS, collapsed)}
+              {isOperator &&
+                renderNavGroup("Safety", OPERATOR_NAV_ITEMS, collapsed)}
+            </nav>
+          </div>
         </div>
 
-        <div className="space-y-3 border-t border-border p-3.5">
+        <div className="space-y-2.5 border-t border-border bg-canvas/40 p-2.5">
           {!collapsed && (
-            <div className="min-w-0 rounded-lg border border-border bg-canvas px-3 py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-muted">
-                  Signed in
-                </span>
-                <Link href="/app/billing">
-                  <Badge
-                    variant={planTier === "free" ? "neutral" : "accent"}
-                    size="sm"
-                  >
-                    {formatPlanLabel(planTier)}
-                  </Badge>
-                </Link>
-              </div>
-              {userDisplayName && (
-                <p className="mt-1 truncate text-xs font-semibold text-fg">
-                  {userDisplayName}
-                </p>
-              )}
-              <p
-                className={
-                  userDisplayName
-                    ? "truncate text-[11px] text-muted"
-                    : "mt-1 truncate text-xs font-medium text-fg"
-                }
+            <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 shadow-2xs">
+              <div
+                aria-hidden="true"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent/20 bg-accent-soft text-[11px] font-semibold tabular-nums text-accent"
               >
-                {userEmail}
-              </p>
+                {userInitials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1.5">
+                  <p className="truncate text-xs font-semibold text-fg">
+                    {userDisplayName ?? userEmail.split("@")[0]}
+                  </p>
+                  <Link
+                    href="/app/billing"
+                    className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <Badge
+                      variant={planTier === "free" ? "neutral" : "accent"}
+                      size="sm"
+                    >
+                      {formatPlanLabel(planTier)}
+                    </Badge>
+                  </Link>
+                </div>
+                <p className="truncate text-[11px] tabular-nums text-muted">
+                  {userEmail}
+                </p>
+              </div>
             </div>
           )}
 
           <div
             className={`flex items-center ${
-              collapsed ? "justify-center" : "justify-between gap-2 px-1"
+              collapsed ? "justify-center" : "justify-between gap-2 px-0.5"
             }`}
           >
             <SignOutButton compact={collapsed} />
             {!collapsed && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <Link
                   href="/"
-                  className="text-xs text-muted transition-colors hover:text-fg"
+                  className="text-[11px] font-medium text-muted transition-colors hover:text-fg"
                 >
                   Home
                 </Link>
+                <span className="text-border-strong" aria-hidden="true">
+                  ·
+                </span>
                 <Link
                   href="/security"
-                  className="text-xs text-muted transition-colors hover:text-fg"
+                  className="text-[11px] font-medium text-muted transition-colors hover:text-fg"
                 >
                   Security
                 </Link>
@@ -648,8 +665,8 @@ export function AppShell({
           />
           <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
             {/* Mobile Top Utility Bar */}
-            <div className="flex items-center justify-between gap-3 px-4 py-3 md:hidden">
-              <div className="flex items-center gap-2.5">
+            <div className="flex h-14 items-center justify-between gap-2 px-4 md:hidden">
+              <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
                   aria-expanded={mobileOpen}
@@ -657,24 +674,24 @@ export function AppShell({
                     mobileOpen ? "Close navigation menu" : "Open navigation menu"
                   }
                   onClick={() => setMobileOpen(true)}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
+                  className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <MenuIcon className="h-4 w-4" />
                 </button>
-                <Link href="/app" className="flex items-center gap-2">
+                <Link href="/app" className="flex min-w-0 items-center gap-2">
                   <GatewardLogo className="h-6 w-6 shrink-0" />
-                  <span className="font-display text-sm font-semibold tracking-tight text-fg">
+                  <span className="truncate font-display text-sm font-semibold tracking-tight text-fg">
                     Gateward
                   </span>
                 </Link>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   aria-label="Open workspace command palette"
                   onClick={() => setCommandPaletteOpen(true)}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-fg-secondary shadow-2xs transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -704,37 +721,40 @@ export function AppShell({
             </div>
 
             {/* Desktop Top Utility Bar */}
-            <div className="hidden px-8 py-3 md:flex md:items-center md:justify-between md:gap-4">
-              <div className="flex items-center gap-2.5">
-                <span className="font-display text-sm font-semibold text-fg">
+            <div className="hidden h-14 px-8 md:flex md:items-center md:justify-between md:gap-4">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-display text-sm font-semibold tracking-tight text-fg">
                   {currentSection}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex shrink-0 items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setCommandPaletteOpen(true)}
-                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-canvas px-3 text-xs text-muted transition-colors hover:border-border-strong hover:bg-surface hover:text-fg"
+                  className="inline-flex h-8 w-56 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-2.5 text-xs text-muted shadow-2xs transition-colors hover:border-border-strong hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:w-64"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  >
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.3-4.3" />
-                  </svg>
-                  <span>Search workspace...</span>
-                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                    Ctrl K
+                  <span className="flex min-w-0 items-center gap-2">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <span className="truncate">Search workspace...</span>
+                  </span>
+                  <kbd className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-muted">
+                    ⌘K
                   </kbd>
                 </button>
+                <div className="h-4 w-px bg-border" aria-hidden="true" />
                 <VaultStatusPill />
                 {!isOnSendPage && (
                   <Link
@@ -742,7 +762,7 @@ export function AppShell({
                     className={buttonStyles({ variant: "primary", size: "sm" })}
                   >
                     <PlusIcon className="h-3.5 w-3.5" />
-                    <span>New Transfer</span>
+                    <span>Send</span>
                   </Link>
                 )}
               </div>
