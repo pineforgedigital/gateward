@@ -54,4 +54,36 @@ test.describe("Authenticated /app/* Route Render Smoke Check", () => {
       ).not.toMatch(ERROR_BOUNDARY_PATTERN);
     }
   });
+
+  test("renders key workspace pages cleanly at 390x844 mobile viewport without horizontal overflow", async ({
+    page,
+  }) => {
+    const email = uniqueEmail("appmobile");
+    createdEmails.push(email);
+    await signUpViaUi(page, email, "PlaywrightAppMobile!2026#");
+
+    const MOBILE_APP_ROUTES = [
+      "/app",
+      "/app/send",
+      "/app/dropboxes",
+      "/app/rooms",
+      "/app/matters",
+      "/app/settings",
+    ] as const;
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const route of MOBILE_APP_ROUTES) {
+      const response = await page.goto(route);
+      expect(response?.status(), `${route} returned non-200`).toBe(200);
+      await expect(page.locator("main")).toBeVisible({ timeout: 15_000 });
+
+      const hasHorizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      );
+      expect(
+        hasHorizontalOverflow,
+        `${route} should not overflow horizontally on 390x844 mobile viewport`,
+      ).toBe(false);
+    }
+  });
 });

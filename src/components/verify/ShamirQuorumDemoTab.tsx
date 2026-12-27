@@ -175,7 +175,7 @@ export function ShamirQuorumDemoTab() {
 
       {demo && (
         <Card padding="md" className="space-y-5">
-          <div className="rounded-lg border border-warm-border bg-warm-canvas p-4">
+          <div className="rounded-lg border border-border bg-canvas p-4">
             <p className="font-mono text-[10px] tracking-wider text-muted uppercase">
               Original Ephemeral 256-bit Key (32 Bytes)
             </p>
@@ -224,7 +224,7 @@ export function ShamirQuorumDemoTab() {
                     className={`cursor-pointer rounded-lg border p-3.5 text-left transition-colors ${
                       active
                         ? "border-accent bg-accent/10"
-                        : "border-warm-border bg-warm-canvas hover:border-border-strong"
+                        : "border-border bg-canvas hover:border-border-strong"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
