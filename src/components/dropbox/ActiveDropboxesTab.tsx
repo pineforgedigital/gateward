@@ -140,8 +140,8 @@ export function ActiveDropboxesTab({
 
   return (
     <Card padding="none">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-canvas p-0.5">
           {(
             [
               { id: "all", label: "All" },
@@ -158,10 +158,10 @@ export function ActiveDropboxesTab({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setStatusFilter(chip.id)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   active
-                    ? "border-accent bg-accent-soft text-accent"
-                    : "border-border bg-surface text-fg-secondary hover:border-border-strong hover:text-fg"
+                    ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
+                    : "text-muted hover:text-fg"
                 }`}
               >
                 {chip.label}
@@ -245,7 +245,7 @@ export function ActiveDropboxesTab({
           const isExpanded = expandedBoxId === d.id;
 
           return (
-            <div key={d.id} className="space-y-3 px-5 py-4">
+            <div key={d.id} className="space-y-3 px-4 py-4 transition-colors hover:bg-canvas/55 sm:px-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -311,7 +311,7 @@ export function ActiveDropboxesTab({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-muted">
                     <span className="font-mono break-all">ID: {d.id}</span>
                     <span>
                       Submissions: {d.submissionCount}/{d.maxSubmissions}
@@ -323,6 +323,19 @@ export function ActiveDropboxesTab({
                         : d.liveStatus}
                     </span>
                   </div>
+                  {slots.length > 0 && (
+                    <div className="flex max-w-xs items-center gap-2.5 pt-1">
+                      <progress
+                        className="gw-progress h-1.5 flex-1"
+                        value={approvedCount}
+                        max={slots.length}
+                        aria-label={`Checklist approval progress for ${d.title}`}
+                      />
+                      <span className="shrink-0 text-[11px] font-medium tabular-nums text-fg-secondary">
+                        {approvedCount}/{slots.length} approved
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col items-start gap-2 lg:items-end">
@@ -482,7 +495,7 @@ export function ActiveDropboxesTab({
               </div>
 
               {isExpanded && slots.length > 0 && (
-                <div className="divide-y divide-border rounded-xl border border-border bg-surface-subtle">
+                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
                   {slots.map((slot) => {
                     const statusBadge = SLOT_STATUS_BADGE[slot.status];
                     const canReviewSlot =

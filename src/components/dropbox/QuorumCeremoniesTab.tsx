@@ -90,7 +90,7 @@ export function QuorumCeremoniesTab({
                     Team approval ({item.quorumThreshold}-of-N)
                   </Badge>
                 </div>
-                <p className="font-mono text-xs text-muted">
+                <p className="font-mono text-xs tabular-nums text-muted">
                   {item.id} · {formatBytes(item.totalSizeBytes)} ·{" "}
                   {formatRemainingTime(item.expiresAt, nowMs)}
                 </p>
@@ -147,13 +147,23 @@ export function QuorumCeremoniesTab({
                   return (
                     <div
                       key={c.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-canvas px-3.5 py-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-canvas px-4 py-3"
                     >
-                      <div className="space-y-1">
-                        <p className="font-mono text-fg">
-                          Initiated by {c.initiator_email} · Approvals:{" "}
-                          {c.valid_total_shares}/{c.required_shares}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <p className="text-xs font-medium text-fg">
+                          Initiated by {c.initiator_email}
                         </p>
+                        <div className="flex max-w-xs items-center gap-2.5">
+                          <progress
+                            className="gw-progress h-1.5 flex-1"
+                            value={Math.min(c.valid_total_shares, c.required_shares)}
+                            max={Math.max(1, c.required_shares)}
+                            aria-label="Quorum approval progress"
+                          />
+                          <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-fg-secondary">
+                            {c.valid_total_shares}/{c.required_shares} shares
+                          </span>
+                        </div>
                         <p className="font-mono text-[11px] text-muted">
                           Ceremony {c.id.slice(0, 8)} ·{" "}
                           {c.approvals.length > 0

@@ -53,10 +53,10 @@ export function ChecklistSlotsBuilder({
   >({});
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
+    <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-fg">
+          <p className="text-xs font-semibold tabular-nums text-fg">
             {title} ({slots.length}/{MAX_CHECKLIST_SLOTS})
           </p>
           <p className="text-xs text-muted">{helperText}</p>

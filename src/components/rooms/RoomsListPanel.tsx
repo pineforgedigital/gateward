@@ -6,8 +6,6 @@ import {
   AlertBanner,
   Badge,
   Button,
-  Card,
-  CardContent,
   DownloadIcon,
   EmptyState,
   HelpTip,
@@ -136,8 +134,8 @@ export function RoomsListPanel({
               search them privately.
             </AlertBanner>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 gw-shadow-card">
+            <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-canvas p-0.5">
               {(
                 [
                   { id: "all", label: "All" },
@@ -155,10 +153,10 @@ export function RoomsListPanel({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setStatusFilter(chip.id)}
-                    className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       active
-                        ? "border-accent bg-accent-soft text-accent"
-                        : "border-border bg-canvas text-fg-secondary hover:border-border-strong hover:text-fg"
+                        ? "bg-surface text-fg shadow-2xs ring-1 ring-border/80"
+                        : "text-muted hover:text-fg"
                     }`}
                   >
                     {chip.label}
@@ -215,12 +213,14 @@ export function RoomsListPanel({
               }
             />
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface gw-shadow-card">
               {filteredRooms.map((room) => {
                 const decrypted = decryptedRoomsById[room.id];
                 return (
-            <Card key={room.id}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div
+              key={room.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs transition-colors hover:bg-canvas/70 sm:px-5"
+            >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge
@@ -268,7 +268,7 @@ export function RoomsListPanel({
                       {decrypted.description}
                     </p>
                   )}
-                  <p className="text-muted">
+                  <p className="tabular-nums text-muted">
                     {decrypted && (
                       <>
                         <span className="font-mono text-[11px]">
@@ -321,8 +321,7 @@ export function RoomsListPanel({
                     Verified deletion certificate
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+            </div>
                 );
               })}
             </div>

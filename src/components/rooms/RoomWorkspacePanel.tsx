@@ -138,7 +138,7 @@ export function RoomWorkspacePanel({
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-canvas p-1.5">
           {fileItems.length > 0 && onDownloadAllFilesZip && (
             <Button
               type="button"
@@ -259,7 +259,7 @@ export function RoomWorkspacePanel({
                             {formatBytes(item.originalSizeBytes)}
                           </span>
                         </div>
-                        <span className="text-[11px] text-muted">
+                        <span className="text-[11px] tabular-nums text-muted">
                           {new Date(item.createdAt).toLocaleTimeString([], {
                             hour: "numeric",
                             minute: "2-digit",

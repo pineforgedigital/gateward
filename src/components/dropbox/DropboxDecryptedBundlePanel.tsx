@@ -130,7 +130,7 @@ export function DropboxDecryptedBundlePanel({
               </div>
             )}
 
-            <ul className="divide-y divide-border rounded-md border border-border bg-canvas">
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
               {decryptedBundle.files.map((entry, idx) => {
                 const previewInfo = classifyPreviewableFile(
                   entry.name,
@@ -147,7 +147,7 @@ export function DropboxDecryptedBundlePanel({
                 return (
                   <li
                     key={`${entry.name}-${entry.byteOffset}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs transition-colors hover:bg-canvas/70"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <p className="truncate font-mono text-fg">{entry.name}</p>
@@ -161,7 +161,7 @@ export function DropboxDecryptedBundlePanel({
                           </span>
                         </div>
                       )}
-                      <p className="text-[11px] text-muted">
+                      <p className="text-[11px] tabular-nums text-muted">
                         {formatBytes(entry.size)}
                         {canPreview
                           ? ` · ${previewInfo.label} preview available`
