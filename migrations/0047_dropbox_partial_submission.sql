@@ -1,0 +1,2 @@
+ALTER TABLE dropboxes
+  ADD COLUMN IF NOT EXISTS allow_partial_submission BOOLEAN NOT NULL DEFAULT TRUE;

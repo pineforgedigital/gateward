@@ -95,6 +95,7 @@ export interface DropboxSummaryItem {
   organizationName: string | null;
   memberRole: OrgRole | null;
   listedOnPortal: boolean;
+  allowPartialSubmission?: boolean;
   renamePattern?: string | null;
   chaseEnabled?: boolean;
   chasePausedAt?: string | null;
@@ -452,6 +453,7 @@ export const createDropboxSchema = z
       .default(DEFAULT_DROPBOX_TTL_SECONDS),
     intake_schema: dropboxIntakeSchema.nullable().optional(),
     checklist_slots: checklistSlotsArraySchema.nullable().optional(),
+    allow_partial_submission: z.boolean().optional().default(true),
   })
   .superRefine((data, ctx) => {
     if (

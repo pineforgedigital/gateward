@@ -24,6 +24,7 @@ interface DropboxRow {
   organization_name: string | null;
   member_role: OrgRole | null;
   listed_on_portal: boolean;
+  allow_partial_submission: boolean;
   rename_pattern: string | null;
   chase_enabled: boolean;
   chase_paused_at: Date | null;
@@ -98,6 +99,7 @@ export async function loadOwnerDropboxesWorkspace(
            o.name AS organization_name,
            om.role AS member_role,
            d.listed_on_portal,
+           d.allow_partial_submission,
            d.rename_pattern,
            d.chase_enabled,
            d.chase_paused_at,
@@ -304,6 +306,7 @@ export async function loadOwnerDropboxesWorkspace(
     organizationName: row.organization_name,
     memberRole: row.member_role,
     listedOnPortal: row.listed_on_portal,
+    allowPartialSubmission: row.allow_partial_submission,
     renamePattern: row.rename_pattern,
     chaseEnabled: row.chase_enabled,
     chasePausedAt: row.chase_paused_at

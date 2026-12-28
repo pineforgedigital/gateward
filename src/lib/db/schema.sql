@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS dropboxes (
   matter_id UUID,
   batch_id UUID,
   listed_on_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_partial_submission BOOLEAN NOT NULL DEFAULT TRUE,
   rename_pattern TEXT,
   chase_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   chase_paused_at TIMESTAMPTZ,

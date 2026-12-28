@@ -20,15 +20,17 @@ import {
   wrapMtkForRecipients,
   wrapQuorumSharesForRecipients,
 } from "@/lib/crypto";
+import {
+  checkFilesAgainstSlotExtensions,
+  formatAcceptAttribute,
+  type SlotExtensionCheckResult,
+} from "@/lib/dropboxes/format-hints";
 import type {
   ChecklistSlotStatus,
   DropboxChecklistSlotPublic,
 } from "@/lib/dropboxes/validation";
-import {
-  checkFilesAgainstSlotExtensions,
-  formatAcceptAttribute,
-} from "@/lib/dropboxes/format-hints";
 import { buildPowHeaders } from "@/lib/security/pow-client";
+import { formatBytes } from "@/lib/transfers/format";
 import {
   TransferCancelledError,
   TransferController,
@@ -43,6 +45,11 @@ export interface UploadProgress {
   indeterminate?: boolean;
 }
 
+export interface DeliveredChecklistItem {
+  readonly transferId: string;
+  readonly slotLabel: string | null;
+}
+
 interface UsePublicDropboxUploadParams {
   dropbox: PublicDropboxInfo | null;
   initialSlotKey: string | null;
@@ -54,15 +61,21 @@ export function usePublicDropboxUpload({
 }: UsePublicDropboxUploadParams) {
   const initialSlots = dropbox?.checklistSlots ?? [];
   const initialAcceptsNew = dropbox?.acceptsNewSubmissions ?? true;
-  const isSlotOpenForSubmission = (slot: DropboxChecklistSlotPublic, allowsNew: boolean) =>
-    slot.status !== "approved" && (allowsNew || slot.status === "replacement_requested");
+  const isSlotOpenForSubmission = (
+    slot: DropboxChecklistSlotPublic,
+    allowsNew: boolean,
+  ) =>
+    slot.status !== "approved" &&
+    (allowsNew || slot.status === "replacement_requested");
+
   const matchedInitSlot = initialSlotKey
     ? initialSlots.find((s) => s.slotKey === initialSlotKey) ?? null
     : null;
   const defaultSlot =
     matchedInitSlot && isSlotOpenForSubmission(matchedInitSlot, initialAcceptsNew)
       ? matchedInitSlot
-      : (initialSlots.find((s) => isSlotOpenForSubmission(s, initialAcceptsNew)) ?? null);
+      : initialSlots.find((s) => isSlotOpenForSubmission(s, initialAcceptsNew)) ??
+        null;
 
   const [slots, setSlots] = useState<DropboxChecklistSlotPublic[]>(initialSlots);
   const [acceptsNewSubmissions, setAcceptsNewSubmissions] = useState<boolean>(
@@ -71,7 +84,17 @@ export function usePublicDropboxUpload({
   const [selectedSlotId, setSelectedSlotIdState] = useState<string | null>(
     defaultSlot?.id ?? null,
   );
+  // Single-dropzone state (used when !hasChecklist)
   const [selectedFiles, setSelectedFilesState] = useState<File[]>([]);
+  // Per-slot staging state (used when hasChecklist for single-pass uploads)
+  const [filesBySlotId, setFilesBySlotId] = useState<Record<string, File[]>>({});
+  const [formatOverrideBySlotId, setFormatOverrideBySlotId] = useState<
+    Record<string, boolean>
+  >({});
+  const [captureTargetSlotId, setCaptureTargetSlotId] = useState<string | null>(
+    null,
+  );
+
   const [intakeValues, setIntakeValues] = useState<Record<string, string>>({});
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
@@ -90,7 +113,9 @@ export function usePublicDropboxUpload({
     uploadUrls: string[];
     completedIndices: Set<number>;
     completeBody: string;
+    slotId: string | null;
     slotLabel: string | null;
+    priorDelivered: DeliveredChecklistItem[];
   } | null>(null);
 
   useEffect(() => {
@@ -119,11 +144,52 @@ export function usePublicDropboxUpload({
     setSelectedSlotIdState(nextSlotId);
   }
 
-  function setSelectedFiles(
-    next: File[] | ((prev: File[]) => File[]),
-  ) {
+  function setSelectedFiles(next: File[] | ((prev: File[]) => File[])) {
     resetResumeState();
     setSelectedFilesState(next);
+  }
+
+  function setFilesForSlot(slotId: string, nextFiles: File[]) {
+    if (!dropbox) return;
+    if (nextFiles.length > 50) {
+      setErrorMessage("A maximum of 50 files can be attached to one document.");
+      return;
+    }
+    const combinedBytes = nextFiles.reduce((sum, f) => sum + f.size, 0);
+    if (combinedBytes > dropbox.maxSizeBytes) {
+      setErrorMessage(
+        `Total size (${formatBytes(combinedBytes)}) exceeds the ${formatBytes(dropbox.maxSizeBytes)} limit.`,
+      );
+      return;
+    }
+    resetResumeState();
+    setFilesBySlotId((prev) => {
+      const copy = { ...prev };
+      if (nextFiles.length === 0) {
+        delete copy[slotId];
+      } else {
+        copy[slotId] = nextFiles;
+      }
+      return copy;
+    });
+    setFormatOverrideBySlotId((prev) => ({ ...prev, [slotId]: false }));
+    setErrorMessage(null);
+  }
+
+  function appendFilesForSlot(slotId: string, incoming: File[]) {
+    if (incoming.length === 0 || !dropbox) return;
+    const current = filesBySlotId[slotId] ?? [];
+    setFilesForSlot(slotId, [...current, ...incoming]);
+  }
+
+  function removeFileFromSlot(slotId: string, fileIndex: number) {
+    const current = filesBySlotId[slotId] ?? [];
+    const next = current.filter((_, idx) => idx !== fileIndex);
+    setFilesForSlot(slotId, next);
+  }
+
+  function setFormatOverrideForSlot(slotId: string, allow: boolean) {
+    setFormatOverrideBySlotId((prev) => ({ ...prev, [slotId]: allow }));
   }
 
   function handlePauseUpload() {
@@ -137,12 +203,16 @@ export function usePublicDropboxUpload({
   function handleCancelUpload() {
     uploadControllerRef.current?.cancel();
   }
+
   const [deliveredTransferId, setDeliveredTransferId] = useState<string | null>(
     null,
   );
   const [lastDeliveredSlotLabel, setLastDeliveredSlotLabel] = useState<
     string | null
   >(null);
+  const [deliveredItems, setDeliveredItems] = useState<DeliveredChecklistItem[]>(
+    [],
+  );
   const [qrModalTarget, setQrModalTarget] = useState<{
     title: string;
     description: string;
@@ -154,6 +224,44 @@ export function usePublicDropboxUpload({
 
   const intakeFields = dropbox?.intakeSchema ?? [];
   const hasChecklist = slots.length > 0;
+  const allowPartialSubmission = dropbox?.allowPartialSubmission ?? true;
+
+  const openSlots = slots.filter((s) =>
+    isSlotOpenForSubmission(s, acceptsNewSubmissions),
+  );
+  const stagedSlots = hasChecklist
+    ? openSlots.filter((s) => (filesBySlotId[s.id]?.length ?? 0) > 0)
+    : [];
+  const totalStagedFileCount = stagedSlots.reduce(
+    (sum, s) => sum + (filesBySlotId[s.id]?.length ?? 0),
+    0,
+  );
+  const missingRequiredSlots = hasChecklist
+    ? openSlots.filter(
+        (s) =>
+          s.required &&
+          (s.status === "pending" || s.status === "replacement_requested") &&
+          (filesBySlotId[s.id]?.length ?? 0) === 0,
+      )
+    : [];
+
+  const slotExtensionChecks: Record<string, SlotExtensionCheckResult<File>> = {};
+  for (const slot of openSlots) {
+    const slotFiles = filesBySlotId[slot.id] ?? [];
+    slotExtensionChecks[slot.id] = checkFilesAgainstSlotExtensions(
+      slotFiles,
+      slot.acceptedExtensions ?? [],
+    );
+  }
+
+  const blockedByAnyExtensionMismatch = stagedSlots.some((slot) => {
+    const check = slotExtensionChecks[slot.id];
+    if (!check || check.allMatch) return false;
+    return Boolean(slot.strictExtensions) || !formatOverrideBySlotId[slot.id];
+  });
+  const blockedByPartialPolicy =
+    hasChecklist && !allowPartialSubmission && missingRequiredSlots.length > 0;
+
   const selectedSlot = selectedSlotId
     ? slots.find((s) => s.id === selectedSlotId) ?? null
     : null;
@@ -166,7 +274,6 @@ export function usePublicDropboxUpload({
   const blockedByExtensionMismatch =
     !extensionCheck.allMatch &&
     (Boolean(selectedSlot?.strictExtensions) || !allowFormatMismatchOverride);
-  const totalSelectedBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
   const isQuorum = Boolean(
     dropbox &&
       dropbox.isTeam &&
@@ -182,14 +289,21 @@ export function usePublicDropboxUpload({
   function openQrForSlot(slotKey?: string, slotLabel?: string) {
     if (!dropbox || typeof window === "undefined") return;
     const baseUrl = `${window.location.origin}/u/${dropbox.id}`;
-    const url = slotKey ? `${baseUrl}?slot=${encodeURIComponent(slotKey)}` : baseUrl;
+    const url = slotKey
+      ? `${baseUrl}?slot=${encodeURIComponent(slotKey)}`
+      : baseUrl;
     setQrModalTarget({
       title: slotLabel ? `Scan to upload "${slotLabel}"` : "Scan with your phone",
       description: slotLabel
-        ? "Scan this QR code with your phone camera to open this exact document slot and capture pages directly."
+        ? "Scan this QR code with your phone camera to upload pages directly for this document."
         : "Scan this QR code with your phone camera to upload documents securely from mobile.",
       url,
     });
+  }
+
+  function openCaptureForSlot(slotId: string | null) {
+    setCaptureTargetSlotId(slotId);
+    setShowCaptureModal(true);
   }
 
   async function refreshPublicChecklist(dropboxId: string) {
@@ -214,19 +328,21 @@ export function usePublicDropboxUpload({
       }[];
     } | null;
     if (!json?.checklist_slots) return;
-    const mapped: DropboxChecklistSlotPublic[] = json.checklist_slots.map((s) => ({
-      id: s.id,
-      slotKey: s.slot_key,
-      label: s.label,
-      description: s.description,
-      instructions: s.instructions ?? null,
-      acceptedExtensions: s.accepted_extensions ?? [],
-      strictExtensions: Boolean(s.strict_extensions),
-      required: s.required,
-      sortOrder: s.sort_order,
-      status: s.status,
-      reviewNote: s.review_note,
-    }));
+    const mapped: DropboxChecklistSlotPublic[] = json.checklist_slots.map(
+      (s) => ({
+        id: s.id,
+        slotKey: s.slot_key,
+        label: s.label,
+        description: s.description,
+        instructions: s.instructions ?? null,
+        acceptedExtensions: s.accepted_extensions ?? [],
+        strictExtensions: Boolean(s.strict_extensions),
+        required: s.required,
+        sortOrder: s.sort_order,
+        status: s.status,
+        reviewNote: s.review_note,
+      }),
+    );
     setSlots(mapped);
     const nextAcceptsNew =
       typeof json.accepts_new_submissions === "boolean"
@@ -235,74 +351,58 @@ export function usePublicDropboxUpload({
     if (typeof json.accepts_new_submissions === "boolean") {
       setAcceptsNewSubmissions(json.accepts_new_submissions);
     }
-    const eligible = mapped.filter(
-      (s) => s.status !== "approved" && (nextAcceptsNew || s.status === "replacement_requested"),
+    const eligible = mapped.filter((s) =>
+      isSlotOpenForSubmission(s, nextAcceptsNew),
     );
     const nextPending =
-      eligible.find((s) => s.status === "replacement_requested" || s.status === "pending") ??
+      eligible.find(
+        (s) => s.status === "replacement_requested" || s.status === "pending",
+      ) ??
       eligible[0] ??
       null;
     setSelectedSlotIdState(nextPending?.id ?? null);
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!dropbox) return;
-    if (selectedFiles.length === 0 || isUploading) return;
-    if (hasChecklist && !selectedSlot) {
-      setErrorMessage("Select an unapproved document checklist slot first.");
-      return;
-    }
-    if (!extensionCheck.allMatch && selectedSlot?.strictExtensions) {
-      setErrorMessage(
-        `This document slot only accepts: ${acceptedSlotExtensions.map((e) => `.${e}`).join(", ")}.`,
-      );
-      return;
-    }
-    if (!extensionCheck.allMatch && !allowFormatMismatchOverride) {
-      setErrorMessage(
-        "Confirm the format mismatch warning below or choose a matching file format.",
-      );
-      return;
-    }
-
-    const activeDropbox = dropbox;
-    const intakeResponses: IntakeResponseEntry[] = [];
-    for (const field of intakeFields) {
-      const value = (intakeValues[field.key] ?? "").trim();
-      if (field.required && value.length === 0) {
-        setErrorMessage(`Required field "${field.label}" cannot be empty.`);
-        return;
-      }
-      if (value.length > 0) {
-        intakeResponses.push({
-          key: field.key,
-          label: field.label,
-          value,
-        });
-      }
-    }
-
-    setIsUploading(true);
-    setErrorMessage(null);
-    setCanRetryRemaining(false);
-    pendingDropboxResumeRef.current = null;
-    setTelemetry(null);
+  async function uploadSingleEncryptedBundle(params: {
+    activeDropbox: PublicDropboxInfo;
+    files: File[];
+    slot: DropboxChecklistSlotPublic | null;
+    intakeResponses: IntakeResponseEntry[];
+    batchIndex: number;
+    batchTotal: number;
+    priorDelivered: DeliveredChecklistItem[];
+  }): Promise<string> {
+    const {
+      activeDropbox,
+      files,
+      slot,
+      intakeResponses,
+      batchIndex,
+      batchTotal,
+      priorDelivered,
+    } = params;
+    const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+    const batchPrefix =
+      batchTotal > 1 && slot
+        ? `Sending ${batchIndex + 1} of ${batchTotal}: ${slot.label} — `
+        : batchTotal > 1
+          ? `Sending ${batchIndex + 1} of ${batchTotal} — `
+          : "";
 
     const metadata: TransferMetadata =
-      selectedFiles.length === 1
+      files.length === 1
         ? {
             version: 1,
             kind: "file",
-            filename: selectedFiles[0]!.name,
-            mimeType: selectedFiles[0]!.type || "application/octet-stream",
-            originalSizeBytes: selectedFiles[0]!.size,
-            chunkCount: calculateChunkCount(selectedFiles[0]!.size),
+            filename: files[0]!.name,
+            mimeType: files[0]!.type || "application/octet-stream",
+            originalSizeBytes: files[0]!.size,
+            chunkCount: calculateChunkCount(files[0]!.size),
             chunkSizeBytes: CHUNK_SIZE_BYTES,
             ...(intakeResponses.length > 0 ? { intakeResponses } : {}),
           }
         : {
-            ...buildBundleManifest(selectedFiles, CHUNK_SIZE_BYTES),
+            ...buildBundleManifest(files, CHUNK_SIZE_BYTES),
             ...(intakeResponses.length > 0 ? { intakeResponses } : {}),
           };
     const chunkCount = metadata.chunkCount;
@@ -310,7 +410,7 @@ export function usePublicDropboxUpload({
     setProgress({
       completedChunks: 0,
       totalChunks: chunkCount,
-      label: "Completing quick browser check...",
+      label: `${batchPrefix}Completing quick browser check...`,
       indeterminate: true,
     });
 
@@ -321,7 +421,7 @@ export function usePublicDropboxUpload({
       setProgress({
         completedChunks: 0,
         totalChunks: chunkCount,
-        label: "Initializing encrypted upload slot...",
+        label: `${batchPrefix}Preparing encrypted upload...`,
         indeterminate: true,
       });
 
@@ -333,8 +433,8 @@ export function usePublicDropboxUpload({
         },
         body: JSON.stringify({
           chunk_count: chunkCount,
-          total_size_bytes: totalSelectedBytes,
-          ...(selectedSlot ? { checklist_slot_id: selectedSlot.id } : {}),
+          total_size_bytes: totalBytes,
+          ...(slot ? { checklist_slot_id: slot.id } : {}),
         }),
       });
 
@@ -343,7 +443,7 @@ export function usePublicDropboxUpload({
           error?: string;
         } | null;
         throw new Error(
-          err?.error ?? "Unable to initialize inbound dropbox upload.",
+          err?.error ?? "Unable to initialize encrypted upload.",
         );
       }
 
@@ -363,7 +463,10 @@ export function usePublicDropboxUpload({
         throw new Error("Server returned an unexpected upload URL count.");
       }
 
-      const transferKeysPromise = deriveTransferKeys(mtk, initData.transfer_uuid);
+      const transferKeysPromise = deriveTransferKeys(
+        mtk,
+        initData.transfer_uuid,
+      );
       const effectiveQuorumThreshold =
         initData.quorum_threshold ?? activeDropbox.quorumThreshold ?? null;
 
@@ -409,7 +512,7 @@ export function usePublicDropboxUpload({
         }
       } else {
         if (!activeDropbox.ownerPublicKey) {
-          throw new Error("Dropbox owner public key is missing.");
+          throw new Error("Request owner public key is missing.");
         }
         personalWrap = await wrapMtkForRecipient(
           mtk,
@@ -419,7 +522,6 @@ export function usePublicDropboxUpload({
       }
 
       const transferKeys = await transferKeysPromise;
-
       const encryptedMetadata = await encryptMetadata(
         metadata,
         transferKeys.metadataKey,
@@ -427,9 +529,7 @@ export function usePublicDropboxUpload({
       );
 
       const payloadSource =
-        selectedFiles.length === 1
-          ? fromBlob(selectedFiles[0]!)
-          : fromBlobs(selectedFiles);
+        files.length === 1 ? fromBlob(files[0]!) : fromBlobs(files);
 
       const resolvedOwnerKeyVersion =
         initData.owner_key_version ?? activeDropbox.ownerKeyVersion ?? undefined;
@@ -481,7 +581,7 @@ export function usePublicDropboxUpload({
       setProgress({
         completedChunks: 0,
         totalChunks: chunkCount,
-        label: `Encrypting & uploading parts (0/${chunkCount})...`,
+        label: `${batchPrefix}Encrypting & uploading (0/${chunkCount})...`,
       });
 
       try {
@@ -498,7 +598,7 @@ export function usePublicDropboxUpload({
             setProgress({
               completedChunks,
               totalChunks,
-              label: `Encrypting & uploading parts (${completedChunks}/${totalChunks})...`,
+              label: `${batchPrefix}Encrypting & uploading (${completedChunks}/${totalChunks})...`,
             });
           },
         });
@@ -513,7 +613,9 @@ export function usePublicDropboxUpload({
             uploadUrls: initData.upload_urls,
             completedIndices,
             completeBody,
-            slotLabel: selectedSlot?.label ?? null,
+            slotId: slot?.id ?? null,
+            slotLabel: slot?.label ?? null,
+            priorDelivered,
           };
           setCanRetryRemaining(true);
         }
@@ -541,18 +643,156 @@ export function usePublicDropboxUpload({
         throw new Error(err?.error ?? "Failed to finalize encrypted delivery.");
       }
 
+      return initData.transfer_uuid;
+    } finally {
+      mtk.fill(0);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!dropbox || isUploading) return;
+
+    const activeDropbox = dropbox;
+    const intakeResponses: IntakeResponseEntry[] = [];
+    for (const field of intakeFields) {
+      const value = (intakeValues[field.key] ?? "").trim();
+      if (field.required && value.length === 0) {
+        setErrorMessage(`Required field "${field.label}" cannot be empty.`);
+        return;
+      }
+      if (value.length > 0) {
+        intakeResponses.push({
+          key: field.key,
+          label: field.label,
+          value,
+        });
+      }
+    }
+
+    if (hasChecklist) {
+      if (stagedSlots.length === 0) {
+        setErrorMessage("Attach at least one file above before sending.");
+        return;
+      }
+      if (blockedByPartialPolicy) {
+        setErrorMessage(
+          `Please attach all required documents first: ${missingRequiredSlots.map((s) => s.label).join(", ")}.`,
+        );
+        return;
+      }
+      if (blockedByAnyExtensionMismatch) {
+        setErrorMessage(
+          "Please review the file type notice on the highlighted document card before sending.",
+        );
+        return;
+      }
+
+      setIsUploading(true);
+      setErrorMessage(null);
+      setCanRetryRemaining(false);
+      pendingDropboxResumeRef.current = null;
+      setTelemetry(null);
+
+      const delivered: DeliveredChecklistItem[] = [];
+      try {
+        for (let i = 0; i < stagedSlots.length; i += 1) {
+          const slot = stagedSlots[i]!;
+          const files = filesBySlotId[slot.id] ?? [];
+          if (files.length === 0) continue;
+          const transferId = await uploadSingleEncryptedBundle({
+            activeDropbox,
+            files,
+            slot,
+            intakeResponses,
+            batchIndex: i,
+            batchTotal: stagedSlots.length,
+            priorDelivered: [...delivered],
+          });
+          delivered.push({ transferId, slotLabel: slot.label });
+          // Remove delivered slot immediately so a later network blip never duplicates it.
+          setFilesBySlotId((prev) => {
+            const copy = { ...prev };
+            delete copy[slot.id];
+            return copy;
+          });
+          setFormatOverrideBySlotId((prev) => {
+            const copy = { ...prev };
+            delete copy[slot.id];
+            return copy;
+          });
+        }
+
+        pendingDropboxResumeRef.current = null;
+        setCanRetryRemaining(false);
+        const last = delivered[delivered.length - 1] ?? null;
+        setDeliveredItems(delivered);
+        setLastDeliveredSlotLabel(last?.slotLabel ?? null);
+        setDeliveredTransferId(last?.transferId ?? null);
+        setIntakeValues({});
+        setProgress(null);
+        setTelemetry(null);
+        await refreshPublicChecklist(activeDropbox.id).catch(() => undefined);
+      } catch (error) {
+        setErrorMessage(
+          error instanceof TransferCancelledError
+            ? "Upload canceled."
+            : error instanceof Error
+              ? error.message
+              : "Unexpected encryption or upload error.",
+        );
+        setProgress(null);
+        setTelemetry(null);
+        if (delivered.length > 0) {
+          await refreshPublicChecklist(activeDropbox.id).catch(() => undefined);
+        }
+      } finally {
+        setIsUploading(false);
+      }
+      return;
+    }
+
+    // Non-checklist single dropzone flow (unchanged)
+    if (selectedFiles.length === 0) return;
+    if (!extensionCheck.allMatch && selectedSlot?.strictExtensions) {
+      setErrorMessage(
+        `This document only accepts: ${acceptedSlotExtensions.map((e) => `.${e}`).join(", ")}.`,
+      );
+      return;
+    }
+    if (!extensionCheck.allMatch && !allowFormatMismatchOverride) {
+      setErrorMessage(
+        "Confirm the format mismatch warning below or choose a matching file format.",
+      );
+      return;
+    }
+
+    setIsUploading(true);
+    setErrorMessage(null);
+    setCanRetryRemaining(false);
+    pendingDropboxResumeRef.current = null;
+    setTelemetry(null);
+
+    try {
+      const transferId = await uploadSingleEncryptedBundle({
+        activeDropbox,
+        files: selectedFiles,
+        slot: null,
+        intakeResponses,
+        batchIndex: 0,
+        batchTotal: 1,
+        priorDelivered: [],
+      });
       pendingDropboxResumeRef.current = null;
       setCanRetryRemaining(false);
-      setLastDeliveredSlotLabel(selectedSlot?.label ?? null);
-      setDeliveredTransferId(initData.transfer_uuid);
+      setDeliveredItems([{ transferId, slotLabel: null }]);
+      setLastDeliveredSlotLabel(null);
+      setDeliveredTransferId(transferId);
       setSelectedFiles([]);
       setAllowFormatMismatchOverride(false);
       setIntakeValues({});
       setProgress(null);
       setTelemetry(null);
-      if (hasChecklist) {
-        await refreshPublicChecklist(activeDropbox.id).catch(() => undefined);
-      }
     } catch (error) {
       setErrorMessage(
         error instanceof TransferCancelledError
@@ -564,7 +804,6 @@ export function usePublicDropboxUpload({
       setProgress(null);
       setTelemetry(null);
     } finally {
-      mtk.fill(0);
       setIsUploading(false);
     }
   }
@@ -626,7 +865,20 @@ export function usePublicDropboxUpload({
         throw new Error(err?.error ?? "Failed to finalize encrypted delivery.");
       }
 
+      const delivered: DeliveredChecklistItem[] = [
+        ...resume.priorDelivered,
+        { transferId: resume.transferUuid, slotLabel: resume.slotLabel },
+      ];
       pendingDropboxResumeRef.current = null;
+      if (resume.slotId) {
+        const completedSlotId = resume.slotId;
+        setFilesBySlotId((prev) => {
+          const copy = { ...prev };
+          delete copy[completedSlotId];
+          return copy;
+        });
+      }
+      setDeliveredItems(delivered);
       setLastDeliveredSlotLabel(resume.slotLabel);
       setDeliveredTransferId(resume.transferUuid);
       setSelectedFiles([]);
@@ -664,10 +916,27 @@ export function usePublicDropboxUpload({
   function resetDeliveredState() {
     setDeliveredTransferId(null);
     setLastDeliveredSlotLabel(null);
+    setDeliveredItems([]);
   }
 
   return {
     slots,
+    openSlots,
+    stagedSlots,
+    totalStagedFileCount,
+    missingRequiredSlots,
+    allowPartialSubmission,
+    filesBySlotId,
+    setFilesForSlot,
+    appendFilesForSlot,
+    removeFileFromSlot,
+    formatOverrideBySlotId,
+    setFormatOverrideForSlot,
+    slotExtensionChecks,
+    blockedByAnyExtensionMismatch,
+    blockedByPartialPolicy,
+    captureTargetSlotId,
+    openCaptureForSlot,
     acceptsNewSubmissions,
     selectedSlotId,
     setSelectedSlotId,
@@ -683,6 +952,7 @@ export function usePublicDropboxUpload({
     setErrorMessage,
     deliveredTransferId,
     lastDeliveredSlotLabel,
+    deliveredItems,
     qrModalTarget,
     setQrModalTarget,
     showCaptureModal,

@@ -337,6 +337,8 @@ export function DropboxesConsole({
         onQuorumThresholdChange={ws.setQuorumThreshold}
         listedOnPortal={ws.listedOnPortal}
         onListedOnPortalChange={ws.setListedOnPortal}
+        allowPartialSubmission={ws.allowPartialSubmission}
+        onAllowPartialSubmissionChange={ws.setAllowPartialSubmission}
         renamePattern={ws.renamePattern}
         onRenamePatternChange={ws.setRenamePattern}
         reminderOffsetsHours={ws.reminderOffsetsHours}

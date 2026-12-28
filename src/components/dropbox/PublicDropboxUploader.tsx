@@ -38,6 +38,7 @@ export interface PublicDropboxInfo {
   quorumThreshold?: number | null;
   maxSizeBytes: number;
   acceptsNewSubmissions?: boolean;
+  allowPartialSubmission?: boolean;
   intakeSchema?: DropboxIntakeField[] | null;
   checklistSlots?: DropboxChecklistSlotPublic[];
   expiresAt: string;
@@ -70,6 +71,10 @@ export function PublicDropboxUploader({
 
   function appendCapturedOrPickedFiles(nextIncoming: File[]) {
     if (nextIncoming.length === 0 || !dropbox) {
+      return;
+    }
+    if (uploader.hasChecklist && uploader.captureTargetSlotId) {
+      uploader.appendFilesForSlot(uploader.captureTargetSlotId, nextIncoming);
       return;
     }
     const merged = [...uploader.selectedFiles, ...nextIncoming];
@@ -163,6 +168,7 @@ export function PublicDropboxUploader({
         quorumThreshold={activeDropbox.quorumThreshold}
         recipientsCount={activeDropbox.recipients?.length}
         lastDeliveredSlotLabel={uploader.lastDeliveredSlotLabel}
+        deliveredItems={uploader.deliveredItems}
         hasChecklist={uploader.hasChecklist}
         canSendMore={canSendMore}
         onReset={uploader.resetDeliveredState}
@@ -176,6 +182,29 @@ export function PublicDropboxUploader({
   const mismatchedNames = uploader.extensionCheck.mismatched
     .map((f) => f.name)
     .join(", ");
+
+  const captureTargetLabel = uploader.captureTargetSlotId
+    ? uploader.slots.find((s) => s.id === uploader.captureTargetSlotId)?.label
+    : undefined;
+
+  const submitLabel = uploader.hasChecklist
+    ? uploader.stagedSlots.length === 1
+      ? formatRecipientMessage(d.submitForSlot, {
+          label: uploader.stagedSlots[0]!.label,
+        })
+      : uploader.stagedSlots.length > 1
+        ? `Send ${uploader.stagedSlots.length} documents (${uploader.totalStagedFileCount} files)`
+        : "Attach files above to send"
+    : d.submitGeneral;
+
+  const submitDisabled = uploader.hasChecklist
+    ? uploader.isUploading ||
+      uploader.stagedSlots.length === 0 ||
+      uploader.blockedByAnyExtensionMismatch ||
+      uploader.blockedByPartialPolicy
+    : uploader.selectedFiles.length === 0 ||
+      uploader.isUploading ||
+      uploader.blockedByExtensionMismatch;
 
   return (
     <Card padding="lg" className="border-t-2 border-t-accent gw-shadow-hero">
@@ -226,40 +255,26 @@ export function PublicDropboxUploader({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() =>
-                uploader.openQrForSlot(
-                  uploader.selectedSlot?.slotKey,
-                  uploader.selectedSlot?.label,
-                )
-              }
+              onClick={() => uploader.openQrForSlot()}
             >
               {t.common.scanWithPhone}
             </Button>
           </div>
         </div>
 
-        {uploader.hasChecklist && (
-          <PublicDropboxChecklistSection
-            slots={uploader.slots}
-            selectedSlot={uploader.selectedSlot}
-            selectedSlotId={uploader.selectedSlotId}
-            submittedOrApprovedCount={uploader.submittedOrApprovedCount}
-            approvedSlotCount={uploader.approvedSlotCount}
-            acceptsNewSubmissions={uploader.acceptsNewSubmissions}
-            isUploading={uploader.isUploading}
-            onSelectSlot={(slotId) => {
-              uploader.setSelectedSlotId(slotId);
-              uploader.setAllowFormatMismatchOverride(false);
-              uploader.setErrorMessage(null);
-            }}
-          />
-        )}
-
+        {/* Step 1: Shared questions (filled out ONCE for all documents) */}
         {uploader.intakeFields.length > 0 && (
           <div className="space-y-4 rounded-xl border border-border bg-canvas p-4">
-            <p className="text-xs font-semibold text-fg-secondary">
-              {d.intakeHeading}
-            </p>
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-fg-secondary">
+                {d.intakeHeading}
+              </p>
+              {uploader.hasChecklist && (
+                <p className="text-[11px] text-muted">
+                  Fill this out once — it applies to every document you send below.
+                </p>
+              )}
+            </div>
             {uploader.intakeFields.map((field) => {
               const inputId = `intake-${field.key}`;
               const val = uploader.intakeValues[field.key] ?? "";
@@ -305,139 +320,176 @@ export function PublicDropboxUploader({
           </div>
         )}
 
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-fg-secondary">
-              {uploader.selectedSlot
-                ? formatRecipientMessage(d.filesForSlot, {
-                    label: uploader.selectedSlot.label,
-                  })
-                : d.selectFilesToEncrypt}
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={
-                uploader.isUploading ||
-                (uploader.hasChecklist && !uploader.selectedSlot)
-              }
-              onClick={() => uploader.setShowCaptureModal(true)}
-            >
-              {t.common.takePhotoScan}
-            </Button>
-          </div>
-
-          <div className="space-y-2 sm:hidden">
-            <p className="text-xs text-muted">
-              {t.common.mobileQuickUploadHint}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+        {/* Step 2: Inline single-pass checklist OR standard single dropzone */}
+        {uploader.hasChecklist ? (
+          <PublicDropboxChecklistSection
+            slots={uploader.slots}
+            filesBySlotId={uploader.filesBySlotId}
+            slotExtensionChecks={uploader.slotExtensionChecks}
+            formatOverrideBySlotId={uploader.formatOverrideBySlotId}
+            submittedOrApprovedCount={uploader.submittedOrApprovedCount}
+            approvedSlotCount={uploader.approvedSlotCount}
+            acceptsNewSubmissions={uploader.acceptsNewSubmissions}
+            isUploading={uploader.isUploading}
+            onAddFiles={(slotId, incoming) =>
+              uploader.appendFilesForSlot(slotId, incoming)
+            }
+            onRemoveFile={(slotId, fileIndex) =>
+              uploader.removeFileFromSlot(slotId, fileIndex)
+            }
+            onClearSlotFiles={(slotId) => uploader.setFilesForSlot(slotId, [])}
+            onSetFormatOverride={(slotId, allow) =>
+              uploader.setFormatOverrideForSlot(slotId, allow)
+            }
+            onOpenCaptureForSlot={(slotId) =>
+              uploader.openCaptureForSlot(slotId)
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-fg-secondary">
+                {d.selectFilesToEncrypt}
+              </span>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={
-                  uploader.isUploading ||
-                  (uploader.hasChecklist && !uploader.selectedSlot)
-                }
-                onClick={() => mobileCameraInputRef.current?.click()}
+                disabled={uploader.isUploading}
+                onClick={() => uploader.openCaptureForSlot(null)}
               >
-                {t.common.takePhotoCamera}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={
-                  uploader.isUploading ||
-                  (uploader.hasChecklist && !uploader.selectedSlot)
-                }
-                onClick={() => mobileLibraryInputRef.current?.click()}
-              >
-                {t.common.choosePhotosOrFiles}
+                {t.common.takePhotoScan}
               </Button>
             </div>
-            <input
-              ref={mobileCameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              aria-label={t.common.takePhotoCamera}
-              className="hidden"
-              disabled={
-                uploader.isUploading ||
-                (uploader.hasChecklist && !uploader.selectedSlot)
-              }
-              onChange={handleDirectFileAppend}
-            />
-            <input
-              ref={mobileLibraryInputRef}
-              type="file"
-              multiple
-              accept={uploader.acceptAttribute || "image/*,application/pdf,*/*"}
-              aria-label={t.common.choosePhotosOrFiles}
-              className="hidden"
-              disabled={
-                uploader.isUploading ||
-                (uploader.hasChecklist && !uploader.selectedSlot)
-              }
-              onChange={handleDirectFileAppend}
-            />
-          </div>
 
-          <MultiFileDropzone
-            inputId="dropbox-file-input"
-            files={uploader.selectedFiles}
-            maxTotalBytes={activeDropbox.maxSizeBytes}
-            accept={uploader.acceptAttribute}
-            disabled={uploader.isUploading}
-            onChange={(nextFiles) => {
-              uploader.setSelectedFiles(nextFiles);
-              uploader.setAllowFormatMismatchOverride(false);
-              uploader.setErrorMessage(null);
-            }}
-            onValidationError={(msg) => uploader.setErrorMessage(msg)}
-            caption={d.dropzoneCaption}
-          />
-
-          {uploader.selectedFiles.length > 0 &&
-            !uploader.extensionCheck.allMatch &&
-            uploader.selectedSlot && (
-              <AlertBanner
-                variant={
-                  uploader.selectedSlot.strictExtensions ? "danger" : "warning"
+            <div className="space-y-2 sm:hidden">
+              <p className="text-xs text-muted">
+                {t.common.mobileQuickUploadHint}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={uploader.isUploading}
+                  onClick={() => mobileCameraInputRef.current?.click()}
+                >
+                  {t.common.takePhotoCamera}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={uploader.isUploading}
+                  onClick={() => mobileLibraryInputRef.current?.click()}
+                >
+                  {t.common.choosePhotosOrFiles}
+                </Button>
+              </div>
+              <input
+                ref={mobileCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                aria-label={t.common.takePhotoCamera}
+                className="hidden"
+                disabled={uploader.isUploading}
+                onChange={handleDirectFileAppend}
+              />
+              <input
+                ref={mobileLibraryInputRef}
+                type="file"
+                multiple
+                accept={
+                  uploader.acceptAttribute || "image/*,application/pdf,*/*"
                 }
-              >
-                <div className="space-y-2">
-                  <p>
-                    {uploader.selectedSlot.strictExtensions
-                      ? formatRecipientMessage(d.strictMismatchError, {
-                          extensions: formattedExtList,
-                          files: mismatchedNames,
-                        })
-                      : formatRecipientMessage(d.softMismatchWarning, {
-                          extensions: formattedExtList,
-                          label: uploader.selectedSlot.label,
-                          files: mismatchedNames,
-                        })}
-                  </p>
-                  {!uploader.selectedSlot.strictExtensions && (
-                    <Checkbox
-                      id="dropbox-format-override"
-                      label={d.overrideFormatMismatch}
-                      checked={uploader.allowFormatMismatchOverride}
-                      onChange={(e) =>
-                        uploader.setAllowFormatMismatchOverride(
-                          e.target.checked,
-                        )
-                      }
-                    />
-                  )}
-                </div>
-              </AlertBanner>
-            )}
-        </div>
+                aria-label={t.common.choosePhotosOrFiles}
+                className="hidden"
+                disabled={uploader.isUploading}
+                onChange={handleDirectFileAppend}
+              />
+            </div>
+
+            <MultiFileDropzone
+              inputId="dropbox-file-input"
+              files={uploader.selectedFiles}
+              maxTotalBytes={activeDropbox.maxSizeBytes}
+              accept={uploader.acceptAttribute}
+              disabled={uploader.isUploading}
+              onChange={(nextFiles) => {
+                uploader.setSelectedFiles(nextFiles);
+                uploader.setAllowFormatMismatchOverride(false);
+                uploader.setErrorMessage(null);
+              }}
+              onValidationError={(msg) => uploader.setErrorMessage(msg)}
+              caption={d.dropzoneCaption}
+            />
+
+            {uploader.selectedFiles.length > 0 &&
+              !uploader.extensionCheck.allMatch &&
+              uploader.selectedSlot && (
+                <AlertBanner
+                  variant={
+                    uploader.selectedSlot.strictExtensions ? "danger" : "warning"
+                  }
+                >
+                  <div className="space-y-2">
+                    <p>
+                      {uploader.selectedSlot.strictExtensions
+                        ? formatRecipientMessage(d.strictMismatchError, {
+                            extensions: formattedExtList,
+                            files: mismatchedNames,
+                          })
+                        : formatRecipientMessage(d.softMismatchWarning, {
+                            extensions: formattedExtList,
+                            label: uploader.selectedSlot.label,
+                            files: mismatchedNames,
+                          })}
+                    </p>
+                    {!uploader.selectedSlot.strictExtensions && (
+                      <Checkbox
+                        id="dropbox-format-override"
+                        label={d.overrideFormatMismatch}
+                        checked={uploader.allowFormatMismatchOverride}
+                        onChange={(e) =>
+                          uploader.setAllowFormatMismatchOverride(
+                            e.target.checked,
+                          )
+                        }
+                      />
+                    )}
+                  </div>
+                </AlertBanner>
+              )}
+          </div>
+        )}
+
+        {uploader.hasChecklist &&
+          uploader.missingRequiredSlots.length > 0 &&
+          !uploader.allowPartialSubmission && (
+            <AlertBanner variant="warning">
+              This request requires all mandatory documents to be attached
+              before sending. Still needed:{" "}
+              <span className="font-semibold">
+                {uploader.missingRequiredSlots.map((s) => s.label).join(", ")}
+              </span>
+              .
+            </AlertBanner>
+          )}
+
+        {uploader.hasChecklist &&
+          uploader.allowPartialSubmission &&
+          uploader.stagedSlots.length > 0 &&
+          uploader.missingRequiredSlots.length > 0 && (
+            <p className="rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs text-fg-secondary">
+              {uploader.missingRequiredSlots.length} required{" "}
+              {uploader.missingRequiredSlots.length === 1
+                ? "document is"
+                : "documents are"}{" "}
+              not attached yet — you can send what you have now and come back to
+              this same link later.
+            </p>
+          )}
 
         {uploader.progress && (
           <TransferProgressPanel
@@ -487,19 +539,10 @@ export function PublicDropboxUploader({
             size="lg"
             loading={uploader.isUploading}
             loadingLabel={d.encryptingUploading}
-            disabled={
-              uploader.selectedFiles.length === 0 ||
-              uploader.isUploading ||
-              (uploader.hasChecklist && !uploader.selectedSlot) ||
-              uploader.blockedByExtensionMismatch
-            }
+            disabled={submitDisabled}
             className="w-full sm:w-auto"
           >
-            {uploader.selectedSlot
-              ? formatRecipientMessage(d.submitForSlot, {
-                  label: uploader.selectedSlot.label,
-                })
-              : d.submitGeneral}
+            {submitLabel}
           </Button>
         </div>
 
@@ -536,9 +579,9 @@ export function PublicDropboxUploader({
         onClose={() => uploader.setShowCaptureModal(false)}
         maxBytes={activeDropbox.maxSizeBytes}
         title={
-          uploader.selectedSlot
+          captureTargetLabel
             ? formatRecipientMessage(d.captureForSlotTitle, {
-                label: uploader.selectedSlot.label,
+                label: captureTargetLabel,
               })
             : d.captureGeneralTitle
         }

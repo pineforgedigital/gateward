@@ -1,5 +1,6 @@
 "use client";
 
+import type { DeliveredChecklistItem } from "@/components/dropbox/usePublicDropboxUpload";
 import { useRecipientLocale } from "@/components/i18n/RecipientLocaleProvider";
 import { Badge, Button, Card, CheckCircleIcon } from "@/components/ui";
 import { formatRecipientMessage } from "@/lib/i18n/recipient";
@@ -11,6 +12,7 @@ interface PublicDropboxDeliveredCardProps {
   quorumThreshold?: number | null;
   recipientsCount?: number;
   lastDeliveredSlotLabel: string | null;
+  deliveredItems?: readonly DeliveredChecklistItem[];
   hasChecklist: boolean;
   canSendMore?: boolean;
   onReset: () => void;
@@ -23,12 +25,14 @@ export function PublicDropboxDeliveredCard({
   quorumThreshold,
   recipientsCount,
   lastDeliveredSlotLabel,
+  deliveredItems = [],
   hasChecklist,
   canSendMore = true,
   onReset,
 }: PublicDropboxDeliveredCardProps) {
   const { t } = useRecipientLocale();
   const d = t.dropbox;
+  const isMulti = deliveredItems.length > 1;
 
   return (
     <Card padding="lg" className="border-t-2 border-t-success gw-shadow-hero">
@@ -47,7 +51,9 @@ export function PublicDropboxDeliveredCard({
           <CheckCircleIcon className="h-5 w-5" />
         </span>
         <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg sm:text-2xl">
-          {d.deliveredHeading}
+          {isMulti
+            ? `${deliveredItems.length} documents encrypted & delivered`
+            : d.deliveredHeading}
         </h1>
       </div>
       <p className="mt-2.5 text-sm leading-relaxed text-fg-secondary">
@@ -59,19 +65,43 @@ export function PublicDropboxDeliveredCard({
           <dt className="font-medium text-muted">{d.deliveredRequestLabel}</dt>
           <dd className="mt-1 font-medium text-fg">{dropboxTitle}</dd>
         </div>
-        <div>
-          <dt className="font-medium text-muted">{d.deliveredRefLabel}</dt>
-          <dd className="mt-1 font-mono break-all text-fg">
-            {deliveredTransferId}
-          </dd>
-        </div>
-        {lastDeliveredSlotLabel && (
+        {!isMulti && (
+          <div>
+            <dt className="font-medium text-muted">{d.deliveredRefLabel}</dt>
+            <dd className="mt-1 font-mono break-all text-fg">
+              {deliveredTransferId}
+            </dd>
+          </div>
+        )}
+        {!isMulti && lastDeliveredSlotLabel && (
           <div className="sm:col-span-2">
             <dt className="font-medium text-muted">{d.deliveredSlotLabel}</dt>
             <dd className="mt-1 font-medium text-fg">
               {formatRecipientMessage(d.deliveredSlotUploaded, {
                 label: lastDeliveredSlotLabel,
               })}
+            </dd>
+          </div>
+        )}
+        {isMulti && (
+          <div className="sm:col-span-2 space-y-1.5">
+            <dt className="font-medium text-muted">Delivered documents</dt>
+            <dd>
+              <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                {deliveredItems.map((item) => (
+                  <li
+                    key={item.transferId}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                  >
+                    <span className="font-medium text-fg">
+                      {item.slotLabel ?? "Uploaded files"}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted">
+                      {item.transferId}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </dd>
           </div>
         )}

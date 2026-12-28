@@ -32,6 +32,7 @@ interface PublicDropboxRow {
   max_size_bytes: string;
   max_submissions: number;
   submission_count: number;
+  allow_partial_submission: boolean;
   intake_schema_json: unknown;
   expires_at: Date;
   owner_public_key: Buffer;
@@ -80,6 +81,7 @@ export default async function PublicDropboxPage({
          d.max_size_bytes,
          d.max_submissions,
          d.submission_count,
+         d.allow_partial_submission,
          d.intake_schema_json,
          d.expires_at,
          u.public_key AS owner_public_key,
@@ -205,6 +207,7 @@ export default async function PublicDropboxPage({
             quorumThreshold: row.quorum_threshold,
             maxSizeBytes: Number(row.max_size_bytes),
             acceptsNewSubmissions,
+            allowPartialSubmission: row.allow_partial_submission,
             intakeSchema,
             checklistSlots,
             expiresAt: row.expires_at.toISOString(),
@@ -227,6 +230,7 @@ export default async function PublicDropboxPage({
           quorumThreshold: null,
           maxSizeBytes: Number(row.max_size_bytes),
           acceptsNewSubmissions,
+          allowPartialSubmission: row.allow_partial_submission,
           intakeSchema,
           checklistSlots,
           expiresAt: row.expires_at.toISOString(),

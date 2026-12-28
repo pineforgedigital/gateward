@@ -62,6 +62,7 @@ interface CreatedDropboxRow {
   organization_id: string | null;
   quorum_threshold: number | null;
   listed_on_portal: boolean;
+  allow_partial_submission: boolean;
   rename_pattern: string | null;
   chase_enabled: boolean;
   chase_paused_at: Date | null;
@@ -162,6 +163,7 @@ export async function POST(request: Request): Promise<Response> {
     batch_id = null,
     quorum_threshold,
     listed_on_portal = false,
+    allow_partial_submission = true,
     rename_pattern = null,
     reminder_email = null,
     reminder_offset_hours = null,
@@ -473,6 +475,7 @@ export async function POST(request: Request): Promise<Response> {
            batch_id,
            quorum_threshold,
            listed_on_portal,
+           allow_partial_submission,
            rename_pattern,
            chase_enabled,
            title,
@@ -496,11 +499,12 @@ export async function POST(request: Request): Promise<Response> {
            $9,
            $10,
            $11,
-           $12::jsonb,
-           $13,
+           $12,
+           $13::jsonb,
            $14,
+           $15,
            'active',
-           NOW() + make_interval(secs => $15)
+           NOW() + make_interval(secs => $16)
          )
          RETURNING
            id,
@@ -509,6 +513,7 @@ export async function POST(request: Request): Promise<Response> {
            organization_id,
            quorum_threshold,
            listed_on_portal,
+           allow_partial_submission,
            rename_pattern,
            chase_enabled,
            chase_paused_at,
@@ -527,6 +532,7 @@ export async function POST(request: Request): Promise<Response> {
           resolvedBatchId,
           normalizedQuorumThreshold,
           effectiveListedOnPortal,
+          allow_partial_submission,
           normalizedDropboxRenamePattern,
           reminderConfig.enabled,
           title,
@@ -728,6 +734,8 @@ export async function POST(request: Request): Promise<Response> {
         organizationName,
         memberRole,
         listedOnPortal: row.listed_on_portal,
+        allowPartialSubmission: row.allow_partial_submission,
+        allow_partial_submission: row.allow_partial_submission,
         renamePattern: row.rename_pattern,
         chaseEnabled: row.chase_enabled,
         chasePausedAt: row.chase_paused_at

@@ -32,6 +32,13 @@ describe("Dropbox validation schemas & status", () => {
     expect(parsed.max_size_bytes).toBe(DEFAULT_DROPBOX_MAX_SIZE_BYTES);
     expect(parsed.max_submissions).toBe(DEFAULT_DROPBOX_MAX_SUBMISSIONS);
     expect(parsed.ttl_seconds).toBe(DEFAULT_DROPBOX_TTL_SECONDS);
+    expect(parsed.allow_partial_submission).toBe(true);
+    expect(
+      createDropboxSchema.parse({
+        title: "Strict Package",
+        allow_partial_submission: false,
+      }).allow_partial_submission,
+    ).toBe(false);
 
     expect(
       createDropboxSchema.safeParse({

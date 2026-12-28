@@ -187,6 +187,7 @@ export function useDropboxesWorkspace({
     initClamped?.quorumThreshold ?? null,
   );
   const [listedOnPortal, setListedOnPortal] = useState(false);
+  const [allowPartialSubmission, setAllowPartialSubmission] = useState(true);
   const [renamePattern, setRenamePattern] = useState("");
   const [reminderOffsetsHours, setReminderOffsetsHours] = useState<number[]>(
     [],
@@ -544,6 +545,7 @@ export function useDropboxesWorkspace({
             ? { quorum_threshold: quorumThreshold }
             : {}),
           ...(scopeOrgId && listedOnPortal ? { listed_on_portal: true } : {}),
+          allow_partial_submission: allowPartialSubmission,
           ...(renamePattern.trim()
             ? { rename_pattern: renamePattern.trim() }
             : {}),
@@ -590,6 +592,7 @@ export function useDropboxesWorkspace({
       setTitle("");
       setQuorumThreshold(null);
       setListedOnPortal(false);
+      setAllowPartialSubmission(true);
       setRenamePattern("");
       setReminderOffsetsHours([]);
       setReminderEmail("");
@@ -1033,6 +1036,8 @@ export function useDropboxesWorkspace({
     setQuorumThreshold,
     listedOnPortal,
     setListedOnPortal,
+    allowPartialSubmission,
+    setAllowPartialSubmission,
     renamePattern,
     setRenamePattern,
     reminderOffsetsHours,

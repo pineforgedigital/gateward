@@ -67,11 +67,13 @@ test.describe("Flow 6: Smart Client Intake Hints & Browser Auto-Rename (/app/dro
     await expect(guestPage.getByText("Accepted: .pdf")).toBeVisible();
 
     const plaintext = `Smart-Intake-Payload-${Date.now()}`;
-    await guestPage.locator("#dropbox-file-input").setInputFiles({
-      name: "IMG_4417.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(plaintext, "utf8"),
-    });
+    await guestPage
+      .locator('input[data-slot-label="Signed W-2"]')
+      .setInputFiles({
+        name: "IMG_4417.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from(plaintext, "utf8"),
+      });
 
     await expect(guestPage.getByText(/Expected \.pdf/i)).toBeVisible();
     const submitBtn = guestPage.getByRole("button", {
@@ -79,7 +81,7 @@ test.describe("Flow 6: Smart Client Intake Hints & Browser Auto-Rename (/app/dro
     });
     await expect(submitBtn).toBeDisabled();
 
-    await guestPage.locator("#dropbox-format-override").check();
+    await guestPage.getByTestId("dropbox-format-override").check();
     await expect(submitBtn).toBeEnabled();
     await submitBtn.click();
 

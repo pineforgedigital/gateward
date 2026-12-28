@@ -19,7 +19,7 @@ describe("sliding-window rate limiting", () => {
     });
     expect(RATE_LIMITS.dropboxInit).toEqual({
       prefix: "dropbox_init",
-      maxRequests: 10,
+      maxRequests: 30,
       windowSeconds: 3600,
     });
     expect(RATE_LIMITS.auth).toEqual({

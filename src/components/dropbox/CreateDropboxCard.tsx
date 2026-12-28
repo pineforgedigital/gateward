@@ -73,6 +73,8 @@ interface CreateDropboxCardProps {
   onQuorumThresholdChange: (threshold: number | null) => void;
   listedOnPortal: boolean;
   onListedOnPortalChange: (listed: boolean) => void;
+  allowPartialSubmission?: boolean;
+  onAllowPartialSubmissionChange?: (allow: boolean) => void;
   renamePattern: string;
   onRenamePatternChange: (value: string) => void;
   reminderOffsetsHours: number[];
@@ -121,6 +123,8 @@ export function CreateDropboxCard({
   onQuorumThresholdChange,
   listedOnPortal,
   onListedOnPortalChange,
+  allowPartialSubmission = true,
+  onAllowPartialSubmissionChange,
   renamePattern,
   onRenamePatternChange,
   reminderOffsetsHours,
@@ -180,6 +184,9 @@ export function CreateDropboxCard({
 
   if (listedOnPortal) {
     activeChips.push("Listed on public portal");
+  }
+  if (!allowPartialSubmission && checklistDrafts.length > 0) {
+    activeChips.push("All required docs together");
   }
   if (effectiveRenameEnabled) {
     activeChips.push("Auto-rename downloads");
@@ -676,7 +683,7 @@ export function CreateDropboxCard({
                   ))}
                 </div>
 
-                <div className="sm:col-span-4">
+                <div className="space-y-2.5 sm:col-span-4">
                   <ChecklistSlotsBuilder
                     slots={checklistDrafts}
                     onAdd={onAddChecklistDraft}
@@ -684,6 +691,24 @@ export function CreateDropboxCard({
                     onMove={onMoveChecklistDraft}
                     onRemove={onRemoveChecklistDraft}
                   />
+                  {checklistDrafts.length > 0 && onAllowPartialSubmissionChange && (
+                    <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-canvas px-3.5 py-2.5">
+                      <Checkbox
+                        id="dropbox-allow-partial"
+                        label="Allow clients to send partial checklists"
+                        description="When checked, clients can upload what they have today and return to this link later. Uncheck to require every mandatory document together in one upload."
+                        checked={allowPartialSubmission}
+                        onChange={(e) =>
+                          onAllowPartialSubmissionChange(e.target.checked)
+                        }
+                      />
+                      <HelpTip
+                        title="Partial submissions"
+                        label="About partial checklist submissions"
+                        text="Recommended for tax and legal requests where clients gather documents over several days. Turn this off if you want every required item uploaded in one complete package."
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             )}

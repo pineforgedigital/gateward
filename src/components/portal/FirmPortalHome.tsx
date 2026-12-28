@@ -73,7 +73,7 @@ const PORTAL_COPY: Record<
       "Share confidential documents with {orgName} or open an invitation link. Everything stays private inside your browser before leaving your device.",
     sendFilesHeading: "Send files securely",
     sendFilesDescription:
-      "Choose an intake option below to send files directly to {orgName} without creating an account.",
+      "Choose a document request below to send files directly to {orgName} without creating an account.",
     noDropboxesTitle: "No public upload links listed",
     noDropboxesDescription:
       "Use a direct invitation link from your contact or open a delivery link below.",
@@ -225,15 +225,6 @@ export function FirmPortalHome({
             <Badge variant="accent" size="sm" dot>
               {copy.privatePortalBadge}
             </Badge>
-            {portal.verifiedHostname && (
-              <Badge variant="neutral" size="sm">
-                {localeCtx
-                  ? formatRecipientMessage(localeCtx.t.shell.verifiedDomain, {
-                      hostname: portal.verifiedHostname,
-                    })
-                  : `Verified domain · ${portal.verifiedHostname}`}
-              </Badge>
-            )}
           </div>
           <h1 className="font-display text-2xl font-semibold tracking-[-0.025em] text-fg">
             {portal.headline ||
@@ -267,47 +258,57 @@ export function FirmPortalHome({
               description={copy.noDropboxesDescription}
             />
           ) : (
-            <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface sm:grid-cols-2 sm:divide-y-0">
-              {portal.listedDropboxes.map((box, idx) => (
-                <div
-                  key={box.id}
-                  className={`flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-canvas/70 sm:p-5 ${
-                    idx < portal.listedDropboxes.length - (portal.listedDropboxes.length % 2 === 0 ? 2 : 1)
-                      ? "sm:border-b sm:border-border"
-                      : ""
-                  } ${idx % 2 === 0 ? "sm:border-r sm:border-border" : ""}`}
-                >
-                  <div className="space-y-1.5">
-                    <h2 className="font-display text-sm font-semibold text-fg">
-                      {box.title}
-                    </h2>
-                    <p className="text-xs tabular-nums text-muted">
-                      {formatRecipientMessage(copy.upToLimit, {
-                        size: formatBytes(box.maxSizeBytes),
-                      })}
-                      {box.intakeCount > 0
-                        ? ` · ${box.intakeCount} ${
-                            box.intakeCount === 1
-                              ? copy.questionSingular
-                              : copy.questionPlural
-                          }`
-                        : ""}
-                    </p>
+            <div
+              className={`grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface ${
+                portal.listedDropboxes.length > 1
+                  ? "sm:grid-cols-2 sm:divide-y-0"
+                  : "grid-cols-1"
+              }`}
+            >
+              {portal.listedDropboxes.map((box, idx) => {
+                const isMulti = portal.listedDropboxes.length > 1;
+                const total = portal.listedDropboxes.length;
+                return (
+                  <div
+                    key={box.id}
+                    className={`flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-canvas/70 sm:p-5 ${
+                      isMulti && idx < total - (total % 2 === 0 ? 2 : 1)
+                        ? "sm:border-b sm:border-border"
+                        : ""
+                    } ${isMulti && idx % 2 === 0 ? "sm:border-r sm:border-border" : ""}`}
+                  >
+                    <div className="space-y-1.5">
+                      <h2 className="font-display text-sm font-semibold text-fg">
+                        {box.title}
+                      </h2>
+                      <p className="text-xs tabular-nums text-muted">
+                        {formatRecipientMessage(copy.upToLimit, {
+                          size: formatBytes(box.maxSizeBytes),
+                        })}
+                        {box.intakeCount > 0
+                          ? ` · ${box.intakeCount} ${
+                              box.intakeCount === 1
+                                ? copy.questionSingular
+                                : copy.questionPlural
+                            }`
+                          : ""}
+                      </p>
+                    </div>
+                    <div>
+                      <Link
+                        href={`/u/${box.id}`}
+                        className={buttonStyles({
+                          variant: "primary",
+                          size: "sm",
+                          fullWidth: true,
+                        })}
+                      >
+                        {copy.sendFilesCta}
+                      </Link>
+                    </div>
                   </div>
-                  <div>
-                    <Link
-                      href={`/u/${box.id}`}
-                      className={buttonStyles({
-                        variant: "primary",
-                        size: "sm",
-                        fullWidth: true,
-                      })}
-                    >
-                      {copy.sendFilesCta}
-                    </Link>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
