@@ -11,6 +11,10 @@ import {
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
+  type CloudflareHostnameStatus,
+  extractCaaAuthorityFromErrors,
+  getCloudflareCustomHostnameStatus,
+  resolveCloudflareHostnamesConfig,
   resolveCustomDomainCnameTarget,
   resolveMaxGlobalCustomDomains,
 } from "@/lib/orgs/cloudflare-hostnames";
@@ -48,7 +52,11 @@ interface CustomDomainRow {
   created_at: Date;
 }
 
-function serializeDomain(row: CustomDomainRow) {
+function serializeDomain(
+  row: CustomDomainRow,
+  liveStatus?: CloudflareHostnameStatus | null,
+) {
+  const validationErrors = liveStatus?.validationErrors ?? [];
   return {
     id: row.id,
     organizationId: row.organization_id,
@@ -58,6 +66,9 @@ function serializeDomain(row: CustomDomainRow) {
     status: row.status,
     verifiedAt: row.verified_at ? row.verified_at.toISOString() : null,
     createdAt: row.created_at.toISOString(),
+    sslStatus: liveStatus?.sslStatus ?? null,
+    validationErrors,
+    caaBlockedAuthority: extractCaaAuthorityFromErrors(validationErrors),
   };
 }
 
@@ -107,9 +118,20 @@ export async function GET(
     [orgId],
   );
 
+  const cfConfigured = resolveCloudflareHostnamesConfig() !== null;
+  const serializedDomains = await Promise.all(
+    domainsRes.rows.map(async (row) => {
+      if (cfConfigured && row.status === "verified") {
+        const liveStatus = await getCloudflareCustomHostnameStatus(row.hostname);
+        return serializeDomain(row, liveStatus);
+      }
+      return serializeDomain(row, null);
+    }),
+  );
+
   const maxGlobalCustomDomains = resolveMaxGlobalCustomDomains();
   return jsonNoStore({
-    domains: domainsRes.rows.map(serializeDomain),
+    domains: serializedDomains,
     cnameTarget: resolveCustomDomainCnameTarget(),
     maxGlobalCustomDomains,
   });

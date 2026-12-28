@@ -12,6 +12,7 @@ import {
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
   ensureCloudflareCustomHostname,
+  extractCaaAuthorityFromErrors,
   resolveCustomDomainCnameTarget,
   resolveMaxGlobalCustomDomains,
 } from "@/lib/orgs/cloudflare-hostnames";
@@ -195,9 +196,11 @@ export async function POST(
   }
 
   let cfSslStatus: string | null = null;
+  let cfValidationErrors: readonly string[] = [];
   try {
     const cfResult = await ensureCloudflareCustomHostname(domain.hostname);
     cfSslStatus = cfResult.sslStatus;
+    cfValidationErrors = cfResult.validationErrors;
   } catch (err) {
     return jsonNoStore(
       {
@@ -279,6 +282,8 @@ export async function POST(
       verifiedAt: updated.verified_at ? updated.verified_at.toISOString() : null,
       createdAt: updated.created_at.toISOString(),
       sslStatus: cfSslStatus,
+      validationErrors: cfValidationErrors,
+      caaBlockedAuthority: extractCaaAuthorityFromErrors(cfValidationErrors),
       cnameTarget: resolveCustomDomainCnameTarget(),
     },
   });

@@ -4,6 +4,7 @@ import {
   DEFAULT_OPEN_BETA_MAX_CUSTOM_DOMAINS,
   deleteCloudflareCustomHostname,
   ensureCloudflareCustomHostname,
+  extractCaaAuthorityFromErrors,
   getCloudflareCustomHostnameStatus,
   resolveCloudflareHostnamesConfig,
   resolveCustomDomainCnameTarget,
@@ -99,6 +100,8 @@ describe("cloudflare-hostnames", () => {
       cloudflareId: null,
       status: null,
       sslStatus: null,
+      certificateAuthority: null,
+      validationErrors: [],
     });
     expect(
       await getCloudflareCustomHostnameStatus("upload.example.com", {}),
@@ -155,6 +158,8 @@ describe("cloudflare-hostnames", () => {
       cloudflareId: "ch_new_1",
       status: "pending",
       sslStatus: "pending_validation",
+      certificateAuthority: null,
+      validationErrors: [],
     });
 
     const second = await ensureCloudflareCustomHostname(
@@ -166,6 +171,8 @@ describe("cloudflare-hostnames", () => {
       cloudflareId: "ch_new_1",
       status: "active",
       sslStatus: "active",
+      certificateAuthority: null,
+      validationErrors: [],
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -238,5 +245,52 @@ describe("cloudflare-hostnames", () => {
         { CLOUDFLARE_SAAS_EDGE_SECRET: validSecret },
       ),
     ).toBe("upload.acmecpa.com");
+  });
+
+  it("extracts certificate authority and CAA validation errors from live status", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          result: [
+            {
+              id: "ch_caa_1",
+              hostname: "upload.pineforge.digital",
+              status: "active",
+              ssl: {
+                status: "pending_validation",
+                certificate_authority: "ssl_com",
+                validation_errors: [
+                  {
+                    message:
+                      "CAA records block issuance. Please remove all CAA records or add records for this authority (ssl.com)",
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const status = await getCloudflareCustomHostnameStatus(
+      "upload.pineforge.digital",
+      CONFIGURED_ENV,
+    );
+    expect(status).toEqual({
+      status: "active",
+      sslStatus: "pending_validation",
+      certificateAuthority: "ssl_com",
+      validationErrors: [
+        "CAA records block issuance. Please remove all CAA records or add records for this authority (ssl.com)",
+      ],
+    });
+    expect(extractCaaAuthorityFromErrors(status!.validationErrors)).toBe(
+      "ssl.com",
+    );
+    expect(
+      extractCaaAuthorityFromErrors(["Temporary validation timeout"]),
+    ).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ export const SAAS_EDGE_SECRET_HEADER = "x-gateward-saas-secret";
 
 const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
 const CLOUDFLARE_TIMEOUT_MS = 10_000;
+const CLOUDFLARE_STATUS_TIMEOUT_MS = 6_000;
 const DISABLE_VALUES = new Set(["0", "off", "false", "unlimited"]);
 
 export interface CloudflareHostnamesConfig {
@@ -20,19 +21,26 @@ export interface CloudflareEnsureResult {
   readonly cloudflareId: string | null;
   readonly status: string | null;
   readonly sslStatus: string | null;
+  readonly certificateAuthority: string | null;
+  readonly validationErrors: readonly string[];
 }
 
 export interface CloudflareHostnameStatus {
   readonly status: string | null;
   readonly sslStatus: string | null;
+  readonly certificateAuthority: string | null;
+  readonly validationErrors: readonly string[];
 }
 
 interface CloudflareApiHostnameRecord {
   id?: unknown;
   hostname?: unknown;
   status?: unknown;
+  verification_errors?: unknown[];
   ssl?: {
     status?: unknown;
+    certificate_authority?: unknown;
+    validation_errors?: Array<{ message?: unknown }>;
   } | null;
 }
 
@@ -109,18 +117,66 @@ function extractRecordSummary(record: CloudflareApiHostnameRecord | undefined): 
   cloudflareId: string | null;
   status: string | null;
   sslStatus: string | null;
+  certificateAuthority: string | null;
+  validationErrors: readonly string[];
 } {
+  const seen = new Set<string>();
+  const validationErrors: string[] = [];
+  const pushMessage = (value: unknown) => {
+    if (typeof value !== "string") return;
+    const trimmed = value.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    validationErrors.push(trimmed);
+  };
+
+  if (Array.isArray(record?.ssl?.validation_errors)) {
+    for (const item of record.ssl.validation_errors) {
+      pushMessage(item?.message);
+    }
+  }
+  if (Array.isArray(record?.verification_errors)) {
+    for (const item of record.verification_errors) {
+      pushMessage(item);
+    }
+  }
+
   return {
     cloudflareId: typeof record?.id === "string" ? record.id : null,
     status: typeof record?.status === "string" ? record.status : null,
     sslStatus:
       typeof record?.ssl?.status === "string" ? record.ssl.status : null,
+    certificateAuthority:
+      typeof record?.ssl?.certificate_authority === "string"
+        ? record.ssl.certificate_authority
+        : null,
+    validationErrors,
   };
+}
+
+/**
+ * Parses the blocked Certificate Authority domain (for example `ssl.com`,
+ * `pki.goog`, or `letsencrypt.org`) from Cloudflare CAA validation errors.
+ */
+export function extractCaaAuthorityFromErrors(
+  errors: readonly string[],
+): string | null {
+  for (const raw of errors) {
+    if (!raw.toLowerCase().includes("caa")) {
+      continue;
+    }
+    const match = raw.match(/\(([a-z0-9.-]+\.[a-z]{2,})\)/i);
+    if (match?.[1]) {
+      return match[1].toLowerCase();
+    }
+  }
+  return null;
 }
 
 async function lookupCloudflareHostname(
   config: CloudflareHostnamesConfig,
   hostname: string,
+  timeoutMs: number = CLOUDFLARE_TIMEOUT_MS,
 ): Promise<CloudflareApiHostnameRecord | null> {
   const url = `${CLOUDFLARE_API_BASE}/zones/${encodeURIComponent(
     config.zoneId,
@@ -129,7 +185,7 @@ async function lookupCloudflareHostname(
   const res = await fetch(url, {
     method: "GET",
     headers: buildAuthHeaders(config.apiToken),
-    signal: AbortSignal.timeout(CLOUDFLARE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     cache: "no-store",
   });
 
@@ -172,6 +228,8 @@ export async function ensureCloudflareCustomHostname(
       cloudflareId: null,
       status: null,
       sslStatus: null,
+      certificateAuthority: null,
+      validationErrors: [],
     };
   }
 
@@ -241,12 +299,14 @@ export async function getCloudflareCustomHostnameStatus(
     const record = await lookupCloudflareHostname(
       config,
       hostname.trim().toLowerCase(),
+      CLOUDFLARE_STATUS_TIMEOUT_MS,
     );
     if (!record) {
       return null;
     }
-    const { status, sslStatus } = extractRecordSummary(record);
-    return { status, sslStatus };
+    const { status, sslStatus, certificateAuthority, validationErrors } =
+      extractRecordSummary(record);
+    return { status, sslStatus, certificateAuthority, validationErrors };
   } catch {
     return null;
   }
