@@ -199,4 +199,62 @@ describe("Gateward security & tenant proxy middleware", () => {
       }
     }
   });
+
+  it("strips SaaS edge headers and trusts forwarded host origin only with valid CLOUDFLARE_SAAS_EDGE_SECRET", async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    const prevEdgeSecret = process.env.CLOUDFLARE_SAAS_EDGE_SECRET;
+    const edgeSecret = "f".repeat(64);
+
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.NEXT_PUBLIC_APP_URL = "https://gateward.dev";
+    process.env.CLOUDFLARE_SAAS_EDGE_SECRET = edgeSecret;
+
+    try {
+      const spoofedRes = await proxy(
+        new NextRequest("https://custom.gateward.dev/api/transfers/init", {
+          method: "POST",
+          headers: {
+            host: "custom.gateward.dev",
+            origin: "https://upload.acmecpa.com",
+            "x-gateward-saas-host": "upload.acmecpa.com",
+            "x-gateward-saas-secret": "wrong-secret",
+          },
+        }),
+      );
+      expect(spoofedRes.status).toBe(403);
+
+      const trustedRes = await proxy(
+        new NextRequest("https://custom.gateward.dev/api/transfers/init", {
+          method: "POST",
+          headers: {
+            host: "custom.gateward.dev",
+            origin: "https://upload.acmecpa.com",
+            "x-gateward-saas-host": "upload.acmecpa.com",
+            "x-gateward-saas-secret": edgeSecret,
+          },
+        }),
+      );
+      expect(trustedRes.status).not.toBe(403);
+      expect(
+        trustedRes.headers.get("x-middleware-request-x-gateward-saas-secret"),
+      ).toBeNull();
+      expect(
+        trustedRes.headers.get("x-middleware-request-x-gateward-saas-host"),
+      ).toBeNull();
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV =
+        prevNodeEnv;
+      if (prevAppUrl === undefined) {
+        delete process.env.NEXT_PUBLIC_APP_URL;
+      } else {
+        process.env.NEXT_PUBLIC_APP_URL = prevAppUrl;
+      }
+      if (prevEdgeSecret === undefined) {
+        delete process.env.CLOUDFLARE_SAAS_EDGE_SECRET;
+      } else {
+        process.env.CLOUDFLARE_SAAS_EDGE_SECRET = prevEdgeSecret;
+      }
+    }
+  });
 });

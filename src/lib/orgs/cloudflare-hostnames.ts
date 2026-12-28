@@ -1,7 +1,10 @@
+import { timingSafeEqual } from "node:crypto";
 import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 
 export const DEFAULT_CUSTOM_DOMAIN_CNAME_TARGET = "custom.gateward.dev";
 export const DEFAULT_OPEN_BETA_MAX_CUSTOM_DOMAINS = 95;
+export const SAAS_FORWARDED_HOST_HEADER = "x-gateward-saas-host";
+export const SAAS_EDGE_SECRET_HEADER = "x-gateward-saas-secret";
 
 const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
 const CLOUDFLARE_TIMEOUT_MS = 10_000;
@@ -247,6 +250,34 @@ export async function getCloudflareCustomHostnameStatus(
   } catch {
     return null;
   }
+}
+
+/**
+ * Validates the shared edge secret set by the Cloudflare for SaaS Worker and
+ * returns the original customer custom hostname when authenticated.
+ */
+export function resolveTrustedSaasForwardedHost(
+  headers: Pick<Headers, "get">,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const expected = env.CLOUDFLARE_SAAS_EDGE_SECRET?.trim() ?? "";
+  if (expected.length < 16) {
+    return null;
+  }
+  const provided = headers.get(SAAS_EDGE_SECRET_HEADER)?.trim() ?? "";
+  if (!provided) {
+    return null;
+  }
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const providedBuf = Buffer.from(provided, "utf8");
+  if (
+    expectedBuf.length !== providedBuf.length ||
+    !timingSafeEqual(expectedBuf, providedBuf)
+  ) {
+    return null;
+  }
+  const forwardedHost = headers.get(SAAS_FORWARDED_HOST_HEADER)?.trim() ?? "";
+  return forwardedHost || null;
 }
 
 /**

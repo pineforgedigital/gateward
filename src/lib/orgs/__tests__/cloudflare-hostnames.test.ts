@@ -8,6 +8,9 @@ import {
   resolveCloudflareHostnamesConfig,
   resolveCustomDomainCnameTarget,
   resolveMaxGlobalCustomDomains,
+  resolveTrustedSaasForwardedHost,
+  SAAS_EDGE_SECRET_HEADER,
+  SAAS_FORWARDED_HOST_HEADER,
 } from "@/lib/orgs/cloudflare-hostnames";
 
 const CONFIGURED_ENV = {
@@ -194,5 +197,46 @@ describe("cloudflare-hostnames", () => {
     await expect(
       deleteCloudflareCustomHostname("upload.acmecpa.com", CONFIGURED_ENV),
     ).resolves.toBeUndefined();
+  });
+
+  it("authenticates Cloudflare SaaS forwarded host headers with timing-safe secret", () => {
+    const validSecret = "a".repeat(64);
+    const makeHeaders = (secret?: string, host?: string) => {
+      const h = new Headers();
+      if (secret !== undefined) h.set(SAAS_EDGE_SECRET_HEADER, secret);
+      if (host !== undefined) h.set(SAAS_FORWARDED_HOST_HEADER, host);
+      return h;
+    };
+
+    expect(
+      resolveTrustedSaasForwardedHost(
+        makeHeaders(validSecret, "upload.acmecpa.com"),
+        {},
+      ),
+    ).toBeNull();
+    expect(
+      resolveTrustedSaasForwardedHost(
+        makeHeaders("short-secret", "upload.acmecpa.com"),
+        { CLOUDFLARE_SAAS_EDGE_SECRET: "short-secret" },
+      ),
+    ).toBeNull();
+    expect(
+      resolveTrustedSaasForwardedHost(
+        makeHeaders("b".repeat(64), "upload.acmecpa.com"),
+        { CLOUDFLARE_SAAS_EDGE_SECRET: validSecret },
+      ),
+    ).toBeNull();
+    expect(
+      resolveTrustedSaasForwardedHost(
+        makeHeaders(validSecret, "  "),
+        { CLOUDFLARE_SAAS_EDGE_SECRET: validSecret },
+      ),
+    ).toBeNull();
+    expect(
+      resolveTrustedSaasForwardedHost(
+        makeHeaders(validSecret, "upload.acmecpa.com"),
+        { CLOUDFLARE_SAAS_EDGE_SECRET: validSecret },
+      ),
+    ).toBe("upload.acmecpa.com");
   });
 });

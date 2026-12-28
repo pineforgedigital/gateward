@@ -9,6 +9,11 @@ import {
   revokeNonOperatorSessionsForMaintenance,
 } from "@/lib/operator/settings";
 import {
+  resolveTrustedSaasForwardedHost,
+  SAAS_EDGE_SECRET_HEADER,
+  SAAS_FORWARDED_HOST_HEADER,
+} from "@/lib/orgs/cloudflare-hostnames";
+import {
   CUSTOM_HOSTNAME_HEADER,
   CUSTOM_ORG_ID_HEADER,
   resolveVerifiedCustomDomainOrgId,
@@ -82,6 +87,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     allowStripeBilling,
   });
 
+  const trustedSaasHost = resolveTrustedSaasForwardedHost(request.headers);
+  const effectiveHost = trustedSaasHost ?? request.headers.get("host");
+
   // Server-side CSRF guard on state-changing browser API requests (exempts Bearer/API keys & Stripe webhook).
   const method = request.method.toUpperCase();
   if (
@@ -134,6 +142,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           allowedOrigins.add(`http://${hostHeader}`);
         }
       }
+      if (trustedSaasHost) {
+        allowedOrigins.add(`https://${trustedSaasHost.toLowerCase()}`);
+      }
       if (!allowedOrigins.has(originHeader.toLowerCase())) {
         const res = NextResponse.json(
           { error: "Cross-origin state-changing request blocked." },
@@ -152,6 +163,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // Strip any untrusted client-supplied custom-domain/pathname/CSP headers before resolving Host.
   requestHeaders.delete(CUSTOM_ORG_ID_HEADER);
   requestHeaders.delete(CUSTOM_HOSTNAME_HEADER);
+  requestHeaders.delete(SAAS_FORWARDED_HOST_HEADER);
+  requestHeaders.delete(SAAS_EDGE_SECRET_HEADER);
   requestHeaders.delete(GATEWARD_PATHNAME_HEADER);
   requestHeaders.delete(GATEWARD_STRIPE_CSP_HEADER);
   requestHeaders.set(GATEWARD_PATHNAME_HEADER, pathname);
@@ -159,9 +172,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     requestHeaders.set(GATEWARD_STRIPE_CSP_HEADER, "1");
   }
 
-  const resolvedTenant = await resolveVerifiedCustomDomainOrgId(
-    request.headers.get("host"),
-  );
+  const resolvedTenant = await resolveVerifiedCustomDomainOrgId(effectiveHost);
   if (resolvedTenant) {
     requestHeaders.set(CUSTOM_ORG_ID_HEADER, resolvedTenant.orgId);
     requestHeaders.set(CUSTOM_HOSTNAME_HEADER, resolvedTenant.hostname);
