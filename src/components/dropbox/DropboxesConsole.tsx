@@ -168,6 +168,7 @@ export function DropboxesConsole({
             void ws.handleReviewChecklistSlot(dId, sId, "approved")
           }
           onRequestReplacementSlot={ws.openReplacementModal}
+          onOpenUnlockModal={ws.openUnlockModal}
         />
       ),
     },
@@ -199,6 +200,7 @@ export function DropboxesConsole({
           onFinalizeCeremony={(item, cId) =>
             void decryption.handleFinalizeCeremony(item, cId)
           }
+          onOpenUnlockModal={ws.openUnlockModal}
         />
       ),
     },

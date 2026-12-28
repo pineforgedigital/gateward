@@ -23,6 +23,7 @@ import {
   Select,
   StatusBadge,
   Textarea,
+  Tooltip,
   UnlockIcon,
 } from "@/components/ui";
 import type {
@@ -556,18 +557,33 @@ export function ContactDirectDropCard({
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {isAvailable && (
                         <>
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            loading={isDecrypting}
-                            disabled={!keysUnlocked || isDecrypting}
-                            onClick={() => onDecryptDrop(item)}
+                          <Tooltip
+                            enabled={!keysUnlocked}
+                            align="end"
+                            icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                            title="Vault is locked"
+                            content="Unlock your vault to open and download this file."
+                            actionLabel="Unlock vault"
+                            onAction={onOpenUnlockModal}
                           >
-                            {isDecrypting
-                              ? "Decrypting..."
-                              : "Decrypt & View/Download"}
-                          </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              loading={isDecrypting}
+                              disabled={!keysUnlocked || isDecrypting}
+                              leftIcon={
+                                !keysUnlocked ? (
+                                  <LockIcon className="h-3.5 w-3.5" />
+                                ) : undefined
+                              }
+                              onClick={() => onDecryptDrop(item)}
+                            >
+                              {isDecrypting
+                                ? "Decrypting..."
+                                : "Decrypt & View/Download"}
+                            </Button>
+                          </Tooltip>
                           <Button
                             type="button"
                             variant="danger"

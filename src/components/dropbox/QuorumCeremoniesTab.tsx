@@ -10,7 +10,9 @@ import {
   CardTitle,
   EmptyState,
   KeyIcon,
+  LockIcon,
   StatusBadge,
+  Tooltip,
 } from "@/components/ui";
 import type { InboundTransferSummaryItem } from "@/lib/dropboxes/validation";
 import { formatBytes } from "@/lib/transfers/format";
@@ -37,6 +39,7 @@ interface QuorumCeremoniesTabProps {
     item: InboundTransferSummaryItem,
     ceremonyId: string,
   ) => void;
+  onOpenUnlockModal?: () => void;
 }
 
 export function QuorumCeremoniesTab({
@@ -52,6 +55,7 @@ export function QuorumCeremoniesTab({
   onStartCeremony,
   onApproveCeremony,
   onFinalizeCeremony,
+  onOpenUnlockModal,
 }: QuorumCeremoniesTabProps) {
   if (quorumItems.length === 0) {
     return (
@@ -97,26 +101,46 @@ export function QuorumCeremoniesTab({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={!keysUnlocked}
-                  onClick={() => onLoadCeremonies(item.id)}
+                <Tooltip
+                  enabled={!keysUnlocked}
+                  align="end"
+                  icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                  title="Vault is locked"
+                  content="Unlock your vault to refresh team approval requests."
+                  actionLabel={onOpenUnlockModal ? "Unlock vault" : undefined}
+                  onAction={onOpenUnlockModal}
                 >
-                  {state?.loading ? "Loading..." : "Refresh approvals"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={ceremonyBusyKey !== null || !keysUnlocked}
-                  onClick={() => onStartCeremony(item.id)}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!keysUnlocked}
+                    onClick={() => onLoadCeremonies(item.id)}
+                  >
+                    {state?.loading ? "Loading..." : "Refresh approvals"}
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  enabled={!keysUnlocked}
+                  align="end"
+                  icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                  title="Vault is locked"
+                  content="Unlock your vault to request team approval to open this file."
+                  actionLabel={onOpenUnlockModal ? "Unlock vault" : undefined}
+                  onAction={onOpenUnlockModal}
                 >
-                  {ceremonyBusyKey === `start-${item.id}`
-                    ? "Starting..."
-                    : "Request unlock"}
-                </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={ceremonyBusyKey !== null || !keysUnlocked}
+                    onClick={() => onStartCeremony(item.id)}
+                  >
+                    {ceremonyBusyKey === `start-${item.id}`
+                      ? "Starting..."
+                      : "Request unlock"}
+                  </Button>
+                </Tooltip>
               </div>
             </CardHeader>
 
@@ -173,46 +197,66 @@ export function QuorumCeremoniesTab({
                       </div>
                       <div className="flex items-center gap-2">
                         {!isInitiator && !hasApproved && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={ceremonyBusyKey !== null || !keysUnlocked}
-                            onClick={() =>
-                              onApproveCeremony(
-                                item.id,
-                                c.id,
-                                c.ceremony_public_key,
-                              )
-                            }
+                          <Tooltip
+                            enabled={!keysUnlocked}
+                            align="end"
+                            icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                            title="Vault is locked"
+                            content="Unlock your vault to approve unlocking this file."
+                            actionLabel={onOpenUnlockModal ? "Unlock vault" : undefined}
+                            onAction={onOpenUnlockModal}
                           >
-                            {ceremonyBusyKey === `approve-${c.id}`
-                              ? "Approving..."
-                              : "Approve Share"}
-                          </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={ceremonyBusyKey !== null || !keysUnlocked}
+                              onClick={() =>
+                                onApproveCeremony(
+                                  item.id,
+                                  c.id,
+                                  c.ceremony_public_key,
+                                )
+                              }
+                            >
+                              {ceremonyBusyKey === `approve-${c.id}`
+                                ? "Approving..."
+                                : "Approve Share"}
+                            </Button>
+                          </Tooltip>
                         )}
                         {!isInitiator && hasApproved && (
                           <Badge variant="accent">Approved</Badge>
                         )}
                         {isInitiator && (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            disabled={
-                              ceremonyBusyKey !== null ||
-                              !localKeyPresent ||
-                              !thresholdMet ||
-                              !keysUnlocked
-                            }
-                            onClick={() => onFinalizeCeremony(item, c.id)}
+                          <Tooltip
+                            enabled={!keysUnlocked}
+                            align="end"
+                            icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                            title="Vault is locked"
+                            content="Unlock your vault to complete approval and open this file."
+                            actionLabel={onOpenUnlockModal ? "Unlock vault" : undefined}
+                            onAction={onOpenUnlockModal}
                           >
-                            {ceremonyBusyKey === `finalize-${c.id}`
-                              ? "Finalizing..."
-                              : localKeyPresent
-                                ? "Complete & unlock"
-                                : "Open on requesting device"}
-                          </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={
+                                ceremonyBusyKey !== null ||
+                                !localKeyPresent ||
+                                !thresholdMet ||
+                                !keysUnlocked
+                              }
+                              onClick={() => onFinalizeCeremony(item, c.id)}
+                            >
+                              {ceremonyBusyKey === `finalize-${c.id}`
+                                ? "Finalizing..."
+                                : localKeyPresent
+                                  ? "Complete & unlock"
+                                  : "Open on requesting device"}
+                            </Button>
+                          </Tooltip>
                         )}
                       </div>
                     </div>

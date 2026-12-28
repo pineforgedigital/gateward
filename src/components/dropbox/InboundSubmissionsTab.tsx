@@ -9,8 +9,10 @@ import {
   HelpTip,
   InboxIcon,
   Input,
+  LockIcon,
   Select,
   StatusBadge,
+  Tooltip,
 } from "@/components/ui";
 import type { InboundTransferSummaryItem } from "@/lib/dropboxes/validation";
 import { formatBytes } from "@/lib/transfers/format";
@@ -27,6 +29,7 @@ interface InboundSubmissionsTabProps {
   onBurnSubmission: (transferId: string) => void;
   onApproveSlot?: (dropboxId: string, slotId: string) => void;
   onRequestReplacementSlot?: (dropboxId: string, slotId: string, slotLabel: string) => void;
+  onOpenUnlockModal?: () => void;
 }
 
 export function InboundSubmissionsTab({
@@ -40,6 +43,7 @@ export function InboundSubmissionsTab({
   onBurnSubmission,
   onApproveSlot,
   onRequestReplacementSlot,
+  onOpenUnlockModal,
 }: InboundSubmissionsTabProps) {
   const [statusFilter, setStatusFilter] = useState<
     "all" | "unviewed" | "expiring_24h" | "active" | "burned_expired"
@@ -246,26 +250,56 @@ export function InboundSubmissionsTab({
                   <>
                     {item.hasKeyEnvelope ? (
                       isQuorumItem ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={!keysUnlocked || isDecrypting}
-                          onClick={() => onOpenQuorumTab(item.id)}
+                        <Tooltip
+                          enabled={!keysUnlocked}
+                          align="end"
+                          icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                          title="Vault is locked"
+                          content="Unlock your vault to open team approval for this file."
+                          actionLabel={onOpenUnlockModal ? "Unlock vault" : undefined}
+                          onAction={onOpenUnlockModal}
                         >
-                          Open team approval
-                        </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={!keysUnlocked || isDecrypting}
+                            leftIcon={
+                              !keysUnlocked ? (
+                                <LockIcon className="h-3.5 w-3.5" />
+                              ) : undefined
+                            }
+                            onClick={() => onOpenQuorumTab(item.id)}
+                          >
+                            Open team approval
+                          </Button>
+                        </Tooltip>
                       ) : (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          loading={isDecrypting}
-                          disabled={!keysUnlocked || isDecrypting}
-                          onClick={() => onDecryptSubmission(item)}
+                        <Tooltip
+                          enabled={!keysUnlocked}
+                          align="end"
+                          icon={<LockIcon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                          title="Vault is locked"
+                          content="Unlock your vault to open and download received files."
+                          actionLabel={onOpenUnlockModal ? "Unlock vault" : undefined}
+                          onAction={onOpenUnlockModal}
                         >
-                          {isDecrypting ? "Unlocking..." : "Open & download"}
-                        </Button>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            loading={isDecrypting}
+                            disabled={!keysUnlocked || isDecrypting}
+                            leftIcon={
+                              !keysUnlocked ? (
+                                <LockIcon className="h-3.5 w-3.5" />
+                              ) : undefined
+                            }
+                            onClick={() => onDecryptSubmission(item)}
+                          >
+                            {isDecrypting ? "Unlocking..." : "Open & download"}
+                          </Button>
+                        </Tooltip>
                       )
                     ) : (
                       <Badge variant="neutral">Uploaded before you joined</Badge>

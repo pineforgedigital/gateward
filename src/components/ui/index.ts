@@ -68,6 +68,7 @@ export {
   type ToastInput,
   type ToastVariant,
 } from "@/components/ui/ToastProvider";
+export { Tooltip, type TooltipProps } from "@/components/ui/Tooltip";
 export {
   GatewardLogo,
   type GatewardLogoProps,
