@@ -16,6 +16,7 @@ import {
   Button,
   buttonStyles,
   DownloadIcon,
+  PageGuide,
   SectionHeader,
   Tabs,
   type TabItem,
@@ -206,6 +207,28 @@ export function AuditLogConsole({
           {audit.packError}
         </AlertBanner>
       )}
+
+      <PageGuide
+        storageKey="audit"
+        defaultOpen={false}
+        summary="Keep proof of every open, upload, deletion, and team security change for your records or compliance binder — without exposing file contents or filenames."
+        steps={[
+          {
+            title: "Transfer Audit",
+            detail: "See when links were opened, expired, or permanently deleted.",
+          },
+          {
+            title: "Governance Audit",
+            detail: "Track team role changes, policy updates, and API key activity.",
+          },
+          {
+            title: "Receipts & Verification",
+            detail: "Download signed deletion receipts or verify log integrity in one click.",
+          },
+        ]}
+        compareNote="Need to independently verify a downloaded receipt?"
+        compareLinks={[{ label: "Open /verify Lab", href: "/verify" }]}
+      />
 
       <Tabs
         items={tabItems}

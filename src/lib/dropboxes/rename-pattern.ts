@@ -13,9 +13,21 @@ export const ALLOWED_RENAME_TOKENS = [
 export type RenameToken = (typeof ALLOWED_RENAME_TOKENS)[number];
 
 export const DEFAULT_RENAME_PATTERN_PRESETS = [
-  { label: "Slot + Date + #", pattern: "{slot}_{date}_{index}" },
-  { label: "Matter + Slot + Date + #", pattern: "{matter}_{slot}_{date}_{index}" },
-  { label: "Dropbox + Slot + Original", pattern: "{dropbox}_{slot}_{orig}" },
+  {
+    label: "Document + Date",
+    description: "Clean name with the upload date and file number",
+    pattern: "{slot}_{date}_{index}",
+  },
+  {
+    label: "Client Folder + Document + Date",
+    description: "Great for keeping tax or legal folders organized",
+    pattern: "{matter}_{slot}_{date}_{index}",
+  },
+  {
+    label: "Request + Document + Original",
+    description: "Keeps the client's original filename at the end",
+    pattern: "{dropbox}_{slot}_{orig}",
+  },
 ] as const;
 
 const ALLOWED_TOKENS_SET = new Set<string>(ALLOWED_RENAME_TOKENS);

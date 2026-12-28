@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { HelpCircleIcon } from "@/components/ui/icons";
 
 export interface HelpTipProps {
+  title?: string;
   text: string;
   label?: string;
   side?: "top" | "bottom";
@@ -11,9 +12,10 @@ export interface HelpTipProps {
   className?: string;
 }
 
-const HOVER_OPEN_DELAY_MS = 250;
+const HOVER_OPEN_DELAY_MS = 200;
 
 export function HelpTip({
+  title,
   text,
   label = "More information",
   side = "top",
@@ -23,6 +25,10 @@ export function HelpTip({
   const tipId = useId();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [resolvedSide, setResolvedSide] = useState<"top" | "bottom">(side);
+  const [resolvedAlign, setResolvedAlign] = useState<"center" | "start" | "end">(
+    align,
+  );
   const wrapperRef = useRef<HTMLSpanElement | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
 
@@ -31,6 +37,37 @@ export function HelpTip({
       window.clearTimeout(hoverTimerRef.current);
       hoverTimerRef.current = null;
     }
+  }
+
+  function updatePlacement() {
+    const el = wrapperRef.current;
+    if (!el || typeof window === "undefined") {
+      setResolvedSide(side);
+      setResolvedAlign(align);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    let nextSide: "top" | "bottom" = side;
+    if (side === "top" && rect.top < 150) {
+      nextSide = "bottom";
+    } else if (side === "bottom" && window.innerHeight - rect.bottom < 150) {
+      nextSide = "top";
+    }
+
+    let nextAlign: "center" | "start" | "end" = align;
+    if (rect.left < 160) {
+      nextAlign = "start";
+    } else if (window.innerWidth - rect.right < 160) {
+      nextAlign = "end";
+    }
+
+    setResolvedSide(nextSide);
+    setResolvedAlign(nextAlign);
+  }
+
+  function showTooltip() {
+    updatePlacement();
+    setOpen(true);
   }
 
   useEffect(() => {
@@ -72,7 +109,7 @@ export function HelpTip({
   function handleMouseEnter() {
     clearHoverTimer();
     hoverTimerRef.current = window.setTimeout(() => {
-      setOpen(true);
+      showTooltip();
       hoverTimerRef.current = null;
     }, HOVER_OPEN_DELAY_MS);
   }
@@ -84,11 +121,12 @@ export function HelpTip({
     }
   }
 
-  const verticalClass = side === "bottom" ? "top-full mt-2" : "bottom-full mb-2";
+  const verticalClass =
+    resolvedSide === "bottom" ? "top-full mt-2" : "bottom-full mb-2";
   const horizontalClass =
-    align === "start"
+    resolvedAlign === "start"
       ? "left-0"
-      : align === "end"
+      : resolvedAlign === "end"
         ? "right-0"
         : "left-1/2 -translate-x-1/2";
 
@@ -99,7 +137,7 @@ export function HelpTip({
       onMouseLeave={handleMouseLeave}
       onFocus={() => {
         clearHoverTimer();
-        setOpen(true);
+        showTooltip();
       }}
       onBlur={(e) => {
         if (!wrapperRef.current?.contains(e.relatedTarget as Node | null)) {
@@ -124,10 +162,10 @@ export function HelpTip({
             setOpen(false);
           } else {
             setPinned(true);
-            setOpen(true);
+            showTooltip();
           }
         }}
-        className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:text-fg focus-visible:text-accent"
+        className="inline-flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-subtle hover:text-fg focus-visible:bg-accent-soft focus-visible:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <HelpCircleIcon className="h-3.5 w-3.5" />
       </button>
@@ -136,9 +174,14 @@ export function HelpTip({
         <span
           id={tipId}
           role="tooltip"
-          className={`pointer-events-auto absolute z-40 w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-fg px-3 py-2 text-left text-xs font-normal leading-relaxed text-surface gw-shadow-elevated ${verticalClass} ${horizontalClass}`}
+          className={`pointer-events-auto absolute z-40 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border-strong bg-surface p-3 text-left text-xs font-normal leading-relaxed text-fg-secondary gw-shadow-elevated ${verticalClass} ${horizontalClass}`}
         >
-          {text}
+          {title && (
+            <span className="mb-1 block text-xs font-semibold text-fg">
+              {title}
+            </span>
+          )}
+          <span className="block">{text}</span>
         </span>
       )}
     </span>

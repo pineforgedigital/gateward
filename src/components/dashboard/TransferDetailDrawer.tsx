@@ -155,8 +155,9 @@ export function TransferDetailDrawer({
               </Button>
               <HelpTip
                 align="end"
+                title="Delete link now"
                 label="About Burn now"
-                text="Immediately disables this link and permanently deletes every encrypted file part from storage."
+                text="Immediately disables this link and permanently deletes the encrypted files from storage."
               />
             </div>
           )

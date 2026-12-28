@@ -7,6 +7,7 @@ import {
   Button,
   Checkbox,
   ConfirmModal,
+  CopyButton,
   HelpTip,
   Input,
 } from "@/components/ui";
@@ -212,11 +213,12 @@ export function OrgStoragePanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-accent">
-              <span>Custom Storage (S3 / Cloudflare R2)</span>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+              <span>Custom Storage (Optional — for IT teams)</span>
               <HelpTip
+                title="Custom Storage"
                 label="About Custom Storage"
-                text="Store encrypted file chunks in your own S3-compatible or Cloudflare R2 bucket while keeping automatic expiration and deletion active."
+                text="By default, Gateward stores encrypted files for you. IT teams can optionally connect their own AWS S3 or Cloudflare R2 bucket so encrypted files stay inside their own cloud account."
               />
             </p>
             {config && (
@@ -230,7 +232,7 @@ export function OrgStoragePanel({
               ? `Configured: ${config.bucket} @ ${config.endpoint} (${config.accessKeyIdPreview}) · ${
                   config.enabled ? "Enabled" : "Disabled"
                 }`
-              : "Using Gateward default object storage."}
+              : "Using Gateward's built-in encrypted storage by default."}
           </p>
         </div>
         {canEdit && config && (
@@ -266,6 +268,36 @@ export function OrgStoragePanel({
         <AlertBanner variant="success" onDismiss={() => setNotice(null)}>
           {notice}
         </AlertBanner>
+      )}
+
+      {canEdit && (
+        <details className="rounded-lg border border-border bg-surface p-3.5 text-xs">
+          <summary className="cursor-pointer font-semibold text-fg">
+            Setup guide (4 steps for IT)
+          </summary>
+          <ol className="mt-2.5 list-decimal space-y-2 pl-4 text-muted">
+            <li>
+              Create a <span className="font-medium text-fg-secondary">private</span>{" "}
+              AWS S3 or Cloudflare R2 bucket with public access disabled.
+            </li>
+            <li className="space-y-1.5">
+              <span>Allow direct browser uploads by adding this CORS rule on your bucket:</span>
+              <div className="flex items-start justify-between gap-2 rounded-md border border-border bg-canvas p-2">
+                <pre className="overflow-x-auto font-mono text-[11px] text-fg">
+{`[{"AllowedOrigins":["https://gateward.dev"],"AllowedMethods":["PUT","GET","HEAD"],"AllowedHeaders":["*"]}]`}
+                </pre>
+                <CopyButton
+                  value='[{"AllowedOrigins":["https://gateward.dev"],"AllowedMethods":["PUT","GET","HEAD"],"AllowedHeaders":["*"]}]'
+                  label="Copy"
+                  copiedLabel="Copied"
+                  size="sm"
+                />
+              </div>
+            </li>
+            <li>Paste your bucket endpoint, region, bucket name, and read/write API keys below, then click <span className="font-medium text-fg-secondary">Save</span>.</li>
+            <li>Click <span className="font-medium text-fg-secondary">Test Connection</span> to verify uploads and automatic deletion work.</li>
+          </ol>
+        </details>
       )}
 
       {canEdit && (

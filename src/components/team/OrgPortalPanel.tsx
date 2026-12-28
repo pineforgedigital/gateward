@@ -8,6 +8,7 @@ import {
   Button,
   buttonStyles,
   Checkbox,
+  HelpTip,
   Input,
   Textarea,
 } from "@/components/ui";
@@ -101,14 +102,21 @@ export function OrgPortalPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-fg">
-            Branded Firm Portal Home
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-semibold text-fg">
+              Branded Firm Portal Home
+            </h3>
+            <HelpTip
+              title="Firm Portal"
+              label="About Firm Portal"
+              text="Gives clients one clean, branded page listing your public File Requests so they can pick what to upload without logging in or searching for links."
+            />
+          </div>
           <p className="text-xs text-muted">
-            Publish an accountless landing hub at{" "}
-            <span className="font-mono text-fg">/p/[slug]</span> (and on your
-            verified custom domain root) listing opt-in public File Requests and a
-            client transfer launcher.
+            Create one branded page at{" "}
+            <span className="font-mono text-fg">/p/your-firm</span> (or on your
+            custom web address) where clients can choose from your public File
+            Requests without logging in.
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -11,6 +11,11 @@ import {
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
+  ensureCloudflareCustomHostname,
+  resolveCustomDomainCnameTarget,
+  resolveMaxGlobalCustomDomains,
+} from "@/lib/orgs/cloudflare-hostnames";
+import {
   buildDomainVerificationTxtName,
   invalidateCustomDomainCache,
   verifyCustomDomainTxt,
@@ -162,8 +167,68 @@ export async function POST(
     );
   }
 
+  const maxGlobalDomains = resolveMaxGlobalCustomDomains();
+  if (maxGlobalDomains !== null && domain.status !== "verified") {
+    const capRes = await withTransaction(async (client) => {
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-custom-domains', 0))`,
+      );
+      const countRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM org_custom_domains
+         WHERE status = 'verified'
+           AND id <> $1`,
+        [domain.id],
+      );
+      return countRes.rows[0]?.count ?? 0;
+    });
+    if (capRes >= maxGlobalDomains) {
+      return jsonNoStore(
+        {
+          error:
+            "Custom domain capacity is temporarily full during Open Beta. Please try again later or contact support.",
+          code: "GLOBAL_CUSTOM_DOMAIN_CAP_REACHED",
+        },
+        503,
+      );
+    }
+  }
+
+  let cfSslStatus: string | null = null;
+  try {
+    const cfResult = await ensureCloudflareCustomHostname(domain.hostname);
+    cfSslStatus = cfResult.sslStatus;
+  } catch (err) {
+    return jsonNoStore(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Automatic HTTPS setup failed temporarily. Please try again in a minute.",
+        code: "CLOUDFLARE_PROVISION_FAILED",
+      },
+      502,
+    );
+  }
+
   const ipHash = hashClientIp(request);
   const updated = await withTransaction(async (client) => {
+    if (maxGlobalDomains !== null) {
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-custom-domains', 0))`,
+      );
+      const countRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM org_custom_domains
+         WHERE status = 'verified'
+           AND id <> $1`,
+        [domain.id],
+      );
+      if ((countRes.rows[0]?.count ?? 0) >= maxGlobalDomains) {
+        return null;
+      }
+    }
+
     const updateRes = await client.query<CustomDomainRow>(
       `UPDATE org_custom_domains
        SET status = 'verified',
@@ -190,6 +255,17 @@ export async function POST(
     return row;
   });
 
+  if (!updated) {
+    return jsonNoStore(
+      {
+        error:
+          "Custom domain capacity is temporarily full during Open Beta. Please try again later or contact support.",
+        code: "GLOBAL_CUSTOM_DOMAIN_CAP_REACHED",
+      },
+      503,
+    );
+  }
+
   invalidateCustomDomainCache(updated.hostname);
 
   return jsonNoStore({
@@ -202,6 +278,8 @@ export async function POST(
       status: updated.status,
       verifiedAt: updated.verified_at ? updated.verified_at.toISOString() : null,
       createdAt: updated.created_at.toISOString(),
+      sslStatus: cfSslStatus,
+      cnameTarget: resolveCustomDomainCnameTarget(),
     },
   });
 }

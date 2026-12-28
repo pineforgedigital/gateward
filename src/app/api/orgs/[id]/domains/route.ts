@@ -11,6 +11,10 @@ import {
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
+  resolveCustomDomainCnameTarget,
+  resolveMaxGlobalCustomDomains,
+} from "@/lib/orgs/cloudflare-hostnames";
+import {
   buildDomainVerificationTxtName,
   generateDomainVerificationToken,
   validateCustomHostname,
@@ -103,8 +107,11 @@ export async function GET(
     [orgId],
   );
 
+  const maxGlobalCustomDomains = resolveMaxGlobalCustomDomains();
   return jsonNoStore({
     domains: domainsRes.rows.map(serializeDomain),
+    cnameTarget: resolveCustomDomainCnameTarget(),
+    maxGlobalCustomDomains,
   });
 }
 
@@ -243,7 +250,13 @@ export async function POST(
       return row;
     });
 
-    return jsonNoStore({ domain: serializeDomain(created) }, 201);
+    return jsonNoStore(
+      {
+        domain: serializeDomain(created),
+        cnameTarget: resolveCustomDomainCnameTarget(),
+      },
+      201,
+    );
   } catch (err) {
     if (
       typeof err === "object" &&

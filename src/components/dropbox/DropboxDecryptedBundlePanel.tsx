@@ -105,7 +105,8 @@ export function DropboxDecryptedBundlePanel({
             {onToggleAutoRename && onCustomRenamePatternChange && (
               <div className="flex flex-col gap-2 rounded-md border border-border bg-surface-subtle p-3 sm:flex-row sm:items-end sm:justify-between">
                 <Checkbox
-                  label="Auto-rename downloads locally"
+                  label="Auto-rename downloaded files in your browser"
+                  description="Cleans up messy client filenames locally before saving to your computer."
                   checked={autoRenameEnabled}
                   onChange={(e) => onToggleAutoRename(e.target.checked)}
                 />
@@ -118,8 +119,8 @@ export function DropboxDecryptedBundlePanel({
                     onChange={(e) =>
                       onCustomRenamePatternChange(e.target.value)
                     }
-                    label="Local rename pattern"
-                    placeholder="{matter}_{slot}_{date}_{index}"
+                    label="Filename format (advanced)"
+                    placeholder="{slot}_{date}_{index}"
                     error={
                       !renameValidation.ok ? renameValidation.error : undefined
                     }

@@ -22,6 +22,7 @@ import {
   FolderLockIcon,
   HelpTip,
   Input,
+  PageGuide,
   PlusIcon,
   SectionHeader,
   Select,
@@ -752,6 +753,31 @@ export function MattersConsole({
             )}
           </div>
         }
+      />
+
+      <PageGuide
+        storageKey="matters"
+        defaultOpen={matters.length === 0}
+        summary="A Client Folder is a private organizer ONLY your team sees — clients never get access to it. Use it to group a client's transfers, File Requests, and Client Rooms together."
+        steps={[
+          {
+            title: "Create a folder",
+            detail: "Example: \"Smith Family 2026 Tax Return\" (encrypted in your browser).",
+          },
+          {
+            title: "Link client activity",
+            detail: "Assign outgoing sends, File Requests, and Client Rooms to the folder.",
+          },
+          {
+            title: "Close & burn together",
+            detail: "When the job ends, delete every linked item inside the folder in one click.",
+          },
+        ]}
+        compareNote="Want to trade messages and files directly WITH a client? Use a Client Room instead."
+        compareLinks={[
+          { label: "Open Client Rooms", href: "/app/rooms" },
+          { label: "Create a File Request", href: "/app/dropboxes" },
+        ]}
       />
 
       {errorMsg && (

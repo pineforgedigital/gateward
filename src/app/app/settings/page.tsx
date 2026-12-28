@@ -14,6 +14,8 @@ import {
   Card,
   CardContent,
   CopyButton,
+  HelpTip,
+  PageGuide,
   SectionHeader,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
@@ -224,8 +226,30 @@ export default async function SettingsPage({
       <SectionHeader
         as="h1"
         eyebrow="Account & Security"
-        title="Zero-Knowledge Account Settings"
+        title="Account Settings"
         description="Manage your email address, vault auto-lock preferences, passkeys, Emergency Kit recovery keys, active sessions, and custom client portal branding."
+      />
+
+      <PageGuide
+        storageKey="settings"
+        defaultOpen={false}
+        summary="Gateward keeps your login session separate from your encryption vault so nobody — including Gateward — can read your private labels or received files while your vault is locked."
+        steps={[
+          {
+            title: "Save your Emergency Kit",
+            detail: "Download your recovery key so you can always regain access if you forget your password.",
+          },
+          {
+            title: "Add a Passkey or MFA",
+            detail: "Protect your account and unlock your vault faster with Touch ID, Face ID, or a security key.",
+          },
+          {
+            title: "Customize Branding",
+            detail: "Add your firm logo and accent color to client upload and download pages.",
+          },
+        ]}
+        compareNote="Looking for team-wide rules, custom domains, or custom S3/R2 storage?"
+        compareLinks={[{ label: "Open Team settings", href: "/app/team" }]}
       />
 
       <Card padding="sm" className="border-border">
@@ -255,7 +279,14 @@ export default async function SettingsPage({
 
           <details className="rounded-lg border border-border bg-canvas px-4 py-2.5">
             <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-fg-secondary hover:text-fg">
-              <span>Public Key Fingerprint</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span>Public Key Fingerprint</span>
+                <HelpTip
+                  title="Public Key Fingerprint"
+                  label="About your public key fingerprint"
+                  text="A unique verification code for your account's encryption key. Share it by phone or in person so other Gateward contacts can confirm they are sending to the real you."
+                />
+              </span>
               <span className="font-mono text-[11px] text-muted">
                 {fingerprint.slice(0, 16)}…
               </span>

@@ -644,8 +644,9 @@ export function SendSecurityPolicyCard({
                       <span className="inline-flex items-center gap-1.5">
                         <span>PIN protection</span>
                         <HelpTip
+                          title="Passcode lock (PIN)"
                           label="About PIN protection"
-                          text="Requires the recipient to enter a separate passcode you share out-of-band, and locks permanently after 5 wrong guesses."
+                          text="Asks the recipient for a separate passcode you share another way (like by text or phone). Permanently locks and deletes the link after 5 wrong tries."
                         />
                       </span>
                     }
@@ -687,8 +688,9 @@ export function SendSecurityPolicyCard({
                       <span className="inline-flex items-center gap-1.5">
                         <span>Sign-Off Receipt</span>
                         <HelpTip
+                          title="Sign-off receipt"
                           label="About Sign-Off Receipt"
-                          text="Asks the recipient to sign a tamper-proof confirmation receipt after opening so you have verifiable proof of delivery."
+                          text="Asks the recipient to confirm they received the exact files after opening, creating a tamper-proof receipt for your records."
                         />
                       </span>
                     }
@@ -744,8 +746,9 @@ export function SendSecurityPolicyCard({
                         <span className="inline-flex items-center gap-1.5">
                           <span>Watermark safe previews</span>
                           <HelpTip
+                            title="Watermarked previews"
                             label="About watermarked previews"
-                            text="Overlays a faint viewer watermark across in-browser document and image previews to discourage casual sharing."
+                            text="Places a light viewer watermark across in-browser document and image previews to discourage screenshots and casual resharing."
                           />
                         </span>
                       }
@@ -769,8 +772,9 @@ export function SendSecurityPolicyCard({
                         <span className="inline-flex items-center gap-1.5">
                           <span>Privacy Curtain</span>
                           <HelpTip
+                            title="Privacy Curtain"
                             label="About Privacy Curtain"
-                            text="Reveals only a narrow movable reading band on screen and blurs the preview if the viewer switches windows."
+                            text="Shows only a narrow reading band at a time on screen and blurs the document whenever the viewer switches windows or tabs."
                           />
                         </span>
                       }
@@ -784,8 +788,9 @@ export function SendSecurityPolicyCard({
                     <div className="flex items-center gap-1.5 text-sm font-medium text-fg">
                       <span>Team Approval</span>
                       <HelpTip
+                        title="Multi-person approval"
                         label="About Team Approval"
-                        text="Splits unlock authority across teammates so a chosen number of members must approve before inbound files can be opened."
+                        text="On Team File Requests, requires a chosen number of teammates (for example, 2 of 3) to approve before anyone can open an uploaded file."
                       />
                     </div>
                     <p className="text-xs text-muted">
@@ -809,8 +814,9 @@ export function SendSecurityPolicyCard({
                         <span className="inline-flex items-center gap-1.5">
                           <span>Automatic Reminders (optional)</span>
                           <HelpTip
+                            title="Automatic reminder"
                             label="About Automatic Reminders"
-                            text="Sends one reminder email if the link has not been opened before the chosen cutoff."
+                            text="Sends one polite reminder email if the link has not been opened before the cutoff you pick."
                           />
                         </span>
                       }

@@ -26,6 +26,7 @@ import {
   LockIcon,
   MessageSquareLockIcon,
   Modal,
+  PageGuide,
   PlusIcon,
   SectionHeader,
   Select,
@@ -496,6 +497,36 @@ export function TransfersDashboard({
             </Link>
           </div>
         }
+      />
+
+      <PageGuide
+        storageKey="overview"
+        title="Which tool should I use?"
+        defaultOpen={totalCount === 0}
+        summary="Gateward has four tools depending on which way files are moving and who can see them."
+        steps={[
+          {
+            title: "Send (one-way out)",
+            detail: "Share files or a password with an auto-delete timer.",
+          },
+          {
+            title: "File Requests (one-way in)",
+            detail: "Give clients a no-login upload link with an optional checklist.",
+          },
+          {
+            title: "Client Rooms (two-way)",
+            detail: "Temporary shared space to trade messages and files back and forth.",
+          },
+          {
+            title: "Client Folders (internal only)",
+            detail: "Private organizer only your team sees. Group items and delete together.",
+          },
+        ]}
+        compareNote="Need to invite staff or add firm branding?"
+        compareLinks={[
+          { label: "Go to Team", href: "/app/team" },
+          { label: "Account Settings", href: "/app/settings" },
+        ]}
       />
 
       {pendingOrgInviteCount > 0 && (

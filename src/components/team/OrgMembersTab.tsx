@@ -213,6 +213,12 @@ export function OrgMembersTab({
                         <option value="owner">owner</option>
                       )}
                     </Select>
+                    <HelpTip
+                      align="end"
+                      title="Team roles"
+                      label="About team roles"
+                      text="Owner: full control including billing and deleting the team. Admin: manage members, policies, branding, and domains. Member: send files and open shared team uploads."
+                    />
                     <Button
                       type="button"
                       variant="danger"
@@ -224,8 +230,9 @@ export function OrgMembersTab({
                     </Button>
                     <HelpTip
                       align="end"
+                      title="Remove teammate"
                       label="About revoking member access"
-                      text="Immediately removes this teammate from the organization and excludes their key from future Team File Requests and Client Rooms."
+                      text="Removes this teammate right away so they can no longer open future Team File Request uploads or Client Rooms."
                     />
                   </div>
                 )}

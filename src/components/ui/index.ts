@@ -49,6 +49,12 @@ export {
 } from "@/components/ui/Input";
 export { Modal, type ModalProps, type ModalSize } from "@/components/ui/Modal";
 export {
+  PageGuide,
+  type PageGuideLink,
+  type PageGuideProps,
+  type PageGuideStep,
+} from "@/components/ui/PageGuide";
+export {
   ProgressBar,
   type ProgressBarProps,
   type ProgressBarVariant,

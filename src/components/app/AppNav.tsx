@@ -22,6 +22,7 @@ import {
   FingerprintIcon,
   FolderLockIcon,
   GatewardLogo,
+  HelpTip,
   InboxIcon,
   LayoutDashboardIcon,
   LockIcon,
@@ -755,7 +756,16 @@ export function AppShell({
                   </kbd>
                 </button>
                 <div className="h-4 w-px bg-border" aria-hidden="true" />
-                <VaultStatusPill />
+                <div className="flex items-center gap-1">
+                  <VaultStatusPill />
+                  <HelpTip
+                    align="end"
+                    side="bottom"
+                    title="Encryption vault"
+                    label="About unlocking your vault"
+                    text="Gateward keeps your decryption keys locked separately from your login session. Unlock with your password or passkey to read private labels and open received files."
+                  />
+                </div>
                 {!isOnSendPage && (
                   <Link
                     href="/app/send"

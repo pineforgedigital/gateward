@@ -29,6 +29,7 @@ import {
 import { MAX_INTAKE_FIELDS } from "@/lib/crypto";
 import {
   DEFAULT_RENAME_PATTERN_PRESETS,
+  resolveDownloadFilename,
   validateRenamePattern,
 } from "@/lib/dropboxes/rename-pattern";
 import type { PlanLimits } from "@/lib/entitlements/plans";
@@ -148,6 +149,14 @@ export function CreateDropboxCard({
       listedOnPortal ||
       intakeDrafts.length > 0 ||
       checklistDrafts.length > 0,
+  );
+  const presetPatterns = new Set<string>(
+    DEFAULT_RENAME_PATTERN_PRESETS.map((p) => p.pattern),
+  );
+  const [showCustomRename, setShowCustomRename] = useState(
+    () =>
+      Boolean(renamePattern.trim()) &&
+      !presetPatterns.has(renamePattern.trim()),
   );
   const showMore = controlledShowMore ?? uncontrolledShowMore;
   const toggleMore =
@@ -371,8 +380,9 @@ export function CreateDropboxCard({
                       <span className="inline-flex items-center gap-1.5">
                         <span>Team Approval</span>
                         <HelpTip
+                          title="Team approval"
                           label="About Team Approval"
-                          text="Requires a chosen number of team members to approve before an uploaded file can be opened."
+                          text="Requires a chosen number of teammates to approve before anyone can open an uploaded client file."
                         />
                       </span>
                     }
@@ -411,8 +421,9 @@ export function CreateDropboxCard({
                         onChange={(e) => onListedOnPortalChange(e.target.checked)}
                       />
                       <HelpTip
+                        title="Public firm portal"
                         label="About firm portal listing"
-                        text="Displays this File Request link on your organization's branded public intake directory."
+                        text="Adds this File Request to your firm's branded upload hub page (/p/your-firm) so clients can find it easily."
                       />
                     </div>
                   )}
@@ -423,8 +434,9 @@ export function CreateDropboxCard({
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-fg">
                         <span>Automatic Reminders</span>
                         <HelpTip
+                          title="Automatic reminders"
                           label="About Automatic Reminders"
-                          text="Sends privacy-safe progress reminders only while required checklist items remain missing."
+                          text="Emails a gentle reminder only while required checklist documents are still missing. Never mentions file names or sensitive details."
                         />
                       </p>
                       <p className="text-[11px] text-muted">
@@ -476,32 +488,125 @@ export function CreateDropboxCard({
                   )}
                 </div>
 
-                <div className="sm:col-span-4 space-y-2 rounded-md border border-border bg-canvas p-3.5">
-                  <Input
-                    id="dropbox-rename-pattern"
-                    type="text"
-                    maxLength={80}
-                    value={renamePattern}
-                    onChange={(e) => onRenamePatternChange(e.target.value)}
-                    label="Clean download rename pattern (optional, browser-only)"
-                    placeholder="{matter}_{slot}_{date}_{index}"
-                    error={
-                      !renameValidation.ok ? renameValidation.error : undefined
-                    }
-                    hint="Applied locally when you decrypt downloads. Supported tokens: {matter}, {slot}, {dropbox}, {date}, {index}, {orig}. Avoid typing client names."
-                    className="py-1.5 font-mono text-xs"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {DEFAULT_RENAME_PATTERN_PRESETS.map((preset) => (
-                      <button
-                        key={preset.pattern}
-                        type="button"
-                        onClick={() => onRenamePatternChange(preset.pattern)}
-                        className="cursor-pointer rounded border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-fg-secondary transition-colors hover:border-accent hover:text-fg"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                <div className="sm:col-span-4 space-y-3 rounded-lg border border-border bg-canvas p-3.5">
+                  <div className="space-y-0.5">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+                      <span>Auto-rename downloaded files (optional)</span>
+                      <HelpTip
+                        title="Auto-rename downloaded files"
+                        label="About auto-renaming downloaded files"
+                        text="Automatically cleans up messy client filenames like IMG_4821.jpg when you download them. Renaming happens strictly in your browser so Gateward never sees filenames."
+                      />
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      Choose how downloaded client files should be named on your computer.
+                    </p>
+                  </div>
+
+                  {(() => {
+                    const sampleSlotLabel =
+                      checklistDrafts[0]?.label?.trim() || "W2 Statements";
+                    const sampleDropboxTitle = title.trim() || "2026 Tax Docs";
+                    const sampleMatterLabel =
+                      matterOptions.find((m) => m.id === selectedMatterId)
+                        ?.label || "Smith 2026";
+                    const sampleDateIso = "2026-04-15T12:00:00.000Z";
+                    const sampleOriginal = "IMG_4821.pdf";
+                    const isOriginalSelected = renamePattern.trim() === "";
+
+                    return (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onRenamePatternChange("");
+                            setShowCustomRename(false);
+                          }}
+                          className={`cursor-pointer rounded-lg border p-2.5 text-left transition-colors ${
+                            isOriginalSelected && !showCustomRename
+                              ? "border-accent bg-accent-soft/50 ring-1 ring-inset ring-accent/25"
+                              : "border-border bg-surface hover:border-border-strong"
+                          }`}
+                        >
+                          <p className="text-xs font-semibold text-fg">
+                            Keep client&apos;s original filename
+                          </p>
+                          <p className="mt-1 truncate font-mono text-[11px] text-muted">
+                            {sampleOriginal}
+                          </p>
+                        </button>
+
+                        {DEFAULT_RENAME_PATTERN_PRESETS.map((preset) => {
+                          const selected =
+                            renamePattern.trim() === preset.pattern;
+                          const preview = resolveDownloadFilename({
+                            pattern: preset.pattern,
+                            originalName: sampleOriginal,
+                            matterLabel: sampleMatterLabel,
+                            slotLabel: sampleSlotLabel,
+                            dropboxTitle: sampleDropboxTitle,
+                            submittedAtIso: sampleDateIso,
+                            index: 0,
+                            totalFiles: 1,
+                          });
+                          return (
+                            <button
+                              key={preset.pattern}
+                              type="button"
+                              onClick={() => {
+                                onRenamePatternChange(preset.pattern);
+                                setShowCustomRename(false);
+                              }}
+                              className={`cursor-pointer rounded-lg border p-2.5 text-left transition-colors ${
+                                selected
+                                  ? "border-accent bg-accent-soft/50 ring-1 ring-inset ring-accent/25"
+                                  : "border-border bg-surface hover:border-border-strong"
+                              }`}
+                            >
+                              <p className="text-xs font-semibold text-fg">
+                                {preset.label}
+                              </p>
+                              <p className="mt-1 truncate font-mono text-[11px] text-muted">
+                                {preview}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomRename((prev) => !prev)}
+                      className="cursor-pointer text-[11px] font-medium text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+                    >
+                      {showCustomRename
+                        ? "Hide custom format"
+                        : "Custom format (advanced)"}
+                    </button>
+
+                    {showCustomRename && (
+                      <div className="mt-2">
+                        <Input
+                          id="dropbox-rename-pattern"
+                          type="text"
+                          maxLength={80}
+                          value={renamePattern}
+                          onChange={(e) => onRenamePatternChange(e.target.value)}
+                          label="Custom filename format (browser-only)"
+                          placeholder="{slot}_{date}_{index}"
+                          error={
+                            !renameValidation.ok
+                              ? renameValidation.error
+                              : undefined
+                          }
+                          hint="Available placeholders: {matter}, {slot}, {dropbox}, {date}, {index}, {orig}. Avoid typing client names here."
+                          className="py-1.5 font-mono text-xs"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 

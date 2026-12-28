@@ -29,14 +29,17 @@ test.describe("Flow 6: Smart Client Intake Hints & Browser Auto-Rename (/app/dro
     await page
       .getByRole("button", { name: /More upload & security options/i })
       .click();
-    await page.getByRole("button", { name: /Add document slot/i }).click();
+    await page.getByRole("button", { name: /Add document$/i }).click();
     await page.getByLabel("Checklist slot #1 label").fill("Signed W-2");
-    await page.getByRole("button", { name: /Format & rename/i }).click();
+    await page.getByRole("button", { name: /More options/i }).click();
 
     await page
       .locator("#slot-instructions-0")
       .fill("Please upload front and back as a clear PDF.");
     await page.locator("#slot-extensions-0").fill("pdf");
+    await page
+      .getByRole("button", { name: /Override filename format/i })
+      .click();
     await page.locator("#slot-rename-0").fill("{slot}_{date}_{index}");
 
     await page

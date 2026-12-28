@@ -6,6 +6,7 @@ import {
   Button,
   ConfirmModal,
   CopyButton,
+  HelpTip,
   Input,
   StatusBadge,
 } from "@/components/ui";
@@ -19,7 +20,11 @@ interface OrgCustomDomainItem {
   status: "pending" | "verified";
   verifiedAt: string | null;
   createdAt: string;
+  sslStatus?: string | null;
+  cnameTarget?: string;
 }
+
+const DEFAULT_CNAME_TARGET = "custom.gateward.dev";
 
 export function OrgDomainsPanel({
   organizationId,
@@ -29,6 +34,7 @@ export function OrgDomainsPanel({
   canEdit: boolean;
 }) {
   const [domains, setDomains] = useState<OrgCustomDomainItem[]>([]);
+  const [cnameTarget, setCnameTarget] = useState(DEFAULT_CNAME_TARGET);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [hostnameInput, setHostnameInput] = useState("");
@@ -48,14 +54,22 @@ export function OrgDomainsPanel({
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
-        const data = (await res.json()) as { domains?: OrgCustomDomainItem[] };
+        const data = (await res.json()) as {
+          domains?: OrgCustomDomainItem[];
+          cnameTarget?: string;
+        };
         if (!active) return;
         setDomains(data.domains ?? []);
+        if (data.cnameTarget) {
+          setCnameTarget(data.cnameTarget);
+        }
         setLoadFailed(false);
       } catch {
         if (!active) return;
         setLoadFailed(true);
-        setError("Unable to load custom domains right now. Reload before making changes.");
+        setError(
+          "Unable to load custom web addresses right now. Reload before making changes.",
+        );
       } finally {
         if (active) setLoaded(true);
       }
@@ -80,17 +94,23 @@ export function OrgDomainsPanel({
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         domain?: OrgCustomDomainItem;
+        cnameTarget?: string;
       } | null;
       if (!res.ok || !data?.domain) {
-        throw new Error(data?.error ?? "Failed to register custom domain.");
+        throw new Error(data?.error ?? "Failed to add custom web address.");
+      }
+      if (data.cnameTarget) {
+        setCnameTarget(data.cnameTarget);
       }
       setDomains((prev) => [data.domain!, ...prev]);
       setHostnameInput("");
       setNotice(
-        `Added ${data.domain.hostname}. Publish the TXT record below and click Verify DNS.`,
+        `Added ${data.domain.hostname}. Follow the 3 steps below to turn it on.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add domain.");
+      setError(
+        err instanceof Error ? err.message : "Failed to add web address.",
+      );
     } finally {
       setBusyKey(null);
     }
@@ -111,13 +131,16 @@ export function OrgDomainsPanel({
         domain?: OrgCustomDomainItem;
       } | null;
       if (!res.ok || !data?.domain) {
-        throw new Error(data?.error ?? "DNS TXT verification failed.");
+        throw new Error(
+          data?.error ??
+            "Could not verify DNS yet. Wait a minute after saving the records and try again.",
+        );
       }
       setDomains((prev) =>
         prev.map((d) => (d.id === domain.id ? data.domain! : d)),
       );
       setNotice(
-        `Verified ${data.domain.hostname} for isolated tenant routing.`,
+        `Verified ${data.domain.hostname}. HTTPS turns on automatically once your DNS record propagates (usually 1–5 minutes).`,
       );
     } catch (err) {
       setError(
@@ -142,13 +165,13 @@ export function OrgDomainsPanel({
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? "Failed to remove custom domain.");
+        throw new Error(data?.error ?? "Failed to remove custom web address.");
       }
       setDomains((prev) => prev.filter((d) => d.id !== domain.id));
       setNotice(`Removed ${domain.hostname}.`);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to remove domain.",
+        err instanceof Error ? err.message : "Failed to remove web address.",
       );
     } finally {
       setBusyKey(null);
@@ -162,10 +185,10 @@ export function OrgDomainsPanel({
   if (!loaded) {
     return (
       <div
-        className="space-y-3 rounded-lg border border-border bg-canvas p-4"
+        className="space-y-3 rounded-xl border border-border bg-canvas p-4"
         aria-busy="true"
       >
-        <span className="sr-only">Loading custom domains...</span>
+        <span className="sr-only">Loading custom web addresses...</span>
         <div className="gw-skeleton h-4 w-44" />
         <div className="gw-skeleton h-12 w-full" />
       </div>
@@ -173,14 +196,24 @@ export function OrgDomainsPanel({
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-border bg-canvas p-4">
+    <div className="space-y-4 rounded-xl border border-border bg-canvas p-4 sm:p-5">
       <div className="space-y-1">
-        <p className="text-xs font-semibold text-accent">
-          Custom domains (isolated client portals)
-        </p>
-        <p className="text-xs text-muted">
-          Bind a verified custom hostname (e.g. vault.yourcompany.com) to
-          isolate public File Request portals strictly to this organization.
+        <div className="flex items-center gap-1.5">
+          <p className="text-sm font-semibold text-fg">Custom web address</p>
+          <HelpTip
+            title="Custom web address"
+            label="About custom web addresses"
+            text="Lets clients visit upload.yourfirm.com instead of gateward.dev. Only your team's File Requests and Firm Portal will work on that address. HTTPS certificates renew automatically."
+          />
+        </div>
+        <p className="text-xs leading-relaxed text-muted">
+          Use your own web address (like{" "}
+          <span className="font-mono text-fg-secondary">
+            upload.yourfirm.com
+          </span>
+          ) on client File Request links instead of{" "}
+          <span className="font-mono text-fg-secondary">gateward.dev</span>. Use
+          a subdomain — not your main website address.
         </p>
       </div>
 
@@ -203,8 +236,8 @@ export function OrgDomainsPanel({
             monospace
             value={hostnameInput}
             onChange={(e) => setHostnameInput(e.target.value)}
-            placeholder="vault.acmecpa.com"
-            aria-label="Custom domain hostname"
+            placeholder="upload.yourfirm.com"
+            aria-label="Custom web address"
             wrapperClassName="min-w-56 flex-1"
             className="py-1.5 text-xs"
           />
@@ -215,74 +248,213 @@ export function OrgDomainsPanel({
             loading={busyKey === "add"}
             disabled={busyKey !== null || loadFailed}
           >
-            {busyKey === "add" ? "Adding..." : "Add Domain"}
+            {busyKey === "add" ? "Adding..." : "Add address"}
           </Button>
         </form>
       )}
 
+      {domains.length === 0 && (
+        <div className="rounded-lg border border-border bg-surface p-3.5 text-xs text-muted">
+          <p className="font-medium text-fg-secondary">How setup works</p>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+            <li>Enter a subdomain you own above (for example, <span className="font-mono text-fg-secondary">upload.yourfirm.com</span>).</li>
+            <li>Copy two short DNS records into your domain provider (Cloudflare, GoDaddy, Namecheap, Squarespace, etc.).</li>
+            <li>Click <span className="font-medium text-fg-secondary">Verify &amp; Activate</span>. HTTPS turns on automatically — no manual approval needed.</li>
+          </ol>
+        </div>
+      )}
+
       {domains.length > 0 && (
-        <ul className="space-y-2 text-xs">
-          {domains.map((domain) => (
-            <li
-              key={domain.id}
-              className="space-y-2 rounded-lg border border-border bg-surface p-3.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold text-fg">
-                    {domain.hostname}
-                  </span>
-                  <StatusBadge
-                    status={
-                      domain.status === "verified" ? "verified" : "pending"
-                    }
-                    label={domain.status}
-                  />
-                </div>
-                {canEdit && (
-                  <div className="flex items-center gap-2">
-                    {domain.status === "pending" && (
+        <ul className="space-y-3 text-xs">
+          {domains.map((domain) => {
+            const target = domain.cnameTarget || cnameTarget;
+            return (
+              <li
+                key={domain.id}
+                className="space-y-3 rounded-xl border border-border bg-surface p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-semibold text-fg">
+                      {domain.hostname}
+                    </span>
+                    <StatusBadge
+                      status={
+                        domain.status === "verified" ? "verified" : "pending"
+                      }
+                      label={
+                        domain.status === "verified"
+                          ? "Active"
+                          : "Waiting for DNS"
+                      }
+                    />
+                  </div>
+                  {canEdit && (
+                    <div className="flex items-center gap-2">
+                      {domain.status === "pending" && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={busyKey !== null}
+                          onClick={() => void handleVerify(domain)}
+                        >
+                          {busyKey === `verify-${domain.id}`
+                            ? "Checking DNS..."
+                            : "Verify & Activate"}
+                        </Button>
+                      )}
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="danger"
                         size="sm"
                         disabled={busyKey !== null}
-                        onClick={() => void handleVerify(domain)}
+                        onClick={() => setPendingDeleteDomain(domain)}
                       >
-                        {busyKey === `verify-${domain.id}`
-                          ? "Checking DNS..."
-                          : "Verify DNS"}
+                        Remove
                       </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="danger"
-                      size="sm"
-                      disabled={busyKey !== null}
-                      onClick={() => setPendingDeleteDomain(domain)}
-                    >
-                      Remove
-                    </Button>
+                    </div>
+                  )}
+                </div>
+
+                {domain.status === "verified" && (
+                  <p className="text-[11px] text-muted">
+                    Client links and your Firm Portal are active at{" "}
+                    <span className="font-mono text-fg-secondary">
+                      https://{domain.hostname}
+                    </span>
+                    {domain.sslStatus === "pending_validation"
+                      ? " (HTTPS certificate is finishing automatic setup)."
+                      : "."}
+                  </p>
+                )}
+
+                {domain.status === "pending" && (
+                  <div className="space-y-3 rounded-lg border border-border bg-canvas p-3.5">
+                    <div className="space-y-1">
+                      <p className="font-semibold text-fg">
+                        Step 1: Open DNS settings at your domain provider
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        Sign in to Cloudflare, GoDaddy, Namecheap, Squarespace,
+                        or wherever you bought your domain, and open DNS
+                        records.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="font-semibold text-fg">
+                        Step 2: Add these two DNS records
+                      </p>
+                      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+                        <table className="w-full min-w-[540px] divide-y divide-border text-left text-[11px]">
+                          <thead className="bg-canvas/70 text-muted">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">Type</th>
+                              <th className="px-3 py-2 font-medium">Host / Name</th>
+                              <th className="px-3 py-2 font-medium">Value / Target</th>
+                              <th className="px-3 py-2 font-medium">Purpose</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            <tr>
+                              <td className="px-3 py-2.5 font-mono font-semibold text-fg">
+                                TXT
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono break-all text-fg">
+                                    {domain.txtRecordName}
+                                  </span>
+                                  <CopyButton
+                                    value={domain.txtRecordName}
+                                    label="Copy"
+                                    copiedLabel="Copied"
+                                    size="sm"
+                                    onError={setError}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono break-all text-fg">
+                                    {domain.verificationToken}
+                                  </span>
+                                  <CopyButton
+                                    value={domain.verificationToken}
+                                    label="Copy"
+                                    copiedLabel="Copied"
+                                    size="sm"
+                                    onError={setError}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted">
+                                Proves ownership
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="px-3 py-2.5 font-mono font-semibold text-fg">
+                                CNAME
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono break-all text-fg">
+                                    {domain.hostname}
+                                  </span>
+                                  <CopyButton
+                                    value={domain.hostname}
+                                    label="Copy"
+                                    copiedLabel="Copied"
+                                    size="sm"
+                                    onError={setError}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono break-all text-fg">
+                                    {target}
+                                  </span>
+                                  <CopyButton
+                                    value={target}
+                                    label="Copy"
+                                    copiedLabel="Copied"
+                                    size="sm"
+                                    onError={setError}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted">
+                                Routes links &amp; HTTPS
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      <p className="text-[11px] text-muted">
+                        Tip: If you use Cloudflare DNS, set the CNAME proxy to{" "}
+                        <span className="font-medium text-fg-secondary">
+                          DNS only (grey cloud)
+                        </span>{" "}
+                        so automatic HTTPS verifies smoothly.
+                      </p>
+                    </div>
+
+                    <p className="text-[11px] text-muted">
+                      <span className="font-semibold text-fg">Step 3:</span>{" "}
+                      Click{" "}
+                      <span className="font-medium text-fg-secondary">
+                        Verify &amp; Activate
+                      </span>{" "}
+                      above. DNS changes usually take 1–5 minutes to show up,
+                      and HTTPS is provisioned automatically.
+                    </p>
                   </div>
                 )}
-              </div>
-              {domain.status === "pending" && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2">
-                  <p className="font-mono text-[11px] text-muted break-all">
-                    TXT Record: {domain.txtRecordName} ={" "}
-                    {domain.verificationToken}
-                  </p>
-                  <CopyButton
-                    value={domain.verificationToken}
-                    label="Copy TXT Token"
-                    copiedLabel="Copied"
-                    size="sm"
-                    onError={setError}
-                  />
-                </div>
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
       <ConfirmModal
@@ -290,18 +462,18 @@ export function OrgDomainsPanel({
         onClose={() => {
           if (!busyKey) setPendingDeleteDomain(null);
         }}
-        eyebrow="Remove custom domain"
+        eyebrow="Remove custom web address"
         title={
           pendingDeleteDomain
             ? `Remove ${pendingDeleteDomain.hostname}?`
-            : "Remove custom domain?"
+            : "Remove custom web address?"
         }
-        description="Requests and branded portal links on this custom hostname will stop resolving immediately."
-        confirmLabel="Remove domain"
+        description="Client links and branded portal pages using this custom web address will stop working right away."
+        confirmLabel="Remove address"
         loading={Boolean(
           pendingDeleteDomain && busyKey === `delete-${pendingDeleteDomain.id}`,
         )}
-        loadingLabel="Removing domain..."
+        loadingLabel="Removing..."
         onConfirm={async () => {
           if (!pendingDeleteDomain) return;
           const target = pendingDeleteDomain;

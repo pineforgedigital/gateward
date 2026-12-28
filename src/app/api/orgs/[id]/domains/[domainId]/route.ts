@@ -9,6 +9,7 @@ import {
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
+import { deleteCloudflareCustomHostname } from "@/lib/orgs/cloudflare-hostnames";
 import { invalidateCustomDomainCache } from "@/lib/orgs/domains";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { orgIdSchema, type OrgRole } from "@/lib/orgs/validation";
@@ -131,6 +132,7 @@ export async function DELETE(
   }
 
   invalidateCustomDomainCache(deleted.hostname);
+  void deleteCloudflareCustomHostname(deleted.hostname).catch(() => undefined);
 
   return jsonNoStore({ ok: true, id: deleted.id, hostname: deleted.hostname });
 }

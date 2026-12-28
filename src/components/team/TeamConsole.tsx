@@ -21,6 +21,7 @@ import {
   CardTitle,
   EmptyState,
   Modal,
+  PageGuide,
   PlusIcon,
   ProgressBar,
   SectionHeader,
@@ -56,8 +57,8 @@ export function TeamConsole({
       <SectionHeader
         as="h1"
         eyebrow="Organizations & Access"
-        title="Teams & Key Rosters"
-        description="Create teams with role-based access control and branded Team File Requests. External uploaders lock each submission independently to every active member right inside the browser."
+        title="Team & Roles"
+        description="Share File Requests, Client Folders, firm branding, and security rules across your staff. Clients encrypt uploads directly in their browser so every active teammate can unlock them."
         actions={
           <Button
             type="button"
@@ -71,6 +72,27 @@ export function TeamConsole({
             {showCreateOrg ? "Hide form" : "New Organization"}
           </Button>
         }
+      />
+
+      <PageGuide
+        storageKey="team"
+        defaultOpen={team.organizations.length === 0}
+        summary="Create a Team to collaborate with staff using shared File Requests, firm-wide security rules, custom branding, and your own web address."
+        steps={[
+          {
+            title: "Create your team",
+            detail: "Pick a firm name and URL slug for your shared workspace.",
+          },
+          {
+            title: "Invite teammates",
+            detail: "Assign Owner, Admin, or Member roles so staff can open shared uploads.",
+          },
+          {
+            title: "Set firm defaults",
+            detail: "Require MFA or passcodes, add your logo, or connect a custom web address.",
+          },
+        ]}
+        compareNote="Want to use your own upload link domain like upload.yourfirm.com? Open the Custom Domains tab inside your team."
       />
 
       {team.errorMessage && (
@@ -129,7 +151,7 @@ export function TeamConsole({
             const orgTabs: TabItem[] = [
               {
                 id: "members",
-                label: "Members & RBAC",
+                label: "Members & Roles",
                 badge: (
                   <Badge variant="neutral" size="sm">
                     {org.members.length}
@@ -242,8 +264,9 @@ export function TeamConsole({
                         /{org.slug}
                       </Badge>
                     </div>
-                    <p className="font-mono text-xs text-muted">
-                      {org.activeMemberCount} active member keys enrolled ·{" "}
+                    <p className="text-xs text-muted">
+                      <span className="tabular-nums">{org.activeMemberCount}</span>{" "}
+                      team {org.activeMemberCount === 1 ? "member" : "members"} active ·{" "}
                       <Link
                         href="/app/dropboxes"
                         className="text-accent underline-offset-2 hover:underline"
@@ -392,22 +415,23 @@ export function TeamConsole({
               ({team.confirmRevokeModal.member.role}) will lose team access right
               away. Any new submissions on your{" "}
               {team.confirmRevokeModal.org.activeTeamDropboxCount ?? 0} active
-              Team File Requests will no longer be wrapped to their X25519 key.
+              Team File Requests will no longer be able to unlock future client
+              uploads.
             </p>
             {team.confirmRevokeModal.org.quorumDropboxMaxThreshold != null &&
               team.confirmRevokeModal.member.status === "active" &&
               team.confirmRevokeModal.org.activeMemberCount - 1 <
                 team.confirmRevokeModal.org.quorumDropboxMaxThreshold && (
-                <AlertBanner variant="warning" title="Quorum File Request impact">
-                  Revoking this member reduces active members to{" "}
+                <AlertBanner variant="warning" title="Multi-person approval impact">
+                  Revoking this member reduces active teammates to{" "}
                   {Math.max(
                     0,
                     team.confirmRevokeModal.org.activeMemberCount - 1,
                   )}
-                  , which is below your quorum File Request requirement of{" "}
+                  , which is below your multi-person approval requirement of{" "}
                   {team.confirmRevokeModal.org.quorumDropboxMaxThreshold}.
-                  Quorum File Requests will pause external uploads until another
-                  active member joins.
+                  Those File Requests will pause new uploads until another
+                  active teammate joins.
                 </AlertBanner>
               )}
           </div>

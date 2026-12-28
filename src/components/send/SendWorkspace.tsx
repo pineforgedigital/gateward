@@ -6,7 +6,7 @@ import {
   type AcceptedContactTarget,
   SendTransferForm,
 } from "@/components/send/SendTransferForm";
-import { Badge, Tabs } from "@/components/ui";
+import { Badge, PageGuide, Tabs } from "@/components/ui";
 import type { DropboxSummaryItem } from "@/lib/dropboxes/validation";
 import { getPlanLimits, type PlanTier } from "@/lib/entitlements/plans";
 import type {
@@ -47,7 +47,32 @@ export function SendWorkspace({
   const limits = getPlanLimits(planTier);
 
   return (
-    <div data-tour-target="page-send" className="rounded-xl">
+    <div data-tour-target="page-send" className="space-y-5 rounded-xl">
+      <PageGuide
+        storageKey="send"
+        defaultOpen={false}
+        summary="Send files or a sensitive note one way. Your browser encrypts everything before upload, and the link deletes itself automatically when time runs out or after the first view."
+        steps={[
+          {
+            title: "Add files or a secret",
+            detail: "Drop in files (even large PDFs) or paste a password or note.",
+          },
+          {
+            title: "Pick protection",
+            detail: "Choose an auto-delete timer, optional passcode, or 6-digit email code.",
+          },
+          {
+            title: "Share the private link",
+            detail: "The unlock key stays inside the link's #fragment so Gateward cannot read it.",
+          },
+        ]}
+        compareNote="Need clients to send files back to you instead?"
+        compareLinks={[
+          { label: "Create a File Request", href: "/app/dropboxes" },
+          { label: "Open a Client Room", href: "/app/rooms" },
+        ]}
+      />
+
       <Tabs
         ariaLabel="Transfer creation mode"
         value={activeTab}

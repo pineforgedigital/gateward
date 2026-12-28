@@ -21,6 +21,7 @@ import {
   CopyButton,
   HelpTip,
   LockIcon,
+  PageGuide,
   PlusIcon,
   ProgressBar,
   SectionHeader,
@@ -275,6 +276,31 @@ export function DropboxesConsole({
             )}
           </div>
         }
+      />
+
+      <PageGuide
+        storageKey="dropboxes"
+        defaultOpen={ws.dropboxes.length === 0}
+        summary="A File Request gives clients a private upload link — no account or password required. Optionally list the exact documents you need so clients see a simple checklist."
+        steps={[
+          {
+            title: "Create a link",
+            detail: "Name your request and optionally add requested documents like W-2s or ID.",
+          },
+          {
+            title: "Share with your client",
+            detail: "Send the link or QR code. Clients upload right from their phone or computer.",
+          },
+          {
+            title: "Unlock & download",
+            detail: "Open files safely in your browser, approve items, or ask for a clearer upload.",
+          },
+        ]}
+        compareNote="Need two-way back-and-forth messaging and file sharing with a client?"
+        compareLinks={[
+          { label: "Open a Client Room", href: "/app/rooms" },
+          { label: "Send files one way", href: "/app/send" },
+        ]}
       />
 
       {showCreateForm && (

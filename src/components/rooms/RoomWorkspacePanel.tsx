@@ -185,15 +185,23 @@ export function RoomWorkspacePanel({
               {openedRoom.pinRequired ? "Rotate passcode" : "Require passcode"}
             </Button>
           )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onCloseWorkspace}
-            leftIcon={<LockIcon className="h-3.5 w-3.5" />}
-          >
-            Lock room
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onCloseWorkspace}
+              leftIcon={<LockIcon className="h-3.5 w-3.5" />}
+            >
+              Lock room
+            </Button>
+            <HelpTip
+              align="end"
+              title="Lock room"
+              label="About locking a room"
+              text="Closes this room on your screen and clears the unlocked messages from browser memory without deleting the room for your client."
+            />
+          </div>
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
@@ -205,8 +213,9 @@ export function RoomWorkspacePanel({
             </Button>
             <HelpTip
               align="end"
+              title="Close & burn"
               label="About Close & burn"
-              text="Immediately closes this Client Room and permanently deletes all notes and files inside it."
+              text="Permanently closes this Client Room for both sides and deletes every note and file inside it."
             />
           </div>
         </div>

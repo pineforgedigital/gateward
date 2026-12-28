@@ -158,17 +158,17 @@ export function QuorumCeremoniesTab({
                             className="gw-progress h-1.5 flex-1"
                             value={Math.min(c.valid_total_shares, c.required_shares)}
                             max={Math.max(1, c.required_shares)}
-                            aria-label="Quorum approval progress"
+                            aria-label="Multi-person approval progress"
                           />
                           <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-fg-secondary">
-                            {c.valid_total_shares}/{c.required_shares} shares
+                            {c.valid_total_shares}/{c.required_shares} approvals
                           </span>
                         </div>
                         <p className="font-mono text-[11px] text-muted">
-                          Ceremony {c.id.slice(0, 8)} ·{" "}
+                          Request {c.id.slice(0, 8)} ·{" "}
                           {c.approvals.length > 0
                             ? `Approved by ${c.approvals.map((a) => a.approver_email).join(", ")}`
-                            : "Awaiting peer share approval"}
+                            : "Waiting for teammate approval"}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

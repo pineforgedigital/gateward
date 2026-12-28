@@ -22,6 +22,7 @@ import {
   ConfirmModal,
   CopyButton,
   Input,
+  PageGuide,
   SectionHeader,
   Tabs,
   useToast,
@@ -884,9 +885,34 @@ export function ContactsConsole({
     <div className="space-y-8">
       <SectionHeader
         as="h1"
-        eyebrow="Zero-Knowledge Identity"
-        title="Verified Contacts & Direct Drops"
-        description="Pair with trusted Gateward accounts, verify SHA-256 X25519 fingerprints out-of-band, and exchange direct end-to-end encrypted drops."
+        eyebrow="Optional address book"
+        title="Contacts"
+        description="Connect with other Gateward users to drop encrypted files straight into their account without sharing a link."
+      />
+
+      <PageGuide
+        storageKey="contacts"
+        defaultOpen={workspace.acceptedContacts.length === 0}
+        summary="Contacts are completely optional. Use them only when you regularly exchange files with someone who also has a Gateward account."
+        steps={[
+          {
+            title: "Invite by email",
+            detail: "Send a connection request to another Gateward user.",
+          },
+          {
+            title: "Verify once (optional)",
+            detail: "Compare key fingerprints by phone or in person if you need extra assurance.",
+          },
+          {
+            title: "Drop files directly",
+            detail: "Send encrypted files straight into their Contacts inbox without pasting a link.",
+          },
+        ]}
+        compareNote="Sending to clients who do NOT have Gateward accounts? No setup needed:"
+        compareLinks={[
+          { label: "Send a private link", href: "/app/send" },
+          { label: "Request files", href: "/app/dropboxes" },
+        ]}
       />
 
       <Card>

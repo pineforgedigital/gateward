@@ -147,7 +147,7 @@ export function GovernanceAuditTab({
             <EmptyState
               icon={<ShieldIcon className="h-5 w-5" />}
               title="No governance events recorded in this scope"
-              description="API key creation, session revocation, password rotation, team RBAC updates, and policy changes are hashed here."
+              description="API key creation, session revocation, password resets, team role changes, and security policy updates are permanently recorded in a tamper-evident log."
             />
           </div>
         ) : (

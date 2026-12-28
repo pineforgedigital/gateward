@@ -167,6 +167,7 @@ export function OrgPolicyPanel({
             onChange={(e) => setRequirePin(e.target.checked)}
           />
           <HelpTip
+            title="Require passcode lock"
             label="About requiring passcode lock"
             text="Requires teammates to set a separate passcode on every outgoing link and Client Room."
           />
@@ -179,8 +180,9 @@ export function OrgPolicyPanel({
             onChange={(e) => setRequireSplitKeyEmail(e.target.checked)}
           />
           <HelpTip
+            title="Require email verification"
             label="About requiring email verification"
-            text="Requires recipients to confirm a 6-digit email verification code before opening shared files."
+            text="Requires recipients to confirm a 6-digit code sent to their email before they can open shared files."
           />
         </div>
         <div className="flex items-center gap-1.5">
@@ -191,8 +193,9 @@ export function OrgPolicyPanel({
             onChange={(e) => setForceBurnAfterView(e.target.checked)}
           />
           <HelpTip
+            title="Force Delete after viewing"
             label="About forcing Delete after viewing"
-            text="Forces all team links to permanently delete immediately after the first view."
+            text="Automatically makes every new team link permanently delete right after the first view."
           />
         </div>
         <div className="flex items-center gap-1.5">
@@ -203,8 +206,9 @@ export function OrgPolicyPanel({
             onChange={(e) => setEnforceWatermarkPreview(e.target.checked)}
           />
           <HelpTip
+            title="Enforce watermarked previews"
             label="About enforcing watermarked previews"
-            text="Adds a faint viewer watermark to every in-browser file preview created by your team."
+            text="Adds a light viewer watermark across every in-browser preview created by your team."
           />
         </div>
         <div className="flex items-center gap-1.5">
@@ -215,8 +219,9 @@ export function OrgPolicyPanel({
             onChange={(e) => setRequireMemberMfa(e.target.checked)}
           />
           <HelpTip
+            title="Require team MFA"
             label="About requiring member MFA"
-            text="Requires teammates to enroll a Passkey or Authenticator App (TOTP) before accessing organization transfers, dropboxes, rooms, or team settings."
+            text="Requires teammates to turn on a Passkey or authenticator app before opening team transfers, File Requests, Client Rooms, or settings."
           />
         </div>
       </div>

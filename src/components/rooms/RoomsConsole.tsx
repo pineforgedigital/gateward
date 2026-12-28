@@ -19,6 +19,7 @@ import {
   Button,
   ConfirmModal,
   HelpTip,
+  PageGuide,
   PlusIcon,
   SectionHeader,
   useToast,
@@ -1129,6 +1130,31 @@ export function RoomsConsole({
             {showCreateForm ? "Hide form" : "New Client Room"}
           </Button>
         }
+      />
+
+      <PageGuide
+        storageKey="rooms"
+        defaultOpen={rooms.length === 0}
+        summary="A Client Room is a temporary two-way encrypted workspace you share WITH a client. Both sides can trade notes and files until you close and permanently delete the room."
+        steps={[
+          {
+            title: "Create a room",
+            detail: "Set a room title, auto-delete timer, and optional passcode.",
+          },
+          {
+            title: "Invite your client",
+            detail: "Send the private room link — clients join without creating an account.",
+          },
+          {
+            title: "Close & delete when done",
+            detail: "Destroy all messages and files at once and download a signed receipt.",
+          },
+        ]}
+        compareNote="Difference from Client Folders: clients join Client Rooms. Client Folders are private internal organizers only your team sees."
+        compareLinks={[
+          { label: "View Client Folders", href: "/app/matters" },
+          { label: "One-way File Requests", href: "/app/dropboxes" },
+        ]}
       />
 
       {errorMsg && (
