@@ -83,7 +83,7 @@ export function BulkDispatchTab({
                 : "text-muted hover:text-fg"
                 }`}
             >
-              Send files or secret
+              Send files or secrets
             </button>
             <button
               type="button"

@@ -290,6 +290,7 @@ export function AppShell({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourSplashOpen, setTourSplashOpen] = useState(!initialTourCompleted);
+  const [tourInteractiveOpen, setTourInteractiveOpen] = useState(false);
   const [sidebarPref, setSidebarPref] =
     useState<SidebarPreference>(initialSidebar);
 
@@ -782,7 +783,9 @@ export function AppShell({
           <main
             id="main-content"
             tabIndex={-1}
-            className="w-full max-w-[1600px] px-4 py-6 focus:outline-none sm:px-8 sm:py-8"
+            className={`w-full max-w-[1600px] px-4 pt-6 focus:outline-none sm:px-8 sm:pt-8 ${
+              tourInteractiveOpen ? "pb-64 sm:pb-8" : "pb-6 sm:pb-8"
+            }`}
           >
             {mfaRequiredOrgNames.length > 0 && (
               <div className="mb-6">
@@ -859,6 +862,7 @@ export function AppShell({
       <WorkspaceOnboardingTour
         initialCompleted={initialTourCompleted}
         onSplashOpenChange={setTourSplashOpen}
+        onInteractiveOpenChange={setTourInteractiveOpen}
       />
 
       <BetaFeedbackModal

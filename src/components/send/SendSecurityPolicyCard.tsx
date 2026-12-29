@@ -213,7 +213,9 @@ export function SendSecurityPolicyCard({
             Active protection:
           </span>
           <Badge variant={effectiveBurnSelected ? "warning" : "neutral"} size="sm">
-            {effectiveBurnSelected ? "Burn after view" : `TTL ${selectedPresetLabel}`}
+            {effectiveBurnSelected
+              ? "Delete after viewing"
+              : `Expires in ${selectedPresetLabel}`}
           </Badge>
           {!effectiveBurnSelected && maxDownloads !== null && (
             <Badge variant="neutral" size="sm">

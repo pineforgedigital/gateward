@@ -93,7 +93,7 @@ export function SendTransferForm({
     <div className="space-y-6">
       <SectionHeader
         eyebrow="Encrypted transfer"
-        title="Send files or secret privately"
+        title="Send files or secrets privately"
         description="Everything is locked inside your browser before leaving your device."
         actions={
           <div

@@ -69,12 +69,14 @@ function renderWorkflowIcon(tone: TourTone) {
 export interface WorkspaceOnboardingTourProps {
   readonly initialCompleted: boolean;
   readonly onSplashOpenChange?: (isOpen: boolean) => void;
+  readonly onInteractiveOpenChange?: (isOpen: boolean) => void;
   readonly onTourCompleted?: () => void;
 }
 
 export function WorkspaceOnboardingTour({
   initialCompleted,
   onSplashOpenChange,
+  onInteractiveOpenChange,
   onTourCompleted,
 }: WorkspaceOnboardingTourProps) {
   const router = useRouter();
@@ -138,6 +140,14 @@ export function WorkspaceOnboardingTour({
     const splashOpen = phase === "required" || phase === "checkpoint";
     onSplashOpenChange?.(splashOpen);
   }, [phase, onSplashOpenChange]);
+
+  // Notify AppShell when Act 2 floating dock is open so mobile main content gets bottom clearance
+  useEffect(() => {
+    onInteractiveOpenChange?.(phase === "optional");
+    return () => {
+      onInteractiveOpenChange?.(false);
+    };
+  }, [phase, onInteractiveOpenChange]);
 
   // Sync Act 2 step index when user clicks sidebar nav directly to a stop route
   useEffect(() => {
@@ -271,6 +281,7 @@ export function WorkspaceOnboardingTour({
         setSaving(false);
         setPhase("completed");
         onSplashOpenChange?.(false);
+        onInteractiveOpenChange?.(false);
         onTourCompleted?.();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("gw:tour-completed"));
@@ -280,7 +291,14 @@ export function WorkspaceOnboardingTour({
         }
       }
     },
-    [saving, onSplashOpenChange, onTourCompleted, pathname, router],
+    [
+      saving,
+      onSplashOpenChange,
+      onInteractiveOpenChange,
+      onTourCompleted,
+      pathname,
+      router,
+    ],
   );
 
   if (phase === "completed") {
@@ -641,7 +659,7 @@ export function WorkspaceOnboardingTour({
       aria-label="Interactive workspace tour guide"
       data-testid="interactive-tour-dock"
       data-print-hide="true"
-      className="gw-animate-panel fixed inset-x-3 bottom-3 z-40 rounded-2xl border border-accent/35 bg-surface p-4 text-fg gw-shadow-elevated sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[24.5rem] sm:p-5"
+      className="gw-animate-panel fixed inset-x-3 bottom-3 z-40 rounded-2xl border border-accent/35 bg-surface p-3.5 text-fg gw-shadow-elevated sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[24.5rem] sm:p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <Badge variant="accent" size="sm">
@@ -660,7 +678,7 @@ export function WorkspaceOnboardingTour({
         )}
       </div>
 
-      <div aria-hidden="true" className="mt-3 grid grid-cols-5 gap-1">
+      <div aria-hidden="true" className="mt-2.5 grid grid-cols-5 gap-1 sm:mt-3">
         {OPTIONAL_TOUR_STEPS.map((stop, idx) => (
           <div
             key={stop.id}
@@ -671,19 +689,19 @@ export function WorkspaceOnboardingTour({
         ))}
       </div>
 
-      <h3 className="mt-3 font-display text-base font-semibold tracking-tight text-fg">
+      <h3 className="mt-2.5 font-display text-sm font-semibold tracking-tight text-fg sm:mt-3 sm:text-base">
         {activeInteractiveStep.title}
       </h3>
-      <p className="mt-1.5 text-xs leading-relaxed text-fg-secondary">
+      <p className="mt-1 text-xs leading-relaxed text-fg-secondary sm:mt-1.5">
         {activeInteractiveStep.summary}
       </p>
       {activeInteractiveStep.bullets[0] && (
-        <p className="mt-2 rounded-lg border border-border bg-canvas px-3 py-2 text-[11px] leading-snug text-fg-secondary">
+        <p className="mt-2 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-[11px] leading-snug text-fg-secondary sm:px-3 sm:py-2">
           {activeInteractiveStep.bullets[0]}
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 sm:mt-4 sm:pt-3">
         <Button
           type="button"
           variant="ghost"
