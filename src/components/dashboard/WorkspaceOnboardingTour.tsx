@@ -10,11 +10,13 @@ import {
   FolderLockIcon,
   GatewardLogo,
   InboxIcon,
+  KeyIcon,
   LockIcon,
   MessageSquareLockIcon,
   SendIcon,
   ShieldIcon,
   UnlockIcon,
+  UsersIcon,
 } from "@/components/ui";
 import {
   advanceOptionalStep,
@@ -292,10 +294,10 @@ export function WorkspaceOnboardingTour({
     if (!activeSlide) {
       return null;
     }
-    const progressPct =
-      phase === "checkpoint"
-        ? 100
-        : Math.round(((stepIndex + 1) / REQUIRED_TOUR_STEPS.length) * 100);
+    const totalIntroPages = REQUIRED_TOUR_STEPS.length + 1;
+    const activeIntroPage =
+      phase === "checkpoint" ? totalIntroPages : stepIndex + 1;
+    const progressPct = Math.round((activeIntroPage / totalIntroPages) * 100);
 
     return (
       <div
@@ -313,24 +315,20 @@ export function WorkspaceOnboardingTour({
                 Gateward
               </span>
             </div>
-            <span className="text-xs font-medium text-muted">
-              {phase === "checkpoint"
-                ? "Ready"
-                : `${stepIndex + 1} / ${REQUIRED_TOUR_STEPS.length}`}
+            <span className="text-xs font-medium tabular-nums text-muted">
+              {activeIntroPage} / {totalIntroPages}
             </span>
           </div>
 
           <div
             aria-hidden="true"
-            className="mt-4 grid grid-cols-3 gap-1.5"
+            className="mt-4 grid grid-cols-5 gap-1.5"
           >
-            {REQUIRED_TOUR_STEPS.map((slide, idx) => (
+            {Array.from({ length: totalIntroPages }).map((_, idx) => (
               <div
-                key={slide.id}
+                key={`intro-step-${idx + 1}`}
                 className={`h-1 rounded-full transition-colors ${
-                  phase === "checkpoint" || idx <= stepIndex
-                    ? "bg-accent"
-                    : "bg-border"
+                  idx < activeIntroPage ? "bg-accent" : "bg-border"
                 }`}
               />
             ))}
@@ -438,39 +436,115 @@ export function WorkspaceOnboardingTour({
                 </p>
               </div>
 
-              {activeSlide.visualKind === "encryption-flow" && (
+              {activeSlide.visualKind === "welcome" && (
                 <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                   <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
-                        <LockIcon className="h-3.5 w-3.5" />
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                        <ShieldIcon className="h-3.5 w-3.5" />
                       </span>
-                      <span>1. Locked locally</span>
+                      <span>Private by design</span>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                      Encrypted in your browser before a single byte uploads.
+                      Only you and your recipients can open files. Not even Gateward can read them.
                     </p>
                   </div>
                   <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                        <UsersIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>Easy for clients</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      Clients never need an account, password, or app to view or upload files.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle text-fg-secondary">
+                        <CheckCircleIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>Automatic cleanup</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      Every link and file request deletes itself automatically on your schedule.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {activeSlide.visualKind === "encryption-flow" && (
+                <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                        <LockIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>1. Locked on your device</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      Encrypted inside your browser before a single byte uploads.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
                         <ShieldIcon className="h-3.5 w-3.5" />
                       </span>
                       <span>2. Private link</span>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                      The unlock key stays in the URL #fragment, never sent to servers.
+                      The unlock key stays inside the link itself and is never sent to our servers.
                     </p>
                   </div>
                   <div className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-surface-subtle text-fg-secondary border border-border">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle text-fg-secondary">
                         <UnlockIcon className="h-3.5 w-3.5" />
                       </span>
                       <span>3. Client opens</span>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                      Decrypts straight in your client&apos;s browser with no account.
+                      Unlocks straight in your client&apos;s browser with no account required.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {activeSlide.visualKind === "vault-guide" && (
+                <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                        <LockIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>Starts locked</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      You can still send files and create File Requests while locked. Received client uploads stay sealed until you unlock.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                        <UnlockIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>Unlock to open files</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      Click Unlock vault in the top bar (using your password or passkey) whenever you want to open received uploads or read private labels.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle text-fg-secondary">
+                        <KeyIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <span>Auto-locks &amp; expires</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                      Your Vault locks again when you close your browser, and transfers auto-delete on schedule (24 hours by default, up to 7 or 30 days).
                     </p>
                   </div>
                 </div>

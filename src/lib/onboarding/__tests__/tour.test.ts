@@ -16,14 +16,19 @@ describe("Workspace Onboarding Tour logic & copy hygiene", () => {
     expect(canDismissTour("completed")).toBe(false);
   });
 
-  it("advances cleanly through Act 1 splash slides into checkpoint and through 5 interactive stops", () => {
-    expect(REQUIRED_TOUR_STEPS).toHaveLength(3);
+  it("advances cleanly through 4 Act 1 splash slides into page 5 checkpoint and through 5 interactive stops", () => {
+    expect(REQUIRED_TOUR_STEPS).toHaveLength(4);
+    expect(REQUIRED_TOUR_STEPS[0]?.id).toBe("welcome-intro");
+    expect(REQUIRED_TOUR_STEPS[0]?.visualKind).toBe("welcome");
+    expect(REQUIRED_TOUR_STEPS[3]?.visualKind).toBe("vault-guide");
     expect(OPTIONAL_TOUR_STEPS).toHaveLength(5);
 
     let reqState = advanceRequiredStep(0);
     expect(reqState).toEqual({ phase: "required", stepIndex: 1 });
     reqState = advanceRequiredStep(reqState.stepIndex);
     expect(reqState).toEqual({ phase: "required", stepIndex: 2 });
+    reqState = advanceRequiredStep(reqState.stepIndex);
+    expect(reqState).toEqual({ phase: "required", stepIndex: 3 });
     reqState = advanceRequiredStep(reqState.stepIndex);
     expect(reqState).toEqual({ phase: "checkpoint", stepIndex: 0 });
 

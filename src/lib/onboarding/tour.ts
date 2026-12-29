@@ -15,7 +15,7 @@ export interface TourStep {
   readonly title: string;
   readonly summary: string;
   readonly bullets: readonly string[];
-  readonly visualKind?: "encryption-flow";
+  readonly visualKind?: "welcome" | "encryption-flow" | "vault-guide";
   readonly highlights?: readonly TourHighlight[];
 }
 
@@ -29,12 +29,22 @@ export interface InteractiveTourStep extends TourStep {
 
 export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
   {
+    id: "welcome-intro",
+    section: "required",
+    eyebrow: "Welcome",
+    title: "Welcome to Gateward",
+    summary:
+      "Your private workspace for sending sensitive documents, collecting client files, and keeping confidential work off regular email.",
+    visualKind: "welcome",
+    bullets: [],
+  },
+  {
     id: "welcome-protection",
     section: "required",
     eyebrow: "How Gateward works",
     title: "Your files lock before they leave your browser",
     summary:
-      "Gateward encrypts every file, note, and label inside your device memory so only the intended recipients can ever open them.",
+      "Gateward locks every file, note, and private label right inside your browser so only the people you choose can ever open them.",
     visualKind: "encryption-flow",
     bullets: [],
   },
@@ -70,16 +80,15 @@ export const REQUIRED_TOUR_STEPS: readonly TourStep[] = [
     ],
   },
   {
-    id: "auto-delete-vault",
+    id: "vault-and-safety",
     section: "required",
-    eyebrow: "Safety & recovery",
-    title: "Auto-delete countdowns and your personal Vault",
+    eyebrow: "Your personal Vault",
+    title: "What your Vault does and when to unlock it",
     summary:
-      "Nothing lingers on Gateward forever. Every delivery runs on an automatic timer, and your private keys stay protected by your Vault.",
+      "Your Vault protects the private keys that open incoming client uploads and private folder names. It stays locked by default so sensitive files stay protected on your device.",
+    visualKind: "vault-guide",
     bullets: [
-      "Links auto-delete in 24 hours by default (configurable from Delete after 1 view up to 7 or 30 days).",
-      "Click Unlock Vault in the top bar anytime to view private file labels and open incoming client uploads.",
-      "Keep your downloaded Recovery Key and consider adding a passkey in Settings so you never lose access.",
+      "Keep your downloaded Recovery Key somewhere safe and consider adding a passkey in Settings for one-tap unlocking.",
     ],
   },
 ] as const;
@@ -91,7 +100,7 @@ export const OPTIONAL_TOUR_STEPS: readonly InteractiveTourStep[] = [
     eyebrow: "Interactive Tour · Stop 1 of 5",
     title: "Your workspace home and Vault",
     summary:
-      "Overview tracks every active link and your 3 Getting Started steps. Click Unlock Vault in the top bar anytime you want to decrypt private labels in memory.",
+      "Overview tracks every active link and your 3 Getting Started steps. Click Unlock Vault in the top bar anytime you want to open received client files and view private labels.",
     bullets: [
       "The vault locks automatically when you step away or click Lock Vault.",
     ],
