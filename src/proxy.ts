@@ -304,6 +304,25 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   for (const [header, value] of Object.entries(securityHeaders)) {
     response.headers.set(header, value);
   }
+  const NOINDEX_PREFIXES = [
+    "/app",
+    "/operator",
+    "/api",
+    "/d/",
+    "/u/",
+    "/r/",
+    "/p/",
+  ];
+  const isNoIndexRoute =
+    Boolean(resolvedTenant) ||
+    NOINDEX_PREFIXES.some(
+      (prefix) =>
+        pathname === prefix ||
+        pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`),
+    );
+  if (isNoIndexRoute) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   if (hasActiveSandbox) {
     response.headers.set("Cache-Control", "private, no-store");
   }

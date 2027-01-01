@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PortalShell } from "@/components/branding/PortalShell";
 import {
@@ -22,6 +23,11 @@ import {
 import { transferIdSchema } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "File Request | Gateward",
+  robots: { index: false, follow: false },
+};
 
 interface PublicDropboxRow {
   id: string;

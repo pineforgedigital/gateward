@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPrimitives";
 import { BetaFeedbackForm } from "@/components/shared/BetaFeedbackForm";
@@ -7,17 +8,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/feedback",
   title: "Beta Feedback | Gateward",
   description:
     "Share bug reports, UX notes, or feature ideas directly with the Gateward team during Free Open Beta.",
-  openGraph: {
-    title: "Beta Feedback | Gateward",
-    description:
-      "Report bugs or suggest improvements for Gateward during Free Open Beta.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Report bugs or suggest improvements for Gateward during Free Open Beta.",
+});
 
 export default async function FeedbackPage() {
   const session = await getCurrentSession();

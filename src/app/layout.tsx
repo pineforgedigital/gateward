@@ -27,11 +27,21 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolveCanonicalOrigin()),
+  applicationName: "Gateward",
   title: "Gateward | Zero-Knowledge Encrypted Transfer",
   description:
     "Self-destructing, browser-encrypted file transfers, client File Requests, and Client Rooms.",
+  openGraph: {
+    siteName: "Gateward",
+    locale: "en_US",
+    type: "website",
+  },
   twitter: {
     card: "summary_large_image",
+  },
+  robots: {
+    index: true,
+    follow: true,
   },
 };
 

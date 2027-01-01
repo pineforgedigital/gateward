@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -10,17 +11,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/about",
   title: "About Gateward | Built by Pineforge Digital LLC",
   description:
     "How Gateward pairs browser-side encryption with straightforward, auto-deleting file and secret sharing for everyday use and client teams.",
-  openGraph: {
-    title: "About Gateward | Built by Pineforge Digital LLC",
-    description:
-      "Browser-side encryption for everyday private sharing and client document workflows. Built by Pineforge Digital LLC.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Browser-side encryption for everyday private sharing and client document workflows. Built by Pineforge Digital LLC.",
+});
 
 const PRINCIPLES = [
   {

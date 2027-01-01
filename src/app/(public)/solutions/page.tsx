@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -19,17 +20,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/solutions",
   title: "Solutions by Industry | Gateward",
   description:
     "Explore how CPA & tax firms, law firms, agencies, and IT security teams use Gateward for zero-login client transfers, checklists, and verifiable deletion.",
-  openGraph: {
-    title: "Solutions by Industry | Gateward",
-    description:
-      "Browser-encrypted workflows built for accounting, legal, consulting, and security teams.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Browser-encrypted workflows built for accounting, legal, consulting, and security teams.",
+});
 
 const INDUSTRY_HUBS = [
   {

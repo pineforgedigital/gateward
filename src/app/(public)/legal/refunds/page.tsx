@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 import { LEGAL_CONTACT_EMAIL, LEGAL_PLATFORM_URL } from "@/lib/legal/config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/legal/refunds",
   title: "Refund & Cancellation Policy | Gateward",
   description:
     "Subscription auto-renewal, self-service cancellation, upgrades, downgrades, and refund terms for Gateward.",
-};
+});
 
 const SECTIONS: readonly LegalSectionAnchor[] = [
   { id: "auto-renewal", label: "1. Automatic Renewal & Cycles" },

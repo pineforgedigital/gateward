@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -21,17 +22,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/solutions/agencies",
   title: "Dev Agencies, MSPs & Consultants | Gateward Solutions",
   description:
     "Deliver API keys, .env secrets, and sensitive client assets via 6-digit email verification, single-view burn links, PII pre-flight warnings, and automated CLI workflows.",
-  openGraph: {
-    title: "Dev Agencies, MSPs & Consultants | Gateward Solutions",
-    description:
-      "Keep credentials out of Slack, Jira, and email threads with self-destructing transfers.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Keep credentials out of Slack, Jira, and email threads with self-destructing transfers.",
+});
 
 const AGENCY_FEATURES = [
   {

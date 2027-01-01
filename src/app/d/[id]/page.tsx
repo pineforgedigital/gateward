@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PortalShell } from "@/components/branding/PortalShell";
 import { RevealTransferClient } from "@/components/reveal/RevealTransferClient";
@@ -16,6 +17,11 @@ import {
 import { transferIdSchema } from "@/lib/transfers/validation";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Private Delivery | Gateward",
+  robots: { index: false, follow: false },
+};
 
 interface AvailabilityRow {
   organization_id: string | null;

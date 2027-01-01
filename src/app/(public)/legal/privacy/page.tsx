@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
@@ -8,11 +9,12 @@ import {
   LEGAL_PLATFORM_URL,
 } from "@/lib/legal/config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/legal/privacy",
   title: "Privacy Policy | Gateward",
   description:
     "What Gateward cannot see due to zero-knowledge encryption, what minimal operational metadata we process, subprocessors, retention, and privacy rights.",
-};
+});
 
 const SECTIONS: readonly LegalSectionAnchor[] = [
   { id: "zero-knowledge-boundary", label: "1. Zero-Knowledge Boundary" },

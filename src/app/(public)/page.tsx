@@ -28,20 +28,34 @@ import {
 } from "@/lib/orgs/domains";
 import { loadPublicFirmPortalByOrgId } from "@/lib/orgs/portal";
 import { buildBrandAccentCss } from "@/lib/settings/branding";
+import { buildHomepageJsonLd, buildPublicMetadata } from "@/lib/seo/metadata";
+import { resolveCanonicalOrigin } from "@/lib/seo/origin";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Gateward | Private File Transfers & Client Uploads",
-  description:
-    "Send encrypted files, passwords, and client document requests straight from your browser. Built for private handoffs that delete themselves automatically.",
-  openGraph: {
+export async function generateMetadata(): Promise<Metadata> {
+  const hdrs = await headers();
+  const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
+  if (customOrgId) {
+    const portal = await loadPublicFirmPortalByOrgId(customOrgId);
+    return {
+      title: portal
+        ? `${portal.branding.orgName ?? portal.orgName} | Private File Portal`
+        : "Private File Portal",
+      description: "Encrypted client file upload portal.",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return buildPublicMetadata({
+    path: "/",
     title: "Gateward | Private File Transfers & Client Uploads",
     description:
+      "Send encrypted files, passwords, and client document requests straight from your browser. Built for private handoffs that delete themselves automatically.",
+    ogDescription:
       "Send encrypted files, passwords, and client document requests that delete themselves automatically.",
-    type: "website",
-  },
-};
+  });
+}
 
 const PRODUCT_TOOLS = [
   {
@@ -177,9 +191,14 @@ export default async function HomePage() {
   }
 
   const session = await getCurrentSession();
+  const nonce = hdrs.get("x-nonce") ?? undefined;
+  const jsonLd = buildHomepageJsonLd(resolveCanonicalOrigin());
 
   return (
     <div>
+      <script type="application/ld+json" nonce={nonce}>
+        {jsonLd}
+      </script>
       {/* Section 1: Focused Hero */}
       <MarketingHero
         eyebrow="Zero-knowledge encrypted transfers"

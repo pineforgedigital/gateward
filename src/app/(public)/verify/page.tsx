@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import { TrustCenterHeader } from "@/components/public/marketing/MarketingPrimitives";
 import { VerifyLabClient } from "@/components/verify/VerifyLabClient";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/verify",
   title: "Cryptographic Verification Tools | Gateward",
   description:
     "Test AES-256-GCM chunk framing, Split-Key HKDF derivation, Shamir quorum math, Ed25519 receipts, and offline SHA-256 audit chains directly in your browser.",
-};
+});
 
 export default function VerifyLabPage() {
   return (

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/app/AppNav";
@@ -19,6 +20,11 @@ import { parseSidebarPreference, SIDEBAR_COOKIE_NAME } from "@/lib/ui/theme";
 import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Workspace | Gateward",
+  robots: { index: false, follow: false },
+};
 
 interface UserVaultKeyRow {
   kdf_salt: Buffer | null;

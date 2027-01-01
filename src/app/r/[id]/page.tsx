@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PortalShell } from "@/components/branding/PortalShell";
 import { GuestRoomPortal } from "@/components/rooms/GuestRoomPortal";
@@ -15,6 +16,11 @@ import {
 } from "@/lib/settings/branding";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Private Client Room | Gateward",
+  robots: { index: false, follow: false },
+};
 
 export default async function PublicExchangeRoomPage({
   params,

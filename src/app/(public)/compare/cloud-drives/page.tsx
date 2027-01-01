@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -10,17 +11,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/compare/cloud-drives",
   title: "Gateward vs. Google Drive & Dropbox",
   description:
     "Cloud drives excel at long-term team storage. Gateward is built for temporary, browser-encrypted transfers and automatic deletion.",
-  openGraph: {
-    title: "Gateward vs. Google Drive & Dropbox",
-    description:
-      "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and File Requests.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Compare permanent shared folders with Gateward's self-destructing encrypted transfers and File Requests.",
+});
 
 const COMPARISON_ROWS = [
   {

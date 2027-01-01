@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 import { LEGAL_CONTACT_EMAIL, LEGAL_SECURITY_EMAIL } from "@/lib/legal/config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/legal/acceptable-use",
   title: "Acceptable Use Policy | Gateward",
   description:
     "Prohibited conduct and platform security rules for the Gateward platform operated by Pineforge Digital LLC.",
-};
+});
 
 const SECTIONS: readonly LegalSectionAnchor[] = [
   { id: "csam", label: "1. CSAM & Child Exploitation" },

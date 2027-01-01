@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   FeatureSplit,
@@ -22,17 +23,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/solutions/accounting",
   title: "CPA, Tax & Bookkeeping Firms | Gateward Solutions",
   description:
     "Collect W-9s, K-1s, and tax packages through branded checklists with phone camera uploads, bulk tax-season dispatch, and automatic expiration.",
-  openGraph: {
-    title: "CPA, Tax & Bookkeeping Firms | Gateward Solutions",
-    description:
-      "Higher client completion rates without forgotten portal passwords.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Higher client completion rates without forgotten portal passwords.",
+});
 
 const ACCOUNTING_WORKFLOWS = [
   {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -21,17 +22,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/solutions/legal",
   title: "Law Firms & Legal Operations | Gateward Solutions",
   description:
     "Protect client confidentiality with private encrypted Client Folders, sequential multi-party Sign-Off Receipts, closing Client Rooms, and verified deletion certificates.",
-  openGraph: {
-    title: "Law Firms & Legal Operations | Gateward Solutions",
-    description:
-      "Ephemeral zero-knowledge transfers and verifiable closing cleanup built for legal teams.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Ephemeral zero-knowledge transfers and verifiable closing cleanup built for legal teams.",
+});
 
 const LEGAL_BENEFITS = [
   {

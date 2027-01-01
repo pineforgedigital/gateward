@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -21,17 +22,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/product/dropboxes",
   title: "File Requests & Smart Intake | Gateward",
   description:
     "Collect client documents through branded upload checklists with phone camera uploads, Team Approval, and custom domains.",
-  openGraph: {
-    title: "File Requests & Smart Intake | Gateward",
-    description:
-      "Guided document checklists that clients can complete from desktop or mobile.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Guided document checklists that clients can complete from desktop or mobile.",
+});
 
 const DROPBOX_FEATURES = [
   {

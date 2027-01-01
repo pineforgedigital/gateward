@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -13,17 +14,14 @@ import { WEBHOOK_EVENTS } from "@/lib/webhooks/validation";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/docs",
   title: "Developer Docs | API Keys, Webhooks, CLI & BYOS | Gateward",
   description:
     "Grounded technical reference for Gateward scoped API keys (gw_live_*), HMAC-SHA-256 webhook verification, the zero-knowledge CLI, BYOS S3/R2 buckets, and offline Ed25519 receipts.",
-  openGraph: {
-    title: "Developer Docs | API Keys, Webhooks, CLI & BYOS | Gateward",
-    description:
-      "Exact scopes, HMAC signature verification, CLI commands, and offline compliance verification.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Exact scopes, HMAC signature verification, CLI commands, and offline compliance verification.",
+});
 
 const API_SCOPE_DESCRIPTIONS: Readonly<Record<(typeof API_KEY_SCOPES)[number], string>> = {
   "transfers:write": "Initialize, finalize, and burn transfers via API and CLI.",

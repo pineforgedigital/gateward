@@ -39,13 +39,14 @@ const PUBLIC_SITEMAP_ROUTES: readonly {
   { path: "/legal/refunds", changeFrequency: "monthly", priority: 0.3 },
 ];
 
+const SITEMAP_LAST_MODIFIED = new Date("2027-01-01T00:00:00.000Z");
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const origin = resolveCanonicalOrigin();
-  const lastModified = new Date();
 
   return PUBLIC_SITEMAP_ROUTES.map((route) => ({
     url: `${origin}${route.path}`,
-    lastModified,
+    lastModified: SITEMAP_LAST_MODIFIED,
     changeFrequency: route.changeFrequency,
     priority: route.priority,
   }));

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   FeatureSplit,
@@ -25,17 +26,14 @@ import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/product/send",
   title: "Send Files & Secrets | Gateward",
   description:
     "Send private links, 6-digit email-verified transfers, bulk client dispatches, redacted images, watermarked previews, and signed delivery confirmations.",
-  openGraph: {
-    title: "Send Files & Secrets | Gateward",
-    description:
-      "Share sensitive documents and credentials encrypted inside your browser with one-click protection presets and automatic self-destruct.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Share sensitive documents and credentials encrypted inside your browser with one-click protection presets and automatic self-destruct.",
+});
 
 const SEND_CAPABILITIES = [
   {

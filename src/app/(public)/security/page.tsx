@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
 import { LiveZeroKnowledgeDemo } from "@/components/public/marketing/LiveZeroKnowledgeDemo";
 import { TrustCenterHeader } from "@/components/public/marketing/MarketingPrimitives";
 import { AlertBanner, buttonStyles, Card } from "@/components/ui";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/security",
   title: "Security & Threat Model | Gateward",
   description:
     "Technical breakdown of Gateward's browser-side Web Crypto architecture, security headers, and explicit threat-model boundaries.",
-};
+});
 
 const CRYPTO_LAYERS = [
   {

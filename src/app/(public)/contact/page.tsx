@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -25,17 +26,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/contact",
   title: "Contact Us | Gateward",
   description:
     "Reach Gateward and Pineforge Digital LLC for team & custom domain inquiries, account support, security disclosures, or urgent abuse reports.",
-  openGraph: {
-    title: "Contact Us | Gateward",
-    description:
-      "Clear routing for team inquiries, product support, security reports, and abuse notices.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Clear routing for team inquiries, product support, security reports, and abuse notices.",
+});
 
 const CONTACT_CHANNELS = [
   {

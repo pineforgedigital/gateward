@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -10,17 +11,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/changelog",
   title: "Changelog | Gateward",
   description:
     "Product updates covering Gateward's encrypted transfers, client intake checklists, privacy redaction tools, and compliance exports.",
-  openGraph: {
-    title: "Changelog | Gateward",
-    description:
-      "Follow what's shipped across Gateward's zero-knowledge transfer platform.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Follow what's shipped across Gateward's zero-knowledge transfer platform.",
+});
 
 const RELEASES = [
   {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -16,17 +17,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/compare",
   title: "Compare Gateward | Email, Cloud Drives & Client Portals",
   description:
     "Compare Gateward side-by-side against email attachments, cloud drives (Google Drive & Dropbox), and traditional password-gated client portals.",
-  openGraph: {
-    title: "Compare Gateward | Email, Cloud Drives & Client Portals",
-    description:
-      "When to keep email or cloud storage, and when browser-encrypted short-lived transfers belong in between.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "When to keep email or cloud storage, and when browser-encrypted short-lived transfers belong in between.",
+});
 
 const MATRIX_ROWS = [
   {

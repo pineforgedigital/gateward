@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import {
   MarketingCtaBand,
@@ -10,17 +11,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/compare/email",
   title: "Gateward vs. Email Attachments",
   description:
     "When plain email works well, where sensitive email attachments break down, and how Gateward keeps files locked and auto-deleted.",
-  openGraph: {
-    title: "Gateward vs. Email Attachments",
-    description:
-      "Compare standard email attachments against browser-encrypted links, 6-digit email codes, and automatic self-destruct.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Compare standard email attachments against browser-encrypted links, 6-digit email codes, and automatic self-destruct.",
+});
 
 const COMPARISON_ROWS = [
   {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -21,17 +22,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/solutions/it-security",
   title: "IT & Security Teams | Gateward Solutions",
   description:
     "Enforce organization security policies, isolate encrypted data in your own Custom Storage S3 or Cloudflare R2 bucket, require Team Approval, and export offline auditor packs.",
-  openGraph: {
-    title: "IT & Security Teams | Gateward Solutions",
-    description:
-      "Zero-knowledge client transfers with Custom Storage isolation, scoped API keys, HMAC webhooks, and verifiable audit chains.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Zero-knowledge client transfers with Custom Storage isolation, scoped API keys, HMAC webhooks, and verifiable audit chains.",
+});
 
 const SECURITY_CONTROLS = [
   {

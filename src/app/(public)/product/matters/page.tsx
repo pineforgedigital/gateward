@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -21,17 +22,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/product/matters",
   title: "Client Folders, Policies & Compliance Packs | Gateward",
   description:
     "Organize transfers, File Requests, and Client Rooms under private encrypted folders with reusable templates, org security rules, Close & burn, and auditor compliance packs.",
-  openGraph: {
-    title: "Client Folders, Policies & Compliance Packs | Gateward",
-    description:
-      "Privacy-first organization for client engagements, policy guardrails, and offline-verifiable compliance proof.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Privacy-first organization for client engagements, policy guardrails, and offline-verifiable compliance proof.",
+});
 
 const MATTER_CAPABILITIES = [
   {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { ArchitectureDiagram } from "@/components/public/ArchitectureDiagram";
 import {
@@ -19,17 +20,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/how-it-works",
   title: "How Gateward Works | Browser-Encrypted File Transfers",
   description:
     "See how Gateward encrypts files inside your browser, protects shared links and client uploads, and confirms permanent deletion with signed certificates.",
-  openGraph: {
-    title: "How Gateward Works | Browser-Encrypted File Transfers",
-    description:
-      "3-step lifecycle, honest transparency table of what Gateward never sees vs. sees temporarily, and a 30-second DevTools verification guide.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "3-step lifecycle, honest transparency table of what Gateward never sees vs. sees temporarily, and a 30-second DevTools verification guide.",
+});
 
 const LIFECYCLE_STEPS = [
   {

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { LegalDocumentLayout } from "@/components/legal/LegalDocumentLayout";
 import type { LegalSectionAnchor } from "@/components/legal/LegalSidebarNav";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal/config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/legal/dpa",
   title: "Data Processing Addendum | Gateward",
   description:
     "Data Processing Addendum governing B2B Controller and Processor responsibilities under zero-knowledge encryption for Gateward.",
-};
+});
 
 const SECTIONS: readonly LegalSectionAnchor[] = [
   { id: "scope", label: "1. Scope & Zero-Knowledge Nature" },

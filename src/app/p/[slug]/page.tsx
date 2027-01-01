@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { PortalShell } from "@/components/branding/PortalShell";
@@ -10,6 +11,24 @@ import { loadPublicFirmPortalBySlug } from "@/lib/orgs/portal";
 import { buildBrandAccentCss } from "@/lib/settings/branding";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const hdrs = await headers();
+  const customOrgId = hdrs.get(CUSTOM_ORG_ID_HEADER);
+  const portal = await loadPublicFirmPortalBySlug(slug, customOrgId);
+  return {
+    title: portal
+      ? `${portal.branding.orgName ?? portal.orgName} | Private File Portal`
+      : "Private File Portal",
+    description: "Encrypted client file upload portal.",
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function FirmPortalSlugPage({
   params,

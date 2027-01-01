@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   FeatureSplit,
   MarketingCtaBand,
@@ -21,17 +22,14 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/product/rooms",
   title: "Client Rooms | Gateward",
   description:
     "Open temporary two-way encrypted Client Rooms where your team and clients exchange messages and files without creating accounts, then delete with a signed certificate.",
-  openGraph: {
-    title: "Client Rooms | Gateward",
-    description:
-      "Temporary two-way encrypted Client Rooms with optional passcodes, phone document scanning, and verified deletion certificates.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Temporary two-way encrypted Client Rooms with optional passcodes, phone document scanning, and verified deletion certificates.",
+});
 
 const ROOM_BENEFITS = [
   {

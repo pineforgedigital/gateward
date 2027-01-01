@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import {
   HelpCenterClient,
   type HelpTopic,
@@ -12,17 +13,14 @@ import { CHROME_WEB_STORE_EXTENSION_URL } from "@/lib/config/links";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/help",
   title: "Help Center | Gateward",
   description:
     "Step-by-step answers for opening or uploading files, setting up account recovery, managing team policies, custom domains, and deletion certificates.",
-  openGraph: {
-    title: "Help Center | Gateward",
-    description:
-      "Clear guides for both external clients and account owners, with zero jargon required.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Clear guides for both external clients and account owners, with zero jargon required.",
+});
 
 const CLIENT_TOPICS: readonly HelpTopic[] = [
   {

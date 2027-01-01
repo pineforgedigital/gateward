@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
 import { TrustCenterHeader } from "@/components/public/marketing/MarketingPrimitives";
 import {
@@ -14,17 +15,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/status",
   title: "System Status | Gateward",
   description:
     "Live operational status for Gateward web application, encrypted storage, background delivery, and email services.",
-  openGraph: {
-    title: "System Status | Gateward",
-    description:
-      "Check real-time availability and maintenance notices for Gateward.",
-    type: "website",
-  },
-};
+  ogDescription:
+    "Check real-time availability and maintenance notices for Gateward.",
+});
 
 function stateBadgeVariant(state: PublicComponentState): BadgeVariant {
   switch (state) {
