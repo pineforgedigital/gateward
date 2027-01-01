@@ -64,7 +64,7 @@ test.describe("M24A: Resilient Chunked Transfers & Recipient UX Polish", () => {
     await missingKeyPage.goto(baseWithoutFragment!);
     await expect(
       missingKeyPage.getByRole("heading", {
-        name: /Decryption key missing from link/i,
+        name: /This information can't be opened from this page/i,
       }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(

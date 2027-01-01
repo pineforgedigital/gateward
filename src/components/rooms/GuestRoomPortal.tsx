@@ -994,11 +994,7 @@ export function GuestRoomPortal({
           {r.missingKeyHeading}
         </h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
-          {r.missingKeyBeforeHash}{" "}
-          <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
-            #
-          </code>{" "}
-          {r.missingKeyAfterHash}
+          {r.missingKeyBody}
         </p>
         <RequestNewLinkHelper
           kind="room"

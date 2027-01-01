@@ -151,10 +151,12 @@ test.describe("M24B: WCAG AA Accessibility, Starter Packs, & Recipient i18n", ()
     const unknownId = "550e8400-e29b-41d4-a716-446655449999";
     const { page } = await createGuardedContext();
 
-    // Visit /d/[id] without fragment -> missing-key state in English
+    // Visit /d/[id] without fragment -> unavailable state in English (unknown ID takes precedence over missing key)
     await page.goto(`/d/${unknownId}`);
     await expect(
-      page.getByRole("heading", { name: /Decryption key missing from link/i }),
+      page.getByRole("heading", {
+        name: /This information is no longer available/i,
+      }),
     ).toBeVisible({ timeout: 15_000 });
 
     const langSelect = page.locator("#gw-recipient-locale");
@@ -165,7 +167,7 @@ test.describe("M24B: WCAG AA Accessibility, Starter Packs, & Recipient i18n", ()
     await langSelect.selectOption("es");
     await expect(
       page.getByRole("heading", {
-        name: /Falta la clave de descifrado en el enlace/i,
+        name: /Esta información ya no está disponible/i,
       }),
     ).toBeVisible();
     await expect(

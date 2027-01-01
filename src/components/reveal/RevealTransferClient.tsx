@@ -76,15 +76,17 @@ export function RevealTransferClient({
     const encodedKey = consumeFragmentKey(fragmentScope);
 
     let nextState: RevealViewState;
-    if (!encodedKey) {
+    if (!initialAvailable) {
+      mtkRef.current?.fill(0);
+      mtkRef.current = null;
+      nextState = { kind: "unavailable" };
+    } else if (!encodedKey) {
       nextState = { kind: "missing_key" };
     } else {
       try {
         mtkRef.current?.fill(0);
         mtkRef.current = decodeMasterTransferKey(encodedKey);
-        if (!initialAvailable) {
-          nextState = { kind: "unavailable" };
-        } else if (
+        if (
           initialAvailableAt &&
           new Date(initialAvailableAt).getTime() > Date.now()
         ) {

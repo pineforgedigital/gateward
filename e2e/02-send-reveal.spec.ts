@@ -42,9 +42,9 @@ test.describe("Flow 2: Zero-Knowledge Send -> Reveal & #fragment Scrub", () => {
       }),
     ).toBeVisible({ timeout: 20_000 });
 
-    // Must not regress into "Incomplete link" across React Strict Mode double-mount
+    // Must not regress into "Full link needed" across React Strict Mode double-mount
     await expect(
-      recipientPage.getByText(/Incomplete link/i),
+      recipientPage.getByText(/Full link needed|Incomplete link/i),
     ).toHaveCount(0);
 
     // #fragment must be scrubbed from the address bar while cached in RAM

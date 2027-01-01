@@ -171,8 +171,7 @@ export interface RecipientMessages {
       readonly checkingKey: string;
       readonly incompleteLinkBadge: string;
       readonly missingKeyHeading: string;
-      readonly missingKeyBeforeHash: string;
-      readonly missingKeyAfterHash: string;
+      readonly missingKeyBody: string;
       readonly unavailableBadge: string;
       readonly unavailableHeading: string;
       readonly unavailableIntro: string;
@@ -322,8 +321,7 @@ export interface RecipientMessages {
     readonly unavailableBody: string;
     readonly incompleteBadge: string;
     readonly missingKeyHeading: string;
-    readonly missingKeyBeforeHash: string;
-    readonly missingKeyAfterHash: string;
+    readonly missingKeyBody: string;
     readonly headerBadge: string;
     readonly pinGateHeading: string;
     readonly openingHeading: string;
@@ -556,16 +554,14 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
       status: {
         checkingKey: "Checking local decryption key...",
-        incompleteLinkBadge: "Incomplete link",
-        missingKeyHeading: "Decryption key missing from link",
-        missingKeyBeforeHash:
-          "Some messaging apps or email scanners trim everything after the",
-        missingKeyAfterHash:
-          "symbol. Because Gateward never receives your decryption key, this page cannot open the files without the full link.",
-        unavailableBadge: "Transfer unavailable",
-        unavailableHeading: "No longer available",
+        incompleteLinkBadge: "Full link needed",
+        missingKeyHeading: "This information can't be opened from this page",
+        missingKeyBody:
+          "Either this tab was refreshed after the unlock key was cleared from the address bar for your privacy, or your email or messaging app cut off part of the link. Try opening the original link again, or contact the sender for a new link below.",
+        unavailableBadge: "Unavailable",
+        unavailableHeading: "This information is no longer available",
         unavailableIntro:
-          "This delivery cannot be opened. For your privacy, Gateward does not keep deleted files or reveal which rule closed the link:",
+          "This delivery can no longer be opened. For your privacy, Gateward permanently removes expired or viewed deliveries and does not reveal why a link closed:",
         unavailableBulletExpired: "Its scheduled expiration time may have passed",
         unavailableBulletSingleView:
           "It may have been a single-view delivery that was already opened",
@@ -734,12 +730,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       unavailableHeading: "This client room is no longer available",
       unavailableBody:
         "This private room has closed. It may have reached its scheduled expiration time or been permanently deleted by the host.",
-      incompleteBadge: "Incomplete link",
-      missingKeyHeading: "Room encryption key missing from link",
-      missingKeyBeforeHash:
-        "Some messaging apps trim everything after the",
-      missingKeyAfterHash:
-        "symbol. Because Gateward never receives the room key, this page cannot unlock notes or files without the complete link.",
+      incompleteBadge: "Full link needed",
+      missingKeyHeading: "This room can't be opened from this page",
+      missingKeyBody:
+        "Either this tab was refreshed after the unlock key was cleared from the address bar for your privacy, or your email or messaging app cut off part of the link. Try opening the original room link again, or contact the sender for a new link below.",
       headerBadge: "Private client room",
       pinGateHeading: "Enter access PIN to open room",
       openingHeading: "Opening private client room...",
@@ -993,16 +987,15 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
       status: {
         checkingKey: "Verificando clave de descifrado local...",
-        incompleteLinkBadge: "Enlace incompleto",
-        missingKeyHeading: "Falta la clave de descifrado en el enlace",
-        missingKeyBeforeHash:
-          "Algunas aplicaciones de mensajería o filtros de correo recortan todo lo que sigue al símbolo",
-        missingKeyAfterHash:
-          ". Como Gateward nunca recibe tu clave de descifrado, esta página no puede abrir los archivos sin el enlace completo.",
-        unavailableBadge: "Entrega no disponible",
-        unavailableHeading: "Ya no está disponible",
+        incompleteLinkBadge: "Se necesita el enlace completo",
+        missingKeyHeading:
+          "Esta información no se puede abrir desde esta página",
+        missingKeyBody:
+          "Es posible que hayas recargado esta pestaña después de que la clave se borrara de la barra de direcciones por tu privacidad, o que tu correo o app de mensajería recortara parte del enlace. Intenta abrir el enlace original de nuevo o pídele uno nuevo al remitente abajo.",
+        unavailableBadge: "No disponible",
+        unavailableHeading: "Esta información ya no está disponible",
         unavailableIntro:
-          "Esta entrega no se puede abrir. Por tu privacidad, Gateward no conserva archivos eliminados ni revela qué regla cerró el enlace:",
+          "Esta entrega ya no se puede abrir. Por tu privacidad, Gateward elimina permanentemente las entregas vencidas o abiertas y no revela qué regla cerró el enlace:",
         unavailableBulletExpired:
           "Es posible que haya pasado su fecha programada de vencimiento",
         unavailableBulletSingleView:
@@ -1179,12 +1172,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       unavailableHeading: "Esta sala de cliente ya no está disponible",
       unavailableBody:
         "Esta sala privada se cerró. Puede haber alcanzado su vencimiento programado o haber sido eliminada por el anfitrión.",
-      incompleteBadge: "Enlace incompleto",
-      missingKeyHeading: "Falta la clave de cifrado de la sala en el enlace",
-      missingKeyBeforeHash:
-        "Algunas apps de mensajería recortan todo lo que sigue al símbolo",
-      missingKeyAfterHash:
-        ". Como Gateward nunca recibe la clave de la sala, esta página no puede desbloquear notas ni archivos sin el enlace completo.",
+      incompleteBadge: "Se necesita el enlace completo",
+      missingKeyHeading: "Esta sala no se puede abrir desde esta página",
+      missingKeyBody:
+        "Es posible que hayas recargado esta pestaña después de que la clave se borrara de la barra de direcciones por tu privacidad, o que tu correo o app de mensajería recortara parte del enlace. Intenta abrir el enlace original de nuevo o pídele uno nuevo al remitente abajo.",
       headerBadge: "Sala privada de cliente",
       pinGateHeading: "Ingresa el PIN de acceso para abrir la sala",
       openingHeading: "Abriendo sala privada de cliente...",
@@ -1439,16 +1430,15 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       },
       status: {
         checkingKey: "Vérification de la clé de déchiffrement locale...",
-        incompleteLinkBadge: "Lien incomplet",
-        missingKeyHeading: "Clé de déchiffrement absente du lien",
-        missingKeyBeforeHash:
-          "Certaines messageries ou filtres e-mail suppriment tout ce qui suit le symbole",
-        missingKeyAfterHash:
-          ". Comme Gateward ne reçoit jamais votre clé de déchiffrement, cette page ne peut pas ouvrir les fichiers sans le lien complet.",
-        unavailableBadge: "Transfert indisponible",
-        unavailableHeading: "N'est plus disponible",
+        incompleteLinkBadge: "Lien complet requis",
+        missingKeyHeading:
+          "Ces informations ne peuvent pas être ouvertes depuis cette page",
+        missingKeyBody:
+          "Vous avez peut-être actualisé cet onglet après l'effacement de la clé de la barre d'adresse pour votre confidentialité, ou votre messagerie a tronqué la fin du lien. Essayez de rouvrir le lien d'origine ou demandez-en un nouveau à l'expéditeur ci-dessous.",
+        unavailableBadge: "Indisponible",
+        unavailableHeading: "Ces informations ne sont plus disponibles",
         unavailableIntro:
-          "Cette livraison ne peut pas être ouverte. Pour votre confidentialité, Gateward ne conserve pas les fichiers supprimés et ne révèle pas quelle règle a fermé le lien :",
+          "Cette livraison ne peut plus être ouverte. Pour votre confidentialité, Gateward supprime définitivement les livraisons expirées ou ouvertes et ne révèle pas quelle règle a fermé le lien :",
         unavailableBulletExpired:
           "Sa date d'expiration programmée est peut-être dépassée",
         unavailableBulletSingleView:
@@ -1626,12 +1616,10 @@ export const RECIPIENT_MESSAGES: Record<RecipientLocale, RecipientMessages> = {
       unavailableHeading: "Cet espace client n'est plus disponible",
       unavailableBody:
         "Cet espace privé est fermé. Il a peut-être atteint son expiration prévue ou été supprimé par l'hôte.",
-      incompleteBadge: "Lien incomplet",
-      missingKeyHeading: "Clé de chiffrement absente du lien de l'espace",
-      missingKeyBeforeHash:
-        "Certaines messageries suppriment tout ce qui suit le symbole",
-      missingKeyAfterHash:
-        ". Comme Gateward ne reçoit jamais la clé de l'espace, cette page ne peut pas déverrouiller les notes ou fichiers sans le lien complet.",
+      incompleteBadge: "Lien complet requis",
+      missingKeyHeading: "Cet espace ne peut pas être ouvert depuis cette page",
+      missingKeyBody:
+        "Vous avez peut-être actualisé cet onglet après l'effacement de la clé de la barre d'adresse pour votre confidentialité, ou votre messagerie a tronqué la fin du lien. Essayez de rouvrir le lien d'origine ou demandez-en un nouveau à l'expéditeur ci-dessous.",
       headerBadge: "Espace client privé",
       pinGateHeading: "Saisissez le code PIN pour ouvrir l'espace",
       openingHeading: "Ouverture de l'espace client privé...",

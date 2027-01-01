@@ -59,11 +59,7 @@ export function RevealStatusCard({
         </Badge>
         <h1 className="font-display text-xl font-semibold tracking-[-0.025em] text-fg">{s.missingKeyHeading}</h1>
         <p className="text-sm leading-relaxed text-fg-secondary">
-          {s.missingKeyBeforeHash}{" "}
-          <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
-            #
-          </code>{" "}
-          {s.missingKeyAfterHash}
+          {s.missingKeyBody}
         </p>
         <RequestNewLinkHelper
           kind="transfer"
