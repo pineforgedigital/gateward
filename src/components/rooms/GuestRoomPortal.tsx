@@ -38,11 +38,6 @@ import {
   sanitizeBundleFilename,
   unwrapContentPinKey,
 } from "@/lib/crypto";
-import {
-  consumeFragmentKey,
-  forgetFragmentKey,
-  scheduleFragmentKeyEviction,
-} from "@/lib/security/fragment-key-cache";
 import { buildPowHeaders } from "@/lib/security/pow-client";
 import { formatRecipientMessage } from "@/lib/i18n/recipient";
 import { formatBytes } from "@/lib/transfers/format";
@@ -435,13 +430,15 @@ export function GuestRoomPortal({
   }
 
   useEffect(() => {
-    const fragmentScope = `room:${roomId}`;
-    const rawHash = consumeFragmentKey(fragmentScope)?.trim() ?? "";
-
     let cancelled = false;
     void (async () => {
       await Promise.resolve();
       if (cancelled) return;
+      // Preserve #<roomKey> in the URL across reloads so multi-day Client Rooms remain
+      // refreshable (per P1-10). `Referrer-Policy: no-referrer` keeps it off outbound headers
+      // and the pagehide/unmount effect zeroes decoded key bytes from RAM.
+      const hash = window.location.hash;
+      const rawHash = hash.startsWith("#") ? hash.slice(1).trim() : "";
       if (!rawHash) {
         setMissingKey(true);
         return;
@@ -465,15 +462,8 @@ export function GuestRoomPortal({
       }
     })();
 
-    const handlePageHide = () => {
-      forgetFragmentKey(fragmentScope);
-    };
-    window.addEventListener("pagehide", handlePageHide);
-
     return () => {
       cancelled = true;
-      window.removeEventListener("pagehide", handlePageHide);
-      scheduleFragmentKeyEviction(fragmentScope);
     };
   }, [available, pinRequired, roomId, unlockRoom]);
 
