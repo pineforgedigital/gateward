@@ -221,7 +221,7 @@ export function QuorumCeremoniesTab({
                             >
                               {ceremonyBusyKey === `approve-${c.id}`
                                 ? "Approving..."
-                                : "Approve Share"}
+                                : "Approve unlock"}
                             </Button>
                           </Tooltip>
                         )}

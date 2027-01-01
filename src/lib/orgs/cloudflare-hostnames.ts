@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 
 export const DEFAULT_CUSTOM_DOMAIN_CNAME_TARGET = "custom.gateward.dev";
@@ -18,6 +18,7 @@ export interface CloudflareHostnamesConfig {
 
 export interface CloudflareEnsureResult {
   readonly configured: boolean;
+  readonly created?: boolean;
   readonly cloudflareId: string | null;
   readonly status: string | null;
   readonly sslStatus: string | null;
@@ -207,9 +208,7 @@ async function lookupCloudflareHostname(
       (item) =>
         typeof item?.hostname === "string" &&
         item.hostname.toLowerCase() === hostname.toLowerCase(),
-    ) ??
-    list[0] ??
-    null
+    ) ?? null
   );
 }
 
@@ -239,6 +238,7 @@ export async function ensureCloudflareCustomHostname(
     const summary = extractRecordSummary(existing);
     return {
       configured: true,
+      created: false,
       ...summary,
     };
   }
@@ -279,6 +279,7 @@ export async function ensureCloudflareCustomHostname(
   const summary = extractRecordSummary(body.result);
   return {
     configured: true,
+    created: true,
     ...summary,
   };
 }
@@ -316,6 +317,9 @@ export async function getCloudflareCustomHostnameStatus(
  * Validates the shared edge secret set by the Cloudflare for SaaS Worker and
  * returns the original customer custom hostname when authenticated.
  */
+const TRUSTED_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
 export function resolveTrustedSaasForwardedHost(
   headers: Pick<Headers, "get">,
   env: Record<string, string | undefined> = process.env,
@@ -328,16 +332,16 @@ export function resolveTrustedSaasForwardedHost(
   if (!provided) {
     return null;
   }
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const providedBuf = Buffer.from(provided, "utf8");
-  if (
-    expectedBuf.length !== providedBuf.length ||
-    !timingSafeEqual(expectedBuf, providedBuf)
-  ) {
+  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
+  const providedDigest = createHash("sha256").update(provided, "utf8").digest();
+  if (!timingSafeEqual(expectedDigest, providedDigest)) {
     return null;
   }
-  const forwardedHost = headers.get(SAAS_FORWARDED_HOST_HEADER)?.trim() ?? "";
-  return forwardedHost || null;
+  const forwardedHost = headers.get(SAAS_FORWARDED_HOST_HEADER)?.trim().toLowerCase() ?? "";
+  if (!forwardedHost || forwardedHost.length > 253 || !TRUSTED_HOSTNAME_RE.test(forwardedHost)) {
+    return null;
+  }
+  return forwardedHost;
 }
 
 /**

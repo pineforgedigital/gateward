@@ -902,7 +902,10 @@ export function SignupForm({
                 loading={isWorking}
                 loadingLabel="Creating Account..."
                 disabled={
-                  isWorking || !hasSavedRecoveryKey || !recoveryConfirmed
+                  isWorking ||
+                  !hasSavedRecoveryKey ||
+                  !recoveryConfirmed ||
+                  lastFourInput.trim().length !== 4
                 }
               >
                 Complete Account Setup

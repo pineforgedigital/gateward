@@ -1,5 +1,6 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { webhookIdSchema } from "@/lib/webhooks/validation";
 
@@ -33,8 +34,8 @@ export async function GET(
     return jsonNoStore({ error: "Invalid webhook identifier." }, 400);
   }
 
-  const ownership = await query<{ id: string }>(
-    `SELECT w.id
+  const ownership = await query<{ id: string; organization_id: string | null }>(
+    `SELECT w.id, w.organization_id
      FROM webhooks w
      WHERE w.id = $1
        AND (
@@ -55,8 +56,16 @@ export async function GET(
     [id, session.user.id],
   );
 
-  if (ownership.rows.length === 0) {
+  const ownedWebhook = ownership.rows[0];
+  if (!ownedWebhook) {
     return jsonNoStore({ error: "Webhook not found." }, 404);
+  }
+  if (ownedWebhook.organization_id) {
+    const mfaDenied = await assertOrgMemberMfa(
+      session.user.id,
+      ownedWebhook.organization_id,
+    );
+    if (mfaDenied) return mfaDenied;
   }
 
   const deliveries = await query<DeliveryRow>(

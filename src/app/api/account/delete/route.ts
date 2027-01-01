@@ -73,97 +73,14 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const soleOwnerCheck = await query<OwnedOrgRow>(
-    `SELECT
-       o.id,
-       o.name,
-       (
-         SELECT COUNT(*)::int
-         FROM organization_members om2
-         WHERE om2.organization_id = o.id
-           AND om2.role = 'owner'
-           AND om2.status = 'active'
-       ) AS active_owner_count
-     FROM organizations o
-     JOIN organization_members om ON om.organization_id = o.id
-     WHERE om.user_id = $1
-       AND om.role = 'owner'
-       AND om.status = 'active'`,
-    [session.user.id],
-  );
-  const soleOwnedOrgs = soleOwnerCheck.rows.filter(
-    (r) => r.active_owner_count <= 1,
-  );
-  if (soleOwnedOrgs.length > 0) {
-    return jsonNoStore(
-      {
-        error:
-          "Transfer ownership of your organizations before deleting your account.",
-        code: "SOLE_ORG_OWNER",
-        organizations: soleOwnedOrgs.map((o) => ({ id: o.id, name: o.name })),
-      },
-      409,
-    );
-  }
-
-  const billingRes = await query<{ billing_subscription_id: string | null }>(
-    `SELECT billing_subscription_id
-     FROM users
-     WHERE id = $1
-     LIMIT 1`,
-    [session.user.id],
-  );
-  const subscriptionId = billingRes.rows[0]?.billing_subscription_id ?? null;
-  if (subscriptionId) {
-    try {
-      await cancelStripeSubscription(subscriptionId);
-    } catch {
-      return jsonNoStore(
-        {
-          error:
-            "Unable to cancel your active billing subscription. Please cancel it in Billing first or try again shortly.",
-        },
-        502,
-      );
-    }
-  }
-
-  // Purge S3/MinIO objects strictly for personal (non-organization) transfers and rooms.
-  const [personalTransfersRes, personalRoomsRes] = await Promise.all([
-    query<{ id: string; storage_org_id: string | null }>(
-      `SELECT t.id, t.storage_org_id
-       FROM transfers t
-       LEFT JOIN dropboxes d ON d.id = t.dropbox_id
-       WHERE t.storage_purged_at IS NULL
-         AND (
-           (t.sender_id = $1 AND (t.dropbox_id IS NULL OR d.organization_id IS NULL))
-           OR (t.sender_id IS NULL AND t.recipient_id = $1 AND d.owner_id = $1 AND d.organization_id IS NULL)
-         )`,
-      [session.user.id],
-    ),
-    query<{ id: string; storage_org_id: string | null }>(
-      `SELECT id, storage_org_id
-       FROM exchange_rooms
-       WHERE creator_user_id = $1
-         AND organization_id IS NULL
-         AND storage_purged_at IS NULL`,
-      [session.user.id],
-    ),
-  ]);
-
-  for (const t of personalTransfersRes.rows) {
-    await deleteTransferPrefixObjects(t.id, t.storage_org_id).catch(
-      () => undefined,
-    );
-  }
-  for (const r of personalRoomsRes.rows) {
-    await deleteRoomPrefixObjects(r.id, r.storage_org_id).catch(
-      () => undefined,
-    );
-  }
+  let deletionOutcome: {
+    subscriptionId: string | null;
+    personalTransfers: { id: string; storage_org_id: string | null }[];
+    personalRooms: { id: string; storage_org_id: string | null }[];
+  };
 
   try {
-    await withTransaction(async (client) => {
+    deletionOutcome = await withTransaction(async (client) => {
       const lockedOwnedRes = await client.query<{
         id: string;
         name: string;
@@ -205,7 +122,49 @@ export async function POST(request: Request): Promise<Response> {
         }
       }
 
-      // Reassign org-scoped dropboxes & exchange rooms created/owned by the departing user
+      // Capture billing subscription & personal S3 targets strictly inside the locked transaction
+      // so a 409 SOLE_ORG_OWNER rollback never cancels Stripe or deletes ciphertext.
+      const billingRes = await client.query<{
+        billing_subscription_id: string | null;
+      }>(
+        `SELECT billing_subscription_id
+         FROM users
+         WHERE id = $1
+         LIMIT 1`,
+        [session.user.id],
+      );
+      const subscriptionId =
+        billingRes.rows[0]?.billing_subscription_id ?? null;
+
+      const personalTransfersRes = await client.query<{
+        id: string;
+        storage_org_id: string | null;
+      }>(
+        `SELECT t.id, t.storage_org_id
+         FROM transfers t
+         LEFT JOIN dropboxes d ON d.id = t.dropbox_id
+         WHERE t.storage_purged_at IS NULL
+           AND (
+             (t.sender_id = $1 AND (t.dropbox_id IS NULL OR d.organization_id IS NULL))
+             OR (t.sender_id IS NULL AND t.recipient_id = $1 AND d.owner_id = $1 AND d.organization_id IS NULL)
+             OR (t.direction = 'contact_drop' AND t.recipient_id = $1 AND t.dropbox_id IS NULL)
+           )`,
+        [session.user.id],
+      );
+
+      const personalRoomsRes = await client.query<{
+        id: string;
+        storage_org_id: string | null;
+      }>(
+        `SELECT id, storage_org_id
+         FROM exchange_rooms
+         WHERE creator_user_id = $1
+           AND organization_id IS NULL
+           AND storage_purged_at IS NULL`,
+        [session.user.id],
+      );
+
+      // Reassign org-scoped dropboxes, rooms, matters, templates, batches & webhooks
       // to each surviving organization's owner so deleting the user never cascades org assets.
       await client.query(
         `UPDATE dropboxes d
@@ -258,13 +217,23 @@ export async function POST(request: Request): Promise<Response> {
         [session.user.id],
       );
 
+      await client.query(
+        `UPDATE webhooks w
+         SET user_id = o.owner_id
+         FROM organizations o
+         WHERE w.organization_id = o.id
+           AND w.user_id = $1
+           AND w.organization_id IS NOT NULL`,
+        [session.user.id],
+      );
+
       // Burn & shred personal transfers strictly (never org-scoped transfers).
       const purgedPersonalIdsRes = await client.query<{ id: string }>(
         `UPDATE transfers t
          SET status = 'burned',
              server_key_share = NULL,
              encrypted_sender_label = NULL,
-             storage_purged_at = NOW(),
+             storage_purged_at = NULL,
              burn_grace_until = NULL
          WHERE (
            (t.sender_id = $1 AND (
@@ -274,6 +243,7 @@ export async function POST(request: Request): Promise<Response> {
            OR (t.sender_id IS NULL AND t.recipient_id = $1 AND EXISTS (
              SELECT 1 FROM dropboxes d WHERE d.id = t.dropbox_id AND d.owner_id = $1 AND d.organization_id IS NULL
            ))
+           OR (t.direction = 'contact_drop' AND t.recipient_id = $1 AND t.dropbox_id IS NULL)
          )
          RETURNING t.id`,
         [session.user.id],
@@ -298,6 +268,12 @@ export async function POST(request: Request): Promise<Response> {
         session.user.id,
       ]);
       await client.query(`DELETE FROM users WHERE id = $1`, [session.user.id]);
+
+      return {
+        subscriptionId,
+        personalTransfers: personalTransfersRes.rows,
+        personalRooms: personalRoomsRes.rows,
+      };
     });
   } catch (err) {
     if (err instanceof SoleOrgOwnerError) {
@@ -314,6 +290,33 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     throw err;
+  }
+
+  // Only cancel Stripe & purge S3 objects after the account deletion transaction has committed.
+  if (deletionOutcome.subscriptionId) {
+    await cancelStripeSubscription(deletionOutcome.subscriptionId).catch(
+      () => undefined,
+    );
+  }
+  const purgedTransferIds: string[] = [];
+  for (const t of deletionOutcome.personalTransfers) {
+    const ok = await deleteTransferPrefixObjects(t.id, t.storage_org_id)
+      .then(() => true)
+      .catch(() => false);
+    if (ok) purgedTransferIds.push(t.id);
+  }
+  if (purgedTransferIds.length > 0) {
+    await query(
+      `UPDATE transfers
+       SET storage_purged_at = COALESCE(storage_purged_at, NOW())
+       WHERE id = ANY($1::uuid[])`,
+      [purgedTransferIds],
+    ).catch(() => undefined);
+  }
+  for (const r of deletionOutcome.personalRooms) {
+    await deleteRoomPrefixObjects(r.id, r.storage_org_id).catch(
+      () => undefined,
+    );
   }
 
   const response = jsonNoStore({ ok: true });

@@ -4,7 +4,11 @@ import {
   checkBrandingUpdateEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
-import { updateBrandingSchema } from "@/lib/settings/branding";
+import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  sanitizeStoredBranding,
+  updateBrandingSchema,
+} from "@/lib/settings/branding";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
@@ -34,10 +38,11 @@ export async function GET(): Promise<Response> {
     return jsonNoStore({ error: "User account not found." }, 404);
   }
 
+  const sanitized = sanitizeStoredBranding(row);
   return jsonNoStore({
-    org_name: row.org_name,
-    brand_logo_url: row.brand_logo_url,
-    brand_accent_hex: row.brand_accent_hex,
+    org_name: sanitized.orgName,
+    brand_logo_url: sanitized.brandLogoUrl,
+    brand_accent_hex: sanitized.brandAccentHex,
   });
 }
 
@@ -46,6 +51,12 @@ export async function PATCH(request: Request): Promise<Response> {
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
   }
+
+  const limited = await enforceUserRateLimit(
+    session.user.id,
+    RATE_LIMITS.labelUpdate,
+  );
+  if (limited) return limited;
 
   let rawBody: unknown;
   try {

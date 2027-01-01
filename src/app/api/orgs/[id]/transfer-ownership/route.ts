@@ -35,6 +35,12 @@ export async function POST(
     return authResult.response;
   }
   const session = authResult.auth;
+  if (session.authType !== "session") {
+    return jsonNoStore(
+      { error: "Organization ownership transfer requires an interactive browser session." },
+      403,
+    );
+  }
 
   const { id: orgId } = await context.params;
   if (!orgIdSchema.safeParse(orgId).success) {

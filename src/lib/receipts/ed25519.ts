@@ -69,46 +69,55 @@ function loadPkcs8DerBytes(
     .update(`gateward-dev-ed25519-receipt-seed:${devPepper}`, "utf8")
     .digest();
   const der = Buffer.concat([ED25519_PKCS8_PREFIX, seed]);
-  const copy = new Uint8Array(der.byteLength);
-  copy.set(der);
-  return copy;
+  try {
+    const copy = new Uint8Array(der.byteLength);
+    copy.set(der);
+    return copy;
+  } finally {
+    seed.fill(0);
+    der.fill(0);
+  }
 }
 
 export async function loadReceiptSigningKeyPair(
   env: Record<string, string | undefined> = process.env,
 ): Promise<ReceiptSigningKeyPair> {
   const pkcs8Der = loadPkcs8DerBytes(env);
-  const nodePrivKey = createPrivateKey({
-    key: Buffer.from(pkcs8Der),
-    format: "der",
-    type: "pkcs8",
-  });
-  if (nodePrivKey.asymmetricKeyType !== "ed25519") {
-    throw new Error("RECEIPT_SIGNING_PRIVATE_KEY must be an Ed25519 PKCS#8 key.");
+  try {
+    const nodePrivKey = createPrivateKey({
+      key: Buffer.from(pkcs8Der),
+      format: "der",
+      type: "pkcs8",
+    });
+    if (nodePrivKey.asymmetricKeyType !== "ed25519") {
+      throw new Error("RECEIPT_SIGNING_PRIVATE_KEY must be an Ed25519 PKCS#8 key.");
+    }
+
+    const nodePubDer = createPublicKey(nodePrivKey).export({
+      format: "der",
+      type: "spki",
+    }) as Buffer;
+    const rawPubBytes = new Uint8Array(nodePubDer.subarray(nodePubDer.byteLength - 32));
+    const spkiBytes = new Uint8Array(nodePubDer);
+
+    const privateKey = await globalThis.crypto.subtle.importKey(
+      "pkcs8",
+      pkcs8Der,
+      { name: "Ed25519" },
+      false,
+      ["sign"],
+    );
+    const keyId = await computeReceiptKeyId(rawPubBytes);
+
+    return {
+      keyId,
+      rawPublicKeyB64u: encodeBase64Url(rawPubBytes),
+      spkiPublicKeyB64u: encodeBase64Url(spkiBytes),
+      privateKey,
+    };
+  } finally {
+    pkcs8Der.fill(0);
   }
-
-  const nodePubDer = createPublicKey(nodePrivKey).export({
-    format: "der",
-    type: "spki",
-  }) as Buffer;
-  const rawPubBytes = new Uint8Array(nodePubDer.subarray(nodePubDer.byteLength - 32));
-  const spkiBytes = new Uint8Array(nodePubDer);
-
-  const privateKey = await globalThis.crypto.subtle.importKey(
-    "pkcs8",
-    pkcs8Der,
-    { name: "Ed25519" },
-    false,
-    ["sign"],
-  );
-  const keyId = await computeReceiptKeyId(rawPubBytes);
-
-  return {
-    keyId,
-    rawPublicKeyB64u: encodeBase64Url(rawPubBytes),
-    spkiPublicKeyB64u: encodeBase64Url(spkiBytes),
-    privateKey,
-  };
 }
 
 export interface PublishedReceiptPublicKeyInfo {

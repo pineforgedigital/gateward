@@ -2,14 +2,14 @@ import { createHmac } from "node:crypto";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { loginSaltSchema } from "@/lib/auth/validation";
+import { resolveIpHashPepper } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
 export const dynamic = "force-dynamic";
 
 function synthesizeFakeSalt(email: string): Uint8Array {
-  const secret =
-    process.env.IP_HASH_PEPPER?.trim() || "gateward-dev-salt-enum-guard";
+  const secret = resolveIpHashPepper();
   const digest = createHmac("sha256", secret)
     .update(`fake-salt:${email}`, "utf8")
     .digest();

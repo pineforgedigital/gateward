@@ -92,12 +92,16 @@ describe("POST /api/account/email-change/confirm", () => {
         rowCount: 0,
         rows: [],
       })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // UPDATE email_change_tokens
       .mockResolvedValueOnce({
         rowCount: 1,
         rows: [{ billing_customer_id: "cus_123" }],
       }) // UPDATE users
-      .mockResolvedValueOnce({ rowCount: 2, rows: [] }); // DELETE FROM sessions
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // UPDATE email_change_tokens
+      .mockResolvedValueOnce({ rowCount: 2, rows: [] }) // DELETE FROM sessions
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // UPDATE api_keys
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // DELETE password_reset_tokens
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // DELETE mfa_login_challenges
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] }); // DELETE recovery_challenges
 
     const req = new Request(
       "http://localhost:3000/api/account/email-change/confirm",

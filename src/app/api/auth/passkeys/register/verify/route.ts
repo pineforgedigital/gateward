@@ -79,7 +79,7 @@ export async function POST(request: Request): Promise<Response> {
     ).clientExtensionResults?.prf?.enabled,
   );
 
-  await query(
+  const insertedRes = await query<{ id: string }>(
     `INSERT INTO passkeys (
        id,
        user_id,
@@ -90,7 +90,8 @@ export async function POST(request: Request): Promise<Response> {
        label
      )
      VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (id) DO NOTHING`,
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [
       credential.id,
       session.user.id,
@@ -101,6 +102,12 @@ export async function POST(request: Request): Promise<Response> {
       parsed.data.label || "Passkey",
     ],
   );
+  if (!insertedRes.rows[0]) {
+    return jsonNoStore(
+      { error: "This passkey is already registered." },
+      409,
+    );
+  }
 
   return jsonNoStore(
     {

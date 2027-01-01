@@ -237,41 +237,6 @@ export async function POST(request: Request): Promise<Response> {
     return policyViolationResponse(policyCheck.violation);
   }
 
-  const activeRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM transfers
-     WHERE sender_id = $1
-       AND status IN ('pending', 'active')
-       AND expires_at > NOW()`,
-    [session.user.id],
-  );
-  const violation = checkTransferInitEntitlement(session.user.planTier, {
-    totalSizeBytes: total_size_bytes,
-    ttlSeconds: ttl_seconds,
-    burnAfterView: effectiveBurnAfterView,
-    currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
-  });
-  if (violation) {
-    void emitSentinelSignal({
-      signalType: "quota.exceeded",
-      severity: "low",
-      routeKey: "POST /api/transfers/init",
-      statusCode: 403,
-      ruleKey: "quota.storage_burst",
-      actor: actorCtx,
-      orgId: targetOrgId,
-      ipHash: clientIpHash,
-      targetType: "user",
-      targetId: session.user.id,
-      planTier: session.user.planTier,
-      maturityBand: classifyAccountMaturityBand(
-        new Date(session.user.createdAt),
-      ),
-      metadata: { quota_code: violation.code },
-    }).catch(() => undefined);
-    return planUpgradeRequiredResponse(violation);
-  }
-
   const transferId = randomUUID();
   const pinSaltBuffer = pin_salt
     ? Buffer.from(decodeBase64Url(pin_salt))
@@ -294,6 +259,45 @@ export async function POST(request: Request): Promise<Response> {
   let created: InitRow | undefined;
   try {
     created = await withTransaction(async (client) => {
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('gateward:user-quota:' || $1, 0))`,
+        [session.user.id],
+      );
+      const activeRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM transfers
+         WHERE sender_id = $1
+           AND status IN ('pending', 'active')
+           AND expires_at > NOW()`,
+        [session.user.id],
+      );
+      const violation = checkTransferInitEntitlement(session.user.planTier, {
+        totalSizeBytes: total_size_bytes,
+        ttlSeconds: ttl_seconds,
+        burnAfterView: effectiveBurnAfterView,
+        currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
+      });
+      if (violation) {
+        void emitSentinelSignal({
+          signalType: "quota.exceeded",
+          severity: "low",
+          routeKey: "POST /api/transfers/init",
+          statusCode: 403,
+          ruleKey: "quota.storage_burst",
+          actor: actorCtx,
+          orgId: targetOrgId,
+          ipHash: clientIpHash,
+          targetType: "user",
+          targetId: session.user.id,
+          planTier: session.user.planTier,
+          maturityBand: classifyAccountMaturityBand(
+            new Date(session.user.createdAt),
+          ),
+          metadata: { quota_code: violation.code },
+        }).catch(() => undefined);
+        throw new GlobalQuotaExceededError(planUpgradeRequiredResponse(violation));
+      }
+
       const globalStorageCheck = await checkGlobalManagedStorageQuota({
         additionalBytes: total_size_bytes,
         storageOrgId,

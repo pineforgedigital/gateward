@@ -6,6 +6,7 @@ import {
   reviewChecklistSlotSchema,
 } from "@/lib/dropboxes/validation";
 import type { OrgRole } from "@/lib/orgs/validation";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -124,6 +125,18 @@ export async function POST(
           throw new SlotReviewError(
             403,
             "Only organization owners or admins can review checklist slots.",
+          );
+        }
+        const mfaDenied = await assertOrgMemberMfa(
+          session.user.id,
+          box.organization_id,
+          client,
+        );
+        if (mfaDenied) {
+          throw new SlotReviewError(
+            mfaDenied.status,
+            "Organization MFA enrollment is required.",
+            "ORG_MFA_REQUIRED",
           );
         }
       } else if (box.owner_id !== session.user.id) {

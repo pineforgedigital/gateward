@@ -66,6 +66,12 @@ export function PublicDropboxChecklistSection({
   const stagedCount = slots.filter(
     (s) => (filesBySlotId[s.id]?.length ?? 0) > 0,
   ).length;
+  const progressCount = slots.filter(
+    (s) =>
+      s.status === "submitted" ||
+      s.status === "approved" ||
+      (filesBySlotId[s.id]?.length ?? 0) > 0,
+  ).length;
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
@@ -93,7 +99,7 @@ export function PublicDropboxChecklistSection({
         <progress
           aria-label={d.checklistHeading}
           className="gw-progress"
-          value={submittedOrApprovedCount + stagedCount}
+          value={progressCount}
           max={Math.max(1, slots.length)}
         />
       </div>

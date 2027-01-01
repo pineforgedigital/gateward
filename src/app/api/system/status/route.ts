@@ -60,10 +60,19 @@ export async function GET(request: Request): Promise<Response> {
       announcement_banner: announcementActive
         ? effectiveSettings.announcementBanner
         : null,
-      announcement_level: effectiveSettings.announcementLevel,
-      announcement_audience: effectiveSettings.announcementAudience,
-      announcement_cta_label: effectiveSettings.announcementCtaLabel,
-      announcement_cta_href: effectiveSettings.announcementCtaHref,
+      announcement_level: announcementActive
+        ? effectiveSettings.announcementLevel
+        : null,
+      announcement_audience:
+        opCtx.isVerifiedOperator || announcementActive
+          ? effectiveSettings.announcementAudience
+          : null,
+      announcement_cta_label: announcementActive
+        ? effectiveSettings.announcementCtaLabel
+        : null,
+      announcement_cta_href: announcementActive
+        ? effectiveSettings.announcementCtaHref
+        : null,
       is_operator: opCtx.isVerifiedOperator,
       is_sandbox: isSandbox,
     },

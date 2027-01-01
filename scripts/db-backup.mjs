@@ -95,6 +95,25 @@ function main() {
   });
 }
 
+function buildLibpqEnv(rawUrl, baseEnv) {
+  const parsed = new URL(normalizeLibpqUrl(rawUrl));
+  const dbName = parsed.pathname.replace(/^\/+/, "");
+  const env = {
+    ...baseEnv,
+    PGCONNECT_TIMEOUT: "30",
+    PGHOST: parsed.hostname,
+    PGPORT: parsed.port || "5432",
+    PGUSER: decodeURIComponent(parsed.username),
+    PGPASSWORD: decodeURIComponent(parsed.password),
+    PGDATABASE: decodeURIComponent(dbName),
+  };
+  const sslMode = parsed.searchParams.get("sslmode");
+  if (sslMode) {
+    env.PGSSLMODE = sslMode;
+  }
+  return env;
+}
+
 async function runBackup({
   databaseUrl,
   encryptionKey,
@@ -119,14 +138,10 @@ async function runBackup({
         "--compress=9",
         "--file",
         dumpPath,
-        normalizeLibpqUrl(databaseUrl),
       ],
       {
         encoding: "utf8",
-        env: {
-          ...process.env,
-          PGCONNECT_TIMEOUT: "30",
-        },
+        env: buildLibpqEnv(databaseUrl, process.env),
       },
     );
 

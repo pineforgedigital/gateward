@@ -1744,6 +1744,27 @@ export async function verifyOperatorUserEmail(params: {
   ipHash: string;
 }): Promise<{ id: string; email: string; email_verified_at: string }> {
   return withTransaction(async (client) => {
+    const checkRes = await client.query<{
+      id: string;
+      email: string;
+    }>(
+      `SELECT id, email
+       FROM users
+       WHERE id = $1
+       FOR UPDATE`,
+      [params.targetUserId],
+    );
+    const target = checkRes.rows[0];
+    if (!target) {
+      throw new OperatorActionError(404, "User not found.");
+    }
+    if (isOperatorEmail(target.email)) {
+      throw new OperatorActionError(
+        403,
+        "Operator accounts must verify their email via the inbox verification link.",
+      );
+    }
+
     const res = await client.query<{
       id: string;
       email: string;
@@ -1756,10 +1777,7 @@ export async function verifyOperatorUserEmail(params: {
        RETURNING id, email, email_verified_at`,
       [params.targetUserId],
     );
-    const row = res.rows[0];
-    if (!row) {
-      throw new OperatorActionError(404, "User not found.");
-    }
+    const row = res.rows[0]!;
 
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",
@@ -2267,15 +2285,19 @@ export async function deleteOperatorUser(params: {
     ),
   ]);
 
+  const purgedTransferIds = new Set<string>();
   for (const t of transfersToPurgeRes.rows) {
-    await deleteTransferPrefixObjects(t.id, t.storage_org_id).catch(
-      () => undefined,
-    );
+    const ok = await deleteTransferPrefixObjects(t.id, t.storage_org_id)
+      .then(() => true)
+      .catch(() => false);
+    if (ok) purgedTransferIds.add(t.id);
   }
+  const purgedRoomIds = new Set<string>();
   for (const r of roomsToPurgeRes.rows) {
-    await deleteRoomPrefixObjects(r.id, r.storage_org_id).catch(
-      () => undefined,
-    );
+    const ok = await deleteRoomPrefixObjects(r.id, r.storage_org_id)
+      .then(() => true)
+      .catch(() => false);
+    if (ok) purgedRoomIds.add(r.id);
   }
 
   return withTransaction(async (client) => {
@@ -2305,12 +2327,16 @@ export async function deleteOperatorUser(params: {
         [org.id, targetUserId],
       );
       const successor = successorRes.rows[0];
-      if (successor) {
-        await client.query(
-          `UPDATE organizations SET owner_id = $2 WHERE id = $1`,
-          [org.id, successor.user_id],
+      if (!successor) {
+        throw new OperatorActionError(
+          409,
+          "Organization ownership changed during deletion. Please retry.",
         );
       }
+      await client.query(
+        `UPDATE organizations SET owner_id = $2 WHERE id = $1`,
+        [org.id, successor.user_id],
+      );
     }
 
     await client.query(
@@ -2388,7 +2414,10 @@ export async function deleteOperatorUser(params: {
            encrypted_sender_label = NULL,
            reminder_email = NULL,
            reminder_scrubbed_at = COALESCE(reminder_scrubbed_at, NOW()),
-           storage_purged_at = NOW(),
+           storage_purged_at = CASE
+             WHEN t.id = ANY($3::uuid[]) THEN COALESCE(t.storage_purged_at, NOW())
+             ELSE t.storage_purged_at
+           END,
            burn_grace_until = NULL
        WHERE (t.sender_id = $1 AND (
          t.dropbox_id IS NULL
@@ -2399,7 +2428,7 @@ export async function deleteOperatorUser(params: {
        ))
        OR t.storage_org_id = ANY($2::uuid[])
        RETURNING t.id`,
-      [targetUserId, soleOwnedOrgIds],
+      [targetUserId, soleOwnedOrgIds, Array.from(purgedTransferIds)],
     );
     const transferIds = purgedTransferIdsRes.rows.map((r) => r.id);
     if (transferIds.length > 0) {
@@ -2421,12 +2450,15 @@ export async function deleteOperatorUser(params: {
       `UPDATE exchange_rooms
        SET status = 'burned',
            burned_at = COALESCE(burned_at, NOW()),
-           storage_purged_at = NOW(),
+           storage_purged_at = CASE
+             WHEN id = ANY($4::uuid[]) THEN COALESCE(storage_purged_at, NOW())
+             ELSE storage_purged_at
+           END,
            encrypted_room_meta = $3
        WHERE (creator_user_id = $1 AND (organization_id IS NULL OR organization_id = ANY($2::uuid[])))
           OR organization_id = ANY($2::uuid[])
        RETURNING id`,
-      [targetUserId, soleOwnedOrgIds, Buffer.alloc(0)],
+      [targetUserId, soleOwnedOrgIds, Buffer.alloc(0), Array.from(purgedRoomIds)],
     );
 
     if (soleOwnedOrgIds.length > 0) {

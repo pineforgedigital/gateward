@@ -1,4 +1,5 @@
-import { mkdir, open } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { lstat, mkdir, open } from "node:fs/promises";
 import path from "node:path";
 import { type ParsedReceiveCommand, parseTransferMagicUrl } from "@/cli/args";
 import { createCliProgressReporter } from "@/cli/progress";
@@ -84,7 +85,11 @@ export async function executeReceiveCommand(
         cmd.pin,
         decodeBase64Url(info.pin_salt),
       );
-      pinAuthVerifierB64u = encodeB64UrlSafe(splitPin.pinAuthVerifier);
+      try {
+        pinAuthVerifierB64u = encodeB64UrlSafe(splitPin.pinAuthVerifier);
+      } finally {
+        splitPin.pinAuthVerifier.fill(0);
+      }
       pinKeyCopy = splitPin.pinKey;
     }
 
@@ -167,7 +172,22 @@ export async function executeReceiveCommand(
       const handles = await Promise.all(
         fileEntries.map(async (entry) => {
           const safePath = resolveSafeOutputPath(outDir, entry.name);
-          const fh = await open(safePath, "w");
+          const existing = await lstat(safePath).catch((err: NodeJS.ErrnoException) =>
+            err?.code === "ENOENT" ? null : Promise.reject(err),
+          );
+          if (existing?.isSymbolicLink()) {
+            throw new Error(
+              `Refusing to write through symbolic link: ${safePath}`,
+            );
+          }
+          const openFlags =
+            process.platform === "win32"
+              ? "w"
+              : fsConstants.O_WRONLY |
+                fsConstants.O_CREAT |
+                fsConstants.O_TRUNC |
+                fsConstants.O_NOFOLLOW;
+          const fh = await open(safePath, openFlags, 0o600);
           return {
             entry,
             safePath,
@@ -234,11 +254,19 @@ export async function executeReceiveCommand(
           revealData.burn_after_view)) &&
       revealData.burn_token
     ) {
-      await fetch(`${origin}/api/transfers/${transferUuid}/confirm-burn`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ burn_token: revealData.burn_token }),
-      }).catch(() => undefined);
+      const confirmRes = await fetch(
+        `${origin}/api/transfers/${transferUuid}/confirm-burn`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ burn_token: revealData.burn_token }),
+        },
+      ).catch(() => null);
+      if (!confirmRes || !confirmRes.ok) {
+        process.stderr.write(
+          `Warning: Burn confirmation failed${confirmRes ? ` (HTTP ${confirmRes.status})` : " (network error)"}. Server will purge after the grace window.\n`,
+        );
+      }
     }
 
     return 0;

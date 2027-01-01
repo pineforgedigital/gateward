@@ -431,6 +431,18 @@ export async function POST(request: Request): Promise<Response> {
         [session.user.id],
       );
 
+      await client.query(`DELETE FROM recovery_challenges WHERE user_id = $1`, [
+        session.user.id,
+      ]);
+      await client.query(
+        `DELETE FROM mfa_login_challenges WHERE user_id = $1`,
+        [session.user.id],
+      );
+      await client.query(
+        `DELETE FROM password_reset_tokens WHERE user_id = $1`,
+        [session.user.id],
+      );
+
       await insertGovernanceAuditEvent(client, {
         scopeType: "user",
         scopeId: session.user.id,

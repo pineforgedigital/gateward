@@ -139,6 +139,9 @@ export function WorkspaceOnboardingTour({
   useEffect(() => {
     const splashOpen = phase === "required" || phase === "checkpoint";
     onSplashOpenChange?.(splashOpen);
+    return () => {
+      onSplashOpenChange?.(false);
+    };
   }, [phase, onSplashOpenChange]);
 
   // Notify AppShell when Act 2 floating dock is open so mobile main content gets bottom clearance

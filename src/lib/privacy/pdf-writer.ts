@@ -133,6 +133,30 @@ export function stripJpegMetadataMarkers(
 
     const segStart = pos - 2;
     const segEnd = pos + segLen;
+    if (marker === 0xe0) {
+      // Keep only a thumbnail-free JFIF APP0 header; drop JFXX and any embedded thumbnails.
+      const isJfif =
+        segLen >= 16 &&
+        jpegBytes[pos + 2] === 0x4a && // 'J'
+        jpegBytes[pos + 3] === 0x46 && // 'F'
+        jpegBytes[pos + 4] === 0x49 && // 'I'
+        jpegBytes[pos + 5] === 0x46 && // 'F'
+        jpegBytes[pos + 6] === 0x00;
+      if (isJfif) {
+        const cleanJfif = new Uint8Array(18);
+        cleanJfif[0] = 0xff;
+        cleanJfif[1] = 0xe0;
+        cleanJfif[2] = 0x00;
+        cleanJfif[3] = 0x10;
+        cleanJfif.set(jpegBytes.subarray(pos + 2, pos + 14), 4);
+        cleanJfif[16] = 0x00; // Xthumbnail
+        cleanJfif[17] = 0x00; // Ythumbnail
+        out.push(cleanJfif);
+      }
+      pos = segEnd;
+      continue;
+    }
+
     // Strip APP1..APP15 (0xE1..0xEF) and COM (0xFE)
     const shouldStrip =
       (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
@@ -374,12 +398,11 @@ export async function flattenPagesToRedactedPdf(
         for (const rawBox of spec.boxes) {
           const box = clampBox(rawBox);
           if (box.width <= 0 || box.height <= 0) continue;
-          ctx.fillRect(
-            Math.round(box.x * outW),
-            Math.round(box.y * outH),
-            Math.max(1, Math.round(box.width * outW)),
-            Math.max(1, Math.round(box.height * outH)),
-          );
+          const x0 = Math.floor(box.x * outW);
+          const y0 = Math.floor(box.y * outH);
+          const x1 = Math.ceil((box.x + box.width) * outW);
+          const y1 = Math.ceil((box.y + box.height) * outH);
+          ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
         }
 
         const jpegBlob = await new Promise<Blob>((resolve, reject) => {

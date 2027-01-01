@@ -103,7 +103,7 @@ export function BulkTransferConfigSection({
             Shared encrypted payload
           </h3>
           <p className="text-xs text-muted">
-            Each recipient receives an independently encrypted copy with a unique Split-Key and MTK.
+            Each recipient receives an independently encrypted copy with separate email verification and browser encryption keys.
           </p>
         </div>
 

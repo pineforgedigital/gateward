@@ -380,8 +380,13 @@ export async function unwrapPrivateKeyWithKek(
     "INVALID_KEY",
     "Encrypted private key",
   );
-  await importIdentityPrivateKey(plaintext, false);
-  return plaintext;
+  try {
+    await importIdentityPrivateKey(plaintext, false);
+    return plaintext;
+  } catch (err) {
+    plaintext.fill(0);
+    throw err;
+  }
 }
 
 async function importRecoveryAesKey(
@@ -445,8 +450,13 @@ export async function unwrapPrivateKeyWithRecoveryKey(
     "INVALID_KEY",
     "Recovery-wrapped private key",
   );
-  await importIdentityPrivateKey(plaintext, false);
-  return plaintext;
+  try {
+    await importIdentityPrivateKey(plaintext, false);
+    return plaintext;
+  } catch (err) {
+    plaintext.fill(0);
+    throw err;
+  }
 }
 
 /**

@@ -99,35 +99,6 @@ export async function POST(
     if (mfaDenied) return mfaDenied;
   }
 
-  // Purge S3/BYOS objects cleanly outside Postgres transactions first,
-  // covering BOTH directly linked transfers AND inbound transfers inside linked dropboxes.
-  const [transfersToPurge, roomsToPurge] = await Promise.all([
-    query<{ id: string; storage_org_id: string | null }>(
-      `SELECT id, storage_org_id
-       FROM transfers
-       WHERE storage_purged_at IS NULL
-         AND (
-           matter_id = $1
-           OR dropbox_id IN (SELECT id FROM dropboxes WHERE matter_id = $1)
-         )`,
-      [matterId],
-    ),
-    query<{ id: string; storage_org_id: string | null }>(
-      `SELECT id, storage_org_id
-       FROM exchange_rooms
-       WHERE matter_id = $1
-         AND storage_purged_at IS NULL`,
-      [matterId],
-    ),
-  ]);
-
-  for (const t of transfersToPurge.rows) {
-    await deleteTransferPrefixObjects(t.id, t.storage_org_id);
-  }
-  for (const r of roomsToPurge.rows) {
-    await deleteRoomPrefixObjects(r.id, r.storage_org_id);
-  }
-
   const ipHash = hashClientIp(request);
 
   try {
@@ -159,6 +130,8 @@ export async function POST(
           purgedTransfers: 0,
           closedDropboxes: 0,
           burnedRooms: 0,
+          transfersToPurge: [] as { id: string; storage_org_id: string | null }[],
+          roomsToPurge: [] as { id: string; storage_org_id: string | null }[],
         };
       }
 
@@ -189,8 +162,17 @@ export async function POST(
                ELSE reminder_scrubbed_at
              END
          WHERE matter_id = $1
-           AND status = 'active'
+           AND status IN ('active', 'paused')
          RETURNING id`,
+        [matterId],
+      );
+
+      await client.query(
+        `UPDATE dropbox_reminder_schedules
+         SET status = 'cancelled',
+             cancelled_at = COALESCE(cancelled_at, NOW())
+         WHERE dropbox_id IN (SELECT id FROM dropboxes WHERE matter_id = $1)
+           AND status = 'pending'`,
         [matterId],
       );
 
@@ -204,8 +186,10 @@ export async function POST(
       );
 
       // Shred all linked transfers (direct matter_id OR uploaded into a dropbox under this matter).
+      // Leave storage_purged_at NULL until S3/BYOS prefix deletion confirms post-commit.
       const burnedTransfersRes = await client.query<{
         id: string;
+        storage_org_id: string | null;
         prev_status: string;
       }>(
         `UPDATE transfers
@@ -217,14 +201,13 @@ export async function POST(
                WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
                ELSE reminder_scrubbed_at
              END,
-             storage_purged_at = NOW(),
              burn_grace_until = NULL
          WHERE (
            matter_id = $1
            OR dropbox_id IN (SELECT id FROM dropboxes WHERE matter_id = $1)
          )
            AND (status <> 'burned' OR storage_purged_at IS NULL)
-         RETURNING id, status AS prev_status`,
+         RETURNING id, storage_org_id, status AS prev_status`,
         [matterId],
       );
 
@@ -256,15 +239,17 @@ export async function POST(
         }
       }
 
-      const burnedRoomsRes = await client.query<{ id: string }>(
+      const burnedRoomsRes = await client.query<{
+        id: string;
+        storage_org_id: string | null;
+      }>(
         `UPDATE exchange_rooms
          SET status = 'burned',
              burned_at = COALESCE(burned_at, NOW()),
-             storage_purged_at = NOW(),
              encrypted_room_meta = $2
          WHERE matter_id = $1
            AND (status <> 'burned' OR storage_purged_at IS NULL)
-         RETURNING id`,
+         RETURNING id, storage_org_id`,
         [matterId, Buffer.alloc(0)],
       );
 
@@ -324,8 +309,50 @@ export async function POST(
         purgedTransfers: burnedTransferIds.length,
         closedDropboxes: closedDropboxesRes.rowCount ?? 0,
         burnedRooms: burnedRoomIds.length,
+        transfersToPurge: burnedTransfersRes.rows.map((r) => ({
+          id: r.id,
+          storage_org_id: r.storage_org_id,
+        })),
+        roomsToPurge: burnedRoomsRes.rows.map((r) => ({
+          id: r.id,
+          storage_org_id: r.storage_org_id,
+        })),
       };
     });
+
+    if (!outcome.alreadyBurned) {
+      const purgedTransferIds: string[] = [];
+      for (const t of outcome.transfersToPurge) {
+        const ok = await deleteTransferPrefixObjects(t.id, t.storage_org_id)
+          .then(() => true)
+          .catch(() => false);
+        if (ok) purgedTransferIds.push(t.id);
+      }
+      if (purgedTransferIds.length > 0) {
+        await query(
+          `UPDATE transfers
+           SET storage_purged_at = COALESCE(storage_purged_at, NOW())
+           WHERE id = ANY($1::uuid[])`,
+          [purgedTransferIds],
+        ).catch(() => undefined);
+      }
+
+      const purgedRoomIds: string[] = [];
+      for (const r of outcome.roomsToPurge) {
+        const ok = await deleteRoomPrefixObjects(r.id, r.storage_org_id)
+          .then(() => true)
+          .catch(() => false);
+        if (ok) purgedRoomIds.push(r.id);
+      }
+      if (purgedRoomIds.length > 0) {
+        await query(
+          `UPDATE exchange_rooms
+           SET storage_purged_at = COALESCE(storage_purged_at, NOW())
+           WHERE id = ANY($1::uuid[])`,
+          [purgedRoomIds],
+        ).catch(() => undefined);
+      }
+    }
 
     return jsonNoStore({
       ok: true,

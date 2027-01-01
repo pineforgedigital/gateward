@@ -388,6 +388,7 @@ export async function enforcePow(
     }
   }
   const minDifficulty = Math.min(
+    20,
     MAX_POW_DIFFICULTY_BITS,
     resolveSteppedUpPowDifficulty(baseDifficulty, stepUpHit) + strictBonus,
   );

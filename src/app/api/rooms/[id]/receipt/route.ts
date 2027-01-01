@@ -9,6 +9,7 @@ import {
   isRoomOrgAdminOrCreator,
   loadExchangeRoom,
 } from "@/lib/rooms/auth";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { roomIdSchema } from "@/lib/rooms/validation";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -54,6 +55,10 @@ export async function GET(
   }
   if (!authorized) {
     return jsonNoStore({ error: "Exchange room not found." }, 404);
+  }
+  if (room.organization_id) {
+    const mfaDenied = await assertOrgMemberMfa(userId, room.organization_id);
+    if (mfaDenied) return mfaDenied;
   }
 
   const [countsRes, auditRes] = await Promise.all([

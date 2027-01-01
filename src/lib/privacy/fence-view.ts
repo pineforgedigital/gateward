@@ -133,7 +133,7 @@ export function drawFenceCurtainOverlay(
     ctx.clearRect(0, 0, width, height);
   }
 
-  ctx.fillStyle = "rgba(10, 37, 64, 0.94)";
+  ctx.fillStyle = "#0A2540";
   if (bounds.topPx > 0) {
     ctx.fillRect(0, 0, width, bounds.topPx);
   }

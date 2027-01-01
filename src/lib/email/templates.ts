@@ -38,7 +38,9 @@ export function pickAccessibleButtonTextColor(
   const g = linearizeChannel(Number.parseInt(clean.slice(3, 5), 16));
   const b = linearizeChannel(Number.parseInt(clean.slice(5, 7), 16));
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.45 ? "#0A2540" : "#FFFFFF";
+  const contrastWhite = 1.05 / (luminance + 0.05);
+  const contrastInk = (luminance + 0.05) / (0.019 + 0.05);
+  return contrastInk >= contrastWhite ? "#0A2540" : "#FFFFFF";
 }
 
 function assertSafeHttpUrl(rawUrl: string): string {
@@ -904,7 +906,11 @@ export interface TransferBurnedNotificationParams {
   to: string;
   dashboardUrl: string;
   transferId: string;
-  reason: "pin_lockout" | "burn_after_view" | "operator_takedown";
+  reason:
+    | "pin_lockout"
+    | "burn_after_view"
+    | "max_downloads_reached"
+    | "operator_takedown";
 }
 
 /**
@@ -924,6 +930,9 @@ export function renderTransferBurnedNotificationEmail(
   } else if (params.reason === "operator_takedown") {
     detailLine = `Transfer #${shortId} was removed and permanently deleted by a Gateward safety operator.`;
     subjectTag = "removed by safety review";
+  } else if (params.reason === "max_downloads_reached") {
+    detailLine = `Transfer #${shortId} reached its download limit and its encrypted chunks have been permanently deleted.`;
+    subjectTag = "deleted at download limit";
   } else {
     detailLine = `Transfer #${shortId} finished opening and its encrypted chunks have been permanently deleted.`;
     subjectTag = "deleted after viewing";
@@ -1572,7 +1581,7 @@ export function renderWelcomeAccountEmail(params: {
         accentHex: DEFAULT_BRAND_ACCENT,
       })}
       <p style="margin:14px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;">
-        Have questions? Visit our <a href="${safeHelpUrl}" style="color:#4F46E5;text-decoration:underline;">Help Center</a> anytime.
+        Have questions? Visit our <a href="${escapeHtml(safeHelpUrl)}" style="color:#4F46E5;text-decoration:underline;">Help Center</a> anytime.
       </p>`,
     footerNote:
       "You are receiving this because you created a new Gateward account.",

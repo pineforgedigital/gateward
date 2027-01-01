@@ -127,7 +127,11 @@ export function parseAuditExportJson(
       const obj = item as Record<string, unknown>;
       const rawSeq = obj.seq;
       const seq =
-        typeof rawSeq === "number" ? rawSeq : Number.parseInt(String(rawSeq), 10);
+        typeof rawSeq === "number"
+          ? rawSeq
+          : typeof rawSeq === "string" && /^\d+$/.test(rawSeq)
+            ? Number.parseInt(rawSeq, 10)
+            : Number.NaN;
       if (!Number.isSafeInteger(seq) || seq < 1) {
         throw new Error(`Invalid seq at index ${idx}.`);
       }
@@ -188,7 +192,11 @@ export function parseGovernanceAuditExportJson(
       const obj = item as Record<string, unknown>;
       const rawSeq = obj.seq;
       const seq =
-        typeof rawSeq === "number" ? rawSeq : Number.parseInt(String(rawSeq), 10);
+        typeof rawSeq === "number"
+          ? rawSeq
+          : typeof rawSeq === "string" && /^\d+$/.test(rawSeq)
+            ? Number.parseInt(rawSeq, 10)
+            : Number.NaN;
       if (!Number.isSafeInteger(seq) || seq < 1) {
         throw new Error(`Invalid seq at index ${idx}.`);
       }

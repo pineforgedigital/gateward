@@ -60,6 +60,7 @@ export async function PATCH(request: Request): Promise<Response> {
     parsed.data.maintenance_starts_at !== undefined ||
     parsed.data.maintenance_ends_at !== undefined ||
     parsed.data.maintenance_auto_end !== undefined ||
+    parsed.data.maintenance_revoke_sessions !== undefined ||
     parsed.data.signups_paused !== undefined ||
     parsed.data.guest_uploads_paused !== undefined ||
     parsed.data.workspace_writes_paused !== undefined ||

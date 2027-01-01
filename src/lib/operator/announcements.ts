@@ -20,6 +20,20 @@ import type {
 import { isEmailDeliveryConfigured } from "@/lib/status/public-status";
 
 const MAX_BROADCAST_RECIPIENTS = 5000;
+const DEFAULT_EMAIL_DAILY_QUOTA = 100;
+
+function resolveDailyEmailQuota(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env.SENTINEL_EMAIL_DAILY_QUOTA?.trim();
+  if (!raw || !/^\d+$/.test(raw)) {
+    return DEFAULT_EMAIL_DAILY_QUOTA;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0
+    ? parsed
+    : DEFAULT_EMAIL_DAILY_QUOTA;
+}
 
 export interface OperatorEmailAudienceCounts {
   readonly total_users: number;
@@ -316,6 +330,30 @@ export async function sendOperatorEmailBroadcast(params: {
       400,
       "No matching user accounts were found for the selected audience.",
     );
+  }
+
+  if (!input.test_only) {
+    const dailyQuota = resolveDailyEmailQuota();
+    const queueUsageRes = await query<{
+      used_24h: number;
+    }>(
+      `SELECT
+         (
+           COUNT(*) FILTER (WHERE status = 'pending')
+           + COUNT(*) FILTER (WHERE status = 'completed' AND created_at >= NOW() - INTERVAL '24 hours')
+         )::int AS used_24h
+       FROM background_jobs
+       WHERE job_type = 'email.send'`,
+    );
+    const queuedOrSent24h = queueUsageRes.rows[0]?.used_24h ?? 0;
+    const totalUsed24h = getDirectEmailSent24hCount() + queuedOrSent24h;
+    if (totalUsed24h + recipients.length > dailyQuota) {
+      const remaining = Math.max(0, dailyQuota - totalUsed24h);
+      throw new OperatorActionError(
+        429,
+        `Broadcast exceeds remaining daily email quota (${remaining} remaining of ${dailyQuota}).`,
+      );
+    }
   }
 
   const effectiveSubject = input.test_only

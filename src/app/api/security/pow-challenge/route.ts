@@ -56,6 +56,7 @@ export async function GET(request: Request): Promise<Response> {
         ? STRICT_POW_DIFFICULTY_BONUS
         : 0;
       effectiveDifficulty = Math.min(
+        20,
         MAX_POW_DIFFICULTY_BITS,
         steppedDifficulty + strictBonus,
       );

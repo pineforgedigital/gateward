@@ -297,7 +297,11 @@ export function dispatchTransferBurnedNotification(params: {
   origin?: string;
   senderId: string;
   transferId: string;
-  reason: "pin_lockout" | "burn_after_view" | "operator_takedown";
+  reason:
+    | "pin_lockout"
+    | "burn_after_view"
+    | "max_downloads_reached"
+    | "operator_takedown";
 }): void {
   const origin =
     params.origin?.replace(/\/+$/, "") ??

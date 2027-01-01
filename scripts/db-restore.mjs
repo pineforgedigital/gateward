@@ -204,6 +204,21 @@ async function main() {
       const tmpDump = path.join(tmpDir, "restore.dump");
       fs.writeFileSync(tmpDump, plainBuf);
 
+      const parsedDbUrl = new URL(normalizeLibpqUrl(targetUrl));
+      const restoreEnv = {
+        ...process.env,
+        PGCONNECT_TIMEOUT: "30",
+        PGHOST: parsedDbUrl.hostname,
+        PGPORT: parsedDbUrl.port || "5432",
+        PGUSER: decodeURIComponent(parsedDbUrl.username),
+        PGPASSWORD: decodeURIComponent(parsedDbUrl.password),
+        PGDATABASE: decodeURIComponent(parsedDbUrl.pathname.replace(/^\/+/, "")),
+      };
+      const sslMode = parsedDbUrl.searchParams.get("sslmode");
+      if (sslMode) {
+        restoreEnv.PGSSLMODE = sslMode;
+      }
+
       const restoreRes = spawnSync(
         "pg_restore",
         [
@@ -214,15 +229,12 @@ async function main() {
           "--no-comments",
           "--single-transaction",
           "--dbname",
-          normalizeLibpqUrl(targetUrl),
+          restoreEnv.PGDATABASE,
           tmpDump,
         ],
         {
           encoding: "utf8",
-          env: {
-            ...process.env,
-            PGCONNECT_TIMEOUT: "30",
-          },
+          env: restoreEnv,
         },
       );
 

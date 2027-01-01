@@ -7,6 +7,7 @@ import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import {
+  createTemplateSchema,
   templateIdSchema,
   updateTemplateSchema,
 } from "@/lib/templates/validation";
@@ -19,9 +20,39 @@ async function authorizeTemplateMutation(templateId: string, userId: string) {
     id: string;
     creator_user_id: string;
     organization_id: string | null;
+    name: string;
+    category: string;
     target_kind: string;
+    default_ttl_seconds: number;
+    require_pin: boolean;
+    burn_after_view: boolean;
+    require_attestation: boolean;
+    required_attestation_count: number;
+    watermark_preview: boolean;
+    max_downloads: number | null;
+    max_submissions: number | null;
+    quorum_threshold: number | null;
+    intake_schema_json: unknown;
+    checklist_slots_json: unknown;
   }>(
-    `SELECT id, creator_user_id, organization_id, target_kind
+    `SELECT
+       id,
+       creator_user_id,
+       organization_id,
+       name,
+       category,
+       target_kind,
+       default_ttl_seconds,
+       require_pin,
+       burn_after_view,
+       require_attestation,
+       required_attestation_count,
+       watermark_preview,
+       max_downloads,
+       max_submissions,
+       quorum_threshold,
+       intake_schema_json,
+       checklist_slots_json
      FROM request_templates
      WHERE id = $1
      LIMIT 1`,
@@ -104,6 +135,63 @@ export async function PATCH(
   if (scopeDenied) return scopeDenied;
 
   const d = parsed.data;
+  const existing = authz.row;
+  const mergedCheck = createTemplateSchema.safeParse({
+    organization_id: existing.organization_id,
+    name: d.name ?? existing.name,
+    category: d.category ?? existing.category,
+    target_kind: existing.target_kind,
+    default_ttl_seconds: d.default_ttl_seconds ?? existing.default_ttl_seconds,
+    require_pin: d.require_pin ?? existing.require_pin,
+    burn_after_view: d.burn_after_view ?? existing.burn_after_view,
+    require_attestation:
+      existing.target_kind === "transfer"
+        ? (d.require_attestation ?? existing.require_attestation)
+        : false,
+    required_attestation_count:
+      existing.target_kind === "transfer"
+        ? (d.required_attestation_count ?? existing.required_attestation_count)
+        : 1,
+    watermark_preview:
+      existing.target_kind === "transfer"
+        ? (d.watermark_preview ?? existing.watermark_preview)
+        : false,
+    max_downloads:
+      d.max_downloads !== undefined ? d.max_downloads : existing.max_downloads,
+    max_submissions:
+      d.max_submissions !== undefined
+        ? d.max_submissions
+        : existing.max_submissions,
+    quorum_threshold:
+      d.quorum_threshold !== undefined
+        ? d.quorum_threshold
+        : existing.quorum_threshold,
+    intake_schema:
+      d.intake_schema !== undefined
+        ? (d.intake_schema ?? [])
+        : (Array.isArray(existing.intake_schema_json)
+            ? existing.intake_schema_json
+            : []),
+    checklist_slots:
+      existing.target_kind === "dropbox"
+        ? d.checklist_slots !== undefined
+          ? (d.checklist_slots ?? [])
+          : (Array.isArray(existing.checklist_slots_json)
+              ? existing.checklist_slots_json
+              : [])
+        : [],
+  });
+  if (!mergedCheck.success) {
+    return jsonNoStore(
+      {
+        error:
+          mergedCheck.error.issues[0]?.message ??
+          "Invalid template configuration after applying update.",
+      },
+      400,
+    );
+  }
+
   const sets: string[] = ["updated_at = NOW()"];
   const values: unknown[] = [id];
 

@@ -54,14 +54,17 @@ export function countLeadingZeroBits(bytes: Uint8Array): number {
 export async function solvePowChallenge(
   challenge: string,
   difficultyBits: number,
-  maxIterations = 20_000_000,
+  maxIterations?: number,
 ): Promise<string> {
   if (difficultyBits <= 0) {
     return "0";
   }
   const boundedBits = Math.min(256, Math.max(0, Math.floor(difficultyBits)));
+  const effectiveMaxIterations =
+    maxIterations ??
+    Math.max(20_000_000, Math.min(100_000_000, 2 ** Math.min(boundedBits, 25) * 4));
 
-  for (let counter = 0; counter < maxIterations; counter++) {
+  for (let counter = 0; counter < effectiveMaxIterations; counter++) {
     const nonce = counter.toString(16);
     const input = utf8Encoder.encode(`${challenge}:${nonce}`);
     const digestBuf = await crypto.subtle.digest("SHA-256", input);

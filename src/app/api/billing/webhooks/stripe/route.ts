@@ -309,6 +309,14 @@ export async function POST(request: Request): Promise<Response> {
         return { duplicate: false, handled: false, userId: targetUser.id };
       }
 
+      if (
+        targetUser.billing_subscription_id &&
+        subscriptionId &&
+        targetUser.billing_subscription_id !== subscriptionId
+      ) {
+        return { duplicate: false, handled: false, userId: targetUser.id };
+      }
+
       const nextTier: PlanTier =
         metaTier && metaTier !== "free" ? metaTier : "pro";
       const nextExtraSeats =

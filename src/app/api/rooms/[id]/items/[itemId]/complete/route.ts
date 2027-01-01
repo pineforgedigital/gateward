@@ -1,6 +1,8 @@
 import { decodeBase64Url } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
 import { dispatchRoomItemNotification } from "@/lib/email/notifications";
+import { isIpHashBlocked } from "@/lib/operator/blocklist";
+import { getSystemSettings } from "@/lib/operator/settings";
 import { authorizeRoomActor } from "@/lib/rooms/auth";
 import {
   completeRoomFileItemSchema,
@@ -8,6 +10,7 @@ import {
   roomItemIdSchema,
   UNIFORM_ROOM_UNAVAILABLE_BODY,
 } from "@/lib/rooms/validation";
+import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { deleteRoomItemPrefixObjects } from "@/lib/storage/s3";
 import {
@@ -49,6 +52,26 @@ export async function POST(
   const actor = await authorizeRoomActor(request, roomId, "transfers:write");
   if (!actor.ok) {
     return actor.response;
+  }
+
+  if (actor.role === "guest") {
+    const guestIpHash = hashClientIp(request);
+    if (await isIpHashBlocked(guestIpHash)) {
+      return jsonNoStore(
+        { error: "Access denied from this network address." },
+        403,
+      );
+    }
+    const sysSettings = await getSystemSettings();
+    if (sysSettings.guestUploadsPaused) {
+      return jsonNoStore(
+        {
+          error: "Guest uploads are temporarily paused for maintenance.",
+          code: "GUEST_UPLOADS_PAUSED",
+        },
+        503,
+      );
+    }
   }
 
   let rawBody: unknown;
@@ -145,6 +168,7 @@ export async function POST(
         creator_user_id: string;
         organization_id: string | null;
         status: string;
+        guest_uploads_paused: boolean;
         max_total_bytes: string;
         used_bytes: string;
         expires_at: Date;
@@ -154,6 +178,7 @@ export async function POST(
            creator_user_id,
            organization_id,
            status,
+           guest_uploads_paused,
            max_total_bytes,
            used_bytes,
            expires_at
@@ -169,6 +194,12 @@ export async function POST(
         lockedRoom.expires_at.getTime() <= Date.now()
       ) {
         throw new CompleteItemError(410, UNIFORM_ROOM_UNAVAILABLE_BODY.error);
+      }
+      if (actor.role === "guest" && lockedRoom.guest_uploads_paused) {
+        throw new CompleteItemError(
+          423,
+          "Guest uploads are currently paused for this room.",
+        );
       }
 
       if (

@@ -53,8 +53,8 @@ export function PiiPreflightBanner({
               : ""}
           </p>
           <p className="text-[11px] text-amber-800/80">
-            Nothing was sent to the server. Consider enforcing Burn After View +
-            2FA PIN or masking matched secrets before encrypting.
+            Nothing was sent to the server. Consider enforcing Delete after
+            viewing + PIN lock or masking matched secrets before encrypting.
           </p>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function PiiPreflightBanner({
             size="sm"
             onClick={onHardenSecurity}
           >
-            Enable 2FA PIN + Burn After View
+            Enable PIN lock + Delete after viewing
           </Button>
         )}
         {canMaskText && onMaskText && (

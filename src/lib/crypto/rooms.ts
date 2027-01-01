@@ -445,17 +445,32 @@ export async function wrapRoomKeyForMembers(
       "At least one recipient is required for room key wrapping.",
     );
   }
+  const seenUserIds = new Set<string>();
   const results: WrappedMemberRoomKeyResult[] = [];
   for (const recipient of recipients) {
+    const trimmedUserId = recipient.userId.trim();
+    if (!trimmedUserId) {
+      throw new GatewardCryptoError(
+        "INVALID_KEY",
+        "Recipient userId must be a non-empty string.",
+      );
+    }
+    if (seenUserIds.has(trimmedUserId)) {
+      throw new GatewardCryptoError(
+        "INVALID_KEY",
+        `Duplicate recipient userId for room key wrapping: ${trimmedUserId}.`,
+      );
+    }
+    seenUserIds.add(trimmedUserId);
     const wrapped = await wrapRoomKeyForMember(
       roomKey,
       recipient.publicKey,
       roomId,
-      recipient.userId,
+      trimmedUserId,
       pinKey,
     );
     results.push({
-      userId: recipient.userId,
+      userId: trimmedUserId,
       ...(recipient.keyVersion !== undefined
         ? { keyVersion: recipient.keyVersion }
         : {}),

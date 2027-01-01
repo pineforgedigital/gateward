@@ -11,6 +11,7 @@ import {
 } from "@/lib/entitlements/enforce";
 import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import {
+  deleteCloudflareCustomHostname,
   ensureCloudflareCustomHostname,
   extractCaaAuthorityFromErrors,
   resolveCustomDomainCnameTarget,
@@ -197,10 +198,12 @@ export async function POST(
 
   let cfSslStatus: string | null = null;
   let cfValidationErrors: readonly string[] = [];
+  let cfCreatedNew = false;
   try {
     const cfResult = await ensureCloudflareCustomHostname(domain.hostname);
     cfSslStatus = cfResult.sslStatus;
     cfValidationErrors = cfResult.validationErrors;
+    cfCreatedNew = Boolean(cfResult.created);
   } catch (err) {
     return jsonNoStore(
       {
@@ -215,50 +218,65 @@ export async function POST(
   }
 
   const ipHash = hashClientIp(request);
-  const updated = await withTransaction(async (client) => {
-    if (maxGlobalDomains !== null) {
-      await client.query(
-        `SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-custom-domains', 0))`,
-      );
-      const countRes = await client.query<{ count: number }>(
-        `SELECT COUNT(*)::int AS count
-         FROM org_custom_domains
-         WHERE status = 'verified'
-           AND id <> $1`,
-        [domain.id],
-      );
-      if ((countRes.rows[0]?.count ?? 0) >= maxGlobalDomains) {
-        return null;
+  let updated: CustomDomainRow | null;
+  try {
+    updated = await withTransaction(async (client) => {
+      if (maxGlobalDomains !== null) {
+        await client.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended('gateward:global-custom-domains', 0))`,
+        );
+        const countRes = await client.query<{ count: number }>(
+          `SELECT COUNT(*)::int AS count
+           FROM org_custom_domains
+           WHERE status = 'verified'
+             AND id <> $1`,
+          [domain.id],
+        );
+        if ((countRes.rows[0]?.count ?? 0) >= maxGlobalDomains) {
+          return null;
+        }
       }
-    }
 
-    const updateRes = await client.query<CustomDomainRow>(
-      `UPDATE org_custom_domains
-       SET status = 'verified',
-           verified_at = COALESCE(verified_at, NOW())
-       WHERE id = $1
-         AND organization_id = $2
-       RETURNING id, organization_id, hostname, verification_token, status, verified_at, created_at`,
-      [domain.id, orgId],
-    );
-    const row = updateRes.rows[0]!;
+      const updateRes = await client.query<CustomDomainRow>(
+        `UPDATE org_custom_domains
+         SET status = 'verified',
+             verified_at = COALESCE(verified_at, NOW())
+         WHERE id = $1
+           AND organization_id = $2
+         RETURNING id, organization_id, hostname, verification_token, status, verified_at, created_at`,
+        [domain.id, orgId],
+      );
+      const row = updateRes.rows[0]!;
 
-    await insertGovernanceAuditEvent(client, {
-      scopeType: "org",
-      scopeId: orgId,
-      actorUserId: auth.user.id,
-      eventType: "domain.verified",
-      targetId: row.id,
-      metadata: {
-        hostname: row.hostname,
-      },
-      ipHash,
+      await insertGovernanceAuditEvent(client, {
+        scopeType: "org",
+        scopeId: orgId,
+        actorUserId: auth.user.id,
+        eventType: "domain.verified",
+        targetId: row.id,
+        metadata: {
+          hostname: row.hostname,
+        },
+        ipHash,
+      });
+
+      return row;
     });
-
-    return row;
-  });
+  } catch (err) {
+    if (cfCreatedNew) {
+      await deleteCloudflareCustomHostname(domain.hostname).catch(
+        () => undefined,
+      );
+    }
+    throw err;
+  }
 
   if (!updated) {
+    if (cfCreatedNew) {
+      await deleteCloudflareCustomHostname(domain.hostname).catch(
+        () => undefined,
+      );
+    }
     return jsonNoStore(
       {
         error:

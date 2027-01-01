@@ -721,9 +721,9 @@ export function TemplatesManager({
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2 text-xs tabular-nums text-muted">
-                        <span>TTL {formatTtlShort(tpl.default_ttl_seconds)}</span>
+                        <span>Expires in {formatTtlShort(tpl.default_ttl_seconds)}</span>
                         {tpl.require_pin && <span>· PIN</span>}
-                        {tpl.burn_after_view && <span>· Burn After View</span>}
+                        {tpl.burn_after_view && <span>· Delete after viewing</span>}
                         {tpl.watermark_preview && <span>· Watermarked preview</span>}
                         {tpl.intake_schema && tpl.intake_schema.length > 0 && (
                           <span>· {tpl.intake_schema.length} intake prompts</span>
@@ -824,9 +824,9 @@ export function TemplatesManager({
                       {preset.description}
                     </p>
                     <div className="flex flex-wrap gap-1.5 text-[11px] text-muted">
-                      <span>TTL {formatTtlShort(preset.default_ttl_seconds)}</span>
+                      <span>Expires in {formatTtlShort(preset.default_ttl_seconds)}</span>
                       {preset.require_pin && <span>· PIN required</span>}
-                      {preset.burn_after_view && <span>· Burn after view</span>}
+                      {preset.burn_after_view && <span>· Delete after viewing</span>}
                       {preset.watermark_preview && (
                         <span>· Watermarked preview</span>
                       )}

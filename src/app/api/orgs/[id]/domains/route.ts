@@ -226,24 +226,25 @@ export async function POST(
     return planUpgradeRequiredResponse(teamViolation);
   }
 
-  const countRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM org_custom_domains
-     WHERE organization_id = $1`,
-    [orgId],
-  );
-  if ((countRes.rows[0]?.count ?? 0) >= 10) {
-    return jsonNoStore(
-      { error: "Custom domain limit (10) reached for this organization." },
-      400,
-    );
-  }
-
   const token = generateDomainVerificationToken();
   const ipHash = hashClientIp(request);
 
   try {
     const created = await withTransaction(async (client) => {
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('gateward:org-domains:' || $1, 0))`,
+        [orgId],
+      );
+      const countRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM org_custom_domains
+         WHERE organization_id = $1`,
+        [orgId],
+      );
+      if ((countRes.rows[0]?.count ?? 0) >= 10) {
+        return null;
+      }
+
       const insertRes = await client.query<CustomDomainRow>(
         `INSERT INTO org_custom_domains (
            organization_id,
@@ -271,6 +272,13 @@ export async function POST(
 
       return row;
     });
+
+    if (!created) {
+      return jsonNoStore(
+        { error: "Custom domain limit (10) reached for this organization." },
+        400,
+      );
+    }
 
     return jsonNoStore(
       {

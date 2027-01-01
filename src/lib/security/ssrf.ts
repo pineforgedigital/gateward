@@ -182,10 +182,16 @@ function isBlockedIpv4Int(ipv4: number, allowLoopback: boolean): boolean {
   if (ipv4InCidr(ipv4, 0xc000_0000, 24)) return true;
   // 192.0.2.0/24 TEST-NET-1
   if (ipv4InCidr(ipv4, 0xc000_0200, 24)) return true;
+  // 192.88.99.0/24 6to4 relay anycast (deprecated, non-global)
+  if (ipv4InCidr(ipv4, 0xc058_6300, 24)) return true;
   // 192.168.0.0/16 RFC1918
   if (ipv4InCidr(ipv4, 0xc0a8_0000, 16)) return true;
   // 198.18.0.0/15 benchmark
   if (ipv4InCidr(ipv4, 0xc612_0000, 15)) return true;
+  // 198.51.100.0/24 TEST-NET-2
+  if (ipv4InCidr(ipv4, 0xc633_6400, 24)) return true;
+  // 203.0.113.0/24 TEST-NET-3
+  if (ipv4InCidr(ipv4, 0xcb00_7100, 24)) return true;
   // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
   if (ipv4InCidr(ipv4, 0xe000_0000, 4) || ipv4InCidr(ipv4, 0xf000_0000, 4)) {
     return true;
@@ -238,6 +244,33 @@ export function isBlockedIpAddress(
   if (isV4Mapped || isV4Compatible) {
     const mappedV4 = (((hextets[6]! << 16) | hextets[7]!) >>> 0) >>> 0;
     return isBlockedIpv4Int(mappedV4, allowLoopback);
+  }
+
+  // Check IPv4-translated (::ffff:0:0:0/96)
+  const isV4Translated =
+    hextets[0] === 0 &&
+    hextets[1] === 0 &&
+    hextets[2] === 0 &&
+    hextets[3] === 0 &&
+    hextets[4] === 0xffff &&
+    hextets[5] === 0;
+  if (isV4Translated) {
+    return true;
+  }
+
+  // 100::/64 Discard-Only IPv6 (RFC 6666)
+  if (
+    hextets[0] === 0x0100 &&
+    hextets[1] === 0 &&
+    hextets[2] === 0 &&
+    hextets[3] === 0
+  ) {
+    return true;
+  }
+
+  // 2001::/32 Teredo tunneling
+  if (hextets[0] === 0x2001 && hextets[1] === 0x0000) {
+    return true;
   }
 
   // NAT64 well-known (64:ff9b::/96) & local-use (64:ff9b:1::/48)

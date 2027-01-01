@@ -474,6 +474,28 @@ export function validateProductionEnv(
   }
 
   // Optional Envelope Rotation Fallbacks & Dedicated TOTP Encryption Key
+  const cfEdgeSecret = trimmed(env, "CLOUDFLARE_SAAS_EDGE_SECRET");
+  if (cfEdgeSecret) {
+    if (isLowEntropySecret(cfEdgeSecret)) {
+      pushError(
+        "SECRET_WEAK",
+        "CLOUDFLARE_SAAS_EDGE_SECRET",
+        "CLOUDFLARE_SAAS_EDGE_SECRET is too short, uses a placeholder/dev prefix, or lacks entropy (use at least 32 random chars / 64 hex chars).",
+      );
+    } else {
+      const existingField = seenSecrets.get(cfEdgeSecret);
+      if (existingField) {
+        pushError(
+          "SECRET_REUSED",
+          "CLOUDFLARE_SAAS_EDGE_SECRET",
+          `CLOUDFLARE_SAAS_EDGE_SECRET must be distinct from ${existingField} to preserve cryptographic domain separation.`,
+        );
+      } else {
+        seenSecrets.set(cfEdgeSecret, "CLOUDFLARE_SAAS_EDGE_SECRET");
+      }
+    }
+  }
+
   const totpKey = trimmed(env, "TOTP_SECRET_ENCRYPTION_KEY");
   if (!totpKey) {
     pushWarning(

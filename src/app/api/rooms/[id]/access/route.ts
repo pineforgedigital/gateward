@@ -296,15 +296,24 @@ export async function POST(
           return { kind: "gone" as const };
         }
         const nextAttempts = locked.pin_failed_attempts + 1;
+        if (nextAttempts >= MAX_ROOM_FAIL_ATTEMPTS) {
+          await client.query(
+            `UPDATE exchange_rooms
+             SET pin_failed_attempts = $2,
+                 status = 'burned',
+                 burned_at = COALESCE(burned_at, NOW()),
+                 encrypted_room_meta = $3
+             WHERE id = $1`,
+            [room.id, nextAttempts, Buffer.alloc(0)],
+          );
+          return { kind: "lockout" as const };
+        }
         await client.query(
           `UPDATE exchange_rooms
            SET pin_failed_attempts = $2
            WHERE id = $1`,
           [room.id, nextAttempts],
         );
-        if (nextAttempts >= MAX_ROOM_FAIL_ATTEMPTS) {
-          return { kind: "lockout" as const };
-        }
         return {
           kind: "retry" as const,
           attemptsRemaining: MAX_ROOM_FAIL_ATTEMPTS - nextAttempts,

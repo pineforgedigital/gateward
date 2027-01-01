@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const resolveAuthContextMock = vi.fn();
 const queryMock = vi.fn();
+const assertOrgMemberMfaMock = vi.fn();
 
 vi.mock("@/lib/auth/context", () => ({
   resolveAuthContext: (...args: unknown[]) => resolveAuthContextMock(...args),
   assertApiKeyOrgAccess: () => null,
+}));
+
+vi.mock("@/lib/orgs/mfa-enforcement", () => ({
+  assertOrgMemberMfa: (...args: unknown[]) => assertOrgMemberMfaMock(...args),
 }));
 
 vi.mock("@/lib/security/rate-limit", () => ({
@@ -25,6 +30,7 @@ const USER_ID = "00000000-0000-4000-8000-000000000401";
 describe("GET /api/audit/governance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    assertOrgMemberMfaMock.mockResolvedValue(null);
     resolveAuthContextMock.mockResolvedValue({
       ok: true,
       auth: {

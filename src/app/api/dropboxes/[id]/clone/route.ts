@@ -45,6 +45,7 @@ interface SourceDropboxRow {
   quorum_threshold: number | null;
   matter_id: string | null;
   listed_on_portal: boolean;
+  allow_partial_submission: boolean;
   rename_pattern: string | null;
   expires_at: Date;
   created_at: Date;
@@ -121,6 +122,7 @@ export async function POST(
        d.quorum_threshold,
        d.matter_id,
        d.listed_on_portal,
+       d.allow_partial_submission,
        d.rename_pattern,
        d.expires_at,
        d.created_at,
@@ -271,6 +273,20 @@ export async function POST(
     [src.id],
   );
 
+  let clonedMatterId: string | null = src.matter_id;
+  if (clonedMatterId) {
+    const matterStatusRes = await query<{ status: string }>(
+      `SELECT status
+       FROM matters
+       WHERE id = $1
+       LIMIT 1`,
+      [clonedMatterId],
+    );
+    if (matterStatusRes.rows[0]?.status !== "active") {
+      clonedMatterId = null;
+    }
+  }
+
   const created = await withTransaction(async (client) => {
     const insertRes = await client.query<{
       id: string;
@@ -282,6 +298,7 @@ export async function POST(
          matter_id,
          quorum_threshold,
          listed_on_portal,
+         allow_partial_submission,
          rename_pattern,
          title,
          max_size_bytes,
@@ -290,14 +307,15 @@ export async function POST(
          status,
          expires_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, 'active', $11)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, 'active', $12)
        RETURNING id, created_at`,
       [
         session.user.id,
         orgId,
-        src.matter_id,
+        clonedMatterId,
         orgId ? src.quorum_threshold : null,
         listedOnPortal,
+        src.allow_partial_submission,
         src.rename_pattern,
         clonedTitle,
         clampedSizeBytes,
@@ -381,11 +399,13 @@ export async function POST(
       dropbox: {
         id: created.newRow.id,
         title: clonedTitle,
-        matterId: src.matter_id,
+        matterId: clonedMatterId,
         organizationId: orgId,
         organizationName: src.org_name,
         memberRole: src.member_role,
         listedOnPortal,
+        allowPartialSubmission: src.allow_partial_submission,
+        allow_partial_submission: src.allow_partial_submission,
         renamePattern: src.rename_pattern,
         chaseEnabled: false,
         chasePausedAt: null,

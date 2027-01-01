@@ -132,7 +132,7 @@ export async function DELETE(
   }
 
   invalidateCustomDomainCache(deleted.hostname);
-  void deleteCloudflareCustomHostname(deleted.hostname).catch(() => undefined);
+  await deleteCloudflareCustomHostname(deleted.hostname).catch(() => undefined);
 
   return jsonNoStore({ ok: true, id: deleted.id, hostname: deleted.hostname });
 }

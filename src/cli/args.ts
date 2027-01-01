@@ -85,16 +85,39 @@ export type ParsedCliCommand =
   | ParsedVersionCommand
   | ParsedHelpCommand;
 
+function assertSafeCliOrigin(urlObj: URL, label: string): void {
+  if (urlObj.protocol === "https:") {
+    return;
+  }
+  const host = urlObj.hostname.toLowerCase();
+  const isLoopback =
+    host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  if (urlObj.protocol === "http:" && isLoopback) {
+    return;
+  }
+  throw new Error(
+    `${label} must use https:// (plain http:// is allowed only for localhost/127.0.0.1).`,
+  );
+}
+
 /**
  * Resolves the Gateward server origin from CLI flag, GATEWARD_URL, or GATEWARD_SERVER_URL.
  */
 export function resolveCliServerOrigin(flagValue: string | null): string {
-  return (
+  const raw = (
     flagValue ||
     process.env.GATEWARD_URL?.trim() ||
     process.env.GATEWARD_SERVER_URL?.trim() ||
     "http://localhost:3000"
   ).replace(/\/+$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid Gateward server URL: "${raw}".`);
+  }
+  assertSafeCliOrigin(parsed, "Server URL");
+  return parsed.origin;
 }
 
 export interface ParsedMagicLink {
@@ -112,7 +135,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Parses a TTL string (`300`, `1h`, `24h`, `7d`, `15m`, `600s`) into bounded seconds.
+ * Parses a TTL string (`3600`, `1h`, `24h`, `7d`) into bounded seconds.
  */
 export function parseTtlSeconds(raw: string): number {
   const trimmed = raw.trim().toLowerCase();
@@ -133,7 +156,7 @@ export function parseTtlSeconds(raw: string): number {
     seconds > CLI_MAX_TTL_SECONDS
   ) {
     throw new Error(
-      `TTL must be between ${CLI_MIN_TTL_SECONDS}s (5m) and ${CLI_MAX_TTL_SECONDS}s (30d).`,
+      `TTL must be between ${CLI_MIN_TTL_SECONDS}s (1h) and ${CLI_MAX_TTL_SECONDS}s (30d).`,
     );
   }
   return seconds;
@@ -150,9 +173,7 @@ export function parseTransferMagicUrl(rawUrl: string): ParsedMagicLink {
     throw new Error("Invalid transfer URL.");
   }
 
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Transfer URL must use http:// or https://.");
-  }
+  assertSafeCliOrigin(parsed, "Transfer URL");
 
   const pathMatch = /^\/d\/([^/]+)\/?$/.exec(parsed.pathname);
   const transferUuid = pathMatch?.[1] ?? "";
@@ -187,9 +208,7 @@ export function parseDropboxPublicUrl(rawUrl: string): ParsedDropboxPublicUrl {
     throw new Error("Invalid dropbox URL.");
   }
 
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Dropbox URL must use http:// or https://.");
-  }
+  assertSafeCliOrigin(parsed, "Dropbox URL");
 
   const pathMatch = /^\/u\/([^/]+)\/?$/.exec(parsed.pathname);
   const dropboxId = pathMatch?.[1] ?? "";

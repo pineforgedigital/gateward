@@ -350,6 +350,17 @@ export async function DELETE(
 
   const ipHash = hashClientIp(request);
   const outcome = await withTransaction(async (client) => {
+    const lockRes = await client.query<{ organization_id: string }>(
+      `SELECT organization_id
+       FROM org_storage_configs
+       WHERE organization_id = $1
+       FOR UPDATE`,
+      [orgId],
+    );
+    if (!lockRes.rows[0]) {
+      return { kind: "not_found" as const };
+    }
+
     const activeRes = await client.query<{
       transfer_count: number;
       room_count: number;

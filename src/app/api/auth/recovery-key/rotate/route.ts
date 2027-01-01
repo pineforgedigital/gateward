@@ -111,6 +111,11 @@ export async function POST(request: Request): Promise<Response> {
       [session.user.id, wrappedRecoveryBuf],
     );
 
+    await client.query(
+      `DELETE FROM recovery_challenges WHERE user_id = $1`,
+      [session.user.id],
+    );
+
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",
       scopeId: session.user.id,

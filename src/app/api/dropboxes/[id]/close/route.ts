@@ -1,6 +1,7 @@
 import { resolveAuthContext } from "@/lib/auth/context";
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { transferIdSchema } from "@/lib/transfers/validation";
@@ -23,19 +24,13 @@ export async function POST(
   }
 
   const ipHash = hashClientIp(request);
-  const row = await withTransaction(async (client) => {
-    const result = await client.query<{
+  const outcome = await withTransaction(async (client) => {
+    const lookupRes = await client.query<{
       id: string;
-      status: string;
       organization_id: string | null;
     }>(
-      `UPDATE dropboxes d
-       SET status = 'closed',
-           reminder_email = NULL,
-           reminder_scrubbed_at = CASE
-             WHEN d.reminder_email IS NOT NULL THEN COALESCE(d.reminder_scrubbed_at, NOW())
-             ELSE d.reminder_scrubbed_at
-           END
+      `SELECT d.id, d.organization_id
+       FROM dropboxes d
        WHERE d.id = $1
          AND ($3::uuid IS NULL OR d.organization_id = $3)
          AND (
@@ -52,14 +47,43 @@ export async function POST(
              )
            )
          )
-       RETURNING d.id, d.status, d.organization_id`,
+       FOR UPDATE OF d`,
       [id, session.user.id, session.apiKeyOrganizationId],
     );
 
-    const closed = result.rows[0];
-    if (!closed) {
-      return null;
+    const target = lookupRes.rows[0];
+    if (!target) {
+      return { kind: "not_found" as const };
     }
+    if (target.organization_id) {
+      const mfaDenied = await assertOrgMemberMfa(
+        session.user.id,
+        target.organization_id,
+        client,
+      );
+      if (mfaDenied) {
+        return { kind: "mfa_denied" as const, response: mfaDenied };
+      }
+    }
+
+    const result = await client.query<{
+      id: string;
+      status: string;
+      organization_id: string | null;
+    }>(
+      `UPDATE dropboxes d
+       SET status = 'closed',
+           reminder_email = NULL,
+           reminder_scrubbed_at = CASE
+             WHEN d.reminder_email IS NOT NULL THEN COALESCE(d.reminder_scrubbed_at, NOW())
+             ELSE d.reminder_scrubbed_at
+           END
+       WHERE d.id = $1
+       RETURNING d.id, d.status, d.organization_id`,
+      [target.id],
+    );
+
+    const closed = result.rows[0]!;
 
     await client.query(
       `UPDATE dropbox_reminder_schedules
@@ -80,15 +104,18 @@ export async function POST(
       ipHash,
     });
 
-    return closed;
+    return { kind: "closed" as const, row: closed };
   });
 
-  if (!row) {
+  if (outcome.kind === "not_found") {
     return jsonNoStore({ error: "Dropbox not found." }, 404);
+  }
+  if (outcome.kind === "mfa_denied") {
+    return outcome.response;
   }
 
   return jsonNoStore({
-    id: row.id,
-    status: row.status,
+    id: outcome.row.id,
+    status: outcome.row.status,
   });
 }

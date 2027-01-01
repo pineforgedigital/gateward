@@ -162,3 +162,9 @@ next-env.d.ts
 # Playwright reports & test artifacts
 playwright-report/
 test-results/
+
+# Database dumps & encrypted backups
+*.dump
+*.dump.gwbk
+*.gwbk
+backups/

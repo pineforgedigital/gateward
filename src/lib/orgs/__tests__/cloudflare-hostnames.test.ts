@@ -155,6 +155,7 @@ describe("cloudflare-hostnames", () => {
     );
     expect(first).toEqual({
       configured: true,
+      created: true,
       cloudflareId: "ch_new_1",
       status: "pending",
       sslStatus: "pending_validation",
@@ -168,6 +169,7 @@ describe("cloudflare-hostnames", () => {
     );
     expect(second).toEqual({
       configured: true,
+      created: false,
       cloudflareId: "ch_new_1",
       status: "active",
       sslStatus: "active",

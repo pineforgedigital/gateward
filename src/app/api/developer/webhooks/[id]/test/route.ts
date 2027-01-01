@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { query } from "@/lib/db";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 import { decryptWebhookSecret } from "@/lib/webhooks/secret-crypto";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 interface WebhookTestRow {
   id: string;
+  organization_id: string | null;
   url: string;
   secret_ciphertext: Buffer;
   active: boolean;
@@ -40,7 +42,7 @@ export async function POST(
   }
 
   const res = await query<WebhookTestRow>(
-    `SELECT w.id, w.url, w.secret_ciphertext, w.active
+    `SELECT w.id, w.organization_id, w.url, w.secret_ciphertext, w.active
      FROM webhooks w
      WHERE w.id = $1
        AND (
@@ -63,6 +65,13 @@ export async function POST(
   const webhook = res.rows[0];
   if (!webhook) {
     return jsonNoStore({ error: "Webhook not found" }, 404);
+  }
+  if (webhook.organization_id) {
+    const mfaDenied = await assertOrgMemberMfa(
+      session.user.id,
+      webhook.organization_id,
+    );
+    if (mfaDenied) return mfaDenied;
   }
 
   if (!webhook.active) {

@@ -359,15 +359,49 @@ export async function publishOperatorSandbox(params: {
   session: AuthenticatedSession;
   countdownSeconds?: number;
   revokeNonOperatorSessions?: boolean;
+  expectedDraft?: SandboxDraftSettings;
   ipHash: string;
 }): Promise<{ readonly settings: SystemSettings }> {
-  const { session, countdownSeconds, revokeNonOperatorSessions, ipHash } = params;
-  const active = await getActiveOperatorSandbox(session);
-  if (!active) {
-    throw new OperatorActionError(404, "No active sandbox preview found.");
-  }
+  const {
+    session,
+    countdownSeconds,
+    revokeNonOperatorSessions,
+    expectedDraft,
+    ipHash,
+  } = params;
+  const active = await withTransaction(async (client) => {
+    const res = await client.query<{
+      draft_settings_json: SandboxDraftSettings | null;
+    }>(
+      `SELECT draft_settings_json
+       FROM operator_sandbox_sessions
+       WHERE session_id = $1
+         AND operator_user_id = $2
+         AND expires_at > NOW()
+       FOR UPDATE`,
+      [session.sessionId, session.user.id],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new OperatorActionError(404, "No active sandbox preview found.");
+    }
+    const lockedDraft: SandboxDraftSettings =
+      row.draft_settings_json && typeof row.draft_settings_json === "object"
+        ? row.draft_settings_json
+        : {};
+    if (
+      expectedDraft !== undefined &&
+      JSON.stringify(lockedDraft) !== JSON.stringify(expectedDraft)
+    ) {
+      throw new OperatorActionError(
+        409,
+        "Sandbox draft changed while publishing. Please review and try again.",
+      );
+    }
+    return lockedDraft;
+  });
 
-  const draft = active.draft_settings;
+  const draft = active;
   const settingsInput: UpdateSystemSettingsInput = {};
 
   if (draft.maintenance_mode !== undefined) {

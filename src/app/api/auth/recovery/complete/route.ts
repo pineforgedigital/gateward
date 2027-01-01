@@ -159,8 +159,48 @@ export async function POST(request: Request): Promise<Response> {
       [challenge.user_id, Buffer.from(decodeBase64Url(encrypted_private_key))],
     );
 
-    // Invalidate all existing sessions, API keys, and password-KEK PRF vault blobs after rotation.
+    // Clear metadata wrapped under the forgotten password KEK so subsequent rotations stay synced.
+    await client.query(
+      `UPDATE transfers
+       SET encrypted_sender_label = NULL
+       WHERE (
+         sender_id = $1
+         OR (sender_id IS NULL AND recipient_id = $1)
+       )
+         AND encrypted_sender_label IS NOT NULL`,
+      [challenge.user_id],
+    );
+
+    await client.query(
+      `UPDATE matters
+       SET encrypted_matter_meta = $2,
+           status = CASE WHEN status = 'active' THEN 'closed' ELSE status END,
+           updated_at = NOW()
+       WHERE creator_user_id = $1
+         AND organization_id IS NULL
+         AND octet_length(encrypted_matter_meta) > 0`,
+      [challenge.user_id, Buffer.alloc(0)],
+    );
+
+    await client.query(
+      `UPDATE dispatch_batches
+       SET encrypted_batch_label = NULL
+       WHERE creator_user_id = $1
+         AND encrypted_batch_label IS NOT NULL`,
+      [challenge.user_id],
+    );
+
+    // Invalidate all existing sessions, pending auth/reset challenges, API keys, and PRF blobs.
     await client.query(`DELETE FROM sessions WHERE user_id = $1`, [
+      challenge.user_id,
+    ]);
+    await client.query(`DELETE FROM recovery_challenges WHERE user_id = $1`, [
+      challenge.user_id,
+    ]);
+    await client.query(`DELETE FROM mfa_login_challenges WHERE user_id = $1`, [
+      challenge.user_id,
+    ]);
+    await client.query(`DELETE FROM password_reset_tokens WHERE user_id = $1`, [
       challenge.user_id,
     ]);
     await client.query(

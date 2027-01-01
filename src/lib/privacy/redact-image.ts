@@ -192,12 +192,11 @@ export async function renderRedactedImageFile(
     for (const rawBox of boxes) {
       const box = clampBox(rawBox);
       if (box.width <= 0 || box.height <= 0) continue;
-      ctx.fillRect(
-        Math.round(box.x * width),
-        Math.round(box.y * height),
-        Math.max(1, Math.round(box.width * width)),
-        Math.max(1, Math.round(box.height * height)),
-      );
+      const x0 = Math.floor(box.x * width);
+      const y0 = Math.floor(box.y * height);
+      const x1 = Math.ceil((box.x + box.width) * width);
+      const y1 = Math.ceil((box.y + box.height) * height);
+      ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
     }
 
     const quality = outputMime === "image/png" ? undefined : 0.92;

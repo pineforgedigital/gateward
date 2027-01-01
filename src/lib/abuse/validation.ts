@@ -174,6 +174,7 @@ export const submitAbuseReportSchema = z.object({
   category: abuseCategorySchema,
   reason: z
     .string()
+    .max(4000, "Reason input is too long.")
     .transform((val) => stripFragmentKeysFromText(val).sanitized)
     .refine(
       (val) => val.length >= MIN_ABUSE_REASON_LENGTH,
@@ -189,6 +190,7 @@ export const triageAbuseReportSchema = z.object({
   status: z.enum(["dismissed", "actioned"]),
   resolution_note: z
     .string()
+    .max(4000, "Resolution note input is too long.")
     .optional()
     .transform((val) =>
       val === undefined ? undefined : stripFragmentKeysFromText(val).sanitized,
@@ -209,6 +211,7 @@ export const operatorTakedownSchema = z.object({
   target_id: abuseUuidSchema,
   reason: z
     .string()
+    .max(4000, "Takedown note input is too long.")
     .optional()
     .transform((val) => {
       if (val === undefined) return "Confirmed safety takedown";

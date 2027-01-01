@@ -240,6 +240,13 @@ export async function POST(request: Request): Promise<Response> {
       [userId],
     );
 
+    await client.query(`DELETE FROM recovery_challenges WHERE user_id = $1`, [
+      userId,
+    ]);
+    await client.query(`DELETE FROM mfa_login_challenges WHERE user_id = $1`, [
+      userId,
+    ]);
+
     await insertGovernanceAuditEvent(client, {
       scopeType: "user",
       scopeId: userId,

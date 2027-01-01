@@ -121,6 +121,14 @@ export function useRevealActions({
   );
   const pendingDownloadRef = useRef<PendingDownloadState | null>(null);
   const downloadControllerRef = useRef<TransferController | null>(null);
+  const staggeredDownloadTimersRef = useRef<Set<number>>(new Set());
+
+  const clearStaggeredDownloadTimers = useCallback(() => {
+    for (const timerId of staggeredDownloadTimersRef.current) {
+      window.clearTimeout(timerId);
+    }
+    staggeredDownloadTimersRef.current.clear();
+  }, []);
 
   const clearPendingDownload = useCallback(() => {
     if (downloadControllerRef.current) {
@@ -160,14 +168,16 @@ export function useRevealActions({
 
   useEffect(() => {
     const handlePageHide = () => {
+      clearStaggeredDownloadTimers();
       clearPendingDownload();
     };
     window.addEventListener("pagehide", handlePageHide);
     return () => {
       window.removeEventListener("pagehide", handlePageHide);
+      clearStaggeredDownloadTimers();
       clearPendingDownload();
     };
-  }, [clearPendingDownload]);
+  }, [clearPendingDownload, clearStaggeredDownloadTimers]);
 
   async function handleRequestOtp() {
     if (!recipientEmail.trim() || isSendingOtp) return;
@@ -855,14 +865,17 @@ export function useRevealActions({
 
   function handleDownloadAllEntries() {
     if (state.kind !== "revealed_files") return;
+    clearStaggeredDownloadTimers();
     state.files.forEach((entry, index) => {
       if (index === 0) {
         handleDownloadEntry(entry);
         return;
       }
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        staggeredDownloadTimersRef.current.delete(timerId);
         handleDownloadEntry(entry);
       }, index * 250);
+      staggeredDownloadTimersRef.current.add(timerId);
     });
   }
 

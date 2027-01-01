@@ -33,6 +33,14 @@ export function Tooltip({
   const tipId = useId();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [prevEnabled, setPrevEnabled] = useState(enabled);
+  if (prevEnabled !== enabled) {
+    setPrevEnabled(enabled);
+    if (!enabled) {
+      setOpen(false);
+      setPinned(false);
+    }
+  }
   const [resolvedSide, setResolvedSide] = useState<"top" | "bottom">(side);
   const [resolvedAlign, setResolvedAlign] = useState<"center" | "start" | "end">(
     align,
@@ -118,10 +126,10 @@ export function Tooltip({
     }
 
     document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("pointerdown", handleMouseDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("pointerdown", handleMouseDown);
     };
   }, [open, enabled]);
 

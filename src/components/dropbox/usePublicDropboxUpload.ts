@@ -116,6 +116,7 @@ export function usePublicDropboxUpload({
     slotId: string | null;
     slotLabel: string | null;
     priorDelivered: DeliveredChecklistItem[];
+    intakeResponses: IntakeResponseEntry[];
   } | null>(null);
 
   useEffect(() => {
@@ -584,6 +585,21 @@ export function usePublicDropboxUpload({
         label: `${batchPrefix}Encrypting & uploading (0/${chunkCount})...`,
       });
 
+      const resumeEntry = {
+        dropboxId: activeDropbox.id,
+        transferUuid: initData.transfer_uuid,
+        payloadSource,
+        payloadKey: transferKeys.payloadKey,
+        chunkCount,
+        uploadUrls: initData.upload_urls,
+        completedIndices,
+        completeBody,
+        slotId: slot?.id ?? null,
+        slotLabel: slot?.label ?? null,
+        priorDelivered,
+        intakeResponses,
+      };
+
       try {
         await uploadEncryptedChunksParallel({
           source: payloadSource,
@@ -604,19 +620,7 @@ export function usePublicDropboxUpload({
         });
       } catch (uploadErr) {
         if (!(uploadErr instanceof TransferCancelledError)) {
-          pendingDropboxResumeRef.current = {
-            dropboxId: activeDropbox.id,
-            transferUuid: initData.transfer_uuid,
-            payloadSource,
-            payloadKey: transferKeys.payloadKey,
-            chunkCount,
-            uploadUrls: initData.upload_urls,
-            completedIndices,
-            completeBody,
-            slotId: slot?.id ?? null,
-            slotLabel: slot?.label ?? null,
-            priorDelivered,
-          };
+          pendingDropboxResumeRef.current = resumeEntry;
           setCanRetryRemaining(true);
         }
         throw uploadErr;
@@ -627,6 +631,8 @@ export function usePublicDropboxUpload({
         }
       }
 
+      // Preserve resume state across transient /complete failures so users never re-upload chunks.
+      pendingDropboxResumeRef.current = resumeEntry;
       const completeRes = await fetch(
         `/api/dropboxes/${activeDropbox.id}/complete`,
         {
@@ -637,12 +643,15 @@ export function usePublicDropboxUpload({
       );
 
       if (!completeRes.ok) {
+        setCanRetryRemaining(true);
         const err = (await completeRes.json().catch(() => null)) as {
           error?: string;
         } | null;
         throw new Error(err?.error ?? "Failed to finalize encrypted delivery.");
       }
 
+      pendingDropboxResumeRef.current = null;
+      setCanRetryRemaining(false);
       return initData.transfer_uuid;
     } finally {
       mtk.fill(0);
@@ -710,7 +719,7 @@ export function usePublicDropboxUpload({
             priorDelivered: [...delivered],
           });
           delivered.push({ transferId, slotLabel: slot.label });
-          // Remove delivered slot immediately so a later network blip never duplicates it.
+          // Remove delivered slot and mark it submitted immediately so a later blip never duplicates or locks retries.
           setFilesBySlotId((prev) => {
             const copy = { ...prev };
             delete copy[slot.id];
@@ -721,6 +730,11 @@ export function usePublicDropboxUpload({
             delete copy[slot.id];
             return copy;
           });
+          setSlots((prev) =>
+            prev.map((s) =>
+              s.id === slot.id ? { ...s, status: "submitted" } : s,
+            ),
+          );
         }
 
         pendingDropboxResumeRef.current = null;
@@ -870,17 +884,78 @@ export function usePublicDropboxUpload({
         { transferId: resume.transferUuid, slotLabel: resume.slotLabel },
       ];
       pendingDropboxResumeRef.current = null;
-      if (resume.slotId) {
-        const completedSlotId = resume.slotId;
+      const completedSlotId = resume.slotId;
+      if (completedSlotId) {
         setFilesBySlotId((prev) => {
           const copy = { ...prev };
           delete copy[completedSlotId];
           return copy;
         });
+        setFormatOverrideBySlotId((prev) => {
+          const copy = { ...prev };
+          delete copy[completedSlotId];
+          return copy;
+        });
+        setSlots((prev) =>
+          prev.map((s) =>
+            s.id === completedSlotId ? { ...s, status: "submitted" } : s,
+          ),
+        );
       }
+
+      controller.dispose();
+      if (uploadControllerRef.current === controller) {
+        uploadControllerRef.current = null;
+      }
+
+      // If more checklist slots are still staged behind the resumed slot, continue uploading them before finishing.
+      const remainingSlots =
+        hasChecklist && dropbox
+          ? slots.filter(
+              (s) =>
+                s.id !== completedSlotId &&
+                isSlotOpenForSubmission(s, acceptsNewSubmissions) &&
+                (filesBySlotId[s.id]?.length ?? 0) > 0,
+            )
+          : [];
+
+      if (remainingSlots.length > 0 && dropbox) {
+        for (let i = 0; i < remainingSlots.length; i += 1) {
+          const nextSlot = remainingSlots[i]!;
+          const nextFiles = filesBySlotId[nextSlot.id] ?? [];
+          if (nextFiles.length === 0) continue;
+          const nextTransferId = await uploadSingleEncryptedBundle({
+            activeDropbox: dropbox,
+            files: nextFiles,
+            slot: nextSlot,
+            intakeResponses: resume.intakeResponses,
+            batchIndex: delivered.length,
+            batchTotal: delivered.length + (remainingSlots.length - i),
+            priorDelivered: [...delivered],
+          });
+          delivered.push({ transferId: nextTransferId, slotLabel: nextSlot.label });
+          setFilesBySlotId((prev) => {
+            const copy = { ...prev };
+            delete copy[nextSlot.id];
+            return copy;
+          });
+          setFormatOverrideBySlotId((prev) => {
+            const copy = { ...prev };
+            delete copy[nextSlot.id];
+            return copy;
+          });
+          setSlots((prev) =>
+            prev.map((s) =>
+              s.id === nextSlot.id ? { ...s, status: "submitted" } : s,
+            ),
+          );
+        }
+      }
+
+      const lastDelivered = delivered[delivered.length - 1] ?? null;
       setDeliveredItems(delivered);
-      setLastDeliveredSlotLabel(resume.slotLabel);
-      setDeliveredTransferId(resume.transferUuid);
+      setLastDeliveredSlotLabel(lastDelivered?.slotLabel ?? resume.slotLabel);
+      setDeliveredTransferId(lastDelivered?.transferId ?? resume.transferUuid);
       setSelectedFiles([]);
       setAllowFormatMismatchOverride(false);
       setIntakeValues({});
@@ -893,7 +968,11 @@ export function usePublicDropboxUpload({
       if (error instanceof TransferCancelledError) {
         pendingDropboxResumeRef.current = null;
         setCanRetryRemaining(false);
-        setErrorMessage("Upload canceled. No files were delivered.");
+        setErrorMessage(
+          resume.priorDelivered.length > 0
+            ? `Upload canceled. ${resume.priorDelivered.length} earlier document${resume.priorDelivered.length === 1 ? "" : "s"} ${resume.priorDelivered.length === 1 ? "was" : "were"} already delivered.`
+            : "Upload canceled. No files were delivered.",
+        );
       } else {
         setCanRetryRemaining(true);
         setErrorMessage(
@@ -904,6 +983,9 @@ export function usePublicDropboxUpload({
       }
       setProgress(null);
       setTelemetry(null);
+      if (hasChecklist && resume.priorDelivered.length > 0) {
+        await refreshPublicChecklist(resume.dropboxId).catch(() => undefined);
+      }
     } finally {
       controller.dispose();
       if (uploadControllerRef.current === controller) {

@@ -58,6 +58,7 @@ export function useDropboxDecryption({
   const ceremonyKeysRef = useRef<Map<string, Uint8Array<ArrayBuffer>>>(
     new Map(),
   );
+  const decryptEpochRef = useRef(0);
 
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
   const [decryptProgressLabel, setDecryptProgressLabel] = useState<
@@ -100,6 +101,7 @@ export function useDropboxDecryption({
 
     window.addEventListener("pagehide", clearRamBuffers);
     return () => {
+      decryptEpochRef.current += 1;
       window.removeEventListener("pagehide", clearRamBuffers);
       clearRamBuffers();
     };
@@ -107,6 +109,7 @@ export function useDropboxDecryption({
 
   useEffect(() => {
     if (keysUnlocked) return;
+    decryptEpochRef.current += 1;
     if (decryptedChunksRef.current.length > 0) {
       zeroByteBuffers(decryptedChunksRef.current);
       decryptedChunksRef.current = [];
@@ -444,6 +447,7 @@ export function useDropboxDecryption({
         data.transfer_uuid,
       );
 
+      const ceremonyEpoch = decryptEpochRef.current;
       const urls = data.download_urls;
       const transferUuid = data.transfer_uuid;
       async function* fetchQuorumChunks(): AsyncGenerator<Uint8Array> {
@@ -476,6 +480,11 @@ export function useDropboxDecryption({
         metadata,
         `inbound-${item.id.slice(0, 8)}`,
       );
+      if (decryptEpochRef.current !== ceremonyEpoch) {
+        zeroByteBuffers(parts);
+        ceremonyPrivKey.fill(0);
+        return;
+      }
       decryptedChunksRef.current = parts;
 
       ceremonyPrivKey.fill(0);
@@ -542,6 +551,7 @@ export function useDropboxDecryption({
 
     let mtk: Uint8Array | null = null;
     try {
+      const startEpoch = decryptEpochRef.current;
       const res = await fetch(`/api/transfers/${item.id}/decrypt-inbound`, {
         method: "POST",
       });
@@ -638,6 +648,10 @@ export function useDropboxDecryption({
         metadata,
         `inbound-${item.id.slice(0, 8)}`,
       );
+      if (decryptEpochRef.current !== startEpoch) {
+        zeroByteBuffers(parts);
+        return;
+      }
       decryptedChunksRef.current = parts;
 
       setInboundTransfers((prev) =>

@@ -29,9 +29,14 @@ export async function POST(request: Request): Promise<Response> {
   const powFailure = await enforcePow(request, "abuse_report");
   if (powFailure) return powFailure;
 
+  const MAX_ABUSE_BODY_BYTES = 16_384;
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
+    const rawText = await request.text();
+    if (rawText.length > MAX_ABUSE_BODY_BYTES) {
+      return jsonNoStore({ error: "Request body is too large." }, 413);
+    }
+    rawBody = JSON.parse(rawText);
   } catch {
     return jsonNoStore({ error: "Invalid JSON request body." }, 400);
   }

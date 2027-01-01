@@ -122,7 +122,7 @@ export async function POST(
       request,
       senderId: row.sender_id,
       transferId: id,
-      reason: "burn_after_view",
+      reason: row.burn_after_view ? "burn_after_view" : "max_downloads_reached",
     });
   }
 

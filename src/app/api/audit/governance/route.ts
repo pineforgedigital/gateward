@@ -8,6 +8,7 @@ import {
   checkAuditExportEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -148,6 +149,8 @@ export async function GET(request: Request): Promise<Response> {
         403,
       );
     }
+    const mfaDenied = await assertOrgMemberMfa(session.user.id, scopeId);
+    if (mfaDenied) return mfaDenied;
   }
 
   const isVerify = verify === "1";

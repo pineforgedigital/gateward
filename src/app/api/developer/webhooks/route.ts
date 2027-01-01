@@ -154,22 +154,6 @@ export async function POST(request: Request): Promise<Response> {
     if (mfaDenied) return mfaDenied;
   }
 
-  const countRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM webhooks
-     WHERE user_id = $1
-       AND active = TRUE`,
-    [session.user.id],
-  );
-  if ((countRes.rows[0]?.count ?? 0) >= MAX_ACTIVE_WEBHOOKS_PER_USER) {
-    return jsonNoStore(
-      {
-        error: `Active webhook limit reached (${MAX_ACTIVE_WEBHOOKS_PER_USER}). Delete unused webhooks first.`,
-      },
-      400,
-    );
-  }
-
   const webhookId = randomUUID();
   const signingSecret = generateWebhookSigningSecret();
   const secretCiphertext = Buffer.from(
@@ -178,6 +162,21 @@ export async function POST(request: Request): Promise<Response> {
   const ipHash = hashClientIp(request);
 
   const row = await withTransaction(async (client) => {
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended('gateward:user-webhooks:' || $1, 0))`,
+      [session.user.id],
+    );
+    const countRes = await client.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM webhooks
+       WHERE user_id = $1
+         AND active = TRUE`,
+      [session.user.id],
+    );
+    if ((countRes.rows[0]?.count ?? 0) >= MAX_ACTIVE_WEBHOOKS_PER_USER) {
+      return null;
+    }
+
     const inserted = await client.query<{
       id: string;
       organization_id: string | null;
@@ -229,7 +228,12 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   if (!row) {
-    return jsonNoStore({ error: "Failed to register webhook." }, 500);
+    return jsonNoStore(
+      {
+        error: `Active webhook limit reached (${MAX_ACTIVE_WEBHOOKS_PER_USER}). Delete unused webhooks first.`,
+      },
+      400,
+    );
   }
 
   return jsonNoStore(

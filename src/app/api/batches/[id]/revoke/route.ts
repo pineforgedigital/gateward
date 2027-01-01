@@ -3,9 +3,10 @@ import {
   resolveAuthContext,
 } from "@/lib/auth/context";
 import { batchIdSchema } from "@/lib/batches/validation";
-import { withTransaction } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { insertAuditEvent } from "@/lib/db/audit";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { deleteTransferPrefixObjects } from "@/lib/storage/s3";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -17,6 +18,7 @@ class RevokeAccessError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly overrideResponse?: Response,
   ) {
     super(message);
   }
@@ -87,6 +89,20 @@ export async function POST(
           "API key is restricted to a different organization scope.",
         );
       }
+      if (batch.organization_id) {
+        const mfaDenied = await assertOrgMemberMfa(
+          session.user.id,
+          batch.organization_id,
+          client,
+        );
+        if (mfaDenied) {
+          throw new RevokeAccessError(
+            mfaDenied.status,
+            "Organization MFA required.",
+            mfaDenied,
+          );
+        }
+      }
 
       if (batch.status === "revoked") {
         return {
@@ -122,7 +138,6 @@ export async function POST(
                  WHEN reminder_email IS NOT NULL THEN COALESCE(reminder_scrubbed_at, NOW())
                  ELSE reminder_scrubbed_at
                END,
-               storage_purged_at = NOW(),
                burn_grace_until = NULL
            WHERE id = ANY($1::uuid[])`,
           [burnedIds],
@@ -206,13 +221,23 @@ export async function POST(
     });
 
     if (result.burnedTransfers.length > 0) {
+      const purgedIds: string[] = [];
       await Promise.all(
-        result.burnedTransfers.map((t) =>
-          deleteTransferPrefixObjects(t.id, t.storage_org_id).catch(
-            () => undefined,
-          ),
-        ),
+        result.burnedTransfers.map(async (t) => {
+          const ok = await deleteTransferPrefixObjects(t.id, t.storage_org_id)
+            .then(() => true)
+            .catch(() => false);
+          if (ok) purgedIds.push(t.id);
+        }),
       );
+      if (purgedIds.length > 0) {
+        await query(
+          `UPDATE transfers
+           SET storage_purged_at = COALESCE(storage_purged_at, NOW())
+           WHERE id = ANY($1::uuid[])`,
+          [purgedIds],
+        ).catch(() => undefined);
+      }
     }
 
     return jsonNoStore({
@@ -223,7 +248,7 @@ export async function POST(
     });
   } catch (err) {
     if (err instanceof RevokeAccessError) {
-      return jsonNoStore({ error: err.message }, err.status);
+      return err.overrideResponse ?? jsonNoStore({ error: err.message }, err.status);
     }
     throw err;
   }

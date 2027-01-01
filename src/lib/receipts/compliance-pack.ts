@@ -33,6 +33,7 @@ export interface CompliancePackOrgPolicySnapshot {
   readonly require_split_key_email: boolean;
   readonly force_burn_after_view: boolean;
   readonly enforce_watermark_preview: boolean;
+  readonly require_member_mfa?: boolean;
   readonly max_ttl_seconds: number | null;
   readonly allowed_recipient_domains: readonly string[];
   readonly updated_at: string | null;
@@ -469,6 +470,7 @@ async function verifyPackAttestations(
   receiptKeys: readonly CompliancePackReceiptKey[],
   overridePublicKeyB64u?: string | null,
   attestationsTruncated = false,
+  packSignatureValid = false,
 ): Promise<ComplianceAttestationsCheck> {
   if (!Array.isArray(attestations)) {
     return {
@@ -491,9 +493,12 @@ async function verifyPackAttestations(
   const trimmedOverrideKey = overridePublicKeyB64u?.trim() || null;
   for (let i = 0; i < attestations.length; i++) {
     const att = attestations[i]!;
+    const includedKey =
+      typeof att?.key_id === "string" ? keyById.get(att.key_id) : undefined;
     const pinnedKey =
-      trimmedOverrideKey ??
-      (typeof att?.key_id === "string" ? keyById.get(att.key_id) : undefined);
+      packSignatureValid && includedKey
+        ? includedKey
+        : (trimmedOverrideKey ?? includedKey);
 
     if (!pinnedKey) {
       return {
@@ -765,6 +770,7 @@ export async function verifyCompliancePack(
       receiptKeys,
       overridePublicKeyB64u,
       Boolean(pack.attestations_truncated),
+      packSignatureCheck.valid,
     ),
   ]);
 

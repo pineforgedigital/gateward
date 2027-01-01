@@ -372,7 +372,7 @@ export function useBulkDispatch({
 
     setPolicyClampedNotice(
       clamped.clampedByPolicy
-        ? "Organization security policy overrode weaker template defaults (e.g., mandatory 2FA PIN, Burn After View, or TTL cap)."
+        ? "Organization security policy overrode weaker template defaults (e.g., mandatory PIN lock, Delete after viewing, or expiration cap)."
         : null,
     );
   }

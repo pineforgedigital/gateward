@@ -587,10 +587,10 @@ export const operatorEmailBroadcastSchema = z
         }
         try {
           const parsed = new URL(val);
-          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+          if (parsed.protocol !== "https:") {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
-              message: "CTA URL must start with https:// or http://.",
+              message: "CTA URL must start with https://.",
             });
             return z.NEVER;
           }
@@ -598,7 +598,7 @@ export const operatorEmailBroadcastSchema = z
         } catch {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: "CTA URL must be a valid https:// or http:// URL.",
+            message: "CTA URL must be a valid https:// URL.",
           });
           return z.NEVER;
         }

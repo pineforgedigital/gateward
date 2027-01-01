@@ -86,6 +86,7 @@ async function uploadChunkWithRetry(
   wireBytes: Uint8Array,
 ): Promise<void> {
   const maxAttempts = 3;
+  const nonRetryableStatuses = new Set([400, 401, 403, 404, 413]);
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const bodyCopy = new Uint8Array(wireBytes);
     const res = await fetch(url, {
@@ -96,7 +97,7 @@ async function uploadChunkWithRetry(
     if (res.ok) {
       return;
     }
-    if (attempt === maxAttempts) {
+    if (nonRetryableStatuses.has(res.status) || attempt === maxAttempts) {
       throw new Error(`Chunk PUT failed with HTTP ${res.status}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
@@ -123,6 +124,7 @@ export async function executeSendCommand(
     [];
   const mtk = generateMasterTransferKey();
   let pinKeyCopy: Uint8Array | undefined;
+  let stdinBytes: Uint8Array | null = null;
 
   try {
     let chunkSource: ChunkByteSource;
@@ -131,7 +133,7 @@ export async function executeSendCommand(
     let metadata: TransferMetadata;
 
     if (cmd.files.length === 0 || cmd.stdin) {
-      const stdinBytes = await readStdinBytes();
+      stdinBytes = await readStdinBytes();
       totalSizeBytes = stdinBytes.byteLength;
       chunkCount = calculateChunkCount(totalSizeBytes, CHUNK_SIZE_BYTES);
       chunkSource = fromBytes(stdinBytes);
@@ -229,7 +231,7 @@ export async function executeSendCommand(
     });
 
     if (!initRes.ok) {
-      const errBody = await initRes.text();
+      const errBody = (await initRes.text()).slice(0, 500);
       throw new Error(
         `Transfer initialization failed (HTTP ${initRes.status}): ${errBody}`,
       );
@@ -308,7 +310,7 @@ export async function executeSendCommand(
     );
 
     if (!completeRes.ok) {
-      const errBody = await completeRes.text();
+      const errBody = (await completeRes.text()).slice(0, 500);
       throw new Error(
         `Transfer completion failed (HTTP ${completeRes.status}): ${errBody}`,
       );
@@ -336,6 +338,9 @@ export async function executeSendCommand(
     mtk.fill(0);
     if (pinKeyCopy) {
       pinKeyCopy.fill(0);
+    }
+    if (stdinBytes) {
+      stdinBytes.fill(0);
     }
     await Promise.all(openedFiles.map((entry) => entry.close()));
   }

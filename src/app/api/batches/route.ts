@@ -378,45 +378,49 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  const activeRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM transfers
-     WHERE sender_id = $1
-       AND status IN ('pending', 'active')
-       AND expires_at > NOW()`,
-    [session.user.id],
-  );
-  const violation = checkBatchCreateEntitlement(effectivePlanTier, {
-    recipientCount: recipient_count,
-    currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
-    mode,
-  });
-  if (violation) {
-    void emitSentinelSignal({
-      signalType: "quota.exceeded",
-      severity: "low",
-      routeKey: "POST /api/batches",
-      statusCode: 403,
-      ruleKey: "quota.storage_burst",
-      ipHash,
-      orgId: targetOrgId,
-      actor: actorCtx,
-      targetType: "user",
-      targetId: session.user.id,
-      metadata: {
-        mode,
-        recipient_count,
-      },
-    }).catch(() => undefined);
-    return planUpgradeRequiredResponse(violation);
-  }
-
   const batchId = requestedId ?? randomUUID();
   const labelBuffer = encrypted_batch_label
     ? Buffer.from(decodeBase64Url(encrypted_batch_label))
     : null;
 
   const created = await withTransaction(async (client) => {
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended('gateward:user-quota:' || $1, 0))`,
+      [session.user.id],
+    );
+    const activeRes = await client.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM transfers
+       WHERE sender_id = $1
+         AND status IN ('pending', 'active')
+         AND expires_at > NOW()`,
+      [session.user.id],
+    );
+    const violation = checkBatchCreateEntitlement(effectivePlanTier, {
+      recipientCount: recipient_count,
+      currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
+      mode,
+    });
+    if (violation) {
+      void emitSentinelSignal({
+        signalType: "quota.exceeded",
+        severity: "low",
+        routeKey: "POST /api/batches",
+        statusCode: 403,
+        ruleKey: "quota.storage_burst",
+        ipHash,
+        orgId: targetOrgId,
+        actor: actorCtx,
+        targetType: "user",
+        targetId: session.user.id,
+        metadata: {
+          mode,
+          recipient_count,
+        },
+      }).catch(() => undefined);
+      return { kind: "quota" as const, response: planUpgradeRequiredResponse(violation) };
+    }
+
     const ins = await client.query<{
       id: string;
       created_at: Date;
@@ -473,11 +477,15 @@ export async function POST(request: Request): Promise<Response> {
       },
     });
 
-    return row;
+    return { kind: "created" as const, row };
   });
 
+  if (created.kind === "quota") {
+    return created.response;
+  }
+
   const item: BatchSummaryItem = {
-    id: created.id,
+    id: created.row.id,
     creatorUserId: session.user.id,
     organizationId: targetOrgId,
     organizationName,
@@ -488,7 +496,7 @@ export async function POST(request: Request): Promise<Response> {
     recipientCount: recipient_count,
     dispatchedCount: 0,
     status: "active",
-    createdAt: created.created_at.toISOString(),
+    createdAt: created.row.created_at.toISOString(),
     revokedAt: null,
     counts: emptyCounts(),
   };

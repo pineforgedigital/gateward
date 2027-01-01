@@ -1,3 +1,4 @@
+import { resolveNotificationOrigin } from "@/lib/email/notifications";
 import { requireOperatorApiSession } from "@/lib/operator/auth";
 import { executeOperatorBulkTakedown } from "@/lib/operator/phase2-service";
 import { OperatorActionError } from "@/lib/operator/service";
@@ -47,7 +48,7 @@ export async function POST(request: Request): Promise<Response> {
       reason: parsed.data.reason,
       operatorUserId: auth.session.user.id,
       ipHash: hashClientIp(request),
-      origin: new URL(request.url).origin,
+      origin: resolveNotificationOrigin(request),
     });
     return jsonNoStore({ ok: true, ...summary });
   } catch (err) {

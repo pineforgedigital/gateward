@@ -186,14 +186,16 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
   });
 
   it("deduplicates recipients, aggregates delivered/queued/failed counts, and writes governance audit", async () => {
-    queryMock.mockResolvedValueOnce({
-      rows: [
-        { email: "Alice@Example.com" },
-        { email: "alice@example.com" },
-        { email: "bob@example.com" },
-        { email: "carol@example.com" },
-      ],
-    });
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          { email: "Alice@Example.com" },
+          { email: "alice@example.com" },
+          { email: "bob@example.com" },
+          { email: "carol@example.com" },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ used_24h: 0 }] });
 
     sendOperatorUserNotificationEmailMock
       .mockResolvedValueOnce({ delivered: true, queuedForRetry: false, error: null })
@@ -305,11 +307,13 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
       async (fn: (client: { query: typeof txQueryMock }) => Promise<unknown>) =>
         fn({ query: txQueryMock }),
     );
-    queryMock.mockResolvedValueOnce({
-      rows: Array.from({ length: 12 }, (_, idx) => ({
-        email: `beta${idx + 1}@example.com`,
-      })),
-    });
+    queryMock
+      .mockResolvedValueOnce({
+        rows: Array.from({ length: 12 }, (_, idx) => ({
+          email: `beta${idx + 1}@example.com`,
+        })),
+      })
+      .mockResolvedValueOnce({ rows: [{ used_24h: 0 }] });
 
     const parsed = operatorEmailBroadcastSchema.parse({
       audience: "verified_only",
@@ -350,5 +354,34 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
         }),
       }),
     );
+  });
+
+  it("rejects non-test broadcasts that exceed the remaining daily email quota", async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          { email: "one@example.com" },
+          { email: "two@example.com" },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ used_24h: 99 }] });
+
+    const parsed = operatorEmailBroadcastSchema.parse({
+      audience: "verified_only",
+      category: "product_update",
+      subject: "Quota test broadcast",
+      body: "Should be blocked because only 1 slot remains.",
+      test_only: false,
+    });
+
+    await expect(
+      sendOperatorEmailBroadcast({
+        input: parsed,
+        operatorUserId: "00000000-0000-4000-8000-000000000001",
+        operatorEmail: "ops@gateward.dev",
+        ipHash: "iphash1234",
+      }),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(sendOperatorUserNotificationEmailMock).not.toHaveBeenCalled();
   });
 });

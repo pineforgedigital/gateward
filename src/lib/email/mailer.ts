@@ -201,7 +201,10 @@ export function getEmailTransport(
   }
 
   const config = resolveSmtpConfig(env);
-  const key = `smtp:${config.host}:${config.port}:${config.secure}:${config.user ?? ""}:${config.from}`;
+  const passDigest = createHash("sha256")
+    .update(config.pass ?? "")
+    .digest("hex");
+  const key = `smtp:${config.host}:${config.port}:${config.secure}:${config.requireTLS}:${config.user ?? ""}:${passDigest}:${config.from}`;
   if (!cachedTransport || cachedConfigKey !== key) {
     cachedTransport = new SmtpEmailTransport(config);
     cachedConfigKey = key;

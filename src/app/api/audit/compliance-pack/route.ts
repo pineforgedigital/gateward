@@ -11,6 +11,7 @@ import {
   checkAuditExportEntitlement,
   planUpgradeRequiredResponse,
 } from "@/lib/entitlements/enforce";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import {
   COMPLIANCE_PACK_SCHEMA,
   type CompliancePackGovernanceAuditEvent,
@@ -75,6 +76,7 @@ interface OrgPolicyRow {
   require_split_key_email: boolean;
   force_burn_after_view: boolean;
   enforce_watermark_preview: boolean;
+  require_member_mfa: boolean;
   max_ttl_seconds: number | null;
   allowed_recipient_domains: string[];
   updated_at: Date | null;
@@ -154,6 +156,8 @@ export async function GET(request: Request): Promise<Response> {
         403,
       );
     }
+    const mfaDenied = await assertOrgMemberMfa(session.user.id, org_id);
+    if (mfaDenied) return mfaDenied;
   }
 
   const ipHash = hashClientIp(request);
@@ -296,6 +300,7 @@ export async function GET(request: Request): Promise<Response> {
            require_split_key_email,
            force_burn_after_view,
            enforce_watermark_preview,
+           require_member_mfa,
            max_ttl_seconds,
            allowed_recipient_domains,
            updated_at
@@ -311,6 +316,7 @@ export async function GET(request: Request): Promise<Response> {
             require_split_key_email: pol.require_split_key_email,
             force_burn_after_view: pol.force_burn_after_view,
             enforce_watermark_preview: pol.enforce_watermark_preview,
+            require_member_mfa: pol.require_member_mfa,
             max_ttl_seconds: pol.max_ttl_seconds,
             allowed_recipient_domains: pol.allowed_recipient_domains ?? [],
             updated_at: pol.updated_at ? pol.updated_at.toISOString() : null,
@@ -320,6 +326,7 @@ export async function GET(request: Request): Promise<Response> {
             require_split_key_email: false,
             force_burn_after_view: false,
             enforce_watermark_preview: false,
+            require_member_mfa: false,
             max_ttl_seconds: null,
             allowed_recipient_domains: [],
             updated_at: null,

@@ -1,7 +1,7 @@
 import { getCurrentSession } from "@/lib/auth/session";
 import { hasAcceptedContactPair } from "@/lib/contacts/queries";
 import { contactDropInitSchema } from "@/lib/contacts/validation";
-import { query, withTransaction } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
 import { checkTransferInitEntitlement, planUpgradeRequiredResponse } from "@/lib/entitlements/enforce";
 import { enforceWorkspaceWritesOpen } from "@/lib/operator/auth";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -103,41 +103,6 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const activeRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM transfers
-     WHERE sender_id = $1
-       AND status IN ('pending', 'active')
-       AND expires_at > NOW()`,
-    [session.user.id],
-  );
-  const violation = checkTransferInitEntitlement(session.user.planTier, {
-    totalSizeBytes: total_size_bytes,
-    ttlSeconds: ttl_seconds,
-    burnAfterView: burn_after_view,
-    currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
-  });
-  if (violation) {
-    void emitSentinelSignal({
-      signalType: "quota.exceeded",
-      severity: "low",
-      routeKey: "POST /api/transfers/contact-drop/init",
-      statusCode: 403,
-      ruleKey: "quota.storage_burst",
-      actor: actorCtx,
-      ipHash: clientIpHash,
-      targetType: "user",
-      targetId: session.user.id,
-      byteCount: total_size_bytes,
-      planTier: session.user.planTier,
-      maturityBand: classifyAccountMaturityBand(
-        new Date(session.user.createdAt),
-      ),
-      metadata: { reason: violation.code },
-    }).catch(() => undefined);
-    return planUpgradeRequiredResponse(violation);
-  }
-
   let created: InitContactDropRow | null = null;
   try {
     created = await withTransaction(async (client) => {
@@ -148,6 +113,45 @@ export async function POST(request: Request): Promise<Response> {
       );
       if (!stillAccepted) {
         return null;
+      }
+
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('gateward:user-quota:' || $1, 0))`,
+        [session.user.id],
+      );
+      const activeRes = await client.query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count
+         FROM transfers
+         WHERE sender_id = $1
+           AND status IN ('pending', 'active')
+           AND expires_at > NOW()`,
+        [session.user.id],
+      );
+      const violation = checkTransferInitEntitlement(session.user.planTier, {
+        totalSizeBytes: total_size_bytes,
+        ttlSeconds: ttl_seconds,
+        burnAfterView: burn_after_view,
+        currentActiveTransfers: activeRes.rows[0]?.count ?? 0,
+      });
+      if (violation) {
+        void emitSentinelSignal({
+          signalType: "quota.exceeded",
+          severity: "low",
+          routeKey: "POST /api/transfers/contact-drop/init",
+          statusCode: 403,
+          ruleKey: "quota.storage_burst",
+          actor: actorCtx,
+          ipHash: clientIpHash,
+          targetType: "user",
+          targetId: session.user.id,
+          byteCount: total_size_bytes,
+          planTier: session.user.planTier,
+          maturityBand: classifyAccountMaturityBand(
+            new Date(session.user.createdAt),
+          ),
+          metadata: { reason: violation.code },
+        }).catch(() => undefined);
+        throw new ContactDropQuotaError(planUpgradeRequiredResponse(violation));
       }
 
       const globalStorageCheck = await checkGlobalManagedStorageQuota({

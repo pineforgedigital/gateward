@@ -55,6 +55,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const draft = sandbox.draft_settings;
   const touchesProtectedSettings =
+    parsed.data.maintenance_revoke_sessions === true ||
     (draft.maintenance_mode !== undefined &&
       draft.maintenance_mode !== live.maintenanceMode) ||
     (draft.maintenance_scope !== undefined &&
@@ -89,6 +90,7 @@ export async function POST(request: Request): Promise<Response> {
       session: auth.session,
       countdownSeconds: parsed.data.countdown_seconds,
       revokeNonOperatorSessions: parsed.data.maintenance_revoke_sessions,
+      expectedDraft: draft,
       ipHash: hashClientIp(request),
     });
 

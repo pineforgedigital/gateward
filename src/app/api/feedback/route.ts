@@ -30,11 +30,15 @@ const feedbackSchema = z.object({
   website: z.string().max(200).optional(),
 });
 
+const SAFE_FEEDBACK_PATH_RE = /^\/[a-zA-Z0-9/_-]*$/;
+
 function sanitizePagePath(raw: string | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed.startsWith("/")) return null;
-  return trimmed.slice(0, 120);
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  const stripped = trimmed.split(/[?#]/, 1)[0] ?? "";
+  if (!stripped || !SAFE_FEEDBACK_PATH_RE.test(stripped)) return null;
+  return stripped.slice(0, 120);
 }
 
 export async function POST(request: Request): Promise<Response> {

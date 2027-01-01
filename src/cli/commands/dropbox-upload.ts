@@ -115,6 +115,7 @@ async function uploadChunkWithRetry(
   wireBytes: Uint8Array,
 ): Promise<void> {
   const maxAttempts = 3;
+  const nonRetryableStatuses = new Set([400, 401, 403, 404, 413]);
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const bodyCopy = new Uint8Array(wireBytes);
     const res = await fetch(url, {
@@ -125,7 +126,7 @@ async function uploadChunkWithRetry(
     if (res.ok) {
       return;
     }
-    if (attempt === maxAttempts) {
+    if (nonRetryableStatuses.has(res.status) || attempt === maxAttempts) {
       throw new Error(`Chunk PUT failed with HTTP ${res.status}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
@@ -140,7 +141,7 @@ async function solveRemotePowHeaders(
     { method: "GET" },
   );
   if (!challengeRes.ok) {
-    const errText = await challengeRes.text();
+    const errText = (await challengeRes.text()).slice(0, 500);
     throw new Error(
       `Failed to fetch Proof-of-Work challenge (HTTP ${challengeRes.status}): ${errText}`,
     );
@@ -172,7 +173,7 @@ export async function executeDropboxUploadCommand(
     method: "GET",
   });
   if (!infoRes.ok) {
-    const errBody = await infoRes.text();
+    const errBody = (await infoRes.text()).slice(0, 500);
     throw new Error(
       `Dropbox is unavailable (HTTP ${infoRes.status}): ${errBody}`,
     );
@@ -277,7 +278,7 @@ export async function executeDropboxUploadCommand(
     });
 
     if (!initRes.ok) {
-      const errBody = await initRes.text();
+      const errBody = (await initRes.text()).slice(0, 500);
       throw new Error(
         `Dropbox upload init failed (HTTP ${initRes.status}): ${errBody}`,
       );
@@ -431,7 +432,7 @@ export async function executeDropboxUploadCommand(
     );
 
     if (!completeRes.ok) {
-      const errBody = await completeRes.text();
+      const errBody = (await completeRes.text()).slice(0, 500);
       throw new Error(
         `Dropbox completion failed (HTTP ${completeRes.status}): ${errBody}`,
       );

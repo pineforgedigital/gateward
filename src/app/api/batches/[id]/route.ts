@@ -120,7 +120,11 @@ export async function GET(
          t.created_at,
          t.encrypted_sender_label
        FROM transfers t
-       LEFT JOIN transfer_attestations ta ON ta.transfer_id = t.id
+       LEFT JOIN LATERAL (
+         SELECT MAX(ta_row.attested_at) AS attested_at
+         FROM transfer_attestations ta_row
+         WHERE ta_row.transfer_id = t.id
+       ) ta ON TRUE
        WHERE t.batch_id = $1
        ORDER BY t.created_at ASC`,
       [id],

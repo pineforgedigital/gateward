@@ -650,6 +650,7 @@ el.saveSettingsBtn.addEventListener("click", () => {
       }
 
       state.settings = await saveSettings({ serverOrigin: origin, apiKey });
+      clearCorsRetryState();
       renderHeaderState();
       setSettingsStatus("Settings saved locally.", "success");
     } catch (err) {

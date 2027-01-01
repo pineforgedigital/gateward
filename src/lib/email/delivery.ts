@@ -16,7 +16,7 @@ export interface EmailDeliveryOptions {
   ) => Promise<{ id: string }>;
 }
 
-const TRANSFER_FRAGMENT_LINK_PATTERN = /\/d\/[0-9a-f-]{36}#/i;
+const TRANSFER_FRAGMENT_LINK_PATTERN = /\/(?:d|u|r)\/[0-9a-f-]{36}#/i;
 
 /**
  * Attempts immediate delivery for non-OTP emails and transparently enqueues

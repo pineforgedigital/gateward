@@ -30,11 +30,46 @@ async function checkDatabaseHealth(): Promise<boolean> {
   }
 }
 
-export async function GET(): Promise<Response> {
-  const [dbOk, storageOk] = await Promise.all([
+const HEALTH_CACHE_TTL_MS = 5_000;
+
+interface CachedHealthSnapshot {
+  readonly dbOk: boolean;
+  readonly storageOk: boolean;
+  readonly expiresAtMs: number;
+}
+
+let cachedHealth: CachedHealthSnapshot | null = null;
+let inflightHealthCheck: Promise<{ dbOk: boolean; storageOk: boolean }> | null =
+  null;
+
+async function getHealthChecks(): Promise<{ dbOk: boolean; storageOk: boolean }> {
+  const nowMs = Date.now();
+  if (cachedHealth && cachedHealth.expiresAtMs > nowMs) {
+    return { dbOk: cachedHealth.dbOk, storageOk: cachedHealth.storageOk };
+  }
+  if (inflightHealthCheck) {
+    return inflightHealthCheck;
+  }
+  inflightHealthCheck = Promise.all([
     checkDatabaseHealth(),
     checkDefaultStorageHealth(),
-  ]);
+  ])
+    .then(([dbOk, storageOk]) => {
+      cachedHealth = {
+        dbOk,
+        storageOk,
+        expiresAtMs: Date.now() + HEALTH_CACHE_TTL_MS,
+      };
+      return { dbOk, storageOk };
+    })
+    .finally(() => {
+      inflightHealthCheck = null;
+    });
+  return inflightHealthCheck;
+}
+
+export async function GET(): Promise<Response> {
+  const { dbOk, storageOk } = await getHealthChecks();
 
   const healthy = dbOk && storageOk;
   return jsonNoStore(

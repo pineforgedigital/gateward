@@ -117,12 +117,16 @@ export function splitSecret(
 
   const rawCoeffs = rng(secretLength * randomDegreeCount);
   if (rawCoeffs.byteLength !== secretLength * randomDegreeCount) {
+    rawCoeffs.fill(0);
     throw new GatewardCryptoError(
       "INVALID_KEY",
       "Random byte source returned unexpected length for Shamir coefficients.",
     );
   }
   const coeffs = new Uint8Array(rawCoeffs);
+  if (!options?.randomBytes) {
+    rawCoeffs.fill(0);
+  }
 
   try {
     const shareBuffers = Array.from(

@@ -113,11 +113,12 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
   } = params;
 
   const activeCopy = new Uint8Array(activePrivateKeyPkcs8);
-  const decryptableEntries = userKeys.filter(
-    (k) => k.status === "active" || k.status === "decrypt_only",
-  );
   const privateKeysByVersion = new Map<number, Uint8Array<ArrayBuffer>>();
-  for (const entry of decryptableEntries) {
+  try {
+    const decryptableEntries = userKeys.filter(
+      (k) => k.status === "active" || k.status === "decrypt_only",
+    );
+    for (const entry of decryptableEntries) {
     try {
       const unwrapped = await unwrapPrivateKeyWithKek(
         decodeBase64Url(entry.encrypted_private_key),
@@ -252,6 +253,13 @@ export async function preparePasswordRotationFromUnlockedVault(params: {
   } finally {
     newSplit.rawKek.fill(0);
   }
+  } catch (err) {
+    activeCopy.fill(0);
+    for (const keyBytes of privateKeysByVersion.values()) {
+      keyBytes.fill(0);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -302,12 +310,12 @@ export async function preparePasswordChangeRotation(params: {
     oldWrappedPrivateKey,
     oldSplit.kek,
   );
-
-  const decryptableEntries = userKeys.filter(
-    (k) => k.status === "active" || k.status === "decrypt_only",
-  );
   const privateKeysByVersion = new Map<number, Uint8Array<ArrayBuffer>>();
-  for (const entry of decryptableEntries) {
+  try {
+    const decryptableEntries = userKeys.filter(
+      (k) => k.status === "active" || k.status === "decrypt_only",
+    );
+    for (const entry of decryptableEntries) {
     const unwrapped = await unwrapPrivateKeyWithKek(
       decodeBase64Url(entry.encrypted_private_key),
       oldSplit.kek,
@@ -432,5 +440,13 @@ export async function preparePasswordChangeRotation(params: {
   } finally {
     oldSplit.authVerifier.fill(0);
     newSplit.rawKek.fill(0);
+  }
+  } catch (err) {
+    oldSplit.authVerifier.fill(0);
+    privateKeyPkcs8.fill(0);
+    for (const keyBytes of privateKeysByVersion.values()) {
+      keyBytes.fill(0);
+    }
+    throw err;
   }
 }

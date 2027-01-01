@@ -5,6 +5,7 @@ import {
 import { withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { updateDropboxChaseSchema } from "@/lib/dropboxes/validation";
+import { assertOrgMemberMfa } from "@/lib/orgs/mfa-enforcement";
 import type { OrgRole } from "@/lib/orgs/validation";
 import type {
   DropboxReminderScheduleStatus,
@@ -124,6 +125,18 @@ export async function PATCH(
           throw new ChaseUpdateError(
             403,
             "Only organization owners or admins can manage dropbox reminders.",
+          );
+        }
+        const mfaDenied = await assertOrgMemberMfa(
+          session.user.id,
+          box.organization_id,
+          client,
+        );
+        if (mfaDenied) {
+          throw new ChaseUpdateError(
+            mfaDenied.status,
+            "Organization MFA enrollment is required.",
+            "ORG_MFA_REQUIRED",
           );
         }
       } else if (box.owner_id !== session.user.id) {

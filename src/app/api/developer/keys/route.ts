@@ -135,22 +135,6 @@ export async function POST(request: Request): Promise<Response> {
     if (mfaDenied) return mfaDenied;
   }
 
-  const countRes = await query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count
-     FROM api_keys
-     WHERE user_id = $1
-       AND revoked_at IS NULL`,
-    [session.user.id],
-  );
-  if ((countRes.rows[0]?.count ?? 0) >= MAX_ACTIVE_API_KEYS_PER_USER) {
-    return jsonNoStore(
-      {
-        error: `Active API key limit reached (${MAX_ACTIVE_API_KEYS_PER_USER}). Revoke unused keys first.`,
-      },
-      400,
-    );
-  }
-
   const keyId = randomUUID();
   const generated = generateApiKey();
   const expiresAt =
@@ -160,6 +144,22 @@ export async function POST(request: Request): Promise<Response> {
   const ipHash = hashClientIp(request);
 
   const row = await withTransaction(async (client) => {
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended('gateward:user-api-keys:' || $1, 0))`,
+      [session.user.id],
+    );
+    const countRes = await client.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM api_keys
+       WHERE user_id = $1
+         AND revoked_at IS NULL
+         AND (expires_at IS NULL OR expires_at > NOW())`,
+      [session.user.id],
+    );
+    if ((countRes.rows[0]?.count ?? 0) >= MAX_ACTIVE_API_KEYS_PER_USER) {
+      return null;
+    }
+
     const inserted = await client.query<{
       id: string;
       organization_id: string | null;
@@ -216,7 +216,12 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   if (!row) {
-    return jsonNoStore({ error: "Failed to create API key." }, 500);
+    return jsonNoStore(
+      {
+        error: `Active API key limit reached (${MAX_ACTIVE_API_KEYS_PER_USER}). Revoke unused keys first.`,
+      },
+      400,
+    );
   }
 
   return jsonNoStore(

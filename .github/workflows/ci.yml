@@ -9,6 +9,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -160,6 +163,7 @@ jobs:
         run: |
           npm run db:migrate
           npm run db:migrate
+          npm run db:verify
 
       - name: Build Next.js standalone bundle
         run: npm run build

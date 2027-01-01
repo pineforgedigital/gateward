@@ -46,6 +46,7 @@ export async function POST(
            completed_at = NULL
        WHERE id = $1
          AND status IN ('dead_letter', 'failed')
+         AND NOT (job_type = 'email.send' AND payload_json = '{}'::jsonb)
        RETURNING id, job_type, status, attempts, run_at`,
       [id],
     );

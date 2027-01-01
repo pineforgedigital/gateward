@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import {
   computeRecoveryProof,
   encodeBase64Url,
@@ -8,7 +8,7 @@ import { query } from "@/lib/db";
 import { recoveryInitSchema } from "@/lib/auth/validation";
 import { isOperatorEmail } from "@/lib/operator/allowlist";
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
-import { hashClientIp } from "@/lib/security/ip-hash";
+import { hashClientIp, resolveIpHashPepper } from "@/lib/security/ip-hash";
 import { enforcePow } from "@/lib/security/pow";
 import { enforceIpRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { emitSentinelSignal } from "@/lib/sentinel/runtime";
@@ -23,11 +23,20 @@ interface RecoveryUserRow {
   suspended_at: Date | null;
 }
 
-function syntheticRecoveryChallengeResponse(): Response {
+function syntheticRecoveryChallengeResponse(email: string): Response {
+  const pepper = resolveIpHashPepper();
+  const normalized = email.trim().toLowerCase();
+  const block1 = createHmac("sha256", pepper)
+    .update(`gateward-fake-rec-v1:1:${normalized}`)
+    .digest();
+  const block2 = createHmac("sha256", pepper)
+    .update(`gateward-fake-rec-v1:2:${normalized}`)
+    .digest();
+  const fakeWrapped = Buffer.concat([block1, block2.subarray(0, 28)]);
   return jsonNoStore({
     challenge_id: randomUUID(),
     server_ephemeral_public_key: encodeBase64Url(randomBytes(32)),
-    recovery_encrypted_private_key: encodeBase64Url(randomBytes(60)),
+    recovery_encrypted_private_key: encodeBase64Url(fakeWrapped),
   });
 }
 
@@ -71,7 +80,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (isOperatorEmail(parsed.data.email)) {
-    return syntheticRecoveryChallengeResponse();
+    return syntheticRecoveryChallengeResponse(parsed.data.email);
   }
 
   const result = await query<RecoveryUserRow>(
@@ -84,7 +93,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const user = result.rows[0];
   if (!user || user.suspended_at !== null) {
-    return syntheticRecoveryChallengeResponse();
+    return syntheticRecoveryChallengeResponse(parsed.data.email);
   }
 
   const challengeId = randomUUID();

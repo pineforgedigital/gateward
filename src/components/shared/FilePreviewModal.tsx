@@ -32,6 +32,7 @@ export function FilePreviewModal({
 }: FilePreviewModalProps) {
   const [wrapLines, setWrapLines] = useState(true);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [watermarkFailed, setWatermarkFailed] = useState(false);
   const clipboard = useClipboardAutoClear(30);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -107,7 +108,10 @@ export function FilePreviewModal({
   useEffect(() => {
     const sourceBlob = previewData?.blob;
     if (!sourceBlob || !previewData) {
-      queueMicrotask(() => setBlobUrl(null));
+      queueMicrotask(() => {
+        setBlobUrl(null);
+        setWatermarkFailed(false);
+      });
       return;
     }
 
@@ -134,11 +138,18 @@ export function FilePreviewModal({
       if (cancelled) return;
       const url = URL.createObjectURL(targetBlob);
       activeCreatedUrl = url;
+      setWatermarkFailed(false);
       setBlobUrl(url);
     })().catch(() => {
-      if (!cancelled) {
+      if (cancelled) return;
+      if (watermarkLabel && previewData.classification.kind === "image") {
+        // Fail closed when watermarking is required so unwatermarked plaintext images never render.
+        setBlobUrl(null);
+        setWatermarkFailed(true);
+      } else {
         const fallbackUrl = URL.createObjectURL(sourceBlob);
         activeCreatedUrl = fallbackUrl;
+        setWatermarkFailed(false);
         setBlobUrl(fallbackUrl);
       }
     });
@@ -304,6 +315,11 @@ export function FilePreviewModal({
                 imageMimeType={classification.canonicalMimeType}
                 watermarkLabel={watermarkLabel}
               />
+            ) : watermarkFailed ? (
+              <div className="rounded-md border border-border bg-surface-subtle p-6 text-center text-sm text-fg-secondary">
+                Watermarked preview could not be rendered in this browser.
+                Download the file to view it safely.
+              </div>
             ) : blobUrl ? (
               <div className="flex flex-col items-center justify-center rounded-md border border-border bg-surface-subtle p-4">
                 {/* eslint-disable-next-line @next/next/no-img-element -- Renders memory-backed Blob URL directly from RAM without remote URL */}

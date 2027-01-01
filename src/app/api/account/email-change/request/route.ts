@@ -5,6 +5,8 @@ import { emailSchema } from "@/lib/auth/validation";
 import { query, withTransaction } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderEmailChangeVerificationEmail } from "@/lib/email/templates";
+import { isOperatorEmail } from "@/lib/operator/allowlist";
+import { isEmailDomainBlocked } from "@/lib/operator/blocklist";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
 
@@ -57,6 +59,12 @@ export async function POST(request: Request): Promise<Response> {
     return jsonNoStore(
       { error: "New email address must differ from your current email." },
       400,
+    );
+  }
+  if (isOperatorEmail(newEmail) || (await isEmailDomainBlocked(newEmail))) {
+    return jsonNoStore(
+      { error: "That email address cannot be used for this account." },
+      403,
     );
   }
 
