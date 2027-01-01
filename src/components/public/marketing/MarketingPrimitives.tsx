@@ -116,10 +116,10 @@ export function MarketingHero({
                 </span>
               </div>
             )}
-            <h1 className="gw-animate-in gw-animate-delay-1 font-display text-[1.9rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-5xl sm:leading-[1.08]">
+            <h1 className="font-display text-[1.9rem] leading-[1.12] font-semibold tracking-[-0.03em] text-fg sm:text-5xl sm:leading-[1.08]">
               {title}
             </h1>
-            <p className="gw-animate-in gw-animate-delay-2 mt-4 max-w-xl text-sm leading-relaxed text-fg-secondary sm:mt-5 sm:text-base">
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-fg-secondary sm:mt-5 sm:text-base">
               {description}
             </p>
 

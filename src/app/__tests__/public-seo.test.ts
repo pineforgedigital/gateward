@@ -111,11 +111,19 @@ describe("Gateward public SEO metadata routes", () => {
       siteName: "Gateward",
       locale: "en_US",
       type: "website",
+      images: [
+        expect.objectContaining({
+          url: "https://gateward.dev/opengraph-image",
+          width: 1200,
+          height: 630,
+        }),
+      ],
     });
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",
       title: "Security & Threat Model | Gateward",
       description: "Technical breakdown of Gateward cryptography.",
+      images: ["https://gateward.dev/opengraph-image"],
     });
   });
 

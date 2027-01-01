@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { headers } from "next/headers";
 import { ToastProvider } from "@/components/ui";
+import {
+  DEFAULT_OG_IMAGE_ALT,
+  resolveDefaultOgImageUrl,
+} from "@/lib/seo/metadata";
 import { resolveCanonicalOrigin } from "@/lib/seo/origin";
 import { GATEWARD_STRIPE_CSP_HEADER } from "@/proxy";
 import "./globals.css";
@@ -25,6 +29,8 @@ const jetbrainsMono = JetBrains_Mono({
   preload: false,
 });
 
+const defaultOgImageUrl = resolveDefaultOgImageUrl();
+
 export const metadata: Metadata = {
   metadataBase: new URL(resolveCanonicalOrigin()),
   applicationName: "Gateward",
@@ -35,9 +41,18 @@ export const metadata: Metadata = {
     siteName: "Gateward",
     locale: "en_US",
     type: "website",
+    images: [
+      {
+        url: defaultOgImageUrl,
+        width: 1200,
+        height: 630,
+        alt: DEFAULT_OG_IMAGE_ALT,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
+    images: [defaultOgImageUrl],
   },
   robots: {
     index: true,
