@@ -257,4 +257,28 @@ describe("Gateward security & tenant proxy middleware", () => {
       }
     }
   });
+
+  it("allows cross-origin embedding strictly on public OG/icon assets while keeping same-origin elsewhere", async () => {
+    for (const assetPath of ["/opengraph-image", "/icon.svg"]) {
+      const res = await proxy(
+        new NextRequest(`https://gateward.dev${assetPath}`, {
+          method: "GET",
+          headers: { host: "gateward.dev" },
+        }),
+      );
+      expect(res.headers.get("cross-origin-resource-policy")).toBe(
+        "cross-origin",
+      );
+    }
+
+    const homeRes = await proxy(
+      new NextRequest("https://gateward.dev/", {
+        method: "GET",
+        headers: { host: "gateward.dev" },
+      }),
+    );
+    expect(homeRes.headers.get("cross-origin-resource-policy")).toBe(
+      "same-origin",
+    );
+  });
 });

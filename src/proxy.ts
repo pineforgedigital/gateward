@@ -304,6 +304,19 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   for (const [header, value] of Object.entries(securityHeaders)) {
     response.headers.set(header, value);
   }
+  const isPublicSocialImage =
+    pathname === "/opengraph-image" ||
+    pathname.startsWith("/opengraph-image/") ||
+    pathname === "/twitter-image" ||
+    pathname.startsWith("/twitter-image/") ||
+    pathname === "/icon.svg" ||
+    pathname === "/apple-icon" ||
+    pathname.startsWith("/apple-icon/");
+  if (isPublicSocialImage) {
+    // Allow external link previewers (OpenGraph.xyz, Slack, Discord, X, LinkedIn)
+    // to render public OG cards and brand icons while all other routes stay same-origin.
+    response.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+  }
   const NOINDEX_PREFIXES = [
     "/app",
     "/operator",
