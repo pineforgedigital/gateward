@@ -3,6 +3,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import { listUnclaimedAssignedAccessCodesForUser } from "@/lib/operator/access-codes";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { loadEffectiveTransferPolicyForUser } from "@/lib/orgs/policies";
 import {
@@ -166,6 +167,11 @@ export default async function DashboardPage() {
   const planMaxTtlSeconds = getPlanLimits(
     normalizePlanTier(session.user.planTier),
   ).maxTtlSeconds;
+  const unclaimedTrialCodes = systemSettings.accessCodesEnabled
+    ? await listUnclaimedAssignedAccessCodesForUser(session.user.id).catch(
+        () => [],
+      )
+    : [];
   const effectiveMaxTtlSeconds = Math.min(
     planMaxTtlSeconds,
     effectivePolicy.maxTtlSeconds ?? planMaxTtlSeconds,
@@ -267,6 +273,7 @@ export default async function DashboardPage() {
       pendingOrgInviteCount={onboardingRow?.pending_org_invite_count ?? 0}
       userEmail={session.user.email}
       betaFeedbackEnabled={systemSettings.betaFeedbackEnabled}
+      unclaimedTrialCode={unclaimedTrialCodes[0] ?? null}
       onboardingStatus={{
         emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
         passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,

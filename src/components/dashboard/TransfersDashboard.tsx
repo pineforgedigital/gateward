@@ -40,6 +40,7 @@ import {
   type TransferLabelPayload,
 } from "@/lib/crypto";
 import { formatBytes } from "@/lib/transfers/format";
+import type { UnclaimedAssignedAccessCode } from "@/lib/operator/access-codes";
 import {
   computeLiveTransferStatus,
   type DashboardTransferItem,
@@ -113,6 +114,7 @@ interface TransfersDashboardProps {
   pendingOrgInviteCount?: number;
   userEmail?: string;
   betaFeedbackEnabled?: boolean;
+  unclaimedTrialCode?: UnclaimedAssignedAccessCode | null;
   onboardingStatus?: OnboardingChecklistStatus;
 }
 
@@ -124,6 +126,7 @@ export function TransfersDashboard({
   pendingOrgInviteCount = 0,
   userEmail = "",
   betaFeedbackEnabled = true,
+  unclaimedTrialCode = null,
   onboardingStatus,
 }: TransfersDashboardProps) {
   const router = useRouter();
@@ -139,6 +142,86 @@ export function TransfersDashboard({
 
   const [transfers, setTransfers] =
     useState<DashboardTransferItem[]>(initialTransfers);
+  const [trialCode, setTrialCode] =
+    useState<UnclaimedAssignedAccessCode | null>(unclaimedTrialCode);
+  const [trialDismissed, setTrialDismissed] = useState(false);
+  const [trialRedeeming, setTrialRedeeming] = useState(false);
+
+  useEffect(() => {
+    if (!trialCode) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (
+          window.localStorage.getItem(
+            `gw_dismissed_trial_notice:${trialCode.id}`,
+          ) === "1"
+        ) {
+          setTrialDismissed(true);
+        }
+      } catch {
+        // Ignore restricted storage access
+      }
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [trialCode]);
+
+  function handleDismissTrialNotice() {
+    if (trialCode) {
+      try {
+        window.localStorage.setItem(
+          `gw_dismissed_trial_notice:${trialCode.id}`,
+          "1",
+        );
+      } catch {
+        // Ignore restricted storage access
+      }
+    }
+    setTrialDismissed(true);
+  }
+
+  async function handleRedeemTrialCode() {
+    if (!trialCode || trialRedeeming) return;
+    setTrialRedeeming(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch("/api/billing/redeem-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trialCode.code }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        redemption?: {
+          code: string;
+          granted_tier: "pro" | "team";
+          expires_at: string;
+        };
+      } | null;
+      if (!res.ok || !payload?.ok || !payload.redemption) {
+        throw new Error(payload?.error ?? "Unable to redeem trial code.");
+      }
+      const tierLabel =
+        payload.redemption.granted_tier === "team" ? "Team" : "Pro";
+      setTrialCode(null);
+      toast.success(
+        `${tierLabel} trial activated`,
+        `Code ${payload.redemption.code} unlocked ${tierLabel} features on your account.`,
+      );
+      router.refresh();
+    } catch (error) {
+      toast.error(
+        "Redeem failed",
+        error instanceof Error
+          ? error.message
+          : "Unable to redeem trial code.",
+      );
+    } finally {
+      setTrialRedeeming(false);
+    }
+  }
   const [decryptedLabels, setDecryptedLabels] = useState<
     Record<string, TransferLabelPayload>
   >({});
@@ -448,6 +531,14 @@ export function TransfersDashboard({
 
   const showFirstRunPicker =
     totalWorkspaceItems === 0 && transfers.length === 0;
+  const trialExpiryLabel = trialCode?.expires_at
+    ? new Date(trialCode.expires_at).toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
 
   return (
     <div className="space-y-6">
@@ -500,6 +591,63 @@ export function TransfersDashboard({
           </div>
         }
       />
+
+      {trialCode && !trialDismissed && (
+        <div
+          role="region"
+          aria-label="Free trial code available"
+          className="flex flex-col gap-3 rounded-xl border border-accent/25 bg-accent-soft/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="accent" size="sm">
+                Free trial
+              </Badge>
+              <p className="text-sm font-semibold text-fg">
+                Your free {trialCode.duration_days}-day{" "}
+                {trialCode.plan_tier === "team" ? "Team" : "Pro"} trial code is
+                ready
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
+              <code className="rounded border border-accent/25 bg-surface px-2 py-0.5 font-mono font-semibold text-fg">
+                {trialCode.code}
+              </code>
+              <span>
+                Locked to your account
+                {trialExpiryLabel ? ` · Claim by ${trialExpiryLabel} (UTC)` : ""}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={trialRedeeming}
+              onClick={() => void handleRedeemTrialCode()}
+            >
+              Redeem now
+            </Button>
+            <Link
+              href={`/app/billing?code=${encodeURIComponent(trialCode.code)}`}
+              className={buttonStyles({ variant: "secondary", size: "sm" })}
+            >
+              Open Billing
+            </Link>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={trialRedeeming}
+              onClick={handleDismissTrialNotice}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
 
       <PageGuide
         storageKey="overview"

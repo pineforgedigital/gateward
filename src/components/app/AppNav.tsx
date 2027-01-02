@@ -39,6 +39,7 @@ import {
   UsersIcon,
 } from "@/components/ui";
 import type { PlanTier } from "@/lib/entitlements/plans";
+import type { UnclaimedAssignedAccessCode } from "@/lib/operator/access-codes";
 import type { AnnouncementLevel } from "@/lib/operator/settings";
 import {
   buildPreferenceCookieString,
@@ -268,6 +269,7 @@ interface AppShellProps {
   announcementCtaLabel?: string | null;
   announcementCtaHref?: string | null;
   betaFeedbackEnabled?: boolean;
+  unclaimedTrialCode?: UnclaimedAssignedAccessCode | null;
   children: ReactNode;
 }
 
@@ -284,6 +286,7 @@ export function AppShell({
   announcementCtaLabel = null,
   announcementCtaHref = null,
   betaFeedbackEnabled = true,
+  unclaimedTrialCode = null,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -865,6 +868,7 @@ export function AppShell({
 
       <WorkspaceOnboardingTour
         initialCompleted={initialTourCompleted}
+        unclaimedTrialCode={unclaimedTrialCode}
         onSplashOpenChange={setTourSplashOpen}
         onInteractiveOpenChange={setTourInteractiveOpen}
       />

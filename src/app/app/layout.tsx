@@ -13,6 +13,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { isVerifiedOperatorSession } from "@/lib/operator/auth";
+import { listUnclaimedAssignedAccessCodesForUser } from "@/lib/operator/access-codes";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { isAnnouncementActive } from "@/lib/operator/settings";
 import { listUserMfaNonCompliantOrgs } from "@/lib/orgs/mfa-enforcement";
@@ -108,6 +109,11 @@ export default async function AuthenticatedAppLayout({
   ]);
 
   const { settings: systemSettings, sandbox } = effectiveSettingsRes;
+  const unclaimedTrialCodes = systemSettings.accessCodesEnabled
+    ? await listUnclaimedAssignedAccessCodesForUser(session.user.id).catch(
+        () => [],
+      )
+    : [];
   const serverTime = new Date().toISOString();
 
   const initialSidebar = parseSidebarPreference(
@@ -195,6 +201,7 @@ export default async function AuthenticatedAppLayout({
         announcementCtaLabel={systemSettings.announcementCtaLabel}
         announcementCtaHref={systemSettings.announcementCtaHref}
         betaFeedbackEnabled={systemSettings.betaFeedbackEnabled}
+        unclaimedTrialCode={unclaimedTrialCodes[0] ?? null}
       >
         {children}
       </AppShell>

@@ -18,6 +18,7 @@ import {
   UnlockIcon,
   UsersIcon,
 } from "@/components/ui";
+import type { UnclaimedAssignedAccessCode } from "@/lib/operator/access-codes";
 import {
   advanceOptionalStep,
   advanceRequiredStep,
@@ -68,6 +69,7 @@ function renderWorkflowIcon(tone: TourTone) {
 
 export interface WorkspaceOnboardingTourProps {
   readonly initialCompleted: boolean;
+  readonly unclaimedTrialCode?: UnclaimedAssignedAccessCode | null;
   readonly onSplashOpenChange?: (isOpen: boolean) => void;
   readonly onInteractiveOpenChange?: (isOpen: boolean) => void;
   readonly onTourCompleted?: () => void;
@@ -75,6 +77,7 @@ export interface WorkspaceOnboardingTourProps {
 
 export function WorkspaceOnboardingTour({
   initialCompleted,
+  unclaimedTrialCode = null,
   onSplashOpenChange,
   onInteractiveOpenChange,
   onTourCompleted,
@@ -458,40 +461,68 @@ export function WorkspaceOnboardingTour({
               </div>
 
               {activeSlide.visualKind === "welcome" && (
-                <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-                        <ShieldIcon className="h-3.5 w-3.5" />
-                      </span>
-                      <span>Private by design</span>
+                <div className="space-y-4">
+                  <div className="grid divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                    <div className="p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                          <ShieldIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <span>Private by design</span>
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                        Only you and your recipients can open files. Not even Gateward can read them.
+                      </p>
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                      Only you and your recipients can open files. Not even Gateward can read them.
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-                        <UsersIcon className="h-3.5 w-3.5" />
-                      </span>
-                      <span>Easy for clients</span>
+                    <div className="p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                          <UsersIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <span>Easy for clients</span>
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                        Clients never need an account, password, or app to view or upload files.
+                      </p>
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                      Clients never need an account, password, or app to view or upload files.
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-fg">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle text-fg-secondary">
-                        <CheckCircleIcon className="h-3.5 w-3.5" />
-                      </span>
-                      <span>Automatic cleanup</span>
+                    <div className="p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-fg">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-subtle text-fg-secondary">
+                          <CheckCircleIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <span>Automatic cleanup</span>
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
+                        Every link and file request deletes itself automatically on your schedule.
+                      </p>
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-fg-secondary">
-                      Every link and file request deletes itself automatically on your schedule.
-                    </p>
                   </div>
+
+                  {unclaimedTrialCode && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-accent/25 bg-accent-soft/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="accent" size="sm">
+                            Welcome gift
+                          </Badge>
+                          <p className="text-xs font-semibold text-fg">
+                            Free {unclaimedTrialCode.duration_days}-day{" "}
+                            {unclaimedTrialCode.plan_tier === "team"
+                              ? "Team"
+                              : "Pro"}{" "}
+                            trial code included
+                          </p>
+                        </div>
+                        <p className="text-xs text-fg-secondary">
+                          Redeem it in one click from your Overview banner or
+                          anytime in Billing.
+                        </p>
+                      </div>
+                      <code className="shrink-0 self-start rounded-lg border border-accent/25 bg-surface px-2.5 py-1 font-mono text-xs font-semibold text-fg sm:self-center">
+                        {unclaimedTrialCode.code}
+                      </code>
+                    </div>
+                  )}
                 </div>
               )}
 
