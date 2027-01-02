@@ -1,5 +1,8 @@
 import { requireOperatorApiSession } from "@/lib/operator/auth";
-import { listOperatorUsers } from "@/lib/operator/service";
+import {
+  listOperatorUsers,
+  listPinnedOperatorAccounts,
+} from "@/lib/operator/service";
 import { operatorUsersQuerySchema } from "@/lib/operator/validation";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { jsonNoStore } from "@/lib/transfers/responses";
@@ -21,6 +24,9 @@ export async function GET(request: Request): Promise<Response> {
     q: url.searchParams.get("q") ?? undefined,
     plan: url.searchParams.get("plan") ?? undefined,
     status: url.searchParams.get("status") ?? undefined,
+    tag: url.searchParams.get("tag") ?? undefined,
+    sort: url.searchParams.get("sort") ?? undefined,
+    exclude_operators: url.searchParams.get("exclude_operators") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
     offset: url.searchParams.get("offset") ?? undefined,
   });
@@ -35,6 +41,17 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
-  const result = await listOperatorUsers(parsed.data);
-  return jsonNoStore({ ok: true, ...result });
+  const { exclude_operators, ...rest } = parsed.data;
+  const [result, operators] = await Promise.all([
+    listOperatorUsers({
+      ...rest,
+      excludeOperators: exclude_operators,
+    }),
+    exclude_operators ? listPinnedOperatorAccounts() : Promise.resolve(undefined),
+  ]);
+  return jsonNoStore({
+    ok: true,
+    ...result,
+    ...(operators !== undefined ? { operators } : {}),
+  });
 }

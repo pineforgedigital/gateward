@@ -236,6 +236,8 @@ describe("Site Controls & Maintenance Phase 1", () => {
 
     expect(live.maintenanceScope).toBe("full");
     expect(live.workspaceWritesPaused).toBe(false);
+    expect(live.showPublicPricing).toBe(false);
+    expect(live.showBillingIntervalToggle).toBe(false);
     expect(merged.maintenanceScope).toBe("workspace_only");
     expect(merged.maintenanceAutoEnd).toBe(true);
     expect(merged.workspaceWritesPaused).toBe(true);
@@ -243,6 +245,20 @@ describe("Site Controls & Maintenance Phase 1", () => {
     expect(merged.powStrictMode).toBe(true);
     expect(merged.announcementAudience).toBe("workspace");
     expect(merged.announcementCtaHref).toBe("/status");
+
+    const pricingMerged = mergeSettingsWithSandbox(live, {
+      show_public_pricing: true,
+      show_billing_interval_toggle: true,
+    });
+    expect(pricingMerged.showPublicPricing).toBe(true);
+    expect(pricingMerged.showBillingIntervalToggle).toBe(true);
+
+    const parsedPricing = updateSystemSettingsSchema.parse({
+      show_public_pricing: true,
+      show_billing_interval_toggle: false,
+    });
+    expect(parsedPricing.show_public_pricing).toBe(true);
+    expect(parsedPricing.show_billing_interval_toggle).toBe(false);
 
     const html = renderMaintenanceHtml("Database upgrade in progress", "nonce-xyz", {
       scope: "workspace_only",

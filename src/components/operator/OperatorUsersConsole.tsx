@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
@@ -23,17 +24,22 @@ import {
 import type { PlanTier } from "@/lib/entitlements/plans";
 import { formatBytes, formatShortTimestamp } from "@/lib/operator/format";
 import type {
+  OperatorUserSortParam,
   OperatorUserSummary,
   OperatorUsersListResult,
+  OperatorUserTagParam,
 } from "@/lib/operator/service";
 
 interface OperatorUsersConsoleProps {
   currentOperatorId: string;
+  initialOperators?: readonly OperatorUserSummary[];
   initialData: OperatorUsersListResult;
 }
 
 type PlanFilter = "all" | PlanTier;
 type StatusFilter = "all" | "active" | "suspended" | "unverified";
+type TagFilter = OperatorUserTagParam;
+type SortOption = OperatorUserSortParam;
 
 function toDatetimeLocalValue(iso: string | null): string {
   if (!iso) return "";
@@ -73,15 +79,20 @@ function formatEmailStatusSuffix(
 
 export function OperatorUsersConsole({
   currentOperatorId,
+  initialOperators = [],
   initialData,
 }: OperatorUsersConsoleProps) {
   const router = useRouter();
   const toast = useToast();
+  const [operators, setOperators] =
+    useState<readonly OperatorUserSummary[]>(initialOperators);
   const [data, setData] = useState<OperatorUsersListResult>(initialData);
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [planFilter, setPlanFilter] = useState<PlanFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [tagFilter, setTagFilter] = useState<TagFilter>("all");
+  const [sortOption, setSortOption] = useState<SortOption>("newest");
   const [loading, setLoading] = useState(false);
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
   const [rowBusyAction, setRowBusyAction] = useState<string | null>(null);
@@ -135,6 +146,8 @@ export function OperatorUsersConsole({
     q: string;
     plan: PlanFilter;
     status: StatusFilter;
+    tag: TagFilter;
+    sort: SortOption;
     offset: number;
   }) {
     const seq = ++fetchSeqRef.current;
@@ -145,6 +158,9 @@ export function OperatorUsersConsole({
       if (params.q.trim()) qs.set("q", params.q.trim());
       qs.set("plan", params.plan);
       qs.set("status", params.status);
+      qs.set("tag", params.tag);
+      qs.set("sort", params.sort);
+      qs.set("exclude_operators", "true");
       qs.set("limit", String(data.limit));
       qs.set("offset", String(params.offset));
 
@@ -152,7 +168,12 @@ export function OperatorUsersConsole({
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => null)) as
-        | (OperatorUsersListResult & { ok?: boolean; code?: string; error?: string })
+        | (OperatorUsersListResult & {
+            ok?: boolean;
+            operators?: readonly OperatorUserSummary[];
+            code?: string;
+            error?: string;
+          })
         | null;
       if (seq !== fetchSeqRef.current) return;
       if (
@@ -164,6 +185,9 @@ export function OperatorUsersConsole({
         throw new Error(payload?.error ?? "Unable to load users.");
       }
 
+      if (payload.operators) {
+        setOperators(payload.operators);
+      }
       setData({
         users: payload.users,
         total: payload.total,
@@ -187,6 +211,8 @@ export function OperatorUsersConsole({
       q: appliedSearch,
       plan: planFilter,
       status: statusFilter,
+      tag: tagFilter,
+      sort: sortOption,
       offset: data.offset,
     });
   }
@@ -199,6 +225,8 @@ export function OperatorUsersConsole({
       q: nextQ,
       plan: planFilter,
       status: statusFilter,
+      tag: tagFilter,
+      sort: sortOption,
       offset: 0,
     });
   }
@@ -209,6 +237,8 @@ export function OperatorUsersConsole({
       q: appliedSearch,
       plan: nextPlan,
       status: statusFilter,
+      tag: tagFilter,
+      sort: sortOption,
       offset: 0,
     });
   }
@@ -219,6 +249,32 @@ export function OperatorUsersConsole({
       q: appliedSearch,
       plan: planFilter,
       status: nextStatus,
+      tag: tagFilter,
+      sort: sortOption,
+      offset: 0,
+    });
+  }
+
+  async function handleTagChange(nextTag: TagFilter) {
+    setTagFilter(nextTag);
+    await fetchUsers({
+      q: appliedSearch,
+      plan: planFilter,
+      status: statusFilter,
+      tag: nextTag,
+      sort: sortOption,
+      offset: 0,
+    });
+  }
+
+  async function handleSortChange(nextSort: SortOption) {
+    setSortOption(nextSort);
+    await fetchUsers({
+      q: appliedSearch,
+      plan: planFilter,
+      status: statusFilter,
+      tag: tagFilter,
+      sort: nextSort,
       offset: 0,
     });
   }
@@ -533,6 +589,8 @@ export function OperatorUsersConsole({
         q: appliedSearch,
         plan: planFilter,
         status: statusFilter,
+        tag: tagFilter,
+        sort: sortOption,
         offset:
           data.users.length <= 1 && data.offset > 0
             ? Math.max(0, data.offset - data.limit)
@@ -597,6 +655,8 @@ export function OperatorUsersConsole({
         q: appliedSearch,
         plan: planFilter,
         status: statusFilter,
+        tag: tagFilter,
+        sort: sortOption,
         offset: data.offset,
       });
     } catch (err) {
@@ -616,21 +676,265 @@ export function OperatorUsersConsole({
   const pageStart = data.total === 0 ? 0 : data.offset + 1;
   const pageEnd = Math.min(data.offset + data.users.length, data.total);
 
+  function renderUserRow(user: OperatorUserSummary) {
+    const isSelf = user.id === currentOperatorId;
+    const isProtectedOperator = isSelf || Boolean(user.is_operator);
+    const busy = rowBusyId === user.id || loading;
+    const feedbackCount = user.feedback_count ?? 0;
+
+    return (
+      <tr key={user.id} className="align-top">
+        <td className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium text-fg">{user.email}</span>
+            {user.is_operator && (
+              <Badge variant="accent" size="sm">
+                Operator
+              </Badge>
+            )}
+            {isSelf && (
+              <Badge variant="accent" size="sm">
+                You
+              </Badge>
+            )}
+            {user.signed_up_during_beta && (
+              <Badge variant="accent" size="sm">
+                Beta
+              </Badge>
+            )}
+            {feedbackCount > 0 && (
+              <Link
+                href="/operator/feedback"
+                title="View feedback submissions in Sentinel"
+              >
+                <Badge variant="success" size="sm">
+                  {feedbackCount > 1
+                    ? `Feedback · ${feedbackCount}`
+                    : "Feedback"}
+                </Badge>
+              </Link>
+            )}
+          </div>
+          <p className="mt-0.5 font-mono text-muted">{user.id}</p>
+        </td>
+
+        <td className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant={
+                user.effective_plan_tier === "team"
+                  ? "accent"
+                  : user.effective_plan_tier === "pro"
+                    ? "accent"
+                    : "neutral"
+              }
+            >
+              {formatPlanLabel(user.effective_plan_tier)}
+            </Badge>
+            {user.plan_override_tier && (
+              <Badge variant="warning">Override</Badge>
+            )}
+          </div>
+          {user.plan_override_tier && (
+            <p className="mt-1 text-muted">
+              Base: {formatPlanLabel(user.plan_tier)} · Until:{" "}
+              {user.plan_override_expires_at
+                ? formatShortTimestamp(user.plan_override_expires_at)
+                : "No expiry"}
+            </p>
+          )}
+          {user.plan_override_note && (
+            <p className="mt-0.5 max-w-xs truncate text-muted">
+              Note: {user.plan_override_note}
+            </p>
+          )}
+        </td>
+
+        <td className="px-4 py-3">
+          {user.suspended_at ? (
+            <div className="space-y-1">
+              <Badge variant="danger">Suspended</Badge>
+              {user.suspended_reason && (
+                <p className="max-w-xs text-danger-fg">
+                  {user.suspended_reason}
+                </p>
+              )}
+            </div>
+          ) : !user.email_verified_at ? (
+            <Badge variant="warning">Unverified</Badge>
+          ) : (
+            <Badge variant="success">Active</Badge>
+          )}
+          {user.totp_enabled && (
+            <div className="mt-1">
+              <Badge variant="neutral">TOTP MFA</Badge>
+            </div>
+          )}
+        </td>
+
+        <td className="px-4 py-3 text-fg-secondary">
+          <p className="font-medium tabular-nums text-fg">
+            {formatBytes(user.active_storage_bytes)}
+          </p>
+          <p className="mt-0.5 tabular-nums text-muted">
+            {user.active_transfer_count} links · {user.active_room_count} rooms
+            · {user.active_session_count} sessions
+          </p>
+        </td>
+
+        <td className="px-4 py-3 font-mono text-muted">
+          <p>{user.billing_customer_id ?? "—"}</p>
+          {user.billing_subscription_id && (
+            <p className="mt-0.5">{user.billing_subscription_id}</p>
+          )}
+        </td>
+
+        <td className="px-4 py-3 whitespace-nowrap text-muted">
+          {formatShortTimestamp(user.created_at)}
+        </td>
+
+        <td className="px-4 py-3 text-right">
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {!user.email_verified_at && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                loading={rowBusyId === user.id && rowBusyAction === "verify"}
+                onClick={() => void handleVerifyEmail(user)}
+              >
+                Verify Email
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => openOverrideModal(user)}
+            >
+              Override Plan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                busy ||
+                user.active_session_count === 0 ||
+                (Boolean(user.is_operator) && !isSelf)
+              }
+              loading={rowBusyId === user.id && rowBusyAction === "revoke"}
+              onClick={() => void handleRevokeSessions(user)}
+            >
+              {isSelf ? "Revoke Other Sessions" : "Revoke Sessions"}
+            </Button>
+            {!isProtectedOperator && user.totp_enabled && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => openResetMfaModal(user)}
+              >
+                Reset TOTP
+              </Button>
+            )}
+            {user.suspended_at ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || isSelf}
+                loading={rowBusyId === user.id && rowBusyAction === "unsuspend"}
+                onClick={() => void handleUnsuspend(user)}
+              >
+                Unsuspend
+              </Button>
+            ) : (
+              !isProtectedOperator && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => openSuspendModal(user)}
+                >
+                  Suspend
+                </Button>
+              )
+            )}
+            {!isProtectedOperator && (
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={busy}
+                onClick={() => openDeleteModal(user)}
+              >
+                Delete
+              </Button>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <SectionHeader
         as="h1"
         eyebrow="Gateward Sentinel"
         title="Users & Billing Controls"
-        description="Search accounts by email or UUID, resolve verification or session lockouts, apply non-destructive plan overrides, or suspend abusive accounts without accessing encrypted user data."
+        description="Search accounts by email or UUID, filter beta signups and feedback submitters, apply non-destructive plan overrides, or suspend abusive accounts without accessing encrypted user data."
       />
+
+      {operators.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle>Operator accounts</CardTitle>
+              <CardDescription>
+                Allowlisted Sentinel administrators are pinned here and kept
+                separate from standard directory pagination and filters.
+              </CardDescription>
+            </div>
+            <Badge variant="accent" size="sm">
+              {operators.length} pinned
+            </Badge>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="min-w-full divide-y divide-border text-left text-xs">
+                <thead className="bg-elevated/60 text-muted">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Account</th>
+                    <th className="px-4 py-3 font-medium">Plan &amp; override</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 font-medium">Active usage</th>
+                    <th className="px-4 py-3 font-medium">Stripe IDs</th>
+                    <th className="px-4 py-3 font-medium">Created</th>
+                    <th className="px-4 py-3 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border bg-surface">
+                  {operators.map(renderUserRow)}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
           <CardTitle>User directory</CardTitle>
           <CardDescription>
-            Displaying metadata only: email, plan tier, verification/suspension
-            status, Stripe customer IDs, and aggregate active counts.
+            Displaying metadata only: email, beta &amp; feedback tags, plan
+            tier, verification/suspension status, Stripe customer IDs, and
+            aggregate active counts.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -641,20 +945,22 @@ export function OperatorUsersConsole({
           )}
 
           {/* Filters */}
-          <form
-            onSubmit={handleSearchSubmit}
-            className="grid gap-3 md:grid-cols-12 md:items-end"
-          >
-            <div className="md:col-span-5">
-              <Input
-                id="operator-user-search"
-                label="Search email or user ID"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="alice@example.com or UUID..."
-              />
+          <form onSubmit={handleSearchSubmit} className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <Input
+                  id="operator-user-search"
+                  label="Search email or user ID"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="alice@example.com or UUID..."
+                />
+              </div>
+              <Button type="submit" size="sm" loading={loading}>
+                Search
+              </Button>
             </div>
-            <div className="md:col-span-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Select
                 id="operator-user-plan-filter"
                 label="Effective plan"
@@ -668,8 +974,6 @@ export function OperatorUsersConsole({
                 <option value="pro">Pro</option>
                 <option value="team">Team</option>
               </Select>
-            </div>
-            <div className="md:col-span-2">
               <Select
                 id="operator-user-status-filter"
                 label="Status"
@@ -683,16 +987,36 @@ export function OperatorUsersConsole({
                 <option value="unverified">Unverified</option>
                 <option value="suspended">Suspended</option>
               </Select>
-            </div>
-            <div className="flex gap-2 md:col-span-2">
-              <Button
-                type="submit"
-                size="sm"
-                loading={loading}
-                className="w-full justify-center"
+              <Select
+                id="operator-user-tag-filter"
+                label="Tag"
+                value={tagFilter}
+                onChange={(e) =>
+                  void handleTagChange(e.target.value as TagFilter)
+                }
               >
-                Search
-              </Button>
+                <option value="all">All tags</option>
+                <option value="beta">Beta signups</option>
+                <option value="feedback">Submitted feedback</option>
+                <option value="beta_feedback">Beta + feedback</option>
+                <option value="override">Plan override</option>
+                <option value="mfa">TOTP MFA</option>
+                <option value="active_senders">Active senders</option>
+              </Select>
+              <Select
+                id="operator-user-sort"
+                label="Sort by"
+                value={sortOption}
+                onChange={(e) =>
+                  void handleSortChange(e.target.value as SortOption)
+                }
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="most_feedback">Most feedback</option>
+                <option value="most_transfers">Most active transfers</option>
+                <option value="most_storage">Most active storage</option>
+              </Select>
             </div>
           </form>
 
@@ -702,7 +1026,7 @@ export function OperatorUsersConsole({
               <thead className="bg-elevated/60 text-muted">
                 <tr>
                   <th className="px-4 py-3 font-medium">Account</th>
-                  <th className="px-4 py-3 font-medium">Plan & override</th>
+                  <th className="px-4 py-3 font-medium">Plan &amp; override</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Active usage</th>
                   <th className="px-4 py-3 font-medium">Stripe IDs</th>
@@ -721,198 +1045,7 @@ export function OperatorUsersConsole({
                     </td>
                   </tr>
                 ) : (
-                  data.users.map((user) => {
-                    const isSelf = user.id === currentOperatorId;
-                    const isProtectedOperator =
-                      isSelf || Boolean(user.is_operator);
-                    const busy = rowBusyId === user.id || loading;
-                    return (
-                      <tr key={user.id} className="align-top">
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-fg">
-                              {user.email}
-                            </span>
-                            {user.is_operator && (
-                              <Badge variant="accent" size="sm">
-                                Operator
-                              </Badge>
-                            )}
-                            {isSelf && <Badge variant="accent">You</Badge>}
-                          </div>
-                          <p className="mt-0.5 font-mono text-muted">
-                            {user.id}
-                          </p>
-                        </td>
-
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge
-                              variant={
-                                user.effective_plan_tier === "team"
-                                  ? "accent"
-                                  : user.effective_plan_tier === "pro"
-                                    ? "accent"
-                                    : "neutral"
-                              }
-                            >
-                              {formatPlanLabel(user.effective_plan_tier)}
-                            </Badge>
-                            {user.plan_override_tier && (
-                              <Badge variant="warning">Override</Badge>
-                            )}
-                          </div>
-                          {user.plan_override_tier && (
-                            <p className="mt-1 text-muted">
-                              Base: {formatPlanLabel(user.plan_tier)} · Until:{" "}
-                              {user.plan_override_expires_at
-                                ? formatShortTimestamp(
-                                    user.plan_override_expires_at,
-                                  )
-                                : "No expiry"}
-                            </p>
-                          )}
-                          {user.plan_override_note && (
-                            <p className="mt-0.5 max-w-xs truncate text-muted">
-                              Note: {user.plan_override_note}
-                            </p>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3">
-                          {user.suspended_at ? (
-                            <div className="space-y-1">
-                              <Badge variant="danger">Suspended</Badge>
-                              {user.suspended_reason && (
-                                <p className="max-w-xs text-danger-fg">
-                                  {user.suspended_reason}
-                                </p>
-                              )}
-                            </div>
-                          ) : !user.email_verified_at ? (
-                            <Badge variant="warning">Unverified</Badge>
-                          ) : (
-                            <Badge variant="success">Active</Badge>
-                          )}
-                          {user.totp_enabled && (
-                            <div className="mt-1">
-                              <Badge variant="neutral">TOTP MFA</Badge>
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3 text-fg-secondary">
-                          <p className="font-medium tabular-nums text-fg">
-                            {formatBytes(user.active_storage_bytes)}
-                          </p>
-                          <p className="mt-0.5 tabular-nums text-muted">
-                            {user.active_transfer_count} links ·{" "}
-                            {user.active_room_count} rooms ·{" "}
-                            {user.active_session_count} sessions
-                          </p>
-                        </td>
-
-                        <td className="px-4 py-3 font-mono text-muted">
-                          <p>{user.billing_customer_id ?? "—"}</p>
-                          {user.billing_subscription_id && (
-                            <p className="mt-0.5">
-                              {user.billing_subscription_id}
-                            </p>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3 whitespace-nowrap text-muted">
-                          {formatShortTimestamp(user.created_at)}
-                        </td>
-
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            {!user.email_verified_at && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={busy}
-                                loading={rowBusyId === user.id && rowBusyAction === "verify"}
-                                onClick={() => void handleVerifyEmail(user)}
-                              >
-                                Verify Email
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => openOverrideModal(user)}
-                            >
-                              Override Plan
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={
-                                busy ||
-                                user.active_session_count === 0 ||
-                                (Boolean(user.is_operator) && !isSelf)
-                              }
-                              loading={rowBusyId === user.id && rowBusyAction === "revoke"}
-                              onClick={() => void handleRevokeSessions(user)}
-                            >
-                              {isSelf ? "Revoke Other Sessions" : "Revoke Sessions"}
-                            </Button>
-                            {!isProtectedOperator && user.totp_enabled && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => openResetMfaModal(user)}
-                              >
-                                Reset TOTP
-                              </Button>
-                            )}
-                            {user.suspended_at ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={busy || isSelf}
-                                loading={rowBusyId === user.id && rowBusyAction === "unsuspend"}
-                                onClick={() => void handleUnsuspend(user)}
-                              >
-                                Unsuspend
-                              </Button>
-                            ) : (
-                              !isProtectedOperator && (
-                                <Button
-                                  type="button"
-                                  variant="danger"
-                                  size="sm"
-                                  disabled={busy}
-                                  onClick={() => openSuspendModal(user)}
-                                >
-                                  Suspend
-                                </Button>
-                              )
-                            )}
-                            {!isProtectedOperator && (
-                              <Button
-                                type="button"
-                                variant="danger"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => openDeleteModal(user)}
-                              >
-                                Delete
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  data.users.map(renderUserRow)
                 )}
               </tbody>
             </table>
@@ -934,6 +1067,8 @@ export function OperatorUsersConsole({
                     q: appliedSearch,
                     plan: planFilter,
                     status: statusFilter,
+                    tag: tagFilter,
+                    sort: sortOption,
                     offset: Math.max(0, data.offset - data.limit),
                   })
                 }
@@ -950,6 +1085,8 @@ export function OperatorUsersConsole({
                     q: appliedSearch,
                     plan: planFilter,
                     status: statusFilter,
+                    tag: tagFilter,
+                    sort: sortOption,
                     offset: data.offset + data.limit,
                   })
                 }

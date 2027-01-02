@@ -7,6 +7,7 @@ import {
   StripeBillingProvider,
 } from "@/lib/billing/stripe";
 import { getUserUsageSummary } from "@/lib/entitlements/enforce";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +19,16 @@ export default async function BillingPage() {
 
   const provider = getBillingProvider();
   const openBetaMode = isFreeOpenBetaEnabled();
-  const [status, usage, occupiedOrgSeats, liveSubscription] = await Promise.all([
-    provider.getSubscriptionStatus(session.user.id),
-    getUserUsageSummary(session.user.id),
-    getMaxOwnedOrgOccupiedSeats(session.user.id),
-    !openBetaMode && provider instanceof StripeBillingProvider
-      ? provider.getLiveSubscriptionDetails(session.user.id)
-      : Promise.resolve(null),
-  ]);
+  const [status, usage, occupiedOrgSeats, liveSubscription, { settings }] =
+    await Promise.all([
+      provider.getSubscriptionStatus(session.user.id),
+      getUserUsageSummary(session.user.id),
+      getMaxOwnedOrgOccupiedSeats(session.user.id),
+      !openBetaMode && provider instanceof StripeBillingProvider
+        ? provider.getLiveSubscriptionDetails(session.user.id)
+        : Promise.resolve(null),
+      getEffectiveSystemSettingsForSession(session),
+    ]);
 
   const stripePublishableKey = openBetaMode
     ? null
@@ -46,6 +49,8 @@ export default async function BillingPage() {
       occupiedOrgSeats={occupiedOrgSeats}
       billingCapabilities={billingCapabilities}
       openBetaMode={openBetaMode}
+      showPublicPricing={settings.showPublicPricing}
+      showBillingIntervalToggle={settings.showBillingIntervalToggle}
     />
   );
 }

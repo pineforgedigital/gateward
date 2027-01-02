@@ -24,6 +24,8 @@ import {
 interface PricingSectionProps {
   isAuthenticated: boolean;
   openBetaMode?: boolean;
+  showPublicPricing?: boolean;
+  showBillingIntervalToggle?: boolean;
 }
 
 const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
@@ -77,13 +79,30 @@ function formatTtlLimit(seconds: number): string {
 export function PricingSection({
   isAuthenticated,
   openBetaMode = false,
+  showPublicPricing = false,
+  showBillingIntervalToggle = false,
 }: PricingSectionProps) {
   const [annual, setAnnual] = useState(false);
   const [mobileCompareTier, setMobileCompareTier] = useState<PlanTier>("pro");
+  const showIntervalSwitch = showPublicPricing && showBillingIntervalToggle;
+  const effectiveAnnual = showIntervalSwitch && annual;
 
   const freePlan = PLAN_CATALOG.free;
   const proPlan = PLAN_CATALOG.pro;
   const teamPlan = PLAN_CATALOG.team;
+
+  const pricingFaqs = PRICING_FAQS.map((item) => {
+    if (
+      !showPublicPricing &&
+      item.q === "How do Team seats and Organization MFA Enforcement work?"
+    ) {
+      return {
+        ...item,
+        a: "The Team plan includes 3 seats with optional extra seats as your firm grows. Organization owners can require every team member to enroll a Passkey or Authenticator App (TOTP) before accessing shared folders, policies, or team drops.",
+      };
+    }
+    return item;
+  });
 
   const comparisonRows: readonly {
     feature: string;
@@ -221,7 +240,9 @@ export function PricingSection({
       feature: "Team Seats",
       free: `${freePlan.teamSeatAllowance} seat`,
       pro: `${proPlan.teamSeatAllowance} seat`,
-      team: `${teamPlan.teamSeatAllowance} seats (+$${teamPlan.extraSeatMonthlyPriceUsd ?? 9}/extra seat)`,
+      team: showPublicPricing
+        ? `${teamPlan.teamSeatAllowance} seats (+$${teamPlan.extraSeatMonthlyPriceUsd ?? 9}/extra seat)`
+        : `${teamPlan.teamSeatAllowance} seats (additional seats available)`,
     },
   ];
 
@@ -272,39 +293,41 @@ export function PricingSection({
               </p>
             </div>
 
-            <div
-              role="group"
-              aria-label="Billing interval"
-              className="grid w-full grid-cols-2 items-center gap-1 rounded-xl border border-border bg-surface-subtle p-1 sm:inline-flex sm:w-auto"
-            >
-              <button
-                type="button"
-                aria-pressed={!annual}
-                onClick={() => setAnnual(false)}
-                className={`cursor-pointer rounded-lg px-3.5 py-2 text-center text-xs font-medium transition-all ${
-                  !annual
-                    ? "bg-surface text-fg shadow-xs ring-1 ring-border-strong"
-                    : "text-muted hover:text-fg"
-                }`}
+            {showIntervalSwitch && (
+              <div
+                role="group"
+                aria-label="Billing interval"
+                className="grid w-full grid-cols-2 items-center gap-1 rounded-xl border border-border bg-surface-subtle p-1 sm:inline-flex sm:w-auto"
               >
-                Monthly
-              </button>
-              <button
-                type="button"
-                aria-pressed={annual}
-                onClick={() => setAnnual(true)}
-                className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all sm:px-3.5 ${
-                  annual
-                    ? "bg-surface text-accent shadow-xs ring-1 ring-accent/30"
-                    : "text-muted hover:text-fg"
-                }`}
-              >
-                <span>Yearly</span>
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
-                  Save 17%
-                </span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  aria-pressed={!annual}
+                  onClick={() => setAnnual(false)}
+                  className={`cursor-pointer rounded-lg px-3.5 py-2 text-center text-xs font-medium transition-all ${
+                    !annual
+                      ? "bg-surface text-fg shadow-xs ring-1 ring-border-strong"
+                      : "text-muted hover:text-fg"
+                  }`}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={annual}
+                  onClick={() => setAnnual(true)}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all sm:px-3.5 ${
+                    annual
+                      ? "bg-surface text-accent shadow-xs ring-1 ring-accent/30"
+                      : "text-muted hover:text-fg"
+                  }`}
+                >
+                  <span>Yearly</span>
+                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                    Save 17%
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
 
           {openBetaMode && (
@@ -328,9 +351,10 @@ export function PricingSection({
           <div className="gw-animate-in gw-animate-delay-1 mt-8 grid gap-5 sm:mt-10 lg:grid-cols-3 lg:gap-6">
             {PLAN_TIERS.map((tier) => {
               const plan = PLAN_CATALOG[tier];
-              const price = annual
+              const price = effectiveAnnual
                 ? plan.annualMonthlyPriceUsd
                 : plan.monthlyPriceUsd;
+              const isPaidHidden = tier !== "free" && !showPublicPricing;
               const highlighted = openBetaMode ? tier === "free" : tier === "pro";
 
               const bullets: string[] =
@@ -353,7 +377,9 @@ export function PricingSection({
                     : [
                         `${formatPlanSize(plan.maxTransferSizeBytes)} max file size`,
                         `${formatTtlLimit(plan.maxTtlSeconds)} retention`,
-                        `${plan.teamSeatAllowance} seats included (+$${plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat)`,
+                        showPublicPricing
+                          ? `${plan.teamSeatAllowance} seats included (+$${plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat)`
+                          : `${plan.teamSeatAllowance} seats included (additional seats available)`,
                         "Team Approval & Organization MFA Enforcement",
                         "Custom Storage (S3/R2) & Custom Domains",
                       ];
@@ -361,7 +387,7 @@ export function PricingSection({
               const signupHref =
                 tier === "free"
                   ? "/signup"
-                  : `/signup?plan=${tier}&interval=${annual ? "yearly" : "monthly"}`;
+                  : `/signup?plan=${tier}&interval=${effectiveAnnual ? "yearly" : "monthly"}`;
 
               return (
                 <Card
@@ -402,38 +428,59 @@ export function PricingSection({
                     </p>
 
                     <div
-                      key={annual ? "yr" : "mo"}
+                      key={effectiveAnnual ? "yr" : "mo"}
                       className="gw-animate-panel mt-5 border-y border-border py-4"
                     >
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="font-display text-3xl font-semibold tracking-tight tabular-nums text-fg sm:text-4xl">
-                          ${price}
-                        </span>
-                        <span className="text-xs text-muted">
-                          /mo
-                          {tier === "team"
-                            ? ` for ${plan.teamSeatAllowance} seats`
-                            : ""}
-                        </span>
-                      </div>
-                      {tier === "pro" && (
-                        <p className="mt-1 text-xs text-muted">
-                          {annual
-                            ? "Billed yearly at $120/yr ($12/mo billed monthly)"
-                            : "or $10/mo when billed yearly"}
-                        </p>
-                      )}
-                      {tier === "team" && (
-                        <p className="mt-1 text-xs text-muted">
-                          Flat rate monthly or yearly · +$
-                          {plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat per
-                          month
-                        </p>
-                      )}
-                      {tier === "free" && (
-                        <p className="mt-1 text-xs text-muted">
-                          Free forever · No credit card required
-                        </p>
+                      {isPaidHidden ? (
+                        <>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                              Coming soon
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-muted">
+                            {tier === "team"
+                              ? `${plan.teamSeatAllowance} seats included · Pricing announced soon`
+                              : "Pricing announced before paid billing opens"}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-display text-3xl font-semibold tracking-tight tabular-nums text-fg sm:text-4xl">
+                              ${price}
+                            </span>
+                            <span className="text-xs text-muted">
+                              /mo
+                              {tier === "team"
+                                ? ` for ${plan.teamSeatAllowance} seats`
+                                : ""}
+                            </span>
+                          </div>
+                          {tier === "pro" && (
+                            <p className="mt-1 text-xs text-muted">
+                              {effectiveAnnual
+                                ? "Billed yearly at $120/yr ($12/mo billed monthly)"
+                                : showIntervalSwitch
+                                  ? "or $10/mo when billed yearly"
+                                  : "Billed monthly"}
+                            </p>
+                          )}
+                          {tier === "team" && (
+                            <p className="mt-1 text-xs text-muted">
+                              {showIntervalSwitch
+                                ? "Flat rate monthly or yearly · "
+                                : "Billed monthly · "}
+                              +${plan.extraSeatMonthlyPriceUsd ?? 9}/extra seat
+                              per month
+                            </p>
+                          )}
+                          {tier === "free" && (
+                            <p className="mt-1 text-xs text-muted">
+                              Free forever · No credit card required
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -627,7 +674,7 @@ export function PricingSection({
         description="Straightforward answers on free allowances, team seats, custom storage, and cancellations."
       >
         <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface gw-shadow-card">
-          {PRICING_FAQS.map((item) => (
+          {pricingFaqs.map((item) => (
             <details key={item.q} className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-semibold text-fg transition-colors hover:bg-canvas/60 sm:px-6 sm:text-base">
                 <span>{item.q}</span>

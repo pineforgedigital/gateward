@@ -45,6 +45,8 @@ export interface SystemSettings {
   readonly apiKeysPaused: boolean;
   readonly nonCriticalEmailsPaused: boolean;
   readonly powStrictMode: boolean;
+  readonly showPublicPricing: boolean;
+  readonly showBillingIntervalToggle: boolean;
   readonly announcementBanner: string | null;
   readonly announcementLevel: AnnouncementLevel;
   readonly announcementAudience: AnnouncementAudience;
@@ -70,6 +72,8 @@ export interface SandboxDraftSettings {
   readonly api_keys_paused?: boolean;
   readonly non_critical_emails_paused?: boolean;
   readonly pow_strict_mode?: boolean;
+  readonly show_public_pricing?: boolean;
+  readonly show_billing_interval_toggle?: boolean;
   readonly announcement_banner?: string | null;
   readonly announcement_level?: AnnouncementLevel;
   readonly announcement_audience?: AnnouncementAudience;
@@ -94,6 +98,8 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   apiKeysPaused: false,
   nonCriticalEmailsPaused: false,
   powStrictMode: false,
+  showPublicPricing: false,
+  showBillingIntervalToggle: false,
   announcementBanner: null,
   announcementLevel: "info",
   announcementAudience: "all",
@@ -127,6 +133,8 @@ export interface SystemSettingsRow {
   api_keys_paused?: boolean | null;
   non_critical_emails_paused?: boolean | null;
   pow_strict_mode?: boolean | null;
+  show_public_pricing?: boolean | null;
+  show_billing_interval_toggle?: boolean | null;
   announcement_banner: string | null;
   announcement_level: string;
   announcement_audience?: string | null;
@@ -153,6 +161,8 @@ export const SYSTEM_SETTINGS_COLUMNS_SQL = `
   api_keys_paused,
   non_critical_emails_paused,
   pow_strict_mode,
+  show_public_pricing,
+  show_billing_interval_toggle,
   announcement_banner,
   announcement_level,
   announcement_audience,
@@ -290,6 +300,8 @@ export function mapSystemSettingsRow(row: SystemSettingsRow): SystemSettings {
     apiKeysPaused: Boolean(row.api_keys_paused),
     nonCriticalEmailsPaused: Boolean(row.non_critical_emails_paused),
     powStrictMode: Boolean(row.pow_strict_mode),
+    showPublicPricing: Boolean(row.show_public_pricing),
+    showBillingIntervalToggle: Boolean(row.show_billing_interval_toggle),
     announcementBanner: row.announcement_banner?.trim() || null,
     announcementLevel: normalizeAnnouncementLevel(row.announcement_level),
     announcementAudience: normalizeAnnouncementAudience(row.announcement_audience),
@@ -374,6 +386,14 @@ export function mergeSettingsWithSandbox(
       draft.pow_strict_mode !== undefined
         ? Boolean(draft.pow_strict_mode)
         : live.powStrictMode,
+    showPublicPricing:
+      draft.show_public_pricing !== undefined
+        ? Boolean(draft.show_public_pricing)
+        : live.showPublicPricing,
+    showBillingIntervalToggle:
+      draft.show_billing_interval_toggle !== undefined
+        ? Boolean(draft.show_billing_interval_toggle)
+        : live.showBillingIntervalToggle,
     announcementBanner:
       draft.announcement_banner !== undefined
         ? (draft.announcement_banner?.trim() || null)

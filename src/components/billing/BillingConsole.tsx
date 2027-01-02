@@ -54,6 +54,8 @@ interface BillingConsoleProps {
   occupiedOrgSeats?: number;
   billingCapabilities?: StripeBillingCapabilities;
   openBetaMode?: boolean;
+  showPublicPricing?: boolean;
+  showBillingIntervalToggle?: boolean;
 }
 
 const EXTRA_SEAT_OPTIONS = [0, 1, 2, 3, 5, 10, 15, 25] as const;
@@ -156,6 +158,8 @@ export function BillingConsole({
     teamExtraSeatAvailable: true,
   },
   openBetaMode = false,
+  showPublicPricing = false,
+  showBillingIntervalToggle = false,
 }: BillingConsoleProps) {
   const router = useRouter();
   const refreshTimerRef = useRef<number | null>(null);
@@ -1350,8 +1354,10 @@ export function BillingConsole({
               </AlertBanner>
             ) : (
               <div className="space-y-4">
-                {(billingCapabilities.proAnnualAvailable ||
-                  billingCapabilities.teamAnnualAvailable) && (
+                {showPublicPricing &&
+                  showBillingIntervalToggle &&
+                  (billingCapabilities.proAnnualAvailable ||
+                    billingCapabilities.teamAnnualAvailable) && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-canvas p-4">
                     <div className="space-y-0.5">
                       <p className="text-xs font-semibold text-fg">
@@ -1401,10 +1407,12 @@ export function BillingConsole({
                           Pro
                         </span>
                         <span className="font-mono text-xs font-semibold text-accent">
-                          {billingInterval === "annual" &&
-                          billingCapabilities.proAnnualAvailable
-                            ? "$10/mo · billed yearly"
-                            : "$12/mo"}
+                          {showPublicPricing
+                            ? billingInterval === "annual" &&
+                              billingCapabilities.proAnnualAvailable
+                              ? "$10/mo · billed yearly"
+                              : "$12/mo"
+                            : "Coming soon"}
                         </span>
                       </div>
                       <ul className="space-y-1.5 text-xs text-fg-secondary">
@@ -1436,10 +1444,12 @@ export function BillingConsole({
                         ? stripePublishableKey
                           ? "Preparing checkout..."
                           : "Redirecting..."
-                        : billingInterval === "annual" &&
-                            billingCapabilities.proAnnualAvailable
-                          ? "Upgrade to Pro ($10/mo billed annually)"
-                          : "Upgrade to Pro ($12/mo)"}
+                        : !showPublicPricing
+                          ? "Upgrade to Pro"
+                          : billingInterval === "annual" &&
+                              billingCapabilities.proAnnualAvailable
+                            ? "Upgrade to Pro ($10/mo billed annually)"
+                            : "Upgrade to Pro ($12/mo)"}
                     </Button>
                   </div>
 
@@ -1450,11 +1460,14 @@ export function BillingConsole({
                           Team
                         </span>
                         <span className="font-mono text-xs font-semibold text-accent">
-                          $
-                          {PLAN_CATALOG.team.monthlyPriceUsd +
-                            selectedExtraSeats *
-                              (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ?? 9)}
-                          /mo · {3 + selectedExtraSeats} seats
+                          {showPublicPricing
+                            ? `$${
+                                PLAN_CATALOG.team.monthlyPriceUsd +
+                                selectedExtraSeats *
+                                  (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ??
+                                    9)
+                              }/mo · ${3 + selectedExtraSeats} seats`
+                            : `Coming soon · ${3 + selectedExtraSeats} seats`}
                         </span>
                       </div>
                       <ul className="space-y-1.5 text-xs text-fg-secondary">
@@ -1464,7 +1477,11 @@ export function BillingConsole({
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
-                          <span>3 included seats (+$9/mo each extra seat)</span>
+                          <span>
+                            {showPublicPricing
+                              ? "3 included seats (+$9/mo each extra seat)"
+                              : "3 included seats (additional seats available)"}
+                          </span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
@@ -1475,7 +1492,11 @@ export function BillingConsole({
                       {billingCapabilities.teamExtraSeatAvailable && (
                         <Select
                           id="stripe-extra-team-seats"
-                          label="Extra Team seats (+$9/mo each)"
+                          label={
+                            showPublicPricing
+                              ? "Extra Team seats (+$9/mo each)"
+                              : "Extra Team seats"
+                          }
                           value={String(selectedExtraSeats)}
                           onChange={(e) =>
                             setSelectedExtraSeats(
@@ -1507,7 +1528,9 @@ export function BillingConsole({
                         ? stripePublishableKey
                           ? "Preparing checkout..."
                           : "Redirecting..."
-                        : `Upgrade to Team ($${PLAN_CATALOG.team.monthlyPriceUsd + selectedExtraSeats * (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ?? 9)}/mo · ${3 + selectedExtraSeats} seats)`}
+                        : showPublicPricing
+                          ? `Upgrade to Team ($${PLAN_CATALOG.team.monthlyPriceUsd + selectedExtraSeats * (PLAN_CATALOG.team.extraSeatMonthlyPriceUsd ?? 9)}/mo · ${3 + selectedExtraSeats} seats)`
+                          : `Upgrade to Team (${3 + selectedExtraSeats} seats)`}
                     </Button>
                   </div>
                 </div>
@@ -1562,9 +1585,11 @@ export function BillingConsole({
                               Coming soon
                             </Badge>
                           </div>
-                          <span className="font-mono text-xs font-semibold text-fg">
-                            $12/mo
-                          </span>
+                          {showPublicPricing && (
+                            <span className="font-mono text-xs font-semibold text-fg">
+                              $12/mo
+                            </span>
+                          )}
                         </div>
                         <ul className="space-y-1.5 text-xs text-fg-secondary">
                           <li className="flex items-center gap-2">
@@ -1601,9 +1626,11 @@ export function BillingConsole({
                               Coming soon
                             </Badge>
                           </div>
-                          <span className="font-mono text-xs font-semibold text-fg">
-                            $29/mo · 3 seats
-                          </span>
+                          {showPublicPricing && (
+                            <span className="font-mono text-xs font-semibold text-fg">
+                              $29/mo · 3 seats
+                            </span>
+                          )}
                         </div>
                         <ul className="space-y-1.5 text-xs text-fg-secondary">
                           <li className="flex items-center gap-2">
@@ -1615,7 +1642,9 @@ export function BillingConsole({
                           <li className="flex items-center gap-2">
                             <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
                             <span>
-                              3 included seats (+$9/mo each extra seat)
+                              {showPublicPricing
+                                ? "3 included seats (+$9/mo each extra seat)"
+                                : "3 included seats (additional seats available)"}
                             </span>
                           </li>
                           <li className="flex items-center gap-2">

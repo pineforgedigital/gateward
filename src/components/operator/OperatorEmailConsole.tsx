@@ -75,6 +75,8 @@ const CATEGORY_LABELS: Readonly<
 const AUDIENCE_LABELS: Readonly<Record<OperatorEmailAudience, string>> = {
   verified_only: "Verified active users",
   all_active: "All active users",
+  beta_users: "Beta signups",
+  feedback_submitters: "Submitted feedback",
   selected: "Selected users",
 };
 
@@ -393,6 +395,12 @@ export function OperatorEmailConsole({
     }
     if (audience === "all_active") {
       return overview.counts.active_users;
+    }
+    if (audience === "beta_users") {
+      return overview.counts.beta_active_users ?? 0;
+    }
+    if (audience === "feedback_submitters") {
+      return overview.counts.feedback_active_users ?? 0;
     }
     return selectedIds.length;
   }, [audience, overview.counts, selectedIds.length]);
@@ -1182,19 +1190,45 @@ export function OperatorEmailConsole({
       {deliveryFeedbackBanner}
 
       {/* Audience overview strip */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card>
           <CardContent className="flex items-center justify-between py-4">
             <div>
               <p className="text-xs font-medium text-muted">
-                Verified active users
+                Verified active
               </p>
               <p className="mt-1 text-2xl font-semibold tabular-nums text-fg">
                 {overview.counts.verified_active_users}
               </p>
             </div>
             <Badge variant="success" size="sm">
-              Recommended
+              Default
+            </Badge>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center justify-between py-4">
+            <div>
+              <p className="text-xs font-medium text-muted">All active</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums text-fg">
+                {overview.counts.active_users}
+              </p>
+            </div>
+            <span className="text-xs text-fg-secondary">
+              {overview.counts.suspended_users} paused
+            </span>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center justify-between py-4">
+            <div>
+              <p className="text-xs font-medium text-muted">Beta signups</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums text-fg">
+                {overview.counts.beta_active_users ?? 0}
+              </p>
+            </div>
+            <Badge variant="accent" size="sm">
+              Beta
             </Badge>
           </CardContent>
         </Card>
@@ -1202,15 +1236,15 @@ export function OperatorEmailConsole({
           <CardContent className="flex items-center justify-between py-4">
             <div>
               <p className="text-xs font-medium text-muted">
-                All active users
+                Submitted feedback
               </p>
               <p className="mt-1 text-2xl font-semibold tabular-nums text-fg">
-                {overview.counts.active_users}
+                {overview.counts.feedback_active_users ?? 0}
               </p>
             </div>
-            <span className="text-xs text-fg-secondary">
-              {overview.counts.suspended_users} suspended excluded
-            </span>
+            <Badge variant="success" size="sm">
+              Feedback
+            </Badge>
           </CardContent>
         </Card>
         <Card>
@@ -1221,7 +1255,7 @@ export function OperatorEmailConsole({
                 {selectedIds.length}
               </p>
             </div>
-            <span className="text-xs text-fg-secondary">Max 200 per send</span>
+            <span className="text-xs text-fg-secondary">Max 200</span>
           </CardContent>
         </Card>
       </div>
@@ -1343,7 +1377,7 @@ export function OperatorEmailConsole({
             {/* Audience selector */}
             <div className="space-y-2">
               <p className="text-xs font-medium text-fg">Recipients</p>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 {(
                   [
                     {
@@ -1355,6 +1389,16 @@ export function OperatorEmailConsole({
                       id: "all_active" as const,
                       title: "All active",
                       meta: `${overview.counts.active_users} users`,
+                    },
+                    {
+                      id: "beta_users" as const,
+                      title: "Beta signups",
+                      meta: `${overview.counts.beta_active_users ?? 0} users`,
+                    },
+                    {
+                      id: "feedback_submitters" as const,
+                      title: "Submitted feedback",
+                      meta: `${overview.counts.feedback_active_users ?? 0} users`,
                     },
                     {
                       id: "selected" as const,

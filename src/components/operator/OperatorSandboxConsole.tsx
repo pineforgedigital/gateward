@@ -103,6 +103,15 @@ export function OperatorSandboxConsole({
     initialSandbox?.draft_settings.pow_strict_mode ??
       initialLiveSettings.powStrictMode,
   );
+  const [showPublicPricing, setShowPublicPricing] = useState<boolean>(
+    initialSandbox?.draft_settings.show_public_pricing ??
+      initialLiveSettings.showPublicPricing,
+  );
+  const [showBillingIntervalToggle, setShowBillingIntervalToggle] =
+    useState<boolean>(
+      initialSandbox?.draft_settings.show_billing_interval_toggle ??
+        initialLiveSettings.showBillingIntervalToggle,
+    );
   const [maintenanceMode, setMaintenanceMode] = useState<boolean>(
     initialSandbox?.draft_settings.maintenance_mode ?? false,
   );
@@ -159,6 +168,8 @@ export function OperatorSandboxConsole({
           api_keys_paused: apiKeysPaused,
           non_critical_emails_paused: nonCriticalEmailsPaused,
           pow_strict_mode: powStrictMode,
+          show_public_pricing: showPublicPricing,
+          show_billing_interval_toggle: showBillingIntervalToggle,
           maintenance_mode: maintenanceMode,
           maintenance_scope: maintenanceScope,
           maintenance_message:
@@ -514,6 +525,26 @@ export function OperatorSandboxConsole({
                       description="Raises PoW difficulty during your sandbox session."
                     />
                   </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-show-public-pricing"
+                      checked={showPublicPricing}
+                      disabled={busy !== null}
+                      onCheckedChange={setShowPublicPricing}
+                      label="Preview paid plan prices publicly"
+                      description="When off, Pro and Team show Coming soon on /pricing and /app/billing."
+                    />
+                  </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-show-billing-interval-toggle"
+                      checked={showBillingIntervalToggle}
+                      disabled={busy !== null}
+                      onCheckedChange={setShowBillingIntervalToggle}
+                      label="Preview Monthly / Yearly billing toggle"
+                      description="Displays when paid plan prices are visible."
+                    />
+                  </div>
                 </div>
               </details>
 
@@ -604,6 +635,18 @@ export function OperatorSandboxConsole({
                 {maintenanceMode
                   ? `Enabled (${maintenanceScope}, ${countdownSeconds}s)`
                   : "Off"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-elevated/40 p-3">
+              <p className="font-medium text-muted">Pricing &amp; beta display</p>
+              <p className="mt-1 text-fg-secondary">
+                Live: Prices{" "}
+                {liveSettings.showPublicPricing ? "Visible" : "Hidden"} · Toggle{" "}
+                {liveSettings.showBillingIntervalToggle ? "Visible" : "Hidden"}
+              </p>
+              <p className="mt-0.5 font-medium text-fg">
+                Draft: Prices {showPublicPricing ? "Visible" : "Hidden"} ·
+                Toggle {showBillingIntervalToggle ? "Visible" : "Hidden"}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-elevated/40 p-3">

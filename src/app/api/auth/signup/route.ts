@@ -5,6 +5,7 @@ import { hashAuthVerifier } from "@/lib/auth/password";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { hashOpaqueToken } from "@/lib/auth/tokens";
 import { signupSchema } from "@/lib/auth/validation";
+import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { resolveNotificationOrigin } from "@/lib/email/notifications";
 import { renderWelcomeAccountEmail } from "@/lib/email/templates";
@@ -156,6 +157,7 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
+      const signedUpDuringBeta = isFreeOpenBetaEnabled();
       const result = await client.query<InsertedUserRow>(
         `INSERT INTO users (
            email,
@@ -168,9 +170,10 @@ export async function POST(request: Request): Promise<Response> {
            recovery_encrypted_private_key,
            email_verified_at,
            terms_accepted_at,
-           terms_version
+           terms_version,
+           signed_up_during_beta
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9, $10)
          RETURNING id, email, first_name, last_name, public_key, email_verified_at, created_at`,
         [
           consumed.email,
@@ -182,6 +185,7 @@ export async function POST(request: Request): Promise<Response> {
           Buffer.from(decodeBase64Url(encrypted_private_key)),
           Buffer.from(decodeBase64Url(recovery_encrypted_private_key)),
           LEGAL_TERMS_VERSION,
+          signedUpDuringBeta,
         ],
       );
       const created = result.rows[0];

@@ -39,6 +39,8 @@ export interface OperatorEmailAudienceCounts {
   readonly total_users: number;
   readonly active_users: number;
   readonly verified_active_users: number;
+  readonly beta_active_users?: number;
+  readonly feedback_active_users?: number;
   readonly suspended_users: number;
 }
 
@@ -83,6 +85,8 @@ function asAudience(value: unknown): OperatorEmailAudience {
   if (
     value === "all_active" ||
     value === "verified_only" ||
+    value === "beta_users" ||
+    value === "feedback_submitters" ||
     value === "selected"
   ) {
     return value;
@@ -193,14 +197,26 @@ export async function getOperatorEmailBroadcastOverview(): Promise<OperatorEmail
       total_users: number;
       active_users: number;
       verified_active_users: number;
+      beta_active_users: number;
+      feedback_active_users: number;
       suspended_users: number;
     }>(
       `SELECT
          COUNT(*)::int AS total_users,
-         COUNT(*) FILTER (WHERE suspended_at IS NULL)::int AS active_users,
-         COUNT(*) FILTER (WHERE suspended_at IS NULL AND email_verified_at IS NOT NULL)::int AS verified_active_users,
-         COUNT(*) FILTER (WHERE suspended_at IS NOT NULL)::int AS suspended_users
-       FROM users`,
+         COUNT(*) FILTER (WHERE u.suspended_at IS NULL)::int AS active_users,
+         COUNT(*) FILTER (WHERE u.suspended_at IS NULL AND u.email_verified_at IS NOT NULL)::int AS verified_active_users,
+         COUNT(*) FILTER (WHERE u.suspended_at IS NULL AND u.signed_up_during_beta = TRUE)::int AS beta_active_users,
+         COUNT(*) FILTER (
+           WHERE u.suspended_at IS NULL
+             AND EXISTS (
+               SELECT 1
+               FROM beta_feedback_submissions bf
+               WHERE bf.user_id = u.id
+                  OR (bf.reply_email IS NOT NULL AND LOWER(bf.reply_email) = LOWER(u.email))
+             )
+         )::int AS feedback_active_users,
+         COUNT(*) FILTER (WHERE u.suspended_at IS NOT NULL)::int AS suspended_users
+       FROM users u`,
     ),
     query<{
       id: string;
@@ -247,6 +263,8 @@ export async function getOperatorEmailBroadcastOverview(): Promise<OperatorEmail
       total_users: row?.total_users ?? 0,
       active_users: row?.active_users ?? 0,
       verified_active_users: row?.verified_active_users ?? 0,
+      beta_active_users: row?.beta_active_users ?? 0,
+      feedback_active_users: row?.feedback_active_users ?? 0,
       suspended_users: row?.suspended_users ?? 0,
     },
     email_configured: isEmailDeliveryConfigured(),
@@ -281,6 +299,33 @@ async function resolveTargetEmails(
        WHERE suspended_at IS NULL
          AND email_verified_at IS NOT NULL
        ORDER BY created_at DESC
+       LIMIT $1`,
+      [MAX_BROADCAST_RECIPIENTS],
+    );
+    rows = res.rows;
+  } else if (input.audience === "beta_users") {
+    const res = await query<{ email: string }>(
+      `SELECT email
+       FROM users
+       WHERE suspended_at IS NULL
+         AND signed_up_during_beta = TRUE
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [MAX_BROADCAST_RECIPIENTS],
+    );
+    rows = res.rows;
+  } else if (input.audience === "feedback_submitters") {
+    const res = await query<{ email: string }>(
+      `SELECT u.email
+       FROM users u
+       WHERE u.suspended_at IS NULL
+         AND EXISTS (
+           SELECT 1
+           FROM beta_feedback_submissions bf
+           WHERE bf.user_id = u.id
+              OR (bf.reply_email IS NOT NULL AND LOWER(bf.reply_email) = LOWER(u.email))
+         )
+       ORDER BY u.created_at DESC
        LIMIT $1`,
       [MAX_BROADCAST_RECIPIENTS],
     );

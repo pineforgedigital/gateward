@@ -155,6 +155,8 @@ export const updateSystemSettingsSchema = z
     api_keys_paused: z.boolean().optional(),
     non_critical_emails_paused: z.boolean().optional(),
     pow_strict_mode: z.boolean().optional(),
+    show_public_pricing: z.boolean().optional(),
+    show_billing_interval_toggle: z.boolean().optional(),
     announcement_banner: optionalSanitizedTextSchema("Announcement banner", 500),
     announcement_level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
     announcement_audience: z.enum(ANNOUNCEMENT_AUDIENCES).optional(),
@@ -186,6 +188,26 @@ export const updateSystemSettingsSchema = z
     }
   });
 
+export const OPERATOR_USER_TAGS = [
+  "all",
+  "beta",
+  "feedback",
+  "beta_feedback",
+  "override",
+  "mfa",
+  "active_senders",
+] as const;
+export type OperatorUserTagFilter = (typeof OPERATOR_USER_TAGS)[number];
+
+export const OPERATOR_USER_SORTS = [
+  "newest",
+  "oldest",
+  "most_feedback",
+  "most_transfers",
+  "most_storage",
+] as const;
+export type OperatorUserSort = (typeof OPERATOR_USER_SORTS)[number];
+
 export const operatorUsersQuerySchema = z.object({
   q: z
     .string()
@@ -198,6 +220,12 @@ export const operatorUsersQuerySchema = z.object({
     .enum(["all", "active", "suspended", "unverified"])
     .optional()
     .default("all"),
+  tag: z.enum(OPERATOR_USER_TAGS).optional().default("all"),
+  sort: z.enum(OPERATOR_USER_SORTS).optional().default("newest"),
+  exclude_operators: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => v === "true"),
   limit: z.coerce.number().int().min(1).max(100).optional().default(25),
   offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
 });
@@ -503,6 +531,8 @@ export const operatorSandboxUpsertSchema = z.object({
   api_keys_paused: z.boolean().optional(),
   non_critical_emails_paused: z.boolean().optional(),
   pow_strict_mode: z.boolean().optional(),
+  show_public_pricing: z.boolean().optional(),
+  show_billing_interval_toggle: z.boolean().optional(),
   announcement_banner: optionalSanitizedTextSchema("Announcement banner", 500),
   announcement_level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
   announcement_audience: z.enum(ANNOUNCEMENT_AUDIENCES).optional(),
@@ -537,6 +567,8 @@ export type OperatorAnnouncementCategory =
 export const OPERATOR_EMAIL_AUDIENCES = [
   "all_active",
   "verified_only",
+  "beta_users",
+  "feedback_submitters",
   "selected",
 ] as const;
 export type OperatorEmailAudience = (typeof OPERATOR_EMAIL_AUDIENCES)[number];

@@ -119,6 +119,77 @@ describe("Gateward Sentinel email broadcast service & validation", () => {
       cta_url: "javascript:alert(1)",
     });
     expect(unsafeCta.success).toBe(false);
+
+    const betaAudience = operatorEmailBroadcastSchema.safeParse({
+      audience: "beta_users",
+      category: "announcement",
+      subject: "Welcome beta testers",
+      body: "Thank you for testing Gateward Open Beta.",
+    });
+    expect(betaAudience.success).toBe(true);
+
+    const feedbackAudience = operatorEmailBroadcastSchema.safeParse({
+      audience: "feedback_submitters",
+      category: "product_update",
+      subject: "We shipped your feedback",
+      body: "Thanks for reporting improvements during beta.",
+    });
+    expect(feedbackAudience.success).toBe(true);
+  });
+
+  it("queries beta_users and feedback_submitters audiences cleanly", async () => {
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ email: "beta@example.com" }] })
+      .mockResolvedValueOnce({ rows: [{ used_24h: 0 }] });
+    sendOperatorUserNotificationEmailMock.mockResolvedValueOnce({
+      delivered: true,
+      queuedForRetry: false,
+      error: null,
+    });
+
+    const betaRes = await sendOperatorEmailBroadcast({
+      input: operatorEmailBroadcastSchema.parse({
+        audience: "beta_users",
+        category: "announcement",
+        subject: "Beta check-in",
+        body: "Quick update for beta signups.",
+        test_only: false,
+      }),
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      operatorEmail: "ops@gateward.dev",
+      ipHash: "iphash1234",
+    });
+    expect(betaRes.delivered).toBe(1);
+    expect(String(queryMock.mock.calls[0]?.[0] ?? "")).toContain(
+      "signed_up_during_beta = TRUE",
+    );
+
+    queryMock.mockReset();
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ email: "feedback@example.com" }] })
+      .mockResolvedValueOnce({ rows: [{ used_24h: 0 }] });
+    sendOperatorUserNotificationEmailMock.mockResolvedValueOnce({
+      delivered: true,
+      queuedForRetry: false,
+      error: null,
+    });
+
+    const fbRes = await sendOperatorEmailBroadcast({
+      input: operatorEmailBroadcastSchema.parse({
+        audience: "feedback_submitters",
+        category: "product_update",
+        subject: "Feedback update",
+        body: "Thanks for sending feedback.",
+        test_only: false,
+      }),
+      operatorUserId: "00000000-0000-4000-8000-000000000001",
+      operatorEmail: "ops@gateward.dev",
+      ipHash: "iphash1234",
+    });
+    expect(fbRes.delivered).toBe(1);
+    expect(String(queryMock.mock.calls[0]?.[0] ?? "")).toContain(
+      "beta_feedback_submissions",
+    );
   });
 
   it("sends [TEST] email directly via sendEmail without queueing or writing governance audit", async () => {

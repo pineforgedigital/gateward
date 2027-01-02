@@ -115,9 +115,24 @@ describe("operator validation schemas", () => {
       q: "",
       plan: "all",
       status: "all",
+      tag: "all",
+      sort: "newest",
+      exclude_operators: false,
       limit: 25,
       offset: 0,
     });
+
+    const filteredUsersQuery = operatorUsersQuerySchema.parse({
+      tag: "beta_feedback",
+      sort: "most_feedback",
+      exclude_operators: "true",
+    });
+    expect(filteredUsersQuery.tag).toBe("beta_feedback");
+    expect(filteredUsersQuery.sort).toBe("most_feedback");
+    expect(filteredUsersQuery.exclude_operators).toBe(true);
+
+    expect(() => operatorUsersQuerySchema.parse({ tag: "unknown" })).toThrow();
+    expect(() => operatorUsersQuerySchema.parse({ sort: "random" })).toThrow();
 
     const auditQuery = operatorAuditQuerySchema.parse({
       event_type: "operator.user_suspended",

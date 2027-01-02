@@ -40,12 +40,17 @@ CREATE TABLE IF NOT EXISTS users (
   recovery_key_rotated_at TIMESTAMPTZ,
   terms_accepted_at TIMESTAMPTZ,
   terms_version TEXT,
+  signed_up_during_beta BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_created_at_desc
   ON users(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_users_signed_up_during_beta
+  ON users(created_at DESC)
+  WHERE signed_up_during_beta = TRUE;
 
 -- 2. WebAuthn Passkeys
 CREATE TABLE IF NOT EXISTS passkeys (
@@ -1155,6 +1160,8 @@ CREATE TABLE IF NOT EXISTS system_settings (
   api_keys_paused BOOLEAN NOT NULL DEFAULT FALSE,
   non_critical_emails_paused BOOLEAN NOT NULL DEFAULT FALSE,
   pow_strict_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  show_public_pricing BOOLEAN NOT NULL DEFAULT FALSE,
+  show_billing_interval_toggle BOOLEAN NOT NULL DEFAULT FALSE,
   announcement_banner TEXT,
   announcement_level TEXT NOT NULL DEFAULT 'info' CHECK (
     announcement_level IN ('info', 'warning', 'critical')
@@ -1638,6 +1645,14 @@ CREATE INDEX IF NOT EXISTS idx_beta_feedback_status_created
 
 CREATE INDEX IF NOT EXISTS idx_beta_feedback_created
   ON beta_feedback_submissions(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_beta_feedback_user_id
+  ON beta_feedback_submissions(user_id)
+  WHERE user_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_beta_feedback_reply_email_lower
+  ON beta_feedback_submissions(LOWER(reply_email))
+  WHERE reply_email IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS operator_access_codes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

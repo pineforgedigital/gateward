@@ -1161,6 +1161,8 @@ export interface UpdateSystemSettingsInput {
   api_keys_paused?: boolean;
   non_critical_emails_paused?: boolean;
   pow_strict_mode?: boolean;
+  show_public_pricing?: boolean;
+  show_billing_interval_toggle?: boolean;
   announcement_banner?: string | null;
   announcement_level?: AnnouncementLevel;
   announcement_audience?: AnnouncementAudience;
@@ -1337,6 +1339,8 @@ export async function updateSystemSettingsAction(params: {
              api_keys_paused = COALESCE($23, api_keys_paused),
              non_critical_emails_paused = COALESCE($24, non_critical_emails_paused),
              pow_strict_mode = COALESCE($25, pow_strict_mode),
+             show_public_pricing = COALESCE($33, show_public_pricing),
+             show_billing_interval_toggle = COALESCE($34, show_billing_interval_toggle),
              announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
              announcement_level = COALESCE($8, announcement_level),
              announcement_audience = COALESCE($26, announcement_audience),
@@ -1380,6 +1384,8 @@ export async function updateSystemSettingsAction(params: {
           input.announcement_cta_href ?? null,
           setAnnouncementExpiresAt,
           input.announcement_expires_at ?? null,
+          input.show_public_pricing ?? null,
+          input.show_billing_interval_toggle ?? null,
         ],
       );
 
@@ -1431,6 +1437,8 @@ export async function updateSystemSettingsAction(params: {
             api_keys_paused: mapped.apiKeysPaused,
             non_critical_emails_paused: mapped.nonCriticalEmailsPaused,
             pow_strict_mode: mapped.powStrictMode,
+            show_public_pricing: mapped.showPublicPricing,
+            show_billing_interval_toggle: mapped.showBillingIntervalToggle,
             has_announcement: Boolean(mapped.announcementBanner),
             announcement_level: mapped.announcementLevel,
             announcement_audience: mapped.announcementAudience,
@@ -1525,6 +1533,8 @@ export interface OperatorUserSummary {
   readonly active_room_count: number;
   readonly active_storage_bytes: number;
   readonly totp_enabled: boolean;
+  readonly signed_up_during_beta?: boolean;
+  readonly feedback_count?: number;
   readonly is_operator?: boolean;
   readonly created_at: string;
 }
@@ -1548,6 +1558,8 @@ interface OperatorUserQueryRow {
   email_verified_at: Date | null;
   suspended_at: Date | null;
   suspended_reason: string | null;
+  signed_up_during_beta?: boolean;
+  feedback_count?: number;
   active_session_count: number;
   active_transfer_count: number;
   active_room_count: number;
@@ -1557,21 +1569,205 @@ interface OperatorUserQueryRow {
   total_count: number;
 }
 
+function mapOperatorUserRow(row: OperatorUserQueryRow): OperatorUserSummary {
+  return {
+    id: row.id,
+    email: row.email,
+    plan_tier: normalizePlanTier(row.plan_tier),
+    effective_plan_tier: resolveEffectivePlanTier(
+      row.plan_tier,
+      row.plan_override_tier,
+      row.plan_override_expires_at,
+    ),
+    plan_override_tier: row.plan_override_tier
+      ? normalizePlanTier(row.plan_override_tier)
+      : null,
+    plan_override_expires_at: row.plan_override_expires_at
+      ? row.plan_override_expires_at.toISOString()
+      : null,
+    plan_override_note: row.plan_override_note,
+    billing_customer_id: row.billing_customer_id,
+    billing_subscription_id: row.billing_subscription_id,
+    email_verified_at: row.email_verified_at
+      ? row.email_verified_at.toISOString()
+      : null,
+    suspended_at: row.suspended_at ? row.suspended_at.toISOString() : null,
+    suspended_reason: row.suspended_reason,
+    active_session_count: row.active_session_count,
+    active_transfer_count: row.active_transfer_count,
+    active_room_count: row.active_room_count,
+    active_storage_bytes: Number(row.active_storage_bytes ?? 0),
+    totp_enabled: Boolean(row.totp_enabled),
+    signed_up_during_beta: Boolean(row.signed_up_during_beta),
+    feedback_count: Number(row.feedback_count ?? 0),
+    is_operator: isOperatorEmail(row.email),
+    created_at: row.created_at.toISOString(),
+  };
+}
+
+const OPERATOR_USER_ENRICHED_SELECT_SQL = `
+  u.id,
+  u.email,
+  u.plan_tier,
+  u.plan_override_tier,
+  u.plan_override_expires_at,
+  u.plan_override_note,
+  u.billing_customer_id,
+  u.billing_subscription_id,
+  u.email_verified_at,
+  u.suspended_at,
+  u.suspended_reason,
+  u.signed_up_during_beta,
+  (
+    SELECT COUNT(*)::int
+    FROM beta_feedback_submissions bf
+    WHERE bf.user_id = u.id
+       OR (bf.reply_email IS NOT NULL AND LOWER(bf.reply_email) = LOWER(u.email))
+  ) AS feedback_count,
+  (
+    SELECT COUNT(*)::int
+    FROM sessions s
+    WHERE s.user_id = u.id
+      AND s.expires_at > NOW()
+  ) AS active_session_count,
+  (
+    SELECT COUNT(*)::int
+    FROM transfers t
+    WHERE t.sender_id = u.id
+      AND t.status IN ('pending', 'active')
+      AND t.expires_at > NOW()
+  ) AS active_transfer_count,
+  (
+    SELECT COUNT(*)::int
+    FROM exchange_rooms er
+    WHERE er.creator_user_id = u.id
+      AND er.status = 'active'
+      AND er.expires_at > NOW()
+  ) AS active_room_count,
+  (
+    COALESCE(
+      (
+        SELECT SUM(t.total_size_bytes)
+        FROM transfers t
+        WHERE (t.sender_id = u.id OR t.recipient_id = u.id)
+          AND t.status IN ('pending', 'active')
+          AND t.storage_purged_at IS NULL
+          AND t.expires_at > NOW()
+      ),
+      0
+    ) +
+    COALESCE(
+      (
+        SELECT SUM(er.used_bytes)
+        FROM exchange_rooms er
+        WHERE er.creator_user_id = u.id
+          AND er.status = 'active'
+          AND er.storage_purged_at IS NULL
+          AND er.expires_at > NOW()
+      ),
+      0
+    )
+  )::bigint AS active_storage_bytes_num,
+  EXISTS (
+    SELECT 1
+    FROM user_totp_mfa tm
+    WHERE tm.user_id = u.id
+      AND tm.enabled_at IS NOT NULL
+  ) AS totp_enabled,
+  u.created_at
+`;
+
+export async function listPinnedOperatorAccounts(): Promise<
+  readonly OperatorUserSummary[]
+> {
+  const allowlist = Array.from(
+    parseOperatorEmailAllowlist(process.env.OPERATOR_EMAILS),
+  );
+  if (allowlist.length === 0) {
+    return [];
+  }
+
+  const res = await query<OperatorUserQueryRow>(
+    `SELECT
+       e.id,
+       e.email,
+       e.plan_tier,
+       e.plan_override_tier,
+       e.plan_override_expires_at,
+       e.plan_override_note,
+       e.billing_customer_id,
+       e.billing_subscription_id,
+       e.email_verified_at,
+       e.suspended_at,
+       e.suspended_reason,
+       e.signed_up_during_beta,
+       e.feedback_count,
+       e.active_session_count,
+       e.active_transfer_count,
+       e.active_room_count,
+       e.active_storage_bytes_num::text AS active_storage_bytes,
+       e.totp_enabled,
+       e.created_at,
+       COUNT(*) OVER()::int AS total_count
+     FROM (
+       SELECT ${OPERATOR_USER_ENRICHED_SELECT_SQL}
+       FROM users u
+       WHERE LOWER(u.email) = ANY($1::text[])
+     ) e
+     ORDER BY LOWER(e.email) ASC`,
+    [allowlist],
+  );
+
+  return res.rows.map(mapOperatorUserRow);
+}
+
+export type OperatorUserTagParam =
+  | "all"
+  | "beta"
+  | "feedback"
+  | "beta_feedback"
+  | "override"
+  | "mfa"
+  | "active_senders";
+
+export type OperatorUserSortParam =
+  | "newest"
+  | "oldest"
+  | "most_feedback"
+  | "most_transfers"
+  | "most_storage";
+
 export async function listOperatorUsers(params: {
   q?: string;
   plan?: "all" | PlanTier;
   status?: "all" | "active" | "suspended" | "unverified";
+  tag?: OperatorUserTagParam;
+  sort?: OperatorUserSortParam;
+  excludeOperators?: boolean;
   limit?: number;
   offset?: number;
 }): Promise<OperatorUsersListResult> {
   const q = params.q?.trim() ?? "";
   const plan = params.plan ?? "all";
   const status = params.status ?? "all";
+  const tag = params.tag ?? "all";
+  const sort = params.sort ?? "newest";
   const limit = Math.min(100, Math.max(1, params.limit ?? 25));
   const offset = Math.max(0, params.offset ?? 0);
 
   const conditions: string[] = [];
   const values: unknown[] = [];
+
+  if (params.excludeOperators) {
+    const allowlist = Array.from(
+      parseOperatorEmailAllowlist(process.env.OPERATOR_EMAILS),
+    );
+    if (allowlist.length > 0) {
+      values.push(allowlist);
+      const idx = values.length;
+      conditions.push(`NOT (LOWER(u.email) = ANY($${idx}::text[]))`);
+    }
+  }
 
   if (q.length > 0) {
     values.push(`%${q}%`);
@@ -1600,138 +1796,98 @@ export async function listOperatorUsers(params: {
     conditions.push(`u.suspended_at IS NULL AND u.email_verified_at IS NULL`);
   }
 
+  const hasFeedbackSql = `EXISTS (
+    SELECT 1
+    FROM beta_feedback_submissions bf
+    WHERE bf.user_id = u.id
+       OR (bf.reply_email IS NOT NULL AND LOWER(bf.reply_email) = LOWER(u.email))
+  )`;
+  const hasOverrideSql = `(u.plan_override_tier IS NOT NULL AND (u.plan_override_expires_at IS NULL OR u.plan_override_expires_at > NOW()))`;
+  const hasMfaSql = `EXISTS (
+    SELECT 1
+    FROM user_totp_mfa tm
+    WHERE tm.user_id = u.id
+      AND tm.enabled_at IS NOT NULL
+  )`;
+  const hasActiveSenderSql = `EXISTS (
+    SELECT 1
+    FROM transfers t
+    WHERE t.sender_id = u.id
+      AND t.status IN ('pending', 'active')
+      AND t.expires_at > NOW()
+  )`;
+
+  if (tag === "beta") {
+    conditions.push(`u.signed_up_during_beta = TRUE`);
+  } else if (tag === "feedback") {
+    conditions.push(hasFeedbackSql);
+  } else if (tag === "beta_feedback") {
+    conditions.push(`u.signed_up_during_beta = TRUE`);
+    conditions.push(hasFeedbackSql);
+  } else if (tag === "override") {
+    conditions.push(hasOverrideSql);
+  } else if (tag === "mfa") {
+    conditions.push(hasMfaSql);
+  } else if (tag === "active_senders") {
+    conditions.push(hasActiveSenderSql);
+  }
+
   const whereClause =
     conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  const orderByClause =
+    sort === "oldest"
+      ? `e.created_at ASC`
+      : sort === "most_feedback"
+        ? `e.feedback_count DESC, e.created_at DESC`
+        : sort === "most_transfers"
+          ? `e.active_transfer_count DESC, e.created_at DESC`
+          : sort === "most_storage"
+            ? `e.active_storage_bytes_num DESC, e.created_at DESC`
+            : `e.created_at DESC`;
 
   values.push(limit, offset);
   const limitIdx = values.length - 1;
   const offsetIdx = values.length;
 
   const res = await query<OperatorUserQueryRow>(
-    `WITH page AS (
-       SELECT
-         u.id,
-         u.email,
-         u.plan_tier,
-         u.plan_override_tier,
-         u.plan_override_expires_at,
-         u.plan_override_note,
-         u.billing_customer_id,
-         u.billing_subscription_id,
-         u.email_verified_at,
-         u.suspended_at,
-         u.suspended_reason,
-         u.created_at,
-         COUNT(*) OVER()::int AS total_count
+    `WITH enriched AS (
+       SELECT ${OPERATOR_USER_ENRICHED_SELECT_SQL}
        FROM users u
        ${whereClause}
-       ORDER BY u.created_at DESC
-       LIMIT $${limitIdx}
-       OFFSET $${offsetIdx}
      )
      SELECT
-       p.id,
-       p.email,
-       p.plan_tier,
-       p.plan_override_tier,
-       p.plan_override_expires_at,
-       p.plan_override_note,
-       p.billing_customer_id,
-       p.billing_subscription_id,
-       p.email_verified_at,
-       p.suspended_at,
-       p.suspended_reason,
-       (
-         SELECT COUNT(*)::int
-         FROM sessions s
-         WHERE s.user_id = p.id
-           AND s.expires_at > NOW()
-       ) AS active_session_count,
-       (
-         SELECT COUNT(*)::int
-         FROM transfers t
-         WHERE t.sender_id = p.id
-           AND t.status IN ('pending', 'active')
-           AND t.expires_at > NOW()
-       ) AS active_transfer_count,
-       (
-         SELECT COUNT(*)::int
-         FROM exchange_rooms er
-         WHERE er.creator_user_id = p.id
-           AND er.status = 'active'
-           AND er.expires_at > NOW()
-       ) AS active_room_count,
-       (
-         COALESCE(
-           (
-             SELECT SUM(t.total_size_bytes)
-             FROM transfers t
-             WHERE (t.sender_id = p.id OR t.recipient_id = p.id)
-               AND t.status IN ('pending', 'active')
-               AND t.storage_purged_at IS NULL
-               AND t.expires_at > NOW()
-           ),
-           0
-         ) +
-         COALESCE(
-           (
-             SELECT SUM(er.used_bytes)
-             FROM exchange_rooms er
-             WHERE er.creator_user_id = p.id
-               AND er.status = 'active'
-               AND er.storage_purged_at IS NULL
-               AND er.expires_at > NOW()
-           ),
-           0
-         )
-       )::text AS active_storage_bytes,
-       EXISTS (
-         SELECT 1
-         FROM user_totp_mfa tm
-         WHERE tm.user_id = p.id
-           AND tm.enabled_at IS NOT NULL
-       ) AS totp_enabled,
-       p.created_at,
-       p.total_count
-     FROM page p
-     ORDER BY p.created_at DESC`,
+       e.id,
+       e.email,
+       e.plan_tier,
+       e.plan_override_tier,
+       e.plan_override_expires_at,
+       e.plan_override_note,
+       e.billing_customer_id,
+       e.billing_subscription_id,
+       e.email_verified_at,
+       e.suspended_at,
+       e.suspended_reason,
+       e.signed_up_during_beta,
+       e.feedback_count,
+       e.active_session_count,
+       e.active_transfer_count,
+       e.active_room_count,
+       e.active_storage_bytes_num::text AS active_storage_bytes,
+       e.totp_enabled,
+       e.created_at,
+       COUNT(*) OVER()::int AS total_count
+     FROM enriched e
+     ORDER BY ${orderByClause}
+     LIMIT $${limitIdx}
+     OFFSET $${offsetIdx}`,
     values,
   );
 
   const total = res.rows[0]?.total_count ?? 0;
 
   return {
-    users: res.rows.map((row) => ({
-      id: row.id,
-      email: row.email,
-      plan_tier: normalizePlanTier(row.plan_tier),
-      effective_plan_tier: resolveEffectivePlanTier(
-        row.plan_tier,
-        row.plan_override_tier,
-        row.plan_override_expires_at,
-      ),
-      plan_override_tier: row.plan_override_tier
-        ? normalizePlanTier(row.plan_override_tier)
-        : null,
-      plan_override_expires_at: row.plan_override_expires_at
-        ? row.plan_override_expires_at.toISOString()
-        : null,
-      plan_override_note: row.plan_override_note,
-      billing_customer_id: row.billing_customer_id,
-      billing_subscription_id: row.billing_subscription_id,
-      email_verified_at: row.email_verified_at
-        ? row.email_verified_at.toISOString()
-        : null,
-      suspended_at: row.suspended_at ? row.suspended_at.toISOString() : null,
-      suspended_reason: row.suspended_reason,
-      active_session_count: row.active_session_count,
-      active_transfer_count: row.active_transfer_count,
-      active_room_count: row.active_room_count,
-      active_storage_bytes: Number(row.active_storage_bytes ?? 0),
-      totp_enabled: Boolean(row.totp_enabled),
-      is_operator: isOperatorEmail(row.email),
-      created_at: row.created_at.toISOString(),
-    })),
+    users: res.rows.map(mapOperatorUserRow),
     total,
     limit,
     offset,

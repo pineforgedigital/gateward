@@ -110,6 +110,8 @@ function asAudience(value: unknown): OperatorEmailAudience {
   if (
     value === "all_active" ||
     value === "verified_only" ||
+    value === "beta_users" ||
+    value === "feedback_submitters" ||
     value === "selected"
   ) {
     return value;

@@ -659,6 +659,67 @@ export function OperatorSiteControlsConsole({
         </Card>
       )}
 
+      {/* Card 0.5: Pricing & Beta Display */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <CardTitle>Pricing &amp; beta display</CardTitle>
+            <CardDescription>
+              Control whether paid plan prices and the Monthly / Yearly interval
+              toggle appear on the public /pricing page and in-app /app/billing.
+              The Free plan always displays $0.
+            </CardDescription>
+          </div>
+          <Badge variant={settings.showPublicPricing ? "success" : "neutral"}>
+            {settings.showPublicPricing
+              ? settings.showBillingIntervalToggle
+                ? "Prices & interval toggle visible"
+                : "Prices visible · toggle hidden"
+              : "Paid prices hidden (Coming soon)"}
+          </Badge>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="divide-y divide-border rounded-b-xl border-t border-border bg-elevated/30">
+            <div className="p-4">
+              <Switch
+                id="toggle-show-public-pricing"
+                checked={settings.showPublicPricing}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "show_public_pricing",
+                    { show_public_pricing: next },
+                    next
+                      ? "Paid plan prices are now visible"
+                      : "Paid plan prices hidden (Coming soon)",
+                  )
+                }
+                label="Show paid plan prices publicly"
+                description="When off, Pro and Team cards stay visible with all features but show Coming soon instead of dollar pricing."
+              />
+            </div>
+            <div className="p-4">
+              <Switch
+                id="toggle-show-billing-interval"
+                checked={settings.showBillingIntervalToggle}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "show_billing_interval_toggle",
+                    { show_billing_interval_toggle: next },
+                    next
+                      ? "Monthly / Yearly toggle enabled"
+                      : "Monthly / Yearly toggle hidden",
+                  )
+                }
+                label="Show Monthly / Yearly billing toggle"
+                description="Hides or reveals the billing interval switcher without removing annual pricing logic. Displays only when paid plan prices are visible."
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Card 1: Maintenance & Availability */}
       <Card>
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">

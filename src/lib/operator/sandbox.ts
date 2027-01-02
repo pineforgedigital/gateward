@@ -164,6 +164,8 @@ export interface UpsertOperatorSandboxInput {
   api_keys_paused?: boolean;
   non_critical_emails_paused?: boolean;
   pow_strict_mode?: boolean;
+  show_public_pricing?: boolean;
+  show_billing_interval_toggle?: boolean;
   announcement_banner?: string | null;
   announcement_level?: AnnouncementLevel;
   announcement_audience?: AnnouncementAudience;
@@ -234,6 +236,12 @@ export async function upsertOperatorSandbox(params: {
       : {}),
     ...(input.pow_strict_mode !== undefined
       ? { pow_strict_mode: input.pow_strict_mode }
+      : {}),
+    ...(input.show_public_pricing !== undefined
+      ? { show_public_pricing: input.show_public_pricing }
+      : {}),
+    ...(input.show_billing_interval_toggle !== undefined
+      ? { show_billing_interval_toggle: input.show_billing_interval_toggle }
       : {}),
     ...(input.announcement_banner !== undefined
       ? { announcement_banner: input.announcement_banner }
@@ -448,6 +456,13 @@ export async function publishOperatorSandbox(params: {
   }
   if (draft.pow_strict_mode !== undefined) {
     settingsInput.pow_strict_mode = draft.pow_strict_mode;
+  }
+  if (draft.show_public_pricing !== undefined) {
+    settingsInput.show_public_pricing = draft.show_public_pricing;
+  }
+  if (draft.show_billing_interval_toggle !== undefined) {
+    settingsInput.show_billing_interval_toggle =
+      draft.show_billing_interval_toggle;
   }
   if (draft.announcement_banner !== undefined) {
     settingsInput.announcement_banner = draft.announcement_banner;

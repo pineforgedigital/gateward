@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { OperatorUsersConsole } from "@/components/operator/OperatorUsersConsole";
 import { requireUnlockedOperatorPage } from "@/lib/operator/auth";
-import { listOperatorUsers } from "@/lib/operator/service";
+import {
+  listOperatorUsers,
+  listPinnedOperatorAccounts,
+} from "@/lib/operator/service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,10 +14,14 @@ export const metadata: Metadata = {
 
 export default async function OperatorUsersPage() {
   const session = await requireUnlockedOperatorPage("/operator/users");
-  const initialData = await listOperatorUsers({ limit: 25, offset: 0 });
+  const [initialOperators, initialData] = await Promise.all([
+    listPinnedOperatorAccounts(),
+    listOperatorUsers({ limit: 25, offset: 0, excludeOperators: true }),
+  ]);
   return (
     <OperatorUsersConsole
       currentOperatorId={session.user.id}
+      initialOperators={initialOperators}
       initialData={initialData}
     />
   );
