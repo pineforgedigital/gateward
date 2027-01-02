@@ -615,6 +615,12 @@ export class StripeBillingProvider implements BillingProvider {
       row.plan_override_tier,
       row.plan_override_expires_at,
     );
+    const activeOverrideExpiresAt =
+      row.plan_override_tier &&
+      row.plan_override_expires_at &&
+      row.plan_override_expires_at.getTime() > Date.now()
+        ? row.plan_override_expires_at.toISOString()
+        : null;
 
     return {
       planTier,
@@ -623,6 +629,7 @@ export class StripeBillingProvider implements BillingProvider {
           ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, row.extra_team_seats ?? 0))
           : 0,
       planUpdatedAt: row.plan_updated_at.toISOString(),
+      planOverrideExpiresAt: activeOverrideExpiresAt,
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,
       providerName: this.providerName,
@@ -1057,6 +1064,12 @@ export class StripeBillingProvider implements BillingProvider {
       updated.plan_override_tier,
       updated.plan_override_expires_at,
     );
+    const activeOverrideExpiresAt =
+      updated.plan_override_tier &&
+      updated.plan_override_expires_at &&
+      updated.plan_override_expires_at.getTime() > Date.now()
+        ? updated.plan_override_expires_at.toISOString()
+        : null;
 
     return {
       status: {
@@ -1066,6 +1079,7 @@ export class StripeBillingProvider implements BillingProvider {
             ? Math.max(0, Math.min(MAX_EXTRA_TEAM_SEATS, updated.extra_team_seats ?? 0))
             : 0,
         planUpdatedAt: updated.plan_updated_at.toISOString(),
+        planOverrideExpiresAt: activeOverrideExpiresAt,
         billingCustomerId: updated.billing_customer_id,
         billingSubscriptionId: updated.billing_subscription_id,
         providerName: this.providerName,

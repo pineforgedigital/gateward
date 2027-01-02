@@ -10,6 +10,7 @@ export interface BillingSubscriptionStatus {
   readonly planTier: PlanTier;
   readonly extraTeamSeats: number;
   readonly planUpdatedAt: string;
+  readonly planOverrideExpiresAt?: string | null;
   readonly billingCustomerId: string | null;
   readonly billingSubscriptionId: string | null;
   readonly providerName: string;
@@ -113,11 +114,18 @@ class LocalDevBillingProvider implements BillingProvider {
       row.plan_override_tier,
       row.plan_override_expires_at,
     );
+    const activeOverrideExpiresAt =
+      row.plan_override_tier &&
+      row.plan_override_expires_at &&
+      row.plan_override_expires_at.getTime() > Date.now()
+        ? row.plan_override_expires_at.toISOString()
+        : null;
 
     return {
       planTier,
       extraTeamSeats: planTier === "team" ? clampExtraSeats(row.extra_team_seats ?? 0) : 0,
       planUpdatedAt: row.plan_updated_at.toISOString(),
+      planOverrideExpiresAt: activeOverrideExpiresAt,
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,
       providerName: this.providerName,
@@ -176,11 +184,18 @@ class LocalDevBillingProvider implements BillingProvider {
       row.plan_override_tier,
       row.plan_override_expires_at,
     );
+    const activeOverrideExpiresAt =
+      row.plan_override_tier &&
+      row.plan_override_expires_at &&
+      row.plan_override_expires_at.getTime() > Date.now()
+        ? row.plan_override_expires_at.toISOString()
+        : null;
 
     return {
       planTier,
       extraTeamSeats: planTier === "team" ? clampExtraSeats(row.extra_team_seats ?? 0) : 0,
       planUpdatedAt: row.plan_updated_at.toISOString(),
+      planOverrideExpiresAt: activeOverrideExpiresAt,
       billingCustomerId: row.billing_customer_id,
       billingSubscriptionId: row.billing_subscription_id,
       providerName: this.providerName,

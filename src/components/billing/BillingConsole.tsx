@@ -46,6 +46,7 @@ interface BillingConsoleProps {
   initialPlanTier: PlanTier;
   initialExtraTeamSeats?: number;
   initialPlanUpdatedAt: string;
+  initialPlanOverrideExpiresAt?: string | null;
   initialUsage: UserUsageSummary;
   devSimulatorEnabled: boolean;
   billingProviderName: string;
@@ -79,6 +80,28 @@ function formatUtcDate(iso: string | null | undefined): string | null {
     day: "numeric",
     year: "numeric",
   });
+}
+
+function getTrialCountdownMeta(
+  iso: string | null | undefined,
+  nowMs: number,
+): { label: string; endDate: string; urgent: boolean } | null {
+  if (!iso) return null;
+  const expiresMs = Date.parse(iso);
+  const endDate = formatUtcDate(iso);
+  if (!Number.isFinite(expiresMs) || !endDate || expiresMs <= nowMs) {
+    return null;
+  }
+  const remainingHours = (expiresMs - nowMs) / 3_600_000;
+  if (remainingHours < 24) {
+    return { label: "less than 24 hours left", endDate, urgent: true };
+  }
+  const remainingDays = Math.ceil(remainingHours / 24);
+  return {
+    label: `${remainingDays} ${remainingDays === 1 ? "day" : "days"} remaining`,
+    endDate,
+    urgent: remainingHours <= 48,
+  };
 }
 
 function formatCardBrand(brand: string): string {
@@ -150,6 +173,7 @@ export function BillingConsole({
   initialPlanTier,
   initialExtraTeamSeats = 0,
   initialPlanUpdatedAt,
+  initialPlanOverrideExpiresAt = null,
   initialUsage,
   devSimulatorEnabled,
   billingProviderName,
@@ -184,6 +208,12 @@ export function BillingConsole({
     "monthly",
   );
   const [planUpdatedAt, setPlanUpdatedAt] = useState(initialPlanUpdatedAt);
+  const [planOverrideExpiresAt, setPlanOverrideExpiresAt] = useState<
+    string | null
+  >(initialPlanOverrideExpiresAt);
+  const [clientNowMs, setClientNowMs] = useState<number>(() =>
+    Date.parse(initialPlanUpdatedAt),
+  );
   const [usage, setUsage] = useState<UserUsageSummary>(initialUsage);
   const [liveSubscription, setLiveSubscription] =
     useState<LiveSubscriptionDetails | null>(initialLiveSubscription);
@@ -218,6 +248,15 @@ export function BillingConsole({
       window.location.replace(window.location.href);
     }
   }, [devSimulatorEnabled, openBetaMode, stripePublishableKey]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setClientNowMs(Date.now());
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [planOverrideExpiresAt]);
 
   useEffect(() => {
     return () => {
@@ -264,6 +303,7 @@ export function BillingConsole({
       }
 
       setPlanTier(payload.redemption.effective_plan_tier);
+      setPlanOverrideExpiresAt(payload.redemption.expires_at);
       setUnclaimedCodes((prev) =>
         prev.filter((item) => item.code !== payload.redemption!.code),
       );
@@ -1362,15 +1402,32 @@ export function BillingConsole({
               </>
             ) : planTier !== "free" && !hasBillingCustomer ? (
               <AlertBanner
-                variant="neutral"
-                title="Active via account entitlement override"
+                variant={(() => {
+                  const meta = getTrialCountdownMeta(
+                    planOverrideExpiresAt,
+                    clientNowMs,
+                  );
+                  return meta?.urgent ? "warning" : "neutral";
+                })()}
+                title={(() => {
+                  const meta = getTrialCountdownMeta(
+                    planOverrideExpiresAt,
+                    clientNowMs,
+                  );
+                  return meta
+                    ? `${limits.displayName} trial active · ${meta.label} (ends ${meta.endDate} UTC)`
+                    : `Complimentary ${limits.displayName} access active`;
+                })()}
               >
-                Your workspace currently has full {limits.displayName} plan
-                entitlements ({effectiveSeatAllowance}{" "}
-                {effectiveSeatAllowance === 1 ? "seat" : "seats"},{" "}
-                {formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day
-                retention, custom branding, and audit exports) with no recurring
-                Stripe charge active.
+                {(() => {
+                  const meta = getTrialCountdownMeta(
+                    planOverrideExpiresAt,
+                    clientNowMs,
+                  );
+                  return meta
+                    ? `You have full ${limits.displayName} features (${effectiveSeatAllowance} ${effectiveSeatAllowance === 1 ? "seat" : "seats"}, ${formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day retention, custom branding, and audit exports) at no charge. When your trial ends, your workspace returns to Free and existing active links keep running.`
+                    : `You have full ${limits.displayName} features (${effectiveSeatAllowance} ${effectiveSeatAllowance === 1 ? "seat" : "seats"}, ${formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day retention, custom branding, and audit exports) with no recurring charge active.`;
+                })()}
               </AlertBanner>
             ) : (
               <div className="space-y-4">
@@ -1575,15 +1632,32 @@ export function BillingConsole({
             <CardContent className="space-y-5">
               {planTier !== "free" && !hasBillingCustomer ? (
                 <AlertBanner
-                  variant="info"
-                  title="Active via account entitlement override"
+                  variant={(() => {
+                    const meta = getTrialCountdownMeta(
+                      planOverrideExpiresAt,
+                      clientNowMs,
+                    );
+                    return meta?.urgent ? "warning" : "info";
+                  })()}
+                  title={(() => {
+                    const meta = getTrialCountdownMeta(
+                      planOverrideExpiresAt,
+                      clientNowMs,
+                    );
+                    return meta
+                      ? `${limits.displayName} trial active · ${meta.label} (ends ${meta.endDate} UTC)`
+                      : `Complimentary ${limits.displayName} access active`;
+                  })()}
                 >
-                  Your workspace currently has full {limits.displayName} plan
-                  entitlements ({effectiveSeatAllowance}{" "}
-                  {effectiveSeatAllowance === 1 ? "seat" : "seats"},{" "}
-                  {formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day
-                  retention, custom branding, and audit exports) with no
-                  recurring charge active.
+                  {(() => {
+                    const meta = getTrialCountdownMeta(
+                      planOverrideExpiresAt,
+                      clientNowMs,
+                    );
+                    return meta
+                      ? `You have full ${limits.displayName} features (${effectiveSeatAllowance} ${effectiveSeatAllowance === 1 ? "seat" : "seats"}, ${formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day retention, custom branding, and audit exports) at no charge. When your trial ends, your workspace returns to Free and existing active links keep running.`
+                      : `You have full ${limits.displayName} features (${effectiveSeatAllowance} ${effectiveSeatAllowance === 1 ? "seat" : "seats"}, ${formatBytes(limits.maxTransferSizeBytes)} transfers, 30-day retention, custom branding, and audit exports) with no recurring charge active.`;
+                  })()}
                 </AlertBanner>
               ) : (
                 <>

@@ -55,6 +55,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
       initialPlanTier={status.planTier}
       initialExtraTeamSeats={status.extraTeamSeats}
       initialPlanUpdatedAt={status.planUpdatedAt}
+      initialPlanOverrideExpiresAt={status.planOverrideExpiresAt ?? null}
       initialUsage={usage}
       devSimulatorEnabled={status.devSimulatorEnabled}
       billingProviderName={status.providerName}

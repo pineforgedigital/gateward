@@ -187,6 +187,34 @@ function formatPlanLabel(tier: PlanTier): string {
   return `${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
 }
 
+function formatPlanBadgeMeta(
+  tier: PlanTier,
+  planOverrideExpiresAt: string | null | undefined,
+  referenceMs: number,
+): { label: string; variant: "neutral" | "accent" | "warning" } {
+  const base = formatPlanLabel(tier);
+  if (tier === "free") {
+    return { label: base, variant: "neutral" };
+  }
+  if (!planOverrideExpiresAt || !Number.isFinite(referenceMs)) {
+    return { label: base, variant: "accent" };
+  }
+  const expiresMs = Date.parse(planOverrideExpiresAt);
+  if (!Number.isFinite(expiresMs) || expiresMs <= referenceMs) {
+    return { label: base, variant: "accent" };
+  }
+  const remainingMs = expiresMs - referenceMs;
+  const remainingHours = remainingMs / 3_600_000;
+  if (remainingHours < 24) {
+    return { label: `${base} · <1d left`, variant: "warning" };
+  }
+  const remainingDays = Math.ceil(remainingHours / 24);
+  return {
+    label: `${base} · ${remainingDays}d left`,
+    variant: remainingHours <= 48 ? "warning" : "accent",
+  };
+}
+
 interface VaultStatusPillProps {
   compact?: boolean;
 }
@@ -260,6 +288,8 @@ interface AppShellProps {
   userEmail: string;
   userDisplayName?: string | null;
   planTier: PlanTier;
+  planOverrideExpiresAt?: string | null;
+  serverTime?: string;
   isOperator?: boolean;
   mfaRequiredOrgNames?: readonly string[];
   initialSidebar?: SidebarPreference;
@@ -277,6 +307,8 @@ export function AppShell({
   userEmail,
   userDisplayName = null,
   planTier,
+  planOverrideExpiresAt = null,
+  serverTime,
   isOperator = false,
   mfaRequiredOrgNames = [],
   initialSidebar = "expanded",
@@ -290,6 +322,11 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
+  const planBadge = formatPlanBadgeMeta(
+    planTier,
+    planOverrideExpiresAt,
+    serverTime ? Date.parse(serverTime) : Number.NaN,
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -401,15 +438,32 @@ export function AppShell({
                   : "font-normal text-fg-secondary hover:bg-canvas hover:text-fg"
               }`}
             >
-              {item.icon(
-                `h-4 w-4 shrink-0 transition-colors ${
-                  active
-                    ? "text-accent"
-                    : "text-muted group-hover:text-fg-secondary"
-                }`,
-              )}
+              <span className="relative inline-flex shrink-0">
+                {item.icon(
+                  `h-4 w-4 shrink-0 transition-colors ${
+                    active
+                      ? "text-accent"
+                      : "text-muted group-hover:text-fg-secondary"
+                  }`,
+                )}
+                {isCompactRail &&
+                  item.href === "/app/billing" &&
+                  unclaimedTrialCode && (
+                    <span
+                      aria-label="Unclaimed trial code"
+                      className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface"
+                    />
+                  )}
+              </span>
               {!isCompactRail && (
-                <span className="truncate">{item.label}</span>
+                <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                  <span className="truncate">{item.label}</span>
+                  {item.href === "/app/billing" && unclaimedTrialCode && (
+                    <Badge variant="accent" size="sm">
+                      Trial
+                    </Badge>
+                  )}
+                </span>
               )}
             </Link>
           );
@@ -522,11 +576,8 @@ export function AppShell({
                     href="/app/billing"
                     className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    <Badge
-                      variant={planTier === "free" ? "neutral" : "accent"}
-                      size="sm"
-                    >
-                      {formatPlanLabel(planTier)}
+                    <Badge variant={planBadge.variant} size="sm">
+                      {planBadge.label}
                     </Badge>
                   </Link>
                 </div>
@@ -593,11 +644,8 @@ export function AppShell({
                 </span>
               </div>
               <Link href="/app/billing" onClick={() => setMobileOpen(false)}>
-                <Badge
-                  variant={planTier === "free" ? "neutral" : "accent"}
-                  size="sm"
-                >
-                  {formatPlanLabel(planTier)}
+                <Badge variant={planBadge.variant} size="sm">
+                  {planBadge.label}
                 </Badge>
               </Link>
             </div>

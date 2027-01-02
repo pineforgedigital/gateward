@@ -32,6 +32,8 @@ interface UserVaultKeyRow {
   encrypted_private_key: Buffer;
   vault_auto_lock_minutes: number | null;
   tour_completed_at: Date | null;
+  plan_override_tier: string | null;
+  plan_override_expires_at: Date | null;
 }
 
 interface PrfPasskeyRow {
@@ -81,7 +83,7 @@ export default async function AuthenticatedAppLayout({
   ] = await Promise.all([
     cookies(),
     query<UserVaultKeyRow>(
-      `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes, tour_completed_at
+      `SELECT kdf_salt, encrypted_private_key, vault_auto_lock_minutes, tour_completed_at, plan_override_tier, plan_override_expires_at
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -121,6 +123,13 @@ export default async function AuthenticatedAppLayout({
   );
 
   const keyRow = keyRes.rows[0];
+  const planOverrideExpiresAt =
+    session.user.planTier !== "free" &&
+    keyRow?.plan_override_tier &&
+    keyRow?.plan_override_expires_at &&
+    keyRow.plan_override_expires_at.getTime() > Date.parse(serverTime)
+      ? keyRow.plan_override_expires_at.toISOString()
+      : null;
   const accountKeys = keyRow
     ? {
         kdfSalt: keyRow.kdf_salt
@@ -188,6 +197,8 @@ export default async function AuthenticatedAppLayout({
             .trim() || null
         }
         planTier={session.user.planTier}
+        planOverrideExpiresAt={planOverrideExpiresAt}
+        serverTime={serverTime}
         isOperator={isVerifiedOperatorSession(session)}
         mfaRequiredOrgNames={mfaRequiredOrgs.map((o) => o.name)}
         initialSidebar={initialSidebar}
