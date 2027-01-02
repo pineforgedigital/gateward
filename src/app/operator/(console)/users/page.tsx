@@ -12,17 +12,32 @@ export const metadata: Metadata = {
   title: "Users & Billing",
 };
 
-export default async function OperatorUsersPage() {
+interface OperatorUsersPageProps {
+  searchParams?: Promise<{ q?: string | string[] }>;
+}
+
+export default async function OperatorUsersPage({
+  searchParams,
+}: OperatorUsersPageProps) {
   const session = await requireUnlockedOperatorPage("/operator/users");
+  const resolved = searchParams ? await searchParams : undefined;
+  const rawQ = Array.isArray(resolved?.q) ? resolved?.q[0] : resolved?.q;
+  const initialQuery = (rawQ ?? "").trim().slice(0, 120);
   const [initialOperators, initialData] = await Promise.all([
     listPinnedOperatorAccounts(),
-    listOperatorUsers({ limit: 25, offset: 0, excludeOperators: true }),
+    listOperatorUsers({
+      q: initialQuery,
+      limit: 25,
+      offset: 0,
+      excludeOperators: true,
+    }),
   ]);
   return (
     <OperatorUsersConsole
       currentOperatorId={session.user.id}
       initialOperators={initialOperators}
       initialData={initialData}
+      initialQuery={initialQuery}
     />
   );
 }

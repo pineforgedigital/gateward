@@ -22,6 +22,7 @@ import {
   ShieldIcon,
 } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
+import { isFreeOpenBetaEnabled } from "@/lib/billing/provider";
 import {
   CUSTOM_HOSTNAME_HEADER,
   CUSTOM_ORG_ID_HEADER,
@@ -226,10 +227,15 @@ export default async function HomePage() {
             label: "Auto-expiring links",
             value: "Deletes on your schedule",
           },
-          {
-            label: "Open Beta",
-            value: "Free to get started",
-          },
+          isFreeOpenBetaEnabled()
+            ? {
+                label: "Open Beta",
+                value: "Free to get started",
+              }
+            : {
+                label: "Zero-knowledge",
+                value: "No account for clients",
+              },
         ]}
       />
 

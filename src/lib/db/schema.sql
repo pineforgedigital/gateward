@@ -1162,6 +1162,9 @@ CREATE TABLE IF NOT EXISTS system_settings (
   pow_strict_mode BOOLEAN NOT NULL DEFAULT FALSE,
   show_public_pricing BOOLEAN NOT NULL DEFAULT FALSE,
   show_billing_interval_toggle BOOLEAN NOT NULL DEFAULT FALSE,
+  beta_feedback_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  access_codes_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  early_access_requests_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   announcement_banner TEXT,
   announcement_level TEXT NOT NULL DEFAULT 'info' CHECK (
     announcement_level IN ('info', 'warning', 'critical')
@@ -1619,7 +1622,7 @@ CREATE INDEX IF NOT EXISTS idx_mfa_login_challenges_consumed
 CREATE TABLE IF NOT EXISTS beta_feedback_submissions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   category TEXT NOT NULL CHECK (
-    category IN ('bug', 'feature', 'ux', 'general')
+    category IN ('bug', 'feature', 'ux', 'general', 'early_access')
   ),
   rating INTEGER CHECK (
     rating IS NULL OR (rating >= 1 AND rating <= 5)

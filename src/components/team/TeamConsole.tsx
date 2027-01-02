@@ -39,6 +39,7 @@ interface TeamConsoleProps {
   initialPendingInvites: PendingOrgInviteItem[];
   planTier: PlanTier;
   currentUserId: string;
+  showPublicPricing?: boolean;
 }
 
 export function TeamConsole({
@@ -46,6 +47,7 @@ export function TeamConsole({
   initialPendingInvites,
   planTier,
   currentUserId,
+  showPublicPricing = false,
 }: TeamConsoleProps) {
   const team = useTeamWorkspace(initialOrganizations, initialPendingInvites);
   const [showCreateOrg, setShowCreateOrg] = useState(
@@ -125,6 +127,7 @@ export function TeamConsole({
         <div className="gw-animate-panel">
           <CreateOrgCard
             planTier={planTier}
+            showPublicPricing={showPublicPricing}
             orgNameInput={team.orgNameInput}
             onOrgNameChange={team.setOrgNameInput}
             orgSlugInput={team.orgSlugInput}

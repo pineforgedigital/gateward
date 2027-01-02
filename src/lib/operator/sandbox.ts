@@ -166,6 +166,9 @@ export interface UpsertOperatorSandboxInput {
   pow_strict_mode?: boolean;
   show_public_pricing?: boolean;
   show_billing_interval_toggle?: boolean;
+  beta_feedback_enabled?: boolean;
+  access_codes_enabled?: boolean;
+  early_access_requests_enabled?: boolean;
   announcement_banner?: string | null;
   announcement_level?: AnnouncementLevel;
   announcement_audience?: AnnouncementAudience;
@@ -242,6 +245,15 @@ export async function upsertOperatorSandbox(params: {
       : {}),
     ...(input.show_billing_interval_toggle !== undefined
       ? { show_billing_interval_toggle: input.show_billing_interval_toggle }
+      : {}),
+    ...(input.beta_feedback_enabled !== undefined
+      ? { beta_feedback_enabled: input.beta_feedback_enabled }
+      : {}),
+    ...(input.access_codes_enabled !== undefined
+      ? { access_codes_enabled: input.access_codes_enabled }
+      : {}),
+    ...(input.early_access_requests_enabled !== undefined
+      ? { early_access_requests_enabled: input.early_access_requests_enabled }
       : {}),
     ...(input.announcement_banner !== undefined
       ? { announcement_banner: input.announcement_banner }
@@ -463,6 +475,16 @@ export async function publishOperatorSandbox(params: {
   if (draft.show_billing_interval_toggle !== undefined) {
     settingsInput.show_billing_interval_toggle =
       draft.show_billing_interval_toggle;
+  }
+  if (draft.beta_feedback_enabled !== undefined) {
+    settingsInput.beta_feedback_enabled = draft.beta_feedback_enabled;
+  }
+  if (draft.access_codes_enabled !== undefined) {
+    settingsInput.access_codes_enabled = draft.access_codes_enabled;
+  }
+  if (draft.early_access_requests_enabled !== undefined) {
+    settingsInput.early_access_requests_enabled =
+      draft.early_access_requests_enabled;
   }
   if (draft.announcement_banner !== undefined) {
     settingsInput.announcement_banner = draft.announcement_banner;

@@ -9,6 +9,7 @@ import {
   isVerifiedOperatorSession,
   sanitizeOperatorNextPath,
 } from "@/lib/operator/auth";
+import { countNewBetaFeedback } from "@/lib/operator/feedback";
 import { getActiveOperatorSandbox } from "@/lib/operator/sandbox";
 import { getMaintenanceState, getSystemSettings } from "@/lib/operator/settings";
 import { GATEWARD_PATHNAME_HEADER } from "@/proxy";
@@ -35,14 +36,16 @@ export default async function OperatorConsoleLayout({
     redirect(`/operator/unlock${suffix}`);
   }
 
-  const [sandbox, passkeyRes, liveSettings] = await Promise.all([
-    getActiveOperatorSandbox(session),
-    query<{ exists: number }>(
-      `SELECT 1 AS exists FROM passkeys WHERE user_id = $1 LIMIT 1`,
-      [session.user.id],
-    ),
-    getSystemSettings(),
-  ]);
+  const [sandbox, passkeyRes, liveSettings, newFeedbackCount] =
+    await Promise.all([
+      getActiveOperatorSandbox(session),
+      query<{ exists: number }>(
+        `SELECT 1 AS exists FROM passkeys WHERE user_id = $1 LIMIT 1`,
+        [session.user.id],
+      ),
+      getSystemSettings(),
+      countNewBetaFeedback(),
+    ]);
   const hasPasskeys = passkeyRes.rows.length > 0;
   const maintenanceState = getMaintenanceState(liveSettings);
   const activeSiteControlsCount = [
@@ -63,6 +66,7 @@ export default async function OperatorConsoleLayout({
       hasPasskeys={hasPasskeys}
       maintenanceState={maintenanceState}
       activeSiteControlsCount={activeSiteControlsCount}
+      newFeedbackCount={newFeedbackCount}
       serverTime={new Date().toISOString()}
     >
       {children}

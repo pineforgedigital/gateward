@@ -659,15 +659,15 @@ export function OperatorSiteControlsConsole({
         </Card>
       )}
 
-      {/* Card 0.5: Pricing & Beta Display */}
+      {/* Card 0.5: Pricing, Beta & Site Features */}
       <Card>
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle>Pricing &amp; beta display</CardTitle>
+            <CardTitle>Pricing, beta &amp; site features</CardTitle>
             <CardDescription>
-              Control whether paid plan prices and the Monthly / Yearly interval
-              toggle appear on the public /pricing page and in-app /app/billing.
-              The Free plan always displays $0.
+              Control paid plan price visibility, the Monthly / Yearly toggle,
+              beta feedback collection, partner access codes, and early access
+              request forms across the live site without redeploying.
             </CardDescription>
           </div>
           <Badge variant={settings.showPublicPricing ? "success" : "neutral"}>
@@ -695,7 +695,7 @@ export function OperatorSiteControlsConsole({
                   )
                 }
                 label="Show paid plan prices publicly"
-                description="When off, Pro and Team cards stay visible with all features but show Coming soon instead of dollar pricing."
+                description="When off, Pro and Team cards stay visible with all features on /pricing, /app/billing, and /app/team but hide dollar pricing."
               />
             </div>
             <div className="p-4">
@@ -714,6 +714,60 @@ export function OperatorSiteControlsConsole({
                 }
                 label="Show Monthly / Yearly billing toggle"
                 description="Hides or reveals the billing interval switcher without removing annual pricing logic. Displays only when paid plan prices are visible."
+              />
+            </div>
+            <div className="p-4">
+              <Switch
+                id="toggle-beta-feedback-enabled"
+                checked={settings.betaFeedbackEnabled}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "beta_feedback_enabled",
+                    { beta_feedback_enabled: next },
+                    next
+                      ? "Beta feedback forms enabled"
+                      : "Beta feedback forms paused",
+                  )
+                }
+                label="Allow beta feedback submissions"
+                description="Controls the /feedback page, workspace feedback card, footer modal trigger, and POST /api/feedback (except early access requests)."
+              />
+            </div>
+            <div className="p-4">
+              <Switch
+                id="toggle-access-codes-enabled"
+                checked={settings.accessCodesEnabled}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "access_codes_enabled",
+                    { access_codes_enabled: next },
+                    next
+                      ? "Partner access code redemption enabled"
+                      : "Partner access code redemption paused",
+                  )
+                }
+                label="Allow partner / trial access code redemption"
+                description="Shows or hides the access code box on /app/billing and enforces POST /api/billing/redeem-code."
+              />
+            </div>
+            <div className="p-4">
+              <Switch
+                id="toggle-early-access-requests-enabled"
+                checked={settings.earlyAccessRequestsEnabled}
+                disabled={savingControl !== null}
+                onCheckedChange={(next) =>
+                  void patchSettings(
+                    "early_access_requests_enabled",
+                    { early_access_requests_enabled: next },
+                    next
+                      ? "Early access request forms enabled"
+                      : "Early access request forms closed",
+                  )
+                }
+                label="Allow Pro / Team early access requests"
+                description="Controls the inline early access request form on /contact and Request Early Access CTAs on /pricing and /app/billing."
               />
             </div>
           </div>

@@ -112,6 +112,19 @@ export function OperatorSandboxConsole({
       initialSandbox?.draft_settings.show_billing_interval_toggle ??
         initialLiveSettings.showBillingIntervalToggle,
     );
+  const [betaFeedbackEnabled, setBetaFeedbackEnabled] = useState<boolean>(
+    initialSandbox?.draft_settings.beta_feedback_enabled ??
+      initialLiveSettings.betaFeedbackEnabled,
+  );
+  const [accessCodesEnabled, setAccessCodesEnabled] = useState<boolean>(
+    initialSandbox?.draft_settings.access_codes_enabled ??
+      initialLiveSettings.accessCodesEnabled,
+  );
+  const [earlyAccessRequestsEnabled, setEarlyAccessRequestsEnabled] =
+    useState<boolean>(
+      initialSandbox?.draft_settings.early_access_requests_enabled ??
+        initialLiveSettings.earlyAccessRequestsEnabled,
+    );
   const [maintenanceMode, setMaintenanceMode] = useState<boolean>(
     initialSandbox?.draft_settings.maintenance_mode ?? false,
   );
@@ -170,6 +183,9 @@ export function OperatorSandboxConsole({
           pow_strict_mode: powStrictMode,
           show_public_pricing: showPublicPricing,
           show_billing_interval_toggle: showBillingIntervalToggle,
+          beta_feedback_enabled: betaFeedbackEnabled,
+          access_codes_enabled: accessCodesEnabled,
+          early_access_requests_enabled: earlyAccessRequestsEnabled,
           maintenance_mode: maintenanceMode,
           maintenance_scope: maintenanceScope,
           maintenance_message:
@@ -545,6 +561,36 @@ export function OperatorSandboxConsole({
                       description="Displays when paid plan prices are visible."
                     />
                   </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-beta-feedback-enabled"
+                      checked={betaFeedbackEnabled}
+                      disabled={busy !== null}
+                      onCheckedChange={setBetaFeedbackEnabled}
+                      label="Preview beta feedback forms enabled"
+                      description="Shows or hides /feedback, the workspace card, and modal trigger."
+                    />
+                  </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-access-codes-enabled"
+                      checked={accessCodesEnabled}
+                      disabled={busy !== null}
+                      onCheckedChange={setAccessCodesEnabled}
+                      label="Preview partner access codes enabled"
+                      description="Shows or hides access code redemption on /app/billing."
+                    />
+                  </div>
+                  <div className="p-3.5">
+                    <Switch
+                      id="sandbox-early-access-requests-enabled"
+                      checked={earlyAccessRequestsEnabled}
+                      disabled={busy !== null}
+                      onCheckedChange={setEarlyAccessRequestsEnabled}
+                      label="Preview early access requests enabled"
+                      description="Shows or hides the inline early access request form on /contact."
+                    />
+                  </div>
                 </div>
               </details>
 
@@ -638,15 +684,21 @@ export function OperatorSandboxConsole({
               </p>
             </div>
             <div className="rounded-lg border border-border bg-elevated/40 p-3">
-              <p className="font-medium text-muted">Pricing &amp; beta display</p>
+              <p className="font-medium text-muted">Pricing, beta &amp; site features</p>
               <p className="mt-1 text-fg-secondary">
                 Live: Prices{" "}
                 {liveSettings.showPublicPricing ? "Visible" : "Hidden"} · Toggle{" "}
-                {liveSettings.showBillingIntervalToggle ? "Visible" : "Hidden"}
+                {liveSettings.showBillingIntervalToggle ? "Visible" : "Hidden"} · Feedback{" "}
+                {liveSettings.betaFeedbackEnabled ? "On" : "Off"} · Codes{" "}
+                {liveSettings.accessCodesEnabled ? "On" : "Off"} · Early access{" "}
+                {liveSettings.earlyAccessRequestsEnabled ? "On" : "Off"}
               </p>
               <p className="mt-0.5 font-medium text-fg">
                 Draft: Prices {showPublicPricing ? "Visible" : "Hidden"} ·
-                Toggle {showBillingIntervalToggle ? "Visible" : "Hidden"}
+                Toggle {showBillingIntervalToggle ? "Visible" : "Hidden"} ·
+                Feedback {betaFeedbackEnabled ? "On" : "Off"} · Codes{" "}
+                {accessCodesEnabled ? "On" : "Off"} · Early access{" "}
+                {earlyAccessRequestsEnabled ? "On" : "Off"}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-elevated/40 p-3">

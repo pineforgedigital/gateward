@@ -22,6 +22,7 @@ export async function GET(request: Request): Promise<Response> {
   const parsed = operatorFeedbackQuerySchema.safeParse({
     status: url.searchParams.get("status") ?? undefined,
     category: url.searchParams.get("category") ?? undefined,
+    q: url.searchParams.get("q") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
     offset: url.searchParams.get("offset") ?? undefined,
   });

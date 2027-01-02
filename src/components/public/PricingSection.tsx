@@ -26,6 +26,7 @@ interface PricingSectionProps {
   openBetaMode?: boolean;
   showPublicPricing?: boolean;
   showBillingIntervalToggle?: boolean;
+  earlyAccessRequestsEnabled?: boolean;
 }
 
 const TIER_SUMMARIES: Readonly<Record<PlanTier, string>> = {
@@ -81,6 +82,7 @@ export function PricingSection({
   openBetaMode = false,
   showPublicPricing = false,
   showBillingIntervalToggle = false,
+  earlyAccessRequestsEnabled = true,
 }: PricingSectionProps) {
   const [annual, setAnnual] = useState(false);
   const [mobileCompareTier, setMobileCompareTier] = useState<PlanTier>("pro");
@@ -506,7 +508,9 @@ export function PricingSection({
                             ? isAuthenticated
                               ? "/app"
                               : "/signup"
-                            : `/contact?plan=${tier}`
+                            : earlyAccessRequestsEnabled
+                              ? `/contact?plan=${tier}`
+                              : "/contact"
                           : isAuthenticated
                             ? "/app/billing"
                             : signupHref
@@ -522,7 +526,9 @@ export function PricingSection({
                           ? isAuthenticated
                             ? "Open Workspace"
                             : "Create Free Account"
-                          : "Request Early Access"
+                          : earlyAccessRequestsEnabled
+                            ? "Request Early Access"
+                            : "Contact Us"
                         : isAuthenticated
                           ? "Manage Plan in App"
                           : tier === "free"

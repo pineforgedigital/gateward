@@ -1611,7 +1611,12 @@ export function renderWelcomeAccountEmail(params: {
   };
 }
 
-export type BetaFeedbackCategory = "bug" | "feature" | "ux" | "general";
+export type BetaFeedbackCategory =
+  | "bug"
+  | "feature"
+  | "ux"
+  | "general"
+  | "early_access";
 
 const BETA_FEEDBACK_CATEGORY_LABELS: Readonly<
   Record<BetaFeedbackCategory, string>
@@ -1620,6 +1625,7 @@ const BETA_FEEDBACK_CATEGORY_LABELS: Readonly<
   feature: "Feature idea",
   ux: "UX & design",
   general: "General feedback",
+  early_access: "Early access request",
 };
 
 export function renderBetaFeedbackEmail(params: {

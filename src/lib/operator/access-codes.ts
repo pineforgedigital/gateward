@@ -67,6 +67,14 @@ export const redeemAccessCodeSchema = z.object({
     ),
 });
 
+export interface OperatorAccessCodeRedemption {
+  readonly user_id: string;
+  readonly email: string;
+  readonly granted_tier: "pro" | "team";
+  readonly expires_at: string;
+  readonly redeemed_at: string;
+}
+
 export interface OperatorAccessCodeSummary {
   readonly id: string;
   readonly code: string;
@@ -78,6 +86,7 @@ export interface OperatorAccessCodeSummary {
   readonly expires_at: string | null;
   readonly revoked_at: string | null;
   readonly created_at: string;
+  readonly redemptions?: readonly OperatorAccessCodeRedemption[];
 }
 
 export interface OperatorAccessCodesListResult {
@@ -134,6 +143,50 @@ export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesList
        LIMIT 100`,
     );
 
+    const codeIds = res.rows.map((r) => r.id);
+    const redemptionsByCodeId = new Map<string, OperatorAccessCodeRedemption[]>();
+    if (codeIds.length > 0) {
+      const redRes = await query<{
+        code_id: string;
+        user_id: string;
+        email: string;
+        granted_tier: "pro" | "team";
+        expires_at: Date;
+        redeemed_at: Date;
+      }>(
+        `SELECT
+           r.code_id,
+           r.user_id,
+           u.email,
+           r.granted_tier,
+           r.expires_at,
+           r.redeemed_at
+         FROM operator_access_code_redemptions r
+         JOIN users u ON u.id = r.user_id
+         WHERE r.code_id = ANY($1::uuid[])
+         ORDER BY r.redeemed_at DESC
+         LIMIT 500`,
+        [codeIds],
+      ).catch(() => ({ rows: [] }));
+      for (const rr of redRes.rows) {
+        const list = redemptionsByCodeId.get(rr.code_id) ?? [];
+        list.push({
+          user_id: rr.user_id,
+          email: rr.email,
+          granted_tier: rr.granted_tier,
+          expires_at:
+            rr.expires_at instanceof Date
+              ? rr.expires_at.toISOString()
+              : String(rr.expires_at),
+          redeemed_at:
+            rr.redeemed_at instanceof Date
+              ? rr.redeemed_at.toISOString()
+              : String(rr.redeemed_at),
+        });
+        redemptionsByCodeId.set(rr.code_id, list);
+      }
+    }
+
     return {
       codes: res.rows.map((r) => ({
         id: r.id,
@@ -146,6 +199,7 @@ export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesList
         expires_at: r.expires_at ? r.expires_at.toISOString() : null,
         revoked_at: r.revoked_at ? r.revoked_at.toISOString() : null,
         created_at: r.created_at.toISOString(),
+        redemptions: redemptionsByCodeId.get(r.id) ?? [],
       })),
       migration_required: false,
     };

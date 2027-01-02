@@ -17,9 +17,10 @@ export type BetaFeedbackStatus = (typeof BETA_FEEDBACK_STATUSES)[number];
 export const operatorFeedbackQuerySchema = z.object({
   status: z.enum(["all", ...BETA_FEEDBACK_STATUSES]).optional().default("all"),
   category: z
-    .enum(["all", "bug", "feature", "ux", "general"])
+    .enum(["all", "bug", "feature", "ux", "general", "early_access"])
     .optional()
     .default("all"),
+  q: z.string().trim().max(120).optional().default(""),
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
   offset: z.coerce.number().int().min(0).max(50_000).optional().default(0),
 });
@@ -42,6 +43,7 @@ export interface BetaFeedbackItem {
   readonly message: string;
   readonly reply_email: string | null;
   readonly user_id: string | null;
+  readonly matched_user_id?: string | null;
   readonly plan_tier: string | null;
   readonly page_path: string | null;
   readonly status: BetaFeedbackStatus;
@@ -128,14 +130,32 @@ export async function recordBetaFeedbackSubmission(params: {
   }
 }
 
+export async function countNewBetaFeedback(): Promise<number> {
+  if (!isDatabaseConfigured()) {
+    return 0;
+  }
+  try {
+    const res = await query<{ new_count: number }>(
+      `SELECT COUNT(*)::int AS new_count
+       FROM beta_feedback_submissions
+       WHERE status = 'new'`,
+    );
+    return res.rows[0]?.new_count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function listOperatorBetaFeedback(params?: {
   status?: "all" | BetaFeedbackStatus;
   category?: "all" | BetaFeedbackCategory;
+  q?: string;
   limit?: number;
   offset?: number;
 }): Promise<OperatorBetaFeedbackListResult> {
   const statusFilter = params?.status ?? "all";
   const categoryFilter = params?.category ?? "all";
+  const searchQuery = params?.q?.trim() ?? "";
   const limit = Math.min(100, Math.max(1, params?.limit ?? 50));
   const offset = Math.max(0, params?.offset ?? 0);
 
@@ -144,11 +164,18 @@ export async function listOperatorBetaFeedback(params?: {
 
   if (statusFilter !== "all") {
     values.push(statusFilter);
-    conditions.push(`status = $${values.length}`);
+    conditions.push(`bf.status = $${values.length}`);
   }
   if (categoryFilter !== "all") {
     values.push(categoryFilter);
-    conditions.push(`category = $${values.length}`);
+    conditions.push(`bf.category = $${values.length}`);
+  }
+  if (searchQuery.length > 0) {
+    values.push(`%${searchQuery}%`);
+    const idx = values.length;
+    conditions.push(
+      `(bf.reply_email ILIKE $${idx} OR bf.message ILIKE $${idx} OR bf.user_id::text ILIKE $${idx})`,
+    );
   }
 
   const whereClause =
@@ -168,6 +195,7 @@ export async function listOperatorBetaFeedback(params?: {
         message: string;
         reply_email: string | null;
         user_id: string | null;
+        matched_user_id: string | null;
         plan_tier: string | null;
         page_path: string | null;
         status: BetaFeedbackStatus;
@@ -177,22 +205,30 @@ export async function listOperatorBetaFeedback(params?: {
         total_count: number;
       }>(
         `SELECT
-           id,
-           category,
-           rating,
-           message,
-           reply_email,
-           user_id,
-           plan_tier,
-           page_path,
-           status,
-           operator_note,
-           reviewed_at,
-           created_at,
+           bf.id,
+           bf.category,
+           bf.rating,
+           bf.message,
+           bf.reply_email,
+           bf.user_id,
+           u.id AS matched_user_id,
+           bf.plan_tier,
+           bf.page_path,
+           bf.status,
+           bf.operator_note,
+           bf.reviewed_at,
+           bf.created_at,
            COUNT(*) OVER()::int AS total_count
-         FROM beta_feedback_submissions
+         FROM beta_feedback_submissions bf
+         LEFT JOIN LATERAL (
+           SELECT usr.id
+           FROM users usr
+           WHERE (bf.user_id IS NOT NULL AND usr.id = bf.user_id)
+              OR (bf.user_id IS NULL AND bf.reply_email IS NOT NULL AND LOWER(usr.email) = LOWER(bf.reply_email))
+           LIMIT 1
+         ) u ON TRUE
          ${whereClause}
-         ORDER BY created_at DESC
+         ORDER BY bf.created_at DESC
          LIMIT $${limitIdx}
          OFFSET $${offsetIdx}`,
         values,
@@ -228,6 +264,7 @@ export async function listOperatorBetaFeedback(params?: {
         message: r.message,
         reply_email: r.reply_email,
         user_id: r.user_id,
+        matched_user_id: r.matched_user_id ?? null,
         plan_tier: r.plan_tier,
         page_path: r.page_path,
         status: r.status,

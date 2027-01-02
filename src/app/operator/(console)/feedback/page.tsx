@@ -9,9 +9,27 @@ export const metadata: Metadata = {
   title: "Beta Feedback",
 };
 
-export default async function OperatorFeedbackPage() {
-  await requireUnlockedOperatorPage("/operator/feedback");
-  const initialData = await listOperatorBetaFeedback({ limit: 50, offset: 0 });
+interface OperatorFeedbackPageProps {
+  searchParams?: Promise<{ q?: string | string[] }>;
+}
 
-  return <OperatorFeedbackConsole initialData={initialData} />;
+export default async function OperatorFeedbackPage({
+  searchParams,
+}: OperatorFeedbackPageProps) {
+  await requireUnlockedOperatorPage("/operator/feedback");
+  const resolved = searchParams ? await searchParams : undefined;
+  const rawQ = Array.isArray(resolved?.q) ? resolved?.q[0] : resolved?.q;
+  const initialQuery = (rawQ ?? "").trim().slice(0, 120);
+  const initialData = await listOperatorBetaFeedback({
+    q: initialQuery,
+    limit: 50,
+    offset: 0,
+  });
+
+  return (
+    <OperatorFeedbackConsole
+      initialData={initialData}
+      initialQuery={initialQuery}
+    />
+  );
 }

@@ -3,6 +3,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { encodeBase64Url } from "@/lib/crypto";
 import { query } from "@/lib/db";
 import { getPlanLimits, normalizePlanTier } from "@/lib/entitlements/plans";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { loadEffectiveTransferPolicyForUser } from "@/lib/orgs/policies";
 import {
   computeLiveTransferStatus,
@@ -48,7 +49,13 @@ export default async function DashboardPage() {
     return null;
   }
 
-  const [result, countsRes, onboardingRes, effectivePolicy] = await Promise.all([
+  const [
+    result,
+    countsRes,
+    onboardingRes,
+    effectivePolicy,
+    { settings: systemSettings },
+  ] = await Promise.all([
     query<TransferRow>(
       `SELECT
          t.id,
@@ -153,6 +160,7 @@ export default async function DashboardPage() {
       [session.user.id],
     ),
     loadEffectiveTransferPolicyForUser(session.user.id),
+    getEffectiveSystemSettingsForSession(session),
   ]);
 
   const planMaxTtlSeconds = getPlanLimits(
@@ -258,6 +266,7 @@ export default async function DashboardPage() {
       }}
       pendingOrgInviteCount={onboardingRow?.pending_org_invite_count ?? 0}
       userEmail={session.user.email}
+      betaFeedbackEnabled={systemSettings.betaFeedbackEnabled}
       onboardingStatus={{
         emergencyKitSaved: Boolean(onboardingRow?.emergency_kit_saved_at),
         passkeyEnrolled: (onboardingRow?.passkey_count ?? 0) > 0,

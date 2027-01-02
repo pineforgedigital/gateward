@@ -56,6 +56,8 @@ interface BillingConsoleProps {
   openBetaMode?: boolean;
   showPublicPricing?: boolean;
   showBillingIntervalToggle?: boolean;
+  accessCodesEnabled?: boolean;
+  earlyAccessRequestsEnabled?: boolean;
 }
 
 const EXTRA_SEAT_OPTIONS = [0, 1, 2, 3, 5, 10, 15, 25] as const;
@@ -160,6 +162,8 @@ export function BillingConsole({
   openBetaMode = false,
   showPublicPricing = false,
   showBillingIntervalToggle = false,
+  accessCodesEnabled = true,
+  earlyAccessRequestsEnabled = true,
 }: BillingConsoleProps) {
   const router = useRouter();
   const refreshTimerRef = useRef<number | null>(null);
@@ -1660,16 +1664,18 @@ export function BillingConsole({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                      href="/contact?plan=pro"
-                      className={buttonStyles({ variant: "primary", size: "sm" })}
-                    >
-                      Request Early Beta Access
-                    </Link>
+                    {earlyAccessRequestsEnabled && (
+                      <Link
+                        href="/contact?plan=pro"
+                        className={buttonStyles({ variant: "primary", size: "sm" })}
+                      >
+                        Request Early Beta Access
+                      </Link>
+                    )}
                     <a
                       href="mailto:contact@gateward.dev?subject=Gateward%20Early%20Access%20Request"
                       className={buttonStyles({
-                        variant: "secondary",
+                        variant: earlyAccessRequestsEnabled ? "secondary" : "primary",
                         size: "sm",
                       })}
                     >
@@ -1682,42 +1688,44 @@ export function BillingConsole({
           </Card>
         )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Partner or trial access code</CardTitle>
-          <CardDescription>
-            Have a beta partner or firm pilot code? Enter it below to unlock
-            Pro or Team entitlements on this account.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            onSubmit={(e) => void handleRedeemAccessCode(e)}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <div className="min-w-0 flex-1">
-              <Input
-                label="Access code"
-                type="text"
-                maxLength={32}
-                value={accessCodeInput}
-                onChange={(e) => setAccessCodeInput(e.target.value)}
-                placeholder="TAXSEASON-2027"
-              />
-            </div>
-            <Button
-              type="submit"
-              variant="secondary"
-              size="md"
-              loading={redeemBusy}
-              disabled={!accessCodeInput.trim()}
-              className="w-full sm:w-auto"
+      {accessCodesEnabled && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Partner or trial access code</CardTitle>
+            <CardDescription>
+              Have a beta partner or firm pilot code? Enter it below to unlock
+              Pro or Team entitlements on this account.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={(e) => void handleRedeemAccessCode(e)}
+              className="flex flex-col gap-3 sm:flex-row sm:items-end"
             >
-              Redeem code
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+              <div className="min-w-0 flex-1">
+                <Input
+                  label="Access code"
+                  type="text"
+                  maxLength={32}
+                  value={accessCodeInput}
+                  onChange={(e) => setAccessCodeInput(e.target.value)}
+                  placeholder="TAXSEASON-2027"
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="secondary"
+                size="md"
+                loading={redeemBusy}
+                disabled={!accessCodeInput.trim()}
+                className="w-full sm:w-auto"
+              >
+                Redeem code
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardContent className="flex flex-col gap-3 text-xs text-fg-secondary sm:flex-row sm:items-center sm:justify-between">

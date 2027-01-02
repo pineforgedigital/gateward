@@ -112,6 +112,7 @@ interface TransfersDashboardProps {
   workspaceCounts?: WorkspaceAreaCounts;
   pendingOrgInviteCount?: number;
   userEmail?: string;
+  betaFeedbackEnabled?: boolean;
   onboardingStatus?: OnboardingChecklistStatus;
 }
 
@@ -122,6 +123,7 @@ export function TransfersDashboard({
   workspaceCounts = { dropboxes: 0, rooms: 0, folders: 0 },
   pendingOrgInviteCount = 0,
   userEmail = "",
+  betaFeedbackEnabled = true,
   onboardingStatus,
 }: TransfersDashboardProps) {
   const router = useRouter();
@@ -1372,7 +1374,9 @@ export function TransfersDashboard({
             )}
           </Card>
 
-      <BetaFeedbackCard defaultEmail={userEmail} pagePath="/app" />
+      {betaFeedbackEnabled && (
+        <BetaFeedbackCard defaultEmail={userEmail} pagePath="/app" />
+      )}
 
       <TransferDetailDrawer
         item={selectedTransfer}

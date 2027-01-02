@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
 import Link from "next/link";
+import { EarlyAccessRequestCard } from "@/components/public/EarlyAccessRequestCard";
 import {
   MarketingCtaBand,
   MarketingHero,
@@ -23,6 +24,7 @@ import {
   LEGAL_SECURITY_EMAIL,
   LEGAL_SUPPORT_EMAIL,
 } from "@/lib/legal/config";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +87,7 @@ interface ContactPageProps {
 
 export default async function ContactPage({ searchParams }: ContactPageProps) {
   const session = await getCurrentSession();
+  const { settings } = await getEffectiveSystemSettingsForSession(session);
   const resolved = searchParams ? await searchParams : undefined;
   const rawPlan = Array.isArray(resolved?.plan)
     ? resolved?.plan[0]
@@ -116,28 +119,25 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
         title="How to get in touch"
         description="Because Gateward is zero-knowledge, our team can never inspect or recover your unencrypted files or URL #fragment keys."
       >
-        {requestedPlan && (
+        {requestedPlan && settings.earlyAccessRequestsEnabled && (
+          <EarlyAccessRequestCard
+            requestedPlan={requestedPlan}
+            defaultEmail={session?.user.email ?? ""}
+          />
+        )}
+        {requestedPlan && !settings.earlyAccessRequestsEnabled && (
           <AlertBanner
             variant="info"
-            title={`Request early Gateward ${requestedPlanLabel} beta access`}
+            title={`Gateward ${requestedPlanLabel} plan inquiries`}
             className="mb-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p>
-                Self-serve {requestedPlanLabel} billing is opening soon. Email{" "}
-                <span className="font-mono font-medium text-fg">
-                  {LEGAL_CONTACT_EMAIL}
-                </span>{" "}
-                with your Gateward account email to request early{" "}
-                {requestedPlanLabel} beta access.
-              </p>
-              <a
-                href={`mailto:${LEGAL_CONTACT_EMAIL}?subject=${encodeURIComponent(`Gateward ${requestedPlanLabel} Early Access Request`)}`}
-                className={buttonStyles({ variant: "primary", size: "sm" })}
-              >
-                Request {requestedPlanLabel} access
-              </a>
-            </div>
+            <p>
+              Early access requests are currently closed. Email{" "}
+              <span className="font-mono font-medium text-fg">
+                {LEGAL_CONTACT_EMAIL}
+              </span>{" "}
+              for {requestedPlanLabel} inquiries.
+            </p>
           </AlertBanner>
         )}
 

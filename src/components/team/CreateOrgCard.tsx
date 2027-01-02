@@ -17,6 +17,7 @@ import { MAX_ORG_NAME_LENGTH } from "@/lib/settings/branding";
 
 interface CreateOrgCardProps {
   planTier: PlanTier;
+  showPublicPricing?: boolean;
   orgNameInput: string;
   onOrgNameChange: (value: string) => void;
   orgSlugInput: string;
@@ -27,6 +28,7 @@ interface CreateOrgCardProps {
 
 export function CreateOrgCard({
   planTier,
+  showPublicPricing = false,
   orgNameInput,
   onOrgNameChange,
   orgSlugInput,
@@ -40,8 +42,9 @@ export function CreateOrgCard({
         <div>
           <CardTitle>Create Organization</CardTitle>
           <CardDescription>
-            Team plan starts with 3 seats (+$9/extra seat per month) and 5 GB
-            transfers.
+            {showPublicPricing
+              ? "Team plan starts with 3 seats (+$9/extra seat per month) and 5 GB transfers."
+              : "Team plan includes 3 seats (additional seats available) and 5 GB transfers."}
           </CardDescription>
         </div>
         {planTier !== "team" && (
@@ -93,8 +96,11 @@ export function CreateOrgCard({
         ) : (
           <AlertBanner variant="warning">
             Creating new organizations and Team File Requests requires the{" "}
-            <strong className="font-semibold text-fg">Team</strong> plan (3
-            seats included + $9/extra seat, 5 GB transfers). You can still
+            <strong className="font-semibold text-fg">Team</strong> plan (
+            {showPublicPricing
+              ? "3 seats included + $9/extra seat, 5 GB transfers"
+              : "3 seats included, 5 GB transfers"}
+            ). You can still
             accept invitations to join an existing Team organization above.
           </AlertBanner>
         )}

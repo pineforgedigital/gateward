@@ -267,6 +267,7 @@ interface AppShellProps {
   announcementLevel?: AnnouncementLevel;
   announcementCtaLabel?: string | null;
   announcementCtaHref?: string | null;
+  betaFeedbackEnabled?: boolean;
   children: ReactNode;
 }
 
@@ -282,6 +283,7 @@ export function AppShell({
   announcementLevel = "info",
   announcementCtaLabel = null,
   announcementCtaHref = null,
+  betaFeedbackEnabled = true,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -835,13 +837,15 @@ export function AppShell({
               <Link href="/security" className="transition-colors hover:text-fg">
                 Security
               </Link>
-              <button
-                type="button"
-                onClick={() => setFeedbackOpen(true)}
-                className="cursor-pointer transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                Beta feedback
-              </button>
+              {betaFeedbackEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setFeedbackOpen(true)}
+                  className="cursor-pointer transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  Beta feedback
+                </button>
+              )}
             </nav>
           </div>
         </footer>
@@ -865,12 +869,14 @@ export function AppShell({
         onInteractiveOpenChange={setTourInteractiveOpen}
       />
 
-      <BetaFeedbackModal
-        isOpen={feedbackOpen}
-        onClose={() => setFeedbackOpen(false)}
-        defaultEmail={userEmail}
-        pagePath={pathname}
-      />
+      {betaFeedbackEnabled && (
+        <BetaFeedbackModal
+          isOpen={feedbackOpen}
+          onClose={() => setFeedbackOpen(false)}
+          defaultEmail={userEmail}
+          pagePath={pathname}
+        />
+      )}
     </div>
   );
 }

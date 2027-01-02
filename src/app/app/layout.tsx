@@ -194,6 +194,7 @@ export default async function AuthenticatedAppLayout({
         announcementLevel={systemSettings.announcementLevel}
         announcementCtaLabel={systemSettings.announcementCtaLabel}
         announcementCtaHref={systemSettings.announcementCtaHref}
+        betaFeedbackEnabled={systemSettings.betaFeedbackEnabled}
       >
         {children}
       </AppShell>

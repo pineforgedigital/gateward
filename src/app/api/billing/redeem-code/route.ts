@@ -8,6 +8,7 @@ import {
   redeemAccessCodeForUser,
   redeemAccessCodeSchema,
 } from "@/lib/operator/access-codes";
+import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import { OperatorActionError } from "@/lib/operator/service";
 import { hashClientIp } from "@/lib/security/ip-hash";
 import { enforceUserRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -19,6 +20,17 @@ export async function POST(request: Request): Promise<Response> {
   const session = await getCurrentSession();
   if (!session) {
     return jsonNoStore({ error: "Authentication required." }, 401);
+  }
+
+  const { effective } = await getEffectiveSystemSettingsForRequest(request);
+  if (!effective.accessCodesEnabled) {
+    return jsonNoStore(
+      {
+        error: "Partner and trial access code redemption is currently paused.",
+        code: "ACCESS_CODES_DISABLED",
+      },
+      503,
+    );
   }
 
   const limited = await enforceUserRateLimit(

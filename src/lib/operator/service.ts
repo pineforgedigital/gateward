@@ -15,6 +15,10 @@ import {
 } from "@/lib/entitlements/plans";
 import { isOperatorEmail, parseOperatorEmailAllowlist } from "@/lib/operator/allowlist";
 import {
+  getDatabaseMigrationStatus,
+  type DatabaseMigrationStatus,
+} from "@/lib/operator/migrations-status";
+import {
   getSystemSettings,
   invalidateSystemSettingsCache,
   mapSystemSettingsRow,
@@ -42,6 +46,7 @@ export interface OperatorPlatformStats {
   };
   readonly signups_24h: number;
   readonly signups_7d: number;
+  readonly beta_users?: number;
   readonly active_transfers: number;
   readonly active_dropboxes: number;
   readonly active_rooms: number;
@@ -67,9 +72,11 @@ export interface OperatorOverviewData {
     readonly pending_jobs: number;
     readonly unpurged_expired_transfers: number;
     readonly unpurged_expired_rooms: number;
+    readonly new_feedback?: number;
   };
   readonly platform: OperatorPlatformStats;
   readonly settings: SystemSettings;
+  readonly migrations?: DatabaseMigrationStatus;
   readonly top_storage_users: readonly OperatorTopStorageConsumer[];
   readonly recent_audit: readonly OperatorAuditSummary[];
 }
@@ -164,6 +171,8 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
     activeCountsRes,
     topStorageRes,
     settings,
+    newFeedbackRes,
+    migrations,
   ] = await Promise.all([
     query<{
       open_count: number;
@@ -219,10 +228,12 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
       team_users: number;
       signups_24h: number;
       signups_7d: number;
+      beta_users: number;
     }>(
       `WITH eff AS (
          SELECT
            created_at,
+           signed_up_during_beta,
            CASE
              WHEN plan_override_tier IS NOT NULL
                AND (plan_override_expires_at IS NULL OR plan_override_expires_at > NOW())
@@ -237,7 +248,8 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
          COUNT(*) FILTER (WHERE effective_tier = 'pro')::int AS pro_users,
          COUNT(*) FILTER (WHERE effective_tier = 'team')::int AS team_users,
          COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS signups_24h,
-         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS signups_7d
+         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS signups_7d,
+         COUNT(*) FILTER (WHERE signed_up_during_beta = TRUE)::int AS beta_users
        FROM eff`,
     ),
     query<{
@@ -339,6 +351,12 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
        LIMIT 8`,
     ),
     getSystemSettings(),
+    query<{ new_count: number }>(
+      `SELECT COUNT(*)::int AS new_count
+       FROM beta_feedback_submissions
+       WHERE status = 'new'`,
+    ).catch(() => ({ rows: [{ new_count: 0 }] })),
+    getDatabaseMigrationStatus(),
   ]);
 
   const r = reportsRes.rows[0];
@@ -358,6 +376,7 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
       pending_jobs: j?.pending_count ?? 0,
       unpurged_expired_transfers: t?.unpurged_count ?? 0,
       unpurged_expired_rooms: rm?.unpurged_count ?? 0,
+      new_feedback: newFeedbackRes.rows[0]?.new_count ?? 0,
     },
     platform: {
       total_users: uStats?.total_users ?? 0,
@@ -368,12 +387,14 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
       },
       signups_24h: uStats?.signups_24h ?? 0,
       signups_7d: uStats?.signups_7d ?? 0,
+      beta_users: uStats?.beta_users ?? 0,
       active_transfers: act?.active_transfers ?? 0,
       active_dropboxes: act?.active_dropboxes ?? 0,
       active_rooms: act?.active_rooms ?? 0,
       active_storage_bytes: Number(act?.active_storage_bytes ?? 0),
     },
     settings,
+    migrations,
     top_storage_users: topStorageRes.rows.map((row) => ({
       user_id: row.user_id,
       email: row.email,
@@ -1163,6 +1184,9 @@ export interface UpdateSystemSettingsInput {
   pow_strict_mode?: boolean;
   show_public_pricing?: boolean;
   show_billing_interval_toggle?: boolean;
+  beta_feedback_enabled?: boolean;
+  access_codes_enabled?: boolean;
+  early_access_requests_enabled?: boolean;
   announcement_banner?: string | null;
   announcement_level?: AnnouncementLevel;
   announcement_audience?: AnnouncementAudience;
@@ -1341,6 +1365,9 @@ export async function updateSystemSettingsAction(params: {
              pow_strict_mode = COALESCE($25, pow_strict_mode),
              show_public_pricing = COALESCE($33, show_public_pricing),
              show_billing_interval_toggle = COALESCE($34, show_billing_interval_toggle),
+             beta_feedback_enabled = COALESCE($35, beta_feedback_enabled),
+             access_codes_enabled = COALESCE($36, access_codes_enabled),
+             early_access_requests_enabled = COALESCE($37, early_access_requests_enabled),
              announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
              announcement_level = COALESCE($8, announcement_level),
              announcement_audience = COALESCE($26, announcement_audience),
@@ -1386,6 +1413,9 @@ export async function updateSystemSettingsAction(params: {
           input.announcement_expires_at ?? null,
           input.show_public_pricing ?? null,
           input.show_billing_interval_toggle ?? null,
+          input.beta_feedback_enabled ?? null,
+          input.access_codes_enabled ?? null,
+          input.early_access_requests_enabled ?? null,
         ],
       );
 
@@ -1439,6 +1469,9 @@ export async function updateSystemSettingsAction(params: {
             pow_strict_mode: mapped.powStrictMode,
             show_public_pricing: mapped.showPublicPricing,
             show_billing_interval_toggle: mapped.showBillingIntervalToggle,
+            beta_feedback_enabled: mapped.betaFeedbackEnabled,
+            access_codes_enabled: mapped.accessCodesEnabled,
+            early_access_requests_enabled: mapped.earlyAccessRequestsEnabled,
             has_announcement: Boolean(mapped.announcementBanner),
             announcement_level: mapped.announcementLevel,
             announcement_audience: mapped.announcementAudience,

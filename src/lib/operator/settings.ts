@@ -47,6 +47,9 @@ export interface SystemSettings {
   readonly powStrictMode: boolean;
   readonly showPublicPricing: boolean;
   readonly showBillingIntervalToggle: boolean;
+  readonly betaFeedbackEnabled: boolean;
+  readonly accessCodesEnabled: boolean;
+  readonly earlyAccessRequestsEnabled: boolean;
   readonly announcementBanner: string | null;
   readonly announcementLevel: AnnouncementLevel;
   readonly announcementAudience: AnnouncementAudience;
@@ -74,6 +77,9 @@ export interface SandboxDraftSettings {
   readonly pow_strict_mode?: boolean;
   readonly show_public_pricing?: boolean;
   readonly show_billing_interval_toggle?: boolean;
+  readonly beta_feedback_enabled?: boolean;
+  readonly access_codes_enabled?: boolean;
+  readonly early_access_requests_enabled?: boolean;
   readonly announcement_banner?: string | null;
   readonly announcement_level?: AnnouncementLevel;
   readonly announcement_audience?: AnnouncementAudience;
@@ -100,6 +106,9 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   powStrictMode: false,
   showPublicPricing: false,
   showBillingIntervalToggle: false,
+  betaFeedbackEnabled: true,
+  accessCodesEnabled: true,
+  earlyAccessRequestsEnabled: true,
   announcementBanner: null,
   announcementLevel: "info",
   announcementAudience: "all",
@@ -135,6 +144,9 @@ export interface SystemSettingsRow {
   pow_strict_mode?: boolean | null;
   show_public_pricing?: boolean | null;
   show_billing_interval_toggle?: boolean | null;
+  beta_feedback_enabled?: boolean | null;
+  access_codes_enabled?: boolean | null;
+  early_access_requests_enabled?: boolean | null;
   announcement_banner: string | null;
   announcement_level: string;
   announcement_audience?: string | null;
@@ -163,6 +175,9 @@ export const SYSTEM_SETTINGS_COLUMNS_SQL = `
   pow_strict_mode,
   show_public_pricing,
   show_billing_interval_toggle,
+  beta_feedback_enabled,
+  access_codes_enabled,
+  early_access_requests_enabled,
   announcement_banner,
   announcement_level,
   announcement_audience,
@@ -302,6 +317,9 @@ export function mapSystemSettingsRow(row: SystemSettingsRow): SystemSettings {
     powStrictMode: Boolean(row.pow_strict_mode),
     showPublicPricing: Boolean(row.show_public_pricing),
     showBillingIntervalToggle: Boolean(row.show_billing_interval_toggle),
+    betaFeedbackEnabled: row.beta_feedback_enabled ?? true,
+    accessCodesEnabled: row.access_codes_enabled ?? true,
+    earlyAccessRequestsEnabled: row.early_access_requests_enabled ?? true,
     announcementBanner: row.announcement_banner?.trim() || null,
     announcementLevel: normalizeAnnouncementLevel(row.announcement_level),
     announcementAudience: normalizeAnnouncementAudience(row.announcement_audience),
@@ -394,6 +412,18 @@ export function mergeSettingsWithSandbox(
       draft.show_billing_interval_toggle !== undefined
         ? Boolean(draft.show_billing_interval_toggle)
         : live.showBillingIntervalToggle,
+    betaFeedbackEnabled:
+      draft.beta_feedback_enabled !== undefined
+        ? Boolean(draft.beta_feedback_enabled)
+        : live.betaFeedbackEnabled,
+    accessCodesEnabled:
+      draft.access_codes_enabled !== undefined
+        ? Boolean(draft.access_codes_enabled)
+        : live.accessCodesEnabled,
+    earlyAccessRequestsEnabled:
+      draft.early_access_requests_enabled !== undefined
+        ? Boolean(draft.early_access_requests_enabled)
+        : live.earlyAccessRequestsEnabled,
     announcementBanner:
       draft.announcement_banner !== undefined
         ? (draft.announcement_banner?.trim() || null)

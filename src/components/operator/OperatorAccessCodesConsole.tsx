@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { redirectIfOperatorUnlockRequired } from "@/components/operator/operator-fetch";
@@ -434,6 +435,32 @@ export function OperatorAccessCodesConsole({
                           ? ` · Code expires ${formatShortTimestamp(item.expires_at)}`
                           : ""}
                       </p>
+                      {item.redemptions && item.redemptions.length > 0 && (
+                        <details className="pt-1">
+                          <summary className="cursor-pointer text-xs font-medium text-accent hover:underline">
+                            View {item.redemptions.length} redeemer
+                            {item.redemptions.length === 1 ? "" : "s"}
+                          </summary>
+                          <ul className="mt-2 space-y-1 rounded-lg border border-border bg-surface p-2.5 text-xs">
+                            {item.redemptions.map((red) => (
+                              <li
+                                key={`${item.id}-${red.user_id}`}
+                                className="flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <Link
+                                  href={`/operator/users?q=${encodeURIComponent(red.email)}`}
+                                  className="font-medium text-accent underline hover:text-accent-hover"
+                                >
+                                  {red.email}
+                                </Link>
+                                <span className="text-muted">
+                                  {formatShortTimestamp(red.redeemed_at)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                       <CopyButton

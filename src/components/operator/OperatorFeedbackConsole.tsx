@@ -32,6 +32,7 @@ import { formatShortTimestamp } from "@/lib/operator/format";
 
 interface OperatorFeedbackConsoleProps {
   initialData: OperatorBetaFeedbackListResult;
+  initialQuery?: string;
 }
 
 const CATEGORY_LABELS: Readonly<Record<BetaFeedbackCategory, string>> = {
@@ -39,6 +40,7 @@ const CATEGORY_LABELS: Readonly<Record<BetaFeedbackCategory, string>> = {
   feature: "Feature idea",
   ux: "UX & design",
   general: "General feedback",
+  early_access: "Early access request",
 };
 
 const STATUS_LABELS: Readonly<Record<BetaFeedbackStatus, string>> = {
@@ -68,6 +70,7 @@ function getStatusBadgeVariant(
 
 export function OperatorFeedbackConsole({
   initialData,
+  initialQuery = "",
 }: OperatorFeedbackConsoleProps) {
   const router = useRouter();
   const toast = useToast();
@@ -79,6 +82,8 @@ export function OperatorFeedbackConsole({
   const [categoryFilter, setCategoryFilter] = useState<
     "all" | BetaFeedbackCategory
   >("all");
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const fetchSeqRef = useRef(0);
@@ -92,6 +97,7 @@ export function OperatorFeedbackConsole({
   async function refreshFeedback(
     nextStatus: "all" | BetaFeedbackStatus = statusFilter,
     nextCategory: "all" | BetaFeedbackCategory = categoryFilter,
+    nextQuery: string = appliedQuery,
   ) {
     const seq = ++fetchSeqRef.current;
     setLoading(true);
@@ -100,6 +106,9 @@ export function OperatorFeedbackConsole({
       const params = new URLSearchParams();
       params.set("status", nextStatus);
       params.set("category", nextCategory);
+      if (nextQuery.trim()) {
+        params.set("q", nextQuery.trim());
+      }
       params.set("limit", "50");
       params.set("offset", "0");
 
@@ -290,14 +299,35 @@ export function OperatorFeedbackConsole({
                 submission(s).
               </CardDescription>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const nextQ = searchInput.trim();
+                  setAppliedQuery(nextQ);
+                  void refreshFeedback(statusFilter, categoryFilter, nextQ);
+                }}
+                className="flex items-end gap-1.5 sm:col-span-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <Input
+                    label="Search email or message"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="user@example.com or keyword..."
+                  />
+                </div>
+                <Button type="submit" variant="secondary" size="sm">
+                  Search
+                </Button>
+              </form>
               <Select
                 label="Status"
                 value={statusFilter}
                 onChange={(e) => {
                   const next = e.target.value as "all" | BetaFeedbackStatus;
                   setStatusFilter(next);
-                  void refreshFeedback(next, categoryFilter);
+                  void refreshFeedback(next, categoryFilter, appliedQuery);
                 }}
               >
                 <option value="all">All statuses</option>
@@ -313,10 +343,11 @@ export function OperatorFeedbackConsole({
                 onChange={(e) => {
                   const next = e.target.value as "all" | BetaFeedbackCategory;
                   setCategoryFilter(next);
-                  void refreshFeedback(statusFilter, next);
+                  void refreshFeedback(statusFilter, next, appliedQuery);
                 }}
               >
                 <option value="all">All categories</option>
+                <option value="early_access">Early access request</option>
                 <option value="bug">Bug report</option>
                 <option value="feature">Feature idea</option>
                 <option value="ux">UX &amp; design</option>
@@ -333,10 +364,14 @@ export function OperatorFeedbackConsole({
           ) : (
             <div className="space-y-3">
               {data.items.map((item) => {
+                const resolvedUserId = item.user_id ?? item.matched_user_id ?? null;
                 const followUpHref =
-                  item.user_id && item.reply_email
-                    ? `/operator/email?userId=${encodeURIComponent(item.user_id)}&email=${encodeURIComponent(item.reply_email)}&subject=${encodeURIComponent("Thanks for your Gateward Beta feedback")}`
+                  resolvedUserId && item.reply_email
+                    ? `/operator/email?userId=${encodeURIComponent(resolvedUserId)}&email=${encodeURIComponent(item.reply_email)}&subject=${encodeURIComponent(item.category === "early_access" ? "Your Gateward early beta access request" : "Thanks for your Gateward Beta feedback")}`
                     : null;
+                const viewUserHref = item.reply_email
+                  ? `/operator/users?q=${encodeURIComponent(item.reply_email)}`
+                  : null;
 
                 return (
                   <div
@@ -409,6 +444,17 @@ export function OperatorFeedbackConsole({
                       >
                         Update status &amp; note
                       </Button>
+                      {viewUserHref && (
+                        <Link
+                          href={viewUserHref}
+                          className={buttonStyles({
+                            variant: "outline",
+                            size: "sm",
+                          })}
+                        >
+                          View user
+                        </Link>
+                      )}
                       {followUpHref && (
                         <Link
                           href={followUpHref}

@@ -51,6 +51,8 @@ export default async function BillingPage() {
       openBetaMode={openBetaMode}
       showPublicPricing={settings.showPublicPricing}
       showBillingIntervalToggle={settings.showBillingIntervalToggle}
+      accessCodesEnabled={settings.accessCodesEnabled}
+      earlyAccessRequestsEnabled={settings.earlyAccessRequestsEnabled}
     />
   );
 }

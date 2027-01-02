@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
+import { query } from "@/lib/db";
 import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { renderBetaFeedbackEmail } from "@/lib/email/templates";
+import { resolveEffectivePlanTier } from "@/lib/entitlements/plans";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal/config";
+import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import { isIpHashBlocked } from "@/lib/operator/blocklist";
 import { recordBetaFeedbackSubmission } from "@/lib/operator/feedback";
 import { hashClientIp } from "@/lib/security/ip-hash";
@@ -13,7 +16,7 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 export const dynamic = "force-dynamic";
 
 const feedbackSchema = z.object({
-  category: z.enum(["bug", "feature", "ux", "general"]),
+  category: z.enum(["bug", "feature", "ux", "general", "early_access"]),
   rating: z.number().int().min(1).max(5).nullable().optional(),
   message: z
     .string()
@@ -74,6 +77,30 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  const { effective: settings } =
+    await getEffectiveSystemSettingsForRequest(request);
+  if (parsed.data.category === "early_access") {
+    if (!settings.earlyAccessRequestsEnabled) {
+      return jsonNoStore(
+        {
+          error:
+            "Early access requests are currently closed. Please reach out via our Contact page.",
+          code: "EARLY_ACCESS_DISABLED",
+        },
+        503,
+      );
+    }
+  } else if (!settings.betaFeedbackEnabled) {
+    return jsonNoStore(
+      {
+        error:
+          "Beta feedback submissions are currently paused. Please use our Contact page if you need help.",
+        code: "BETA_FEEDBACK_DISABLED",
+      },
+      503,
+    );
+  }
+
   // Honeypot trap: silently accept spam bot submissions without delivering email.
   if (parsed.data.website && parsed.data.website.trim().length > 0) {
     return jsonNoStore({ ok: true, delivered: true, queued_for_retry: false });
@@ -84,6 +111,32 @@ export async function POST(request: Request): Promise<Response> {
     ? parsed.data.reply_email.trim().toLowerCase()
     : (session?.user.email ?? null);
 
+  let resolvedUserId: string | null = session?.user.id ?? null;
+  let resolvedPlanTier: string | null = session?.user.planTier ?? null;
+  if (!resolvedUserId && replyEmail) {
+    const matched = await query<{
+      id: string;
+      plan_tier: string;
+      plan_override_tier: string | null;
+      plan_override_expires_at: Date | null;
+    }>(
+      `SELECT id, plan_tier, plan_override_tier, plan_override_expires_at
+       FROM users
+       WHERE LOWER(email) = $1
+       LIMIT 1`,
+      [replyEmail],
+    ).catch(() => null);
+    const matchedRow = matched?.rows[0];
+    if (matchedRow) {
+      resolvedUserId = matchedRow.id;
+      resolvedPlanTier = resolveEffectivePlanTier(
+        matchedRow.plan_tier,
+        matchedRow.plan_override_tier,
+        matchedRow.plan_override_expires_at,
+      );
+    }
+  }
+
   const pagePath = sanitizePagePath(parsed.data.page_path);
 
   await recordBetaFeedbackSubmission({
@@ -91,8 +144,8 @@ export async function POST(request: Request): Promise<Response> {
     rating: parsed.data.rating ?? null,
     message: parsed.data.message,
     replyEmail,
-    userId: session?.user.id ?? null,
-    planTier: session?.user.planTier ?? null,
+    userId: resolvedUserId,
+    planTier: resolvedPlanTier,
     pagePath,
   }).catch(() => null);
 
@@ -103,8 +156,8 @@ export async function POST(request: Request): Promise<Response> {
     rating: parsed.data.rating ?? null,
     message: parsed.data.message,
     replyEmail,
-    accountUserId: session?.user.id ?? null,
-    accountPlanTier: session?.user.planTier ?? null,
+    accountUserId: resolvedUserId,
+    accountPlanTier: resolvedPlanTier,
     pagePath,
     submittedAtIso: new Date().toISOString(),
   });

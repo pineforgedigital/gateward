@@ -5,6 +5,8 @@ import { MarketingBreadcrumbs } from "@/components/public/marketing/MarketingPri
 import { BetaFeedbackForm } from "@/components/shared/BetaFeedbackForm";
 import { Card, CardContent } from "@/components/ui";
 import { getCurrentSession } from "@/lib/auth/session";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
+import { AlertBanner } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,7 @@ export const metadata: Metadata = buildPublicMetadata({
 
 export default async function FeedbackPage() {
   const session = await getCurrentSession();
+  const { settings } = await getEffectiveSystemSettingsForSession(session);
 
   return (
     <div>
@@ -42,10 +45,27 @@ export default async function FeedbackPage() {
       <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
         <Card variant="default" padding="lg">
           <CardContent className="p-0">
-            <BetaFeedbackForm
-              defaultEmail={session?.user.email ?? ""}
-              pagePath="/feedback"
-            />
+            {settings.betaFeedbackEnabled ? (
+              <BetaFeedbackForm
+                defaultEmail={session?.user.email ?? ""}
+                pagePath="/feedback"
+              />
+            ) : (
+              <AlertBanner
+                variant="info"
+                title="Beta feedback submissions are currently paused"
+              >
+                Thanks for checking in! If you need assistance or want to reach
+                the team, visit{" "}
+                <Link
+                  href="/contact"
+                  className="font-medium underline"
+                >
+                  Contact Us
+                </Link>
+                .
+              </AlertBanner>
+            )}
           </CardContent>
         </Card>
 

@@ -238,6 +238,9 @@ describe("Site Controls & Maintenance Phase 1", () => {
     expect(live.workspaceWritesPaused).toBe(false);
     expect(live.showPublicPricing).toBe(false);
     expect(live.showBillingIntervalToggle).toBe(false);
+    expect(live.betaFeedbackEnabled).toBe(true);
+    expect(live.accessCodesEnabled).toBe(true);
+    expect(live.earlyAccessRequestsEnabled).toBe(true);
     expect(merged.maintenanceScope).toBe("workspace_only");
     expect(merged.maintenanceAutoEnd).toBe(true);
     expect(merged.workspaceWritesPaused).toBe(true);
@@ -249,16 +252,28 @@ describe("Site Controls & Maintenance Phase 1", () => {
     const pricingMerged = mergeSettingsWithSandbox(live, {
       show_public_pricing: true,
       show_billing_interval_toggle: true,
+      beta_feedback_enabled: false,
+      access_codes_enabled: false,
+      early_access_requests_enabled: false,
     });
     expect(pricingMerged.showPublicPricing).toBe(true);
     expect(pricingMerged.showBillingIntervalToggle).toBe(true);
+    expect(pricingMerged.betaFeedbackEnabled).toBe(false);
+    expect(pricingMerged.accessCodesEnabled).toBe(false);
+    expect(pricingMerged.earlyAccessRequestsEnabled).toBe(false);
 
     const parsedPricing = updateSystemSettingsSchema.parse({
       show_public_pricing: true,
       show_billing_interval_toggle: false,
+      beta_feedback_enabled: false,
+      access_codes_enabled: true,
+      early_access_requests_enabled: false,
     });
     expect(parsedPricing.show_public_pricing).toBe(true);
     expect(parsedPricing.show_billing_interval_toggle).toBe(false);
+    expect(parsedPricing.beta_feedback_enabled).toBe(false);
+    expect(parsedPricing.access_codes_enabled).toBe(true);
+    expect(parsedPricing.early_access_requests_enabled).toBe(false);
 
     const html = renderMaintenanceHtml("Database upgrade in progress", "nonce-xyz", {
       scope: "workspace_only",

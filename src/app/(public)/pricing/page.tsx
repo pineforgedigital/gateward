@@ -24,6 +24,7 @@ export default async function PricingPage() {
       openBetaMode={isFreeOpenBetaEnabled()}
       showPublicPricing={settings.showPublicPricing}
       showBillingIntervalToggle={settings.showBillingIntervalToggle}
+      earlyAccessRequestsEnabled={settings.earlyAccessRequestsEnabled}
     />
   );
 }

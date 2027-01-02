@@ -1,5 +1,6 @@
 import { TeamConsole } from "@/components/team/TeamConsole";
 import { getCurrentSession } from "@/lib/auth/session";
+import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 import { loadUserOrganizationsWorkspace } from "@/lib/orgs/queries";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,10 @@ export default async function TeamPage() {
     return null;
   }
 
-  const workspace = await loadUserOrganizationsWorkspace(session.user.id);
+  const [workspace, { settings }] = await Promise.all([
+    loadUserOrganizationsWorkspace(session.user.id),
+    getEffectiveSystemSettingsForSession(session),
+  ]);
 
   return (
     <TeamConsole
@@ -18,6 +22,7 @@ export default async function TeamPage() {
       initialPendingInvites={workspace.pendingInvites}
       planTier={session.user.planTier}
       currentUserId={session.user.id}
+      showPublicPricing={settings.showPublicPricing}
     />
   );
 }

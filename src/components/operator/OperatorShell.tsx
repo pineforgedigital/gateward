@@ -73,6 +73,7 @@ interface OperatorShellProps {
   hasPasskeys?: boolean;
   maintenanceState?: MaintenanceState;
   activeSiteControlsCount?: number;
+  newFeedbackCount?: number;
   serverTime?: string;
   children: ReactNode;
 }
@@ -97,6 +98,7 @@ export function OperatorShell({
   hasPasskeys = true,
   maintenanceState = "off",
   activeSiteControlsCount = 0,
+  newFeedbackCount = 0,
   serverTime,
   children,
 }: OperatorShellProps) {
@@ -221,6 +223,10 @@ export function OperatorShell({
                       {item.href === "/operator/sandbox" && hasActiveSandbox && (
                         <Badge variant="warning">Active</Badge>
                       )}
+                      {item.href === "/operator/feedback" &&
+                        newFeedbackCount > 0 && (
+                          <Badge variant="warning">{newFeedbackCount}</Badge>
+                        )}
                       {item.href === "/operator/controls" &&
                         (maintenanceState === "active" ? (
                           <Badge variant="danger">Maint</Badge>

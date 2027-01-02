@@ -45,6 +45,7 @@ import {
 import { runOperatorEmailDiagnosticCheck } from "@/lib/operator/announcements";
 import {
   listOperatorBetaFeedback,
+  operatorFeedbackQuerySchema,
   recordBetaFeedbackSubmission,
   updateOperatorBetaFeedback,
 } from "@/lib/operator/feedback";
@@ -83,6 +84,13 @@ describe("Sentinel Feedback Inbox, Partner Access Codes & Email Diagnostics", ()
     const missingList = await listOperatorBetaFeedback();
     expect(missingList.migration_required).toBe(true);
     expect(missingList.items).toEqual([]);
+
+    const parsedFeedbackQuery = operatorFeedbackQuerySchema.parse({
+      category: "early_access",
+      q: "  firm@example.com ",
+    });
+    expect(parsedFeedbackQuery.category).toBe("early_access");
+    expect(parsedFeedbackQuery.q).toBe("firm@example.com");
 
     const clientQueryMock = vi.fn().mockResolvedValueOnce({
       rows: [

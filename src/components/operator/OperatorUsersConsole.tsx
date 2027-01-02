@@ -34,6 +34,7 @@ interface OperatorUsersConsoleProps {
   currentOperatorId: string;
   initialOperators?: readonly OperatorUserSummary[];
   initialData: OperatorUsersListResult;
+  initialQuery?: string;
 }
 
 type PlanFilter = "all" | PlanTier;
@@ -81,14 +82,15 @@ export function OperatorUsersConsole({
   currentOperatorId,
   initialOperators = [],
   initialData,
+  initialQuery = "",
 }: OperatorUsersConsoleProps) {
   const router = useRouter();
   const toast = useToast();
   const [operators, setOperators] =
     useState<readonly OperatorUserSummary[]>(initialOperators);
   const [data, setData] = useState<OperatorUsersListResult>(initialData);
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [appliedSearch, setAppliedSearch] = useState(initialQuery);
   const [planFilter, setPlanFilter] = useState<PlanFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tagFilter, setTagFilter] = useState<TagFilter>("all");
@@ -704,8 +706,8 @@ export function OperatorUsersConsole({
             )}
             {feedbackCount > 0 && (
               <Link
-                href="/operator/feedback"
-                title="View feedback submissions in Sentinel"
+                href={`/operator/feedback?q=${encodeURIComponent(user.email)}`}
+                title="View this user's feedback submissions in Sentinel"
               >
                 <Badge variant="success" size="sm">
                   {feedbackCount > 1
@@ -882,6 +884,15 @@ export function OperatorUsersConsole({
     );
   }
 
+  const exportQs = new URLSearchParams();
+  if (appliedSearch.trim()) exportQs.set("q", appliedSearch.trim());
+  exportQs.set("plan", planFilter);
+  exportQs.set("status", statusFilter);
+  exportQs.set("tag", tagFilter);
+  exportQs.set("sort", sortOption);
+  exportQs.set("exclude_operators", "true");
+  const exportCsvHref = `/api/operator/users/export?${exportQs.toString()}`;
+
   return (
     <div className="space-y-6">
       <SectionHeader
@@ -929,13 +940,21 @@ export function OperatorUsersConsole({
       )}
 
       <Card>
-        <CardHeader>
-          <CardTitle>User directory</CardTitle>
-          <CardDescription>
-            Displaying metadata only: email, beta &amp; feedback tags, plan
-            tier, verification/suspension status, Stripe customer IDs, and
-            aggregate active counts.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <CardTitle>User directory</CardTitle>
+            <CardDescription>
+              Displaying metadata only: email, beta &amp; feedback tags, plan
+              tier, verification/suspension status, Stripe customer IDs, and
+              aggregate active counts.
+            </CardDescription>
+          </div>
+          <a
+            href={exportCsvHref}
+            className="inline-flex shrink-0 items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg hover:border-accent/40"
+          >
+            Export CSV
+          </a>
         </CardHeader>
         <CardContent className="space-y-4">
           {errorBanner && (

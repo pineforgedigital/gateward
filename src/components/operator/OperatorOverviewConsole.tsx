@@ -361,6 +361,22 @@ export function OperatorOverviewConsole({
           aria-labelledby="sentinel-tab-overview"
           className="space-y-8"
         >
+          {overview.migrations?.available &&
+            overview.migrations.pending_files.length > 0 && (
+              <AlertBanner
+                variant="warning"
+                title={`Pending database migration(s): ${overview.migrations.pending_files.length}`}
+              >
+                <p>
+                  Run <code className="font-mono">npm run db:migrate</code>{" "}
+                  against production Postgres to apply:{" "}
+                  <span className="font-mono">
+                    {overview.migrations.pending_files.join(", ")}
+                  </span>
+                </p>
+              </AlertBanner>
+            )}
+
           {maintenanceState !== "off" && (
             <AlertBanner
               variant={maintenanceState === "active" ? "warning" : "info"}
@@ -393,7 +409,13 @@ export function OperatorOverviewConsole({
               </p>
               <p className="mt-1 text-xs tabular-nums text-muted">
                 +{overview.platform.signups_24h} in 24h · +
-                {overview.platform.signups_7d} in 7d
+                {overview.platform.signups_7d} in 7d ·{" "}
+                <Link
+                  href="/operator/users"
+                  className="text-accent underline hover:text-accent-hover"
+                >
+                  {overview.platform.beta_users ?? 0} beta
+                </Link>
               </p>
             </div>
 
@@ -425,16 +447,28 @@ export function OperatorOverviewConsole({
 
             <div className="bg-surface p-5">
               <p className="text-xs font-medium text-muted">
-                Queue &amp; safety health
+                Queue, feedback &amp; safety
               </p>
               <p className="mt-1.5 font-display text-2xl font-semibold tracking-tight tabular-nums text-fg">
                 {overview.counts.open_reports} open reports
               </p>
               <p className="mt-1 text-xs tabular-nums text-muted">
-                {overview.counts.pending_jobs} pending ·{" "}
-                {overview.counts.failed_jobs} retrying ·{" "}
-                {overview.counts.dead_letter_jobs} dead-letter jobs
+                <Link
+                  href="/operator/feedback"
+                  className="text-accent underline hover:text-accent-hover"
+                >
+                  {overview.counts.new_feedback ?? 0} new feedback
+                </Link>{" "}
+                · {overview.counts.pending_jobs} pending ·{" "}
+                {overview.counts.dead_letter_jobs} dead-letter
               </p>
+              {overview.migrations?.available &&
+                overview.migrations.pending_files.length === 0 && (
+                  <p className="mt-1 text-[11px] text-success-fg">
+                    Schema up to date ({overview.migrations.applied_count}/
+                    {overview.migrations.total_files})
+                  </p>
+                )}
             </div>
           </div>
 

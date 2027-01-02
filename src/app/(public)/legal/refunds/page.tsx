@@ -130,7 +130,7 @@ export default function RefundAndCancellationPolicyPage() {
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
             <strong>Upgrades &amp; Extra Team Seats:</strong> If you upgrade to a
-            higher-tier plan or add extra Team seats (+$9/extra seat per month)
+            higher-tier plan or add extra Team seats
             mid-cycle, the change takes effect immediately and Stripe charges a
             prorated amount covering the remainder of your current billing cycle.
           </li>
