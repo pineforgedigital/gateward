@@ -206,7 +206,7 @@ export function OperatorUnlockForm({
             <CardTitle>Unlock Gateward Sentinel</CardTitle>
             <CardDescription>
               Re-authenticate as <span className="font-medium text-fg">{userEmail}</span>{" "}
-              to enter Gateward Sentinel&apos;s metadata-only platform controls for 30 minutes.
+              to enter Gateward Sentinel&apos;s metadata-only platform controls for 60 minutes.
             </CardDescription>
           </CardHeader>
 

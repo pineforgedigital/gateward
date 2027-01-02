@@ -4,6 +4,8 @@ import {
   isOperatorConsoleUnlocked,
   isOperatorEmail,
   isVerifiedOperatorSession,
+  OPERATOR_UNLOCK_SLIDING_REFRESH_MINUTES,
+  OPERATOR_UNLOCK_TTL_MINUTES,
   parseOperatorEmailAllowlist,
   requireOperatorApiSession,
   sanitizeOperatorNextPath,
@@ -116,6 +118,8 @@ describe("Strict operator allowlist & session guards (P2-8)", () => {
 
   it("requires operator_unlocked_until by default (403 OPERATOR_UNLOCK_REQUIRED) and respects requireUnlock=false", async () => {
     const env = { OPERATOR_EMAILS: "ops@gateward.dev" };
+    expect(OPERATOR_UNLOCK_TTL_MINUTES).toBe(60);
+    expect(OPERATOR_UNLOCK_SLIDING_REFRESH_MINUTES).toBe(55);
 
     expect(isOperatorConsoleUnlocked(makeSession({ operatorUnlockedUntil: null }))).toBe(
       false,

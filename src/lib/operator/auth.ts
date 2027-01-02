@@ -22,8 +22,8 @@ import { jsonNoStore } from "@/lib/transfers/responses";
 
 export { isOperatorEmail, parseOperatorEmailAllowlist };
 
-export const OPERATOR_UNLOCK_TTL_MINUTES = 30;
-export const OPERATOR_UNLOCK_SLIDING_REFRESH_MINUTES = 25;
+export const OPERATOR_UNLOCK_TTL_MINUTES = 60;
+export const OPERATOR_UNLOCK_SLIDING_REFRESH_MINUTES = 55;
 
 /**
  * Requires an active interactive session whose email is both verified (`emailVerifiedAt !== null`)
