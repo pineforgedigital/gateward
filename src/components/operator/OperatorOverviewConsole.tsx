@@ -368,8 +368,8 @@ export function OperatorOverviewConsole({
                 title={`Pending database migration(s): ${overview.migrations.pending_files.length}`}
               >
                 <p>
-                  Run <code className="font-mono">npm run db:migrate</code>{" "}
-                  against production Postgres to apply:{" "}
+                  Paste and run the pending SQL file(s) in Supabase SQL Editor
+                  (or run <code className="font-mono">npm run db:migrate</code>):{" "}
                   <span className="font-mono">
                     {overview.migrations.pending_files.join(", ")}
                   </span>
@@ -465,8 +465,8 @@ export function OperatorOverviewConsole({
               {overview.migrations?.available &&
                 overview.migrations.pending_files.length === 0 && (
                   <p className="mt-1 text-[11px] text-success-fg">
-                    Schema up to date ({overview.migrations.applied_count}/
-                    {overview.migrations.total_files})
+                    Schema verified ({overview.migrations.applied_count}/
+                    {overview.migrations.total_files} checks)
                   </p>
                 )}
             </div>

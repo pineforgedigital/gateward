@@ -251,7 +251,45 @@ export async function getOperatorOverview(): Promise<OperatorOverviewData> {
          COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS signups_7d,
          COUNT(*) FILTER (WHERE signed_up_during_beta = TRUE)::int AS beta_users
        FROM eff`,
-    ),
+    ).catch(async (err: unknown) => {
+      if (
+        err &&
+        typeof err === "object" &&
+        (err as { code?: unknown }).code === "42703"
+      ) {
+        return query<{
+          total_users: number;
+          free_users: number;
+          pro_users: number;
+          team_users: number;
+          signups_24h: number;
+          signups_7d: number;
+          beta_users: number;
+        }>(
+          `WITH eff AS (
+             SELECT
+               created_at,
+               CASE
+                 WHEN plan_override_tier IS NOT NULL
+                   AND (plan_override_expires_at IS NULL OR plan_override_expires_at > NOW())
+                 THEN plan_override_tier
+                 ELSE plan_tier
+               END AS effective_tier
+             FROM users
+           )
+           SELECT
+             COUNT(*)::int AS total_users,
+             COUNT(*) FILTER (WHERE effective_tier = 'free')::int AS free_users,
+             COUNT(*) FILTER (WHERE effective_tier = 'pro')::int AS pro_users,
+             COUNT(*) FILTER (WHERE effective_tier = 'team')::int AS team_users,
+             COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS signups_24h,
+             COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS signups_7d,
+             0::int AS beta_users
+           FROM eff`,
+        );
+      }
+      throw err;
+    }),
     query<{
       active_transfers: number;
       active_dropboxes: number;

@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { query } from "@/lib/db";
 import { hasConfiguredDatabase } from "@/lib/operator/settings";
 
@@ -11,31 +9,78 @@ export interface DatabaseMigrationStatus {
   readonly latest_applied: string | null;
 }
 
-function listLocalMigrationFiles(): string[] {
-  try {
-    const migrationsDir = path.join(process.cwd(), "migrations");
-    if (!fs.existsSync(migrationsDir)) {
-      return [];
-    }
-    return fs
-      .readdirSync(migrationsDir)
-      .filter((file) => file.endsWith(".sql"))
-      .sort((a, b) => a.localeCompare(b));
-  } catch {
-    return [];
-  }
+interface SchemaMilestoneCheck {
+  readonly version: string;
+  readonly columns: readonly (readonly [table: string, column: string])[];
 }
 
 /**
- * Compares SQL files in `migrations/` against `schema_migrations` so Sentinel
- * can surface pending manual production migrations without blocking rendering.
+ * Verifies real table/column milestones in `information_schema.columns` so the
+ * check stays accurate whether migrations are applied via `npm run db:migrate`
+ * or pasted manually into the Supabase SQL Editor (without `schema_migrations`).
  */
+const SCHEMA_MILESTONE_CHECKS: readonly SchemaMilestoneCheck[] = [
+  {
+    version: "0031_system_settings.sql",
+    columns: [["system_settings", "maintenance_mode"]],
+  },
+  {
+    version: "0036_totp_mfa.sql",
+    columns: [["user_totp_mfa", "user_id"]],
+  },
+  {
+    version: "0037_sentinel_data_foundation.sql",
+    columns: [
+      ["sentinel_rule_configs", "rule_key"],
+      ["sentinel_containments", "id"],
+    ],
+  },
+  {
+    version: "0046_sentinel_feedback_and_access_codes.sql",
+    columns: [
+      ["beta_feedback_submissions", "id"],
+      ["operator_access_codes", "id"],
+    ],
+  },
+  {
+    version: "0047_dropbox_partial_submission.sql",
+    columns: [["dropboxes", "allow_partial_submission"]],
+  },
+  {
+    version: "0048_beta_tags_and_pricing_controls.sql",
+    columns: [
+      ["users", "signed_up_during_beta"],
+      ["system_settings", "show_public_pricing"],
+      ["system_settings", "show_billing_interval_toggle"],
+    ],
+  },
+  {
+    version: "0049_sentinel_site_feature_controls.sql",
+    columns: [
+      ["system_settings", "beta_feedback_enabled"],
+      ["system_settings", "access_codes_enabled"],
+      ["system_settings", "early_access_requests_enabled"],
+    ],
+  },
+];
+
+export const SCHEMA_CHECK_TABLES: readonly string[] = Array.from(
+  new Set(
+    SCHEMA_MILESTONE_CHECKS.flatMap((check) =>
+      check.columns.map(([table]) => table),
+    ),
+  ),
+);
+
+export const ALL_SCHEMA_CHECK_COLUMNS: readonly (readonly [string, string])[] =
+  SCHEMA_MILESTONE_CHECKS.flatMap((check) => check.columns);
+
 export async function getDatabaseMigrationStatus(): Promise<DatabaseMigrationStatus> {
-  const files = listLocalMigrationFiles();
-  if (!hasConfiguredDatabase() || files.length === 0) {
+  const total = SCHEMA_MILESTONE_CHECKS.length;
+  if (!hasConfiguredDatabase()) {
     return {
       available: false,
-      total_files: files.length,
+      total_files: total,
       applied_count: 0,
       pending_files: [],
       latest_applied: null,
@@ -43,26 +88,45 @@ export async function getDatabaseMigrationStatus(): Promise<DatabaseMigrationSta
   }
 
   try {
-    const res = await query<{ version: string }>(
-      `SELECT version FROM schema_migrations ORDER BY version ASC`,
+    const res = await query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = ANY($1::text[])`,
+      [SCHEMA_CHECK_TABLES],
     );
-    const appliedSet = new Set(res.rows.map((r) => r.version));
-    const pendingFiles = files.filter((f) => !appliedSet.has(f));
-    const latestApplied =
-      res.rows.length > 0 ? res.rows[res.rows.length - 1]!.version : null;
-    const appliedKnownCount = files.filter((f) => appliedSet.has(f)).length;
+
+    const present = new Set(
+      res.rows.map((row) => `${row.table_name}.${row.column_name}`),
+    );
+
+    const pendingFiles: string[] = [];
+    let appliedCount = 0;
+    let latestApplied: string | null = null;
+
+    for (const check of SCHEMA_MILESTONE_CHECKS) {
+      const ok = check.columns.every(([table, column]) =>
+        present.has(`${table}.${column}`),
+      );
+      if (ok) {
+        appliedCount += 1;
+        latestApplied = check.version;
+      } else {
+        pendingFiles.push(check.version);
+      }
+    }
 
     return {
       available: true,
-      total_files: files.length,
-      applied_count: appliedKnownCount,
+      total_files: total,
+      applied_count: appliedCount,
       pending_files: pendingFiles,
       latest_applied: latestApplied,
     };
   } catch {
     return {
       available: false,
-      total_files: files.length,
+      total_files: total,
       applied_count: 0,
       pending_files: [],
       latest_applied: null,
