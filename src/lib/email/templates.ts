@@ -1549,6 +1549,13 @@ export function renderWelcomeAccountEmail(params: {
   firstName?: string | null;
   workspaceUrl: string;
   helpUrl: string;
+  trialCode?: {
+    code: string;
+    planTier: "pro" | "team";
+    durationDays: number;
+    expiresAt?: string | null;
+    redeemUrl: string;
+  } | null;
 }): EmailMessage {
   const safeWorkspaceUrl = assertSafeHttpUrl(params.workspaceUrl);
   const safeHelpUrl = assertSafeHttpUrl(params.helpUrl);
@@ -1556,6 +1563,39 @@ export function renderWelcomeAccountEmail(params: {
   const heading = cleanFirstName
     ? `Welcome to Gateward, ${cleanFirstName}`
     : "Welcome to Gateward";
+
+  const trial = params.trialCode ?? null;
+  const trialTierLabel = trial?.planTier === "team" ? "Team" : "Pro";
+  const trialExpiryText = trial?.expiresAt
+    ? `Redeem by ${new Date(trial.expiresAt).toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })} (UTC).`
+    : "Single-use code locked to your account.";
+  const safeRedeemUrl = trial ? assertSafeHttpUrl(trial.redeemUrl) : null;
+
+  const trialBlockHtml =
+    trial && safeRedeemUrl
+      ? `
+      <div style="margin:0 0 18px 0;padding:16px;background-color:#EEF2FF;border:1px solid #C7D2FE;border-radius:10px;">
+        <p style="margin:0 0 6px 0;font-size:13px;font-weight:600;color:#312E81;">
+          Your free ${trial.durationDays}-day ${trialTierLabel} trial code
+        </p>
+        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.5;color:#3730A3;">
+          Activate ${trial.durationDays} days of Gateward ${trialTierLabel} at no cost. This single-use code is locked exclusively to your account. ${escapeHtml(trialExpiryText)}
+        </p>
+        <div style="margin:0 0 12px 0;padding:10px 14px;background-color:#FFFFFF;border:1px solid #C7D2FE;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;font-weight:700;letter-spacing:0.06em;color:#0A2540;text-align:center;">
+          ${escapeHtml(trial.code)}
+        </div>
+        <p style="margin:0;text-align:center;">
+          <a href="${escapeHtml(safeRedeemUrl)}" style="display:inline-block;padding:8px 16px;background-color:#4F46E5;color:#FFFFFF;font-size:13px;font-weight:600;text-decoration:none;border-radius:8px;">
+            Redeem in Billing
+          </a>
+        </p>
+      </div>`
+      : "";
 
   const html = wrapLightEmailLayout({
     orgName: null,
@@ -1566,6 +1606,7 @@ export function renderWelcomeAccountEmail(params: {
       <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#0A2540;">
         Your zero-knowledge Gateward workspace is ready. Every file, note, and label is encrypted inside your browser before it leaves your device.
       </p>
+      ${trialBlockHtml}
       <div style="margin:0 0 18px 0;padding:12px 14px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.6;color:#475569;">
         <strong>Quick ways to get started:</strong><br />
         &bull; <strong>Send:</strong> Share files, passwords, or notes with auto-deleting links or 6-digit email verification.<br />
@@ -1587,11 +1628,21 @@ export function renderWelcomeAccountEmail(params: {
       "You are receiving this because you created a new Gateward account.",
   });
 
-  const text = [
+  const textLines = [
     `${heading}.`,
     "",
     "Your zero-knowledge Gateward workspace is ready. Every file, note, and label is encrypted inside your browser before it leaves your device.",
     "",
+  ];
+  if (trial && safeRedeemUrl) {
+    textLines.push(
+      `Your free ${trial.durationDays}-day ${trialTierLabel} trial code: ${trial.code}`,
+      `This single-use code is locked to your account. ${trialExpiryText}`,
+      `Redeem in Billing: ${safeRedeemUrl}`,
+      "",
+    );
+  }
+  textLines.push(
     "Quick ways to get started:",
     "- Send: Share files, passwords, or notes with auto-deleting links or 6-digit email verification.",
     "- File Requests: Collect client documents or phone camera scans without requiring logins.",
@@ -1601,7 +1652,8 @@ export function renderWelcomeAccountEmail(params: {
     "",
     `Open Workspace: ${safeWorkspaceUrl}`,
     `Help Center: ${safeHelpUrl}`,
-  ].join("\n");
+  );
+  const text = textLines.join("\n");
 
   return {
     to: params.to,

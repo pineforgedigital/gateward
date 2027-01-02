@@ -31,6 +31,7 @@ import type {
   StripeBillingCapabilities,
 } from "@/lib/billing/stripe";
 import type { UserUsageSummary } from "@/lib/entitlements/enforce";
+import type { UnclaimedAssignedAccessCode } from "@/lib/operator/access-codes";
 import {
   getEffectiveOrgSeatAllowance,
   getPlanLimits,
@@ -58,6 +59,8 @@ interface BillingConsoleProps {
   showBillingIntervalToggle?: boolean;
   accessCodesEnabled?: boolean;
   earlyAccessRequestsEnabled?: boolean;
+  initialAccessCode?: string;
+  unclaimedTrialCodes?: readonly UnclaimedAssignedAccessCode[];
 }
 
 const EXTRA_SEAT_OPTIONS = [0, 1, 2, 3, 5, 10, 15, 25] as const;
@@ -164,6 +167,8 @@ export function BillingConsole({
   showBillingIntervalToggle = false,
   accessCodesEnabled = true,
   earlyAccessRequestsEnabled = true,
+  initialAccessCode = "",
+  unclaimedTrialCodes = [],
 }: BillingConsoleProps) {
   const router = useRouter();
   const refreshTimerRef = useRef<number | null>(null);
@@ -195,7 +200,11 @@ export function BillingConsole({
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [accessCodeInput, setAccessCodeInput] = useState("");
+  const [unclaimedCodes, setUnclaimedCodes] =
+    useState<readonly UnclaimedAssignedAccessCode[]>(unclaimedTrialCodes);
+  const [accessCodeInput, setAccessCodeInput] = useState(
+    () => initialAccessCode || unclaimedTrialCodes[0]?.code || "",
+  );
   const [redeemBusy, setRedeemBusy] = useState(false);
 
   useEffect(() => {
@@ -224,9 +233,8 @@ export function BillingConsole({
     extraTeamSeats,
   );
 
-  async function handleRedeemAccessCode(e: React.FormEvent) {
-    e.preventDefault();
-    const clean = accessCodeInput.trim();
+  async function redeemAccessCode(rawCode: string) {
+    const clean = rawCode.trim();
     if (!clean) {
       setErrorMessage("Enter a partner or beta access code first.");
       return;
@@ -256,6 +264,9 @@ export function BillingConsole({
       }
 
       setPlanTier(payload.redemption.effective_plan_tier);
+      setUnclaimedCodes((prev) =>
+        prev.filter((item) => item.code !== payload.redemption!.code),
+      );
       setAccessCodeInput("");
       setStatusMessage(
         `Access code ${payload.redemption.code} activated ${getPlanLimits(payload.redemption.granted_tier).displayName} entitlements.`,
@@ -268,6 +279,11 @@ export function BillingConsole({
     } finally {
       setRedeemBusy(false);
     }
+  }
+
+  async function handleRedeemAccessCode(e: React.FormEvent) {
+    e.preventDefault();
+    await redeemAccessCode(accessCodeInput);
   }
 
   async function handleDevSwitch(
@@ -1687,6 +1703,64 @@ export function BillingConsole({
             </CardContent>
           </Card>
         )}
+
+      {accessCodesEnabled && unclaimedCodes.length > 0 && (
+        <Card className="border-accent/30 bg-accent-soft/30">
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-medium text-accent">
+                Welcome trial gift
+              </p>
+              <CardTitle>Your free trial code is ready</CardTitle>
+              <CardDescription>
+                Redeem your single-use code below. It is locked exclusively to
+                your Gateward account.
+              </CardDescription>
+            </div>
+            <Badge variant="accent" size="sm">
+              {unclaimedCodes[0]!.duration_days} days{" "}
+              {unclaimedCodes[0]!.plan_tier === "team" ? "Team" : "Pro"}
+            </Badge>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {unclaimedCodes.map((trial) => {
+              const expiryLabel = formatUtcDate(trial.expires_at);
+              return (
+                <div
+                  key={trial.id}
+                  className="flex flex-col gap-3 rounded-lg border border-accent/25 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="rounded border border-border bg-canvas px-2.5 py-1 font-mono text-sm font-semibold text-fg">
+                        {trial.code}
+                      </code>
+                      <span className="text-xs font-medium text-fg">
+                        {trial.duration_days} days of{" "}
+                        {trial.plan_tier === "team" ? "Team" : "Pro"} free
+                      </span>
+                    </div>
+                    {expiryLabel && (
+                      <p className="text-xs text-muted">
+                        Claim by {expiryLabel} (UTC)
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={redeemBusy}
+                    onClick={() => void redeemAccessCode(trial.code)}
+                  >
+                    Redeem now
+                  </Button>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {accessCodesEnabled && (
         <Card>

@@ -7,15 +7,26 @@ import {
   StripeBillingProvider,
 } from "@/lib/billing/stripe";
 import { getUserUsageSummary } from "@/lib/entitlements/enforce";
+import { listUnclaimedAssignedAccessCodesForUser } from "@/lib/operator/access-codes";
 import { getEffectiveSystemSettingsForSession } from "@/lib/operator/sandbox";
 
 export const dynamic = "force-dynamic";
 
-export default async function BillingPage() {
+interface BillingPageProps {
+  searchParams?: Promise<{ code?: string | string[] }>;
+}
+
+export default async function BillingPage({ searchParams }: BillingPageProps) {
   const session = await getCurrentSession();
   if (!session) {
     return null;
   }
+
+  const resolvedParams = searchParams ? await searchParams : undefined;
+  const rawCode = Array.isArray(resolvedParams?.code)
+    ? resolvedParams?.code[0]
+    : resolvedParams?.code;
+  const initialAccessCode = (rawCode ?? "").trim().slice(0, 32);
 
   const provider = getBillingProvider();
   const openBetaMode = isFreeOpenBetaEnabled();
@@ -29,6 +40,10 @@ export default async function BillingPage() {
         : Promise.resolve(null),
       getEffectiveSystemSettingsForSession(session),
     ]);
+
+  const unclaimedTrialCodes = settings.accessCodesEnabled
+    ? await listUnclaimedAssignedAccessCodesForUser(session.user.id)
+    : [];
 
   const stripePublishableKey = openBetaMode
     ? null
@@ -53,6 +68,8 @@ export default async function BillingPage() {
       showBillingIntervalToggle={settings.showBillingIntervalToggle}
       accessCodesEnabled={settings.accessCodesEnabled}
       earlyAccessRequestsEnabled={settings.earlyAccessRequestsEnabled}
+      initialAccessCode={initialAccessCode}
+      unclaimedTrialCodes={unclaimedTrialCodes}
     />
   );
 }

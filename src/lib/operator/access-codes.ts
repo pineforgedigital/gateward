@@ -4,6 +4,7 @@ import { query, withTransaction } from "@/lib/db";
 import { insertGovernanceAuditEvent } from "@/lib/db/governance-audit";
 import { resolveEffectivePlanTier, type PlanTier } from "@/lib/entitlements/plans";
 import { OperatorActionError } from "@/lib/operator/service";
+import type { SystemSettings } from "@/lib/operator/settings";
 
 export const ACCESS_CODE_REGEX = /^[A-Z0-9][A-Z0-9_-]{3,31}$/;
 
@@ -86,12 +87,101 @@ export interface OperatorAccessCodeSummary {
   readonly expires_at: string | null;
   readonly revoked_at: string | null;
   readonly created_at: string;
+  readonly source?: "manual" | "signup_auto";
+  readonly assigned_user_id?: string | null;
+  readonly assigned_user_email?: string | null;
   readonly redemptions?: readonly OperatorAccessCodeRedemption[];
+}
+
+export interface OperatorAccessCodeAutoStats {
+  readonly total_issued: number;
+  readonly total_redeemed: number;
 }
 
 export interface OperatorAccessCodesListResult {
   readonly codes: readonly OperatorAccessCodeSummary[];
   readonly migration_required: boolean;
+  readonly auto_stats?: OperatorAccessCodeAutoStats;
+}
+
+export interface UnclaimedAssignedAccessCode {
+  readonly id: string;
+  readonly code: string;
+  readonly label: string;
+  readonly plan_tier: "pro" | "team";
+  readonly duration_days: number;
+  readonly expires_at: string | null;
+  readonly created_at: string;
+}
+
+export interface IssuedSignupAccessCode {
+  readonly id: string;
+  readonly code: string;
+  readonly plan_tier: "pro" | "team";
+  readonly duration_days: number;
+  readonly expires_at: string | null;
+}
+
+export type SignupAutoCodeIneligibleReason =
+  | "master_switch_off"
+  | "feature_disabled"
+  | "org_invite_skipped"
+  | "not_beta_signup"
+  | "domain_not_allowed"
+  | "max_issued_reached";
+
+export function evaluateSignupAutoCodeEligibility(params: {
+  settings: Pick<
+    SystemSettings,
+    | "accessCodesEnabled"
+    | "signupAutoCodeEnabled"
+    | "signupAutoCodeAudience"
+    | "signupAutoCodeAllowedDomains"
+    | "signupAutoCodeSkipOrgInvites"
+  >;
+  email: string;
+  signedUpDuringBeta: boolean;
+  joinedOrganization: boolean;
+}):
+  | { readonly eligible: true }
+  | { readonly eligible: false; readonly reason: SignupAutoCodeIneligibleReason } {
+  const { settings, email, signedUpDuringBeta, joinedOrganization } = params;
+
+  if (!settings.accessCodesEnabled) {
+    return { eligible: false, reason: "master_switch_off" };
+  }
+  if (!settings.signupAutoCodeEnabled) {
+    return { eligible: false, reason: "feature_disabled" };
+  }
+  if (settings.signupAutoCodeSkipOrgInvites && joinedOrganization) {
+    return { eligible: false, reason: "org_invite_skipped" };
+  }
+  if (settings.signupAutoCodeAudience === "beta_only") {
+    if (!signedUpDuringBeta) {
+      return { eligible: false, reason: "not_beta_signup" };
+    }
+    return { eligible: true };
+  }
+  if (settings.signupAutoCodeAudience === "allowed_domains") {
+    const atIdx = email.lastIndexOf("@");
+    const domain =
+      atIdx >= 0 ? email.slice(atIdx + 1).trim().toLowerCase() : "";
+    const allowed = new Set(
+      settings.signupAutoCodeAllowedDomains.map((d) =>
+        d.trim().toLowerCase().replace(/^@+/, ""),
+      ),
+    );
+    if (!domain || !allowed.has(domain)) {
+      return { eligible: false, reason: "domain_not_allowed" };
+    }
+    return { eligible: true };
+  }
+  return { eligible: true };
+}
+
+function isMissingColumnError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  return (err as { code?: unknown }).code === "42703";
 }
 
 export interface AccessCodeRedemptionResult {
@@ -115,7 +205,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesListResult> {
   try {
-    const res = await query<{
+    let rows: Array<{
       id: string;
       code: string;
       label: string;
@@ -126,24 +216,99 @@ export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesList
       expires_at: Date | null;
       revoked_at: Date | null;
       created_at: Date;
-    }>(
-      `SELECT
-         id,
-         code,
-         label,
-         plan_tier,
-         duration_days,
-         max_redemptions,
-         redemption_count,
-         expires_at,
-         revoked_at,
-         created_at
-       FROM operator_access_codes
-       ORDER BY created_at DESC
-       LIMIT 100`,
-    );
+      source?: "manual" | "signup_auto";
+      assigned_user_id?: string | null;
+      assigned_user_email?: string | null;
+    }> = [];
+    let autoStats: OperatorAccessCodeAutoStats = {
+      total_issued: 0,
+      total_redeemed: 0,
+    };
 
-    const codeIds = res.rows.map((r) => r.id);
+    try {
+      const [res, statsRes] = await Promise.all([
+        query<{
+          id: string;
+          code: string;
+          label: string;
+          plan_tier: "pro" | "team";
+          duration_days: number;
+          max_redemptions: number;
+          redemption_count: number;
+          expires_at: Date | null;
+          revoked_at: Date | null;
+          created_at: Date;
+          source: "manual" | "signup_auto";
+          assigned_user_id: string | null;
+          assigned_user_email: string | null;
+        }>(
+          `SELECT
+             c.id,
+             c.code,
+             c.label,
+             c.plan_tier,
+             c.duration_days,
+             c.max_redemptions,
+             c.redemption_count,
+             c.expires_at,
+             c.revoked_at,
+             c.created_at,
+             c.source,
+             c.assigned_user_id,
+             u.email AS assigned_user_email
+           FROM operator_access_codes c
+           LEFT JOIN users u ON u.id = c.assigned_user_id
+           ORDER BY c.created_at DESC
+           LIMIT 200`,
+        ),
+        query<{ total_issued: number; total_redeemed: number }>(
+          `SELECT
+             COUNT(*)::int AS total_issued,
+             COUNT(*) FILTER (WHERE redemption_count > 0)::int AS total_redeemed
+           FROM operator_access_codes
+           WHERE source = 'signup_auto'`,
+        ),
+      ]);
+      rows = res.rows;
+      autoStats = {
+        total_issued: statsRes.rows[0]?.total_issued ?? 0,
+        total_redeemed: statsRes.rows[0]?.total_redeemed ?? 0,
+      };
+    } catch (err) {
+      if (!isMissingColumnError(err)) {
+        throw err;
+      }
+      const fallbackRes = await query<{
+        id: string;
+        code: string;
+        label: string;
+        plan_tier: "pro" | "team";
+        duration_days: number;
+        max_redemptions: number;
+        redemption_count: number;
+        expires_at: Date | null;
+        revoked_at: Date | null;
+        created_at: Date;
+      }>(
+        `SELECT
+           id,
+           code,
+           label,
+           plan_tier,
+           duration_days,
+           max_redemptions,
+           redemption_count,
+           expires_at,
+           revoked_at,
+           created_at
+         FROM operator_access_codes
+         ORDER BY created_at DESC
+         LIMIT 100`,
+      );
+      rows = fallbackRes.rows;
+    }
+
+    const codeIds = rows.map((r) => r.id);
     const redemptionsByCodeId = new Map<string, OperatorAccessCodeRedemption[]>();
     if (codeIds.length > 0) {
       const redRes = await query<{
@@ -188,7 +353,7 @@ export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesList
     }
 
     return {
-      codes: res.rows.map((r) => ({
+      codes: rows.map((r) => ({
         id: r.id,
         code: r.code,
         label: r.label,
@@ -199,13 +364,203 @@ export async function listOperatorAccessCodes(): Promise<OperatorAccessCodesList
         expires_at: r.expires_at ? r.expires_at.toISOString() : null,
         revoked_at: r.revoked_at ? r.revoked_at.toISOString() : null,
         created_at: r.created_at.toISOString(),
+        source: r.source ?? "manual",
+        assigned_user_id: r.assigned_user_id ?? null,
+        assigned_user_email: r.assigned_user_email ?? null,
         redemptions: redemptionsByCodeId.get(r.id) ?? [],
       })),
       migration_required: false,
+      auto_stats: autoStats,
     };
   } catch (err) {
     if (isMissingRelationError(err)) {
-      return { codes: [], migration_required: true };
+      return {
+        codes: [],
+        migration_required: true,
+        auto_stats: { total_issued: 0, total_redeemed: 0 },
+      };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Automatically issues a single-use, user-ID-locked access code for a newly registered user
+ * when both the master access-code switch and the auto-signup rule are enabled.
+ * Returns `null` if ineligible, cap reached, or migration `0050` has not yet been applied.
+ */
+export async function issueSignupAccessCodeForUser(params: {
+  userId: string;
+  email: string;
+  signedUpDuringBeta: boolean;
+  joinedOrganization: boolean;
+  settings: SystemSettings;
+}): Promise<IssuedSignupAccessCode | null> {
+  const eligibility = evaluateSignupAutoCodeEligibility({
+    settings: params.settings,
+    email: params.email,
+    signedUpDuringBeta: params.signedUpDuringBeta,
+    joinedOrganization: params.joinedOrganization,
+  });
+  if (!eligibility.eligible) {
+    return null;
+  }
+
+  const { settings, userId } = params;
+  const planTier = settings.signupAutoCodeTier;
+  const durationDays = Math.max(
+    1,
+    Math.min(365, Math.trunc(settings.signupAutoCodeDurationDays)),
+  );
+  const claimWindowDays = settings.signupAutoCodeClaimWindowDays;
+  const maxIssued = settings.signupAutoCodeMaxIssued;
+  const expiresAtIso =
+    typeof claimWindowDays === "number" && claimWindowDays > 0
+      ? new Date(Date.now() + claimWindowDays * 86_400_000).toISOString()
+      : null;
+  const label = `Auto signup (${planTier === "team" ? "Team" : "Pro"} · ${durationDays}d)`;
+
+  try {
+    return await withTransaction(async (client) => {
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtext('gateward:signup_auto_code'))`,
+      );
+
+      if (typeof maxIssued === "number" && maxIssued > 0) {
+        const countRes = await client.query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt
+           FROM operator_access_codes
+           WHERE source = 'signup_auto'`,
+        );
+        if ((countRes.rows[0]?.cnt ?? 0) >= maxIssued) {
+          return null;
+        }
+      }
+
+      const existingRes = await client.query<{
+        id: string;
+        code: string;
+        plan_tier: "pro" | "team";
+        duration_days: number;
+        expires_at: Date | null;
+      }>(
+        `SELECT id, code, plan_tier, duration_days, expires_at
+         FROM operator_access_codes
+         WHERE source = 'signup_auto'
+           AND assigned_user_id = $1
+         LIMIT 1`,
+        [userId],
+      );
+      const already = existingRes.rows[0];
+      if (already) {
+        return {
+          id: already.id,
+          code: already.code,
+          plan_tier: already.plan_tier,
+          duration_days: already.duration_days,
+          expires_at: already.expires_at ? already.expires_at.toISOString() : null,
+        };
+      }
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const candidateCode = generateRandomAccessCode(
+          settings.signupAutoCodePrefix,
+        );
+        const inserted = await client
+          .query<{
+            id: string;
+            code: string;
+            plan_tier: "pro" | "team";
+            duration_days: number;
+            expires_at: Date | null;
+          }>(
+            `INSERT INTO operator_access_codes (
+               id,
+               code,
+               label,
+               plan_tier,
+               duration_days,
+               max_redemptions,
+               expires_at,
+               source,
+               assigned_user_id
+             )
+             VALUES ($1, $2, $3, $4, $5, 1, $6::timestamptz, 'signup_auto', $7)
+             RETURNING id, code, plan_tier, duration_days, expires_at`,
+            [
+              randomUUID(),
+              candidateCode,
+              label,
+              planTier,
+              durationDays,
+              expiresAtIso,
+              userId,
+            ],
+          )
+          .catch((err: unknown) => {
+            if (isUniqueViolation(err)) {
+              return null;
+            }
+            throw err;
+          });
+
+        const row = inserted?.rows[0];
+        if (row) {
+          return {
+            id: row.id,
+            code: row.code,
+            plan_tier: row.plan_tier,
+            duration_days: row.duration_days,
+            expires_at: row.expires_at ? row.expires_at.toISOString() : null,
+          };
+        }
+      }
+
+      return null;
+    });
+  } catch (err) {
+    if (isMissingRelationError(err) || isMissingColumnError(err)) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function listUnclaimedAssignedAccessCodesForUser(
+  userId: string,
+): Promise<readonly UnclaimedAssignedAccessCode[]> {
+  try {
+    const res = await query<{
+      id: string;
+      code: string;
+      label: string;
+      plan_tier: "pro" | "team";
+      duration_days: number;
+      expires_at: Date | null;
+      created_at: Date;
+    }>(
+      `SELECT id, code, label, plan_tier, duration_days, expires_at, created_at
+       FROM operator_access_codes
+       WHERE assigned_user_id = $1
+         AND revoked_at IS NULL
+         AND redemption_count < max_redemptions
+         AND (expires_at IS NULL OR expires_at > NOW())
+       ORDER BY created_at DESC
+       LIMIT 5`,
+      [userId],
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      label: r.label,
+      plan_tier: r.plan_tier,
+      duration_days: r.duration_days,
+      expires_at: r.expires_at ? r.expires_at.toISOString() : null,
+      created_at: r.created_at.toISOString(),
+    }));
+  } catch (err) {
+    if (isMissingRelationError(err) || isMissingColumnError(err)) {
+      return [];
     }
     throw err;
   }
@@ -414,6 +769,7 @@ export async function redeemAccessCodeForUser(params: {
         redemption_count: number;
         expires_at: Date | null;
         revoked_at: Date | null;
+        assigned_user_id: string | null;
       }>(
         `SELECT
            id,
@@ -424,7 +780,8 @@ export async function redeemAccessCodeForUser(params: {
            max_redemptions,
            redemption_count,
            expires_at,
-           revoked_at
+           revoked_at,
+           assigned_user_id
          FROM operator_access_codes
          WHERE code = $1
          FOR UPDATE`,
@@ -434,6 +791,16 @@ export async function redeemAccessCodeForUser(params: {
       const codeRow = codeRes.rows[0];
       if (!codeRow || codeRow.revoked_at !== null) {
         throw new OperatorActionError(404, "This access code is invalid or no longer active.");
+      }
+
+      if (
+        codeRow.assigned_user_id != null &&
+        codeRow.assigned_user_id !== params.userId
+      ) {
+        throw new OperatorActionError(
+          403,
+          "This access code is locked to a different Gateward account.",
+        );
       }
 
       if (codeRow.expires_at && codeRow.expires_at.getTime() <= Date.now()) {

@@ -66,7 +66,16 @@ export async function PATCH(request: Request): Promise<Response> {
     parsed.data.workspace_writes_paused !== undefined ||
     parsed.data.api_keys_paused !== undefined ||
     parsed.data.non_critical_emails_paused !== undefined ||
-    parsed.data.pow_strict_mode !== undefined
+    parsed.data.pow_strict_mode !== undefined ||
+    parsed.data.signup_auto_code_enabled !== undefined ||
+    parsed.data.signup_auto_code_tier !== undefined ||
+    parsed.data.signup_auto_code_duration_days !== undefined ||
+    parsed.data.signup_auto_code_prefix !== undefined ||
+    parsed.data.signup_auto_code_audience !== undefined ||
+    parsed.data.signup_auto_code_allowed_domains !== undefined ||
+    parsed.data.signup_auto_code_claim_window_days !== undefined ||
+    parsed.data.signup_auto_code_max_issued !== undefined ||
+    parsed.data.signup_auto_code_skip_org_invites !== undefined
   ) {
     const stepUp = requireOperatorStepUp(auth.session);
     if (!stepUp.ok) return stepUp.response;

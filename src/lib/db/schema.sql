@@ -1165,6 +1165,27 @@ CREATE TABLE IF NOT EXISTS system_settings (
   beta_feedback_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   access_codes_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   early_access_requests_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  signup_auto_code_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  signup_auto_code_tier TEXT NOT NULL DEFAULT 'pro' CHECK (
+    signup_auto_code_tier IN ('pro', 'team')
+  ),
+  signup_auto_code_duration_days INTEGER NOT NULL DEFAULT 7 CHECK (
+    signup_auto_code_duration_days BETWEEN 1 AND 365
+  ),
+  signup_auto_code_prefix TEXT NOT NULL DEFAULT 'BETA',
+  signup_auto_code_audience TEXT NOT NULL DEFAULT 'beta_only' CHECK (
+    signup_auto_code_audience IN ('beta_only', 'all_signups', 'allowed_domains')
+  ),
+  signup_auto_code_allowed_domains TEXT[] NOT NULL DEFAULT '{}',
+  signup_auto_code_claim_window_days INTEGER CHECK (
+    signup_auto_code_claim_window_days IS NULL
+    OR (signup_auto_code_claim_window_days BETWEEN 1 AND 365)
+  ),
+  signup_auto_code_max_issued INTEGER CHECK (
+    signup_auto_code_max_issued IS NULL
+    OR (signup_auto_code_max_issued BETWEEN 1 AND 100000)
+  ),
+  signup_auto_code_skip_org_invites BOOLEAN NOT NULL DEFAULT TRUE,
   announcement_banner TEXT,
   announcement_level TEXT NOT NULL DEFAULT 'info' CHECK (
     announcement_level IN ('info', 'warning', 'critical')
@@ -1669,6 +1690,10 @@ CREATE TABLE IF NOT EXISTS operator_access_codes (
   redemption_count INTEGER NOT NULL DEFAULT 0 CHECK (redemption_count >= 0),
   expires_at TIMESTAMPTZ,
   revoked_at TIMESTAMPTZ,
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (
+    source IN ('manual', 'signup_auto')
+  ),
+  assigned_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -1676,6 +1701,13 @@ CREATE TABLE IF NOT EXISTS operator_access_codes (
 CREATE INDEX IF NOT EXISTS idx_operator_access_codes_active
   ON operator_access_codes(created_at DESC)
   WHERE revoked_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_operator_access_codes_assigned_user
+  ON operator_access_codes(assigned_user_id, created_at DESC)
+  WHERE assigned_user_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_operator_access_codes_source
+  ON operator_access_codes(source, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS operator_access_code_redemptions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

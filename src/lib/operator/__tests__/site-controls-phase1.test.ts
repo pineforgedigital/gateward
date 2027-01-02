@@ -241,6 +241,11 @@ describe("Site Controls & Maintenance Phase 1", () => {
     expect(live.betaFeedbackEnabled).toBe(true);
     expect(live.accessCodesEnabled).toBe(true);
     expect(live.earlyAccessRequestsEnabled).toBe(true);
+    expect(live.signupAutoCodeEnabled).toBe(false);
+    expect(live.signupAutoCodeTier).toBe("pro");
+    expect(live.signupAutoCodeDurationDays).toBe(7);
+    expect(live.signupAutoCodePrefix).toBe("BETA");
+    expect(live.signupAutoCodeAudience).toBe("beta_only");
     expect(merged.maintenanceScope).toBe("workspace_only");
     expect(merged.maintenanceAutoEnd).toBe(true);
     expect(merged.workspaceWritesPaused).toBe(true);
@@ -268,7 +273,23 @@ describe("Site Controls & Maintenance Phase 1", () => {
       beta_feedback_enabled: false,
       access_codes_enabled: true,
       early_access_requests_enabled: false,
+      signup_auto_code_enabled: true,
+      signup_auto_code_tier: "team",
+      signup_auto_code_duration_days: 14,
+      signup_auto_code_prefix: "pilot-9!",
+      signup_auto_code_audience: "allowed_domains",
+      signup_auto_code_allowed_domains: ["@Example.COM", "example.com"],
+      signup_auto_code_claim_window_days: null,
+      signup_auto_code_max_issued: 50,
+      signup_auto_code_skip_org_invites: false,
     });
+    expect(parsedPricing.signup_auto_code_enabled).toBe(true);
+    expect(parsedPricing.signup_auto_code_prefix).toBe("PILOT9");
+    expect(parsedPricing.signup_auto_code_allowed_domains).toEqual([
+      "example.com",
+    ]);
+    expect(parsedPricing.signup_auto_code_claim_window_days).toBeNull();
+    expect(parsedPricing.signup_auto_code_max_issued).toBe(50);
     expect(parsedPricing.show_public_pricing).toBe(true);
     expect(parsedPricing.show_billing_interval_toggle).toBe(false);
     expect(parsedPricing.beta_feedback_enabled).toBe(false);

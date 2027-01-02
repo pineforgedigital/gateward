@@ -10,6 +10,7 @@ import {
   ANNOUNCEMENT_LEVELS,
   MAINTENANCE_SCOPES,
   sanitizeAnnouncementCtaHref,
+  SIGNUP_AUTO_CODE_AUDIENCES,
 } from "@/lib/operator/settings";
 
 const MAX_SCHEDULE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
@@ -160,6 +161,67 @@ export const updateSystemSettingsSchema = z
     beta_feedback_enabled: z.boolean().optional(),
     access_codes_enabled: z.boolean().optional(),
     early_access_requests_enabled: z.boolean().optional(),
+    signup_auto_code_enabled: z.boolean().optional(),
+    signup_auto_code_tier: z.enum(["pro", "team"]).optional(),
+    signup_auto_code_duration_days: z.coerce
+      .number()
+      .int("Trial duration must be a whole number of days.")
+      .min(1, "Trial duration must be at least 1 day.")
+      .max(365, "Trial duration cannot exceed 365 days.")
+      .optional(),
+    signup_auto_code_prefix: z
+      .string()
+      .trim()
+      .transform((val) =>
+        val
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "")
+          .slice(0, 8),
+      )
+      .refine(
+        (val) => val.length >= 1,
+        "Code prefix must include at least 1 letter or number.",
+      )
+      .optional(),
+    signup_auto_code_audience: z.enum(SIGNUP_AUTO_CODE_AUDIENCES).optional(),
+    signup_auto_code_allowed_domains: z
+      .array(
+        z
+          .string()
+          .trim()
+          .transform((val) => val.toLowerCase().replace(/^@+/, ""))
+          .refine(
+            (val) =>
+              /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(
+                val,
+              ),
+            "Each allowed domain must be a valid domain (e.g. firm.com).",
+          ),
+      )
+      .max(100, "Allowed domains list is capped at 100 entries.")
+      .transform((list) => Array.from(new Set(list)))
+      .optional(),
+    signup_auto_code_claim_window_days: z
+      .union([
+        z.coerce
+          .number()
+          .int("Claim window must be a whole number of days.")
+          .min(1, "Claim window must be at least 1 day.")
+          .max(365, "Claim window cannot exceed 365 days."),
+        z.null(),
+      ])
+      .optional(),
+    signup_auto_code_max_issued: z
+      .union([
+        z.coerce
+          .number()
+          .int("Max issued cap must be a whole number.")
+          .min(1, "Max issued cap must be at least 1.")
+          .max(100_000, "Max issued cap cannot exceed 100,000."),
+        z.null(),
+      ])
+      .optional(),
+    signup_auto_code_skip_org_invites: z.boolean().optional(),
     announcement_banner: optionalSanitizedTextSchema("Announcement banner", 500),
     announcement_level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
     announcement_audience: z.enum(ANNOUNCEMENT_AUDIENCES).optional(),

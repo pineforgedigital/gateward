@@ -62,6 +62,22 @@ const SCHEMA_MILESTONE_CHECKS: readonly SchemaMilestoneCheck[] = [
       ["system_settings", "early_access_requests_enabled"],
     ],
   },
+  {
+    version: "0050_signup_auto_access_codes.sql",
+    columns: [
+      ["system_settings", "signup_auto_code_enabled"],
+      ["system_settings", "signup_auto_code_tier"],
+      ["system_settings", "signup_auto_code_duration_days"],
+      ["system_settings", "signup_auto_code_prefix"],
+      ["system_settings", "signup_auto_code_audience"],
+      ["system_settings", "signup_auto_code_allowed_domains"],
+      ["system_settings", "signup_auto_code_claim_window_days"],
+      ["system_settings", "signup_auto_code_max_issued"],
+      ["system_settings", "signup_auto_code_skip_org_invites"],
+      ["operator_access_codes", "source"],
+      ["operator_access_codes", "assigned_user_id"],
+    ],
+  },
 ];
 
 export const SCHEMA_CHECK_TABLES: readonly string[] = Array.from(

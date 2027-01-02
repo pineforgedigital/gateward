@@ -14,11 +14,13 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   CopyButton,
   Input,
   Modal,
   SectionHeader,
   Select,
+  Switch,
   useToast,
 } from "@/components/ui";
 import type {
@@ -26,14 +28,22 @@ import type {
   OperatorAccessCodeSummary,
 } from "@/lib/operator/access-codes";
 import { formatShortTimestamp } from "@/lib/operator/format";
+import type {
+  SignupAutoCodeAudience,
+  SystemSettings,
+} from "@/lib/operator/settings";
 
 interface OperatorAccessCodesConsoleProps {
   initialData: OperatorAccessCodesListResult;
+  initialSettings?: SystemSettings;
 }
 
 type PendingStepUpAction =
   | { kind: "create" }
-  | { kind: "revoke"; code: OperatorAccessCodeSummary };
+  | { kind: "revoke"; code: OperatorAccessCodeSummary }
+  | { kind: "save_auto_settings" };
+
+type SourceFilterTab = "all" | "manual" | "signup_auto";
 
 function makeClientCode(prefix = "GW"): string {
   const bytes = new Uint8Array(4);
@@ -64,14 +74,53 @@ function getCodeStatus(
 
 export function OperatorAccessCodesConsole({
   initialData,
+  initialSettings,
 }: OperatorAccessCodesConsoleProps) {
   const router = useRouter();
   const toast = useToast();
 
   const [data, setData] = useState<OperatorAccessCodesListResult>(initialData);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilterTab>("all");
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Auto-signup code settings state
+  const masterCodesEnabled = initialSettings?.accessCodesEnabled ?? true;
+  const [autoEnabled, setAutoEnabled] = useState<boolean>(
+    initialSettings?.signupAutoCodeEnabled ?? false,
+  );
+  const [autoTier, setAutoTier] = useState<"pro" | "team">(
+    initialSettings?.signupAutoCodeTier ?? "pro",
+  );
+  const [autoDurationDays, setAutoDurationDays] = useState<string>(
+    String(initialSettings?.signupAutoCodeDurationDays ?? 7),
+  );
+  const [autoPrefix, setAutoPrefix] = useState<string>(
+    initialSettings?.signupAutoCodePrefix ?? "BETA",
+  );
+  const [autoAudience, setAutoAudience] = useState<SignupAutoCodeAudience>(
+    initialSettings?.signupAutoCodeAudience ?? "beta_only",
+  );
+  const [autoDomainsDraft, setAutoDomainsDraft] = useState<string>(
+    (initialSettings?.signupAutoCodeAllowedDomains ?? []).join(", "),
+  );
+  const [autoClaimWindowDays, setAutoClaimWindowDays] = useState<string>(
+    initialSettings?.signupAutoCodeClaimWindowDays !== null &&
+      initialSettings?.signupAutoCodeClaimWindowDays !== undefined
+      ? String(initialSettings.signupAutoCodeClaimWindowDays)
+      : "",
+  );
+  const [autoMaxIssued, setAutoMaxIssued] = useState<string>(
+    initialSettings?.signupAutoCodeMaxIssued !== null &&
+      initialSettings?.signupAutoCodeMaxIssued !== undefined
+      ? String(initialSettings.signupAutoCodeMaxIssued)
+      : "",
+  );
+  const [autoSkipOrgInvites, setAutoSkipOrgInvites] = useState<boolean>(
+    initialSettings?.signupAutoCodeSkipOrgInvites ?? true,
+  );
+  const [savingAutoSettings, setSavingAutoSettings] = useState(false);
 
   // Create form state
   const [codeValue, setCodeValue] = useState("");
@@ -253,6 +302,89 @@ export function OperatorAccessCodesConsole({
     }
   }
 
+  async function submitSaveAutoSettings() {
+    setSavingAutoSettings(true);
+    setErrorBanner(null);
+    try {
+      const parsedDuration = Number.parseInt(autoDurationDays, 10);
+      const parsedClaim = autoClaimWindowDays.trim()
+        ? Number.parseInt(autoClaimWindowDays.trim(), 10)
+        : null;
+      const parsedMaxIssued = autoMaxIssued.trim()
+        ? Number.parseInt(autoMaxIssued.trim(), 10)
+        : null;
+      const allowedDomains = autoDomainsDraft
+        .split(/[\n,]+/)
+        .map((d) => d.trim().toLowerCase().replace(/^@+/, ""))
+        .filter(Boolean);
+
+      const res = await fetch("/api/operator/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          signup_auto_code_enabled: autoEnabled,
+          signup_auto_code_tier: autoTier,
+          signup_auto_code_duration_days: Number.isFinite(parsedDuration)
+            ? parsedDuration
+            : 7,
+          signup_auto_code_prefix: autoPrefix.trim() || "BETA",
+          signup_auto_code_audience: autoAudience,
+          signup_auto_code_allowed_domains: allowedDomains,
+          signup_auto_code_claim_window_days: parsedClaim,
+          signup_auto_code_max_issued: parsedMaxIssued,
+          signup_auto_code_skip_org_invites: autoSkipOrgInvites,
+        }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+      } | null;
+
+      if (
+        redirectIfOperatorUnlockRequired(res, payload, router, "/operator/codes")
+      ) {
+        return;
+      }
+      if (res.status === 403 && payload?.code === "STEP_UP_REQUIRED") {
+        setPendingStepUp({ kind: "save_auto_settings" });
+        setStepUpOpen(true);
+        return;
+      }
+      if (!res.ok || !payload?.ok) {
+        throw new Error(
+          payload?.error ?? "Unable to save automatic signup code rule.",
+        );
+      }
+
+      toast.success(
+        "Signup trial code rule saved",
+        autoEnabled
+          ? `New eligible signups receive ${autoDurationDays}-day ${autoTier === "team" ? "Team" : "Pro"} codes.`
+          : "Automatic signup code issuance is turned off.",
+      );
+      router.refresh();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to save automatic signup code settings.";
+      setErrorBanner(msg);
+      toast.error("Save failed", msg);
+    } finally {
+      setSavingAutoSettings(false);
+    }
+  }
+
+  const visibleCodes = data.codes.filter((item) => {
+    const src = item.source ?? "manual";
+    if (sourceFilter === "all") return true;
+    return src === sourceFilter;
+  });
+
+  const autoIssuedCount = data.auto_stats?.total_issued ?? 0;
+  const autoRedeemedCount = data.auto_stats?.total_redeemed ?? 0;
+
   return (
     <div className="space-y-6">
       <SectionHeader
@@ -290,6 +422,183 @@ export function OperatorAccessCodesConsole({
         >
           {errorBanner}
         </AlertBanner>
+      )}
+
+      {initialSettings && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle>Automatic signup trial codes</CardTitle>
+              <CardDescription>
+                Automatically generate a single-use code locked strictly to each
+                new user&apos;s ID and deliver it in both their welcome email and
+                in-app Billing page.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral" size="sm">
+                Auto: {autoIssuedCount} issued · {autoRedeemedCount} redeemed
+              </Badge>
+              <Badge
+                variant={
+                  !masterCodesEnabled
+                    ? "warning"
+                    : autoEnabled
+                      ? "success"
+                      : "neutral"
+                }
+                size="sm"
+              >
+                {!masterCodesEnabled
+                  ? "Paused by master switch"
+                  : autoEnabled
+                    ? "Active"
+                    : "Off"}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!masterCodesEnabled && (
+              <AlertBanner
+                variant="warning"
+                title="Master access code switch is currently OFF"
+              >
+                <p>
+                  No signup codes will be issued while{" "}
+                  <strong>Allow partner / trial access code redemption</strong>{" "}
+                  is turned off in{" "}
+                  <Link
+                    href="/operator/controls"
+                    className="font-medium underline"
+                  >
+                    Site Controls
+                  </Link>
+                  .
+                </p>
+              </AlertBanner>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitSaveAutoSettings();
+              }}
+              className="space-y-4"
+            >
+              <div className="rounded-xl border border-border bg-elevated/30 p-4">
+                <Switch
+                  id="toggle-signup-auto-codes"
+                  checked={autoEnabled}
+                  disabled={savingAutoSettings || data.migration_required}
+                  onCheckedChange={setAutoEnabled}
+                  label="Enable automatic single-use codes on signup"
+                  description="When enabled (and the master switch is on), eligible new signups receive a unique code locked to their account."
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <Select
+                  id="auto-code-tier"
+                  label="Plan granted"
+                  value={autoTier}
+                  onChange={(e) =>
+                    setAutoTier(e.target.value === "team" ? "team" : "pro")
+                  }
+                >
+                  <option value="pro">Pro (default)</option>
+                  <option value="team">Team (3 seats, BYOS &amp; org rules)</option>
+                </Select>
+                <Input
+                  id="auto-code-duration"
+                  label="Trial duration (days)"
+                  type="number"
+                  required
+                  min={1}
+                  max={365}
+                  value={autoDurationDays}
+                  onChange={(e) => setAutoDurationDays(e.target.value)}
+                />
+                <Input
+                  id="auto-code-prefix"
+                  label="Code prefix"
+                  type="text"
+                  required
+                  maxLength={8}
+                  value={autoPrefix}
+                  onChange={(e) => setAutoPrefix(e.target.value)}
+                  placeholder="BETA"
+                />
+                <Select
+                  id="auto-code-audience"
+                  label="Who receives a code"
+                  value={autoAudience}
+                  onChange={(e) =>
+                    setAutoAudience(e.target.value as SignupAutoCodeAudience)
+                  }
+                >
+                  <option value="beta_only">Beta signups only</option>
+                  <option value="all_signups">All new signups</option>
+                  <option value="allowed_domains">
+                    Specific email domains only
+                  </option>
+                </Select>
+                <Input
+                  id="auto-code-claim-window"
+                  label="Claim window (days, optional)"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={autoClaimWindowDays}
+                  onChange={(e) => setAutoClaimWindowDays(e.target.value)}
+                  placeholder="14 (blank = never expires)"
+                />
+                <Input
+                  id="auto-code-max-issued"
+                  label="Max total codes issued (optional)"
+                  type="number"
+                  min={1}
+                  max={100000}
+                  value={autoMaxIssued}
+                  onChange={(e) => setAutoMaxIssued(e.target.value)}
+                  placeholder="Unlimited"
+                />
+              </div>
+
+              {autoAudience === "allowed_domains" && (
+                <Input
+                  id="auto-code-allowed-domains"
+                  label="Allowed email domains (comma-separated)"
+                  type="text"
+                  value={autoDomainsDraft}
+                  onChange={(e) => setAutoDomainsDraft(e.target.value)}
+                  placeholder="cpafirm.com, partnerlaw.org"
+                  hint="Only accounts signing up with these domains will automatically receive a code."
+                />
+              )}
+
+              <Checkbox
+                id="auto-code-skip-org-invites"
+                checked={autoSkipOrgInvites}
+                onChange={(e) => setAutoSkipOrgInvites(e.target.checked)}
+                label="Skip users who sign up via a Team organization invite"
+                description="Teammates joining an existing Team org already inherit team access and don't need a solo trial code."
+              />
+
+              <div className="flex justify-end border-t border-border pt-4">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  loading={savingAutoSettings}
+                  disabled={data.migration_required}
+                  className="w-full sm:w-auto"
+                >
+                  Save auto-issue rule
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
       )}
 
       {/* Create Code Form */}
@@ -391,20 +700,45 @@ export function OperatorAccessCodesConsole({
 
       {/* Active & Past Codes */}
       <Card>
-        <CardHeader>
-          <CardTitle>Issued access codes</CardTitle>
-          <CardDescription>
-            {data.codes.length} code{data.codes.length === 1 ? "" : "s"} created.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Issued access codes</CardTitle>
+            <CardDescription>
+              {visibleCodes.length} shown ({data.codes.length} loaded).
+            </CardDescription>
+          </div>
+          <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "manual", label: "Manual" },
+                { id: "signup_auto", label: "Auto (Signup)" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={sourceFilter === tab.id}
+                onClick={() => setSourceFilter(tab.id)}
+                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  sourceFilter === tab.id
+                    ? "bg-surface text-fg shadow-xs ring-1 ring-border-strong"
+                    : "text-muted hover:text-fg"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent>
-          {data.codes.length === 0 ? (
+          {visibleCodes.length === 0 ? (
             <p className="py-4 text-xs text-muted">
-              No partner or trial access codes have been created yet.
+              No access codes match this filter yet.
             </p>
           ) : (
             <div className="space-y-3">
-              {data.codes.map((item) => {
+              {visibleCodes.map((item) => {
                 const status = getCodeStatus(item, nowMs);
                 return (
                   <div
@@ -423,6 +757,11 @@ export function OperatorAccessCodesConsole({
                           {item.plan_tier === "team" ? "Team" : "Pro"} ·{" "}
                           {item.duration_days}d
                         </Badge>
+                        {item.source === "signup_auto" && (
+                          <Badge variant="neutral" size="sm">
+                            Auto (Signup)
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-sm font-medium text-fg">
                         {item.label}
@@ -434,6 +773,18 @@ export function OperatorAccessCodesConsole({
                         {item.expires_at
                           ? ` · Code expires ${formatShortTimestamp(item.expires_at)}`
                           : ""}
+                        {item.assigned_user_email && (
+                          <>
+                            {" "}
+                            · Locked to{" "}
+                            <Link
+                              href={`/operator/users?q=${encodeURIComponent(item.assigned_user_email)}`}
+                              className="font-medium text-accent underline hover:text-accent-hover"
+                            >
+                              {item.assigned_user_email}
+                            </Link>
+                          </>
+                        )}
                       </p>
                       {item.redemptions && item.redemptions.length > 0 && (
                         <details className="pt-1">
@@ -546,6 +897,8 @@ export function OperatorAccessCodesConsole({
             await submitCreateCode();
           } else if (action?.kind === "revoke") {
             await executeRevokeCode(action.code);
+          } else if (action?.kind === "save_auto_settings") {
+            await submitSaveAutoSettings();
           }
         }}
       />

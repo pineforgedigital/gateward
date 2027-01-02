@@ -27,6 +27,14 @@ export const ANNOUNCEMENT_AUDIENCES = [
 ] as const;
 export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];
 
+export const SIGNUP_AUTO_CODE_AUDIENCES = [
+  "beta_only",
+  "all_signups",
+  "allowed_domains",
+] as const;
+export type SignupAutoCodeAudience =
+  (typeof SIGNUP_AUTO_CODE_AUDIENCES)[number];
+
 export type AnnouncementSurface = "public" | "workspace" | "status";
 
 export interface SystemSettings {
@@ -50,6 +58,15 @@ export interface SystemSettings {
   readonly betaFeedbackEnabled: boolean;
   readonly accessCodesEnabled: boolean;
   readonly earlyAccessRequestsEnabled: boolean;
+  readonly signupAutoCodeEnabled: boolean;
+  readonly signupAutoCodeTier: "pro" | "team";
+  readonly signupAutoCodeDurationDays: number;
+  readonly signupAutoCodePrefix: string;
+  readonly signupAutoCodeAudience: SignupAutoCodeAudience;
+  readonly signupAutoCodeAllowedDomains: readonly string[];
+  readonly signupAutoCodeClaimWindowDays: number | null;
+  readonly signupAutoCodeMaxIssued: number | null;
+  readonly signupAutoCodeSkipOrgInvites: boolean;
   readonly announcementBanner: string | null;
   readonly announcementLevel: AnnouncementLevel;
   readonly announcementAudience: AnnouncementAudience;
@@ -109,6 +126,15 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   betaFeedbackEnabled: true,
   accessCodesEnabled: true,
   earlyAccessRequestsEnabled: true,
+  signupAutoCodeEnabled: false,
+  signupAutoCodeTier: "pro",
+  signupAutoCodeDurationDays: 7,
+  signupAutoCodePrefix: "BETA",
+  signupAutoCodeAudience: "beta_only",
+  signupAutoCodeAllowedDomains: [],
+  signupAutoCodeClaimWindowDays: 14,
+  signupAutoCodeMaxIssued: null,
+  signupAutoCodeSkipOrgInvites: true,
   announcementBanner: null,
   announcementLevel: "info",
   announcementAudience: "all",
@@ -147,6 +173,15 @@ export interface SystemSettingsRow {
   beta_feedback_enabled?: boolean | null;
   access_codes_enabled?: boolean | null;
   early_access_requests_enabled?: boolean | null;
+  signup_auto_code_enabled?: boolean | null;
+  signup_auto_code_tier?: string | null;
+  signup_auto_code_duration_days?: number | null;
+  signup_auto_code_prefix?: string | null;
+  signup_auto_code_audience?: string | null;
+  signup_auto_code_allowed_domains?: string[] | null;
+  signup_auto_code_claim_window_days?: number | null;
+  signup_auto_code_max_issued?: number | null;
+  signup_auto_code_skip_org_invites?: boolean | null;
   announcement_banner: string | null;
   announcement_level: string;
   announcement_audience?: string | null;
@@ -178,6 +213,15 @@ export const SYSTEM_SETTINGS_COLUMNS_SQL = `
   beta_feedback_enabled,
   access_codes_enabled,
   early_access_requests_enabled,
+  signup_auto_code_enabled,
+  signup_auto_code_tier,
+  signup_auto_code_duration_days,
+  signup_auto_code_prefix,
+  signup_auto_code_audience,
+  signup_auto_code_allowed_domains,
+  signup_auto_code_claim_window_days,
+  signup_auto_code_max_issued,
+  signup_auto_code_skip_org_invites,
   announcement_banner,
   announcement_level,
   announcement_audience,
@@ -298,7 +342,48 @@ export function isAnnouncementActive(
   return audience === surface;
 }
 
+function normalizeSignupAutoCodeAudience(
+  value: unknown,
+): SignupAutoCodeAudience {
+  if (
+    value === "all_signups" ||
+    value === "allowed_domains" ||
+    value === "beta_only"
+  ) {
+    return value;
+  }
+  return "beta_only";
+}
+
+function normalizeSignupAutoCodePrefix(value: unknown): string {
+  if (typeof value !== "string") return "BETA";
+  const cleaned = value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+  return cleaned.length > 0 ? cleaned : "BETA";
+}
+
 export function mapSystemSettingsRow(row: SystemSettingsRow): SystemSettings {
+  const durationRaw = row.signup_auto_code_duration_days;
+  const durationDays =
+    typeof durationRaw === "number" && Number.isFinite(durationRaw)
+      ? Math.max(1, Math.min(365, Math.trunc(durationRaw)))
+      : 7;
+  const claimRaw = row.signup_auto_code_claim_window_days;
+  const claimWindowDays =
+    claimRaw === undefined
+      ? 14
+      : typeof claimRaw === "number" && Number.isFinite(claimRaw)
+        ? Math.max(1, Math.min(365, Math.trunc(claimRaw)))
+        : null;
+  const maxIssuedRaw = row.signup_auto_code_max_issued;
+  const maxIssued =
+    typeof maxIssuedRaw === "number" && Number.isFinite(maxIssuedRaw)
+      ? Math.max(1, Math.min(100_000, Math.trunc(maxIssuedRaw)))
+      : null;
+
   return {
     maintenanceMode: Boolean(row.maintenance_mode),
     maintenanceScope: normalizeMaintenanceScope(row.maintenance_scope),
@@ -320,6 +405,27 @@ export function mapSystemSettingsRow(row: SystemSettingsRow): SystemSettings {
     betaFeedbackEnabled: row.beta_feedback_enabled ?? true,
     accessCodesEnabled: row.access_codes_enabled ?? true,
     earlyAccessRequestsEnabled: row.early_access_requests_enabled ?? true,
+    signupAutoCodeEnabled: Boolean(row.signup_auto_code_enabled),
+    signupAutoCodeTier:
+      row.signup_auto_code_tier === "team" ? "team" : "pro",
+    signupAutoCodeDurationDays: durationDays,
+    signupAutoCodePrefix: normalizeSignupAutoCodePrefix(
+      row.signup_auto_code_prefix,
+    ),
+    signupAutoCodeAudience: normalizeSignupAutoCodeAudience(
+      row.signup_auto_code_audience,
+    ),
+    signupAutoCodeAllowedDomains: Array.isArray(
+      row.signup_auto_code_allowed_domains,
+    )
+      ? row.signup_auto_code_allowed_domains
+          .map((d) => String(d).trim().toLowerCase().replace(/^@+/, ""))
+          .filter(Boolean)
+      : [],
+    signupAutoCodeClaimWindowDays: claimWindowDays,
+    signupAutoCodeMaxIssued: maxIssued,
+    signupAutoCodeSkipOrgInvites:
+      row.signup_auto_code_skip_org_invites ?? true,
     announcementBanner: row.announcement_banner?.trim() || null,
     announcementLevel: normalizeAnnouncementLevel(row.announcement_level),
     announcementAudience: normalizeAnnouncementAudience(row.announcement_audience),

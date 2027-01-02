@@ -10,6 +10,7 @@ import { sendEmailWithRetryFallback } from "@/lib/email/delivery";
 import { resolveNotificationOrigin } from "@/lib/email/notifications";
 import { renderWelcomeAccountEmail } from "@/lib/email/templates";
 import { LEGAL_TERMS_VERSION } from "@/lib/legal/config";
+import { issueSignupAccessCodeForUser } from "@/lib/operator/access-codes";
 import { getEffectiveSystemSettingsForRequest } from "@/lib/operator/auth";
 import {
   isEmailDomainBlocked,
@@ -340,12 +341,29 @@ export async function POST(request: Request): Promise<Response> {
 
   const session = await createSession(createdUser.id, request);
   const origin = resolveNotificationOrigin(request);
+  const issuedTrialCode = await issueSignupAccessCodeForUser({
+    userId: createdUser.id,
+    email: createdUser.email,
+    signedUpDuringBeta: isFreeOpenBetaEnabled(),
+    joinedOrganization: signupOutcome.joinedOrganizations.length > 0,
+    settings,
+  }).catch(() => null);
+
   void sendEmailWithRetryFallback(
     renderWelcomeAccountEmail({
       to: createdUser.email,
       firstName: createdUser.first_name,
       workspaceUrl: `${origin}/app`,
       helpUrl: `${origin}/help`,
+      trialCode: issuedTrialCode
+        ? {
+            code: issuedTrialCode.code,
+            planTier: issuedTrialCode.plan_tier,
+            durationDays: issuedTrialCode.duration_days,
+            expiresAt: issuedTrialCode.expires_at,
+            redeemUrl: `${origin}/app/billing?code=${encodeURIComponent(issuedTrialCode.code)}`,
+          }
+        : null,
     }),
   ).catch(() => undefined);
 

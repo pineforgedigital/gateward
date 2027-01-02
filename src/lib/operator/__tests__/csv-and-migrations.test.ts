@@ -47,7 +47,7 @@ describe("Sentinel database migration status", () => {
     expect(status.pending_files).toEqual([]);
     expect(status.applied_count).toBe(status.total_files);
     expect(status.latest_applied).toBe(
-      "0049_sentinel_site_feature_controls.sql",
+      "0050_signup_auto_access_codes.sql",
     );
   });
 

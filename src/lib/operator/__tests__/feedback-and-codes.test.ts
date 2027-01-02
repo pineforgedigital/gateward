@@ -38,10 +38,12 @@ vi.mock("@/lib/status/public-status", () => ({
 import {
   createAccessCodeSchema,
   createOperatorAccessCode,
+  evaluateSignupAutoCodeEligibility,
   normalizeAccessCode,
   redeemAccessCodeForUser,
   revokeOperatorAccessCode,
 } from "@/lib/operator/access-codes";
+import { renderWelcomeAccountEmail } from "@/lib/email/templates";
 import { runOperatorEmailDiagnosticCheck } from "@/lib/operator/announcements";
 import {
   listOperatorBetaFeedback,
@@ -49,6 +51,138 @@ import {
   recordBetaFeedbackSubmission,
   updateOperatorBetaFeedback,
 } from "@/lib/operator/feedback";
+
+describe("Automatic signup access codes", () => {
+  it("enforces master switch, enable flag, org-invite skip, and audience rules", () => {
+    const base = {
+      accessCodesEnabled: true,
+      signupAutoCodeEnabled: true,
+      signupAutoCodeAudience: "beta_only" as const,
+      signupAutoCodeAllowedDomains: ["cpafirm.com"],
+      signupAutoCodeSkipOrgInvites: true,
+    };
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: { ...base, accessCodesEnabled: false },
+        email: "a@cpafirm.com",
+        signedUpDuringBeta: true,
+        joinedOrganization: false,
+      }),
+    ).toEqual({ eligible: false, reason: "master_switch_off" });
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: { ...base, signupAutoCodeEnabled: false },
+        email: "a@cpafirm.com",
+        signedUpDuringBeta: true,
+        joinedOrganization: false,
+      }),
+    ).toEqual({ eligible: false, reason: "feature_disabled" });
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: base,
+        email: "a@cpafirm.com",
+        signedUpDuringBeta: true,
+        joinedOrganization: true,
+      }),
+    ).toEqual({ eligible: false, reason: "org_invite_skipped" });
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: base,
+        email: "a@gmail.com",
+        signedUpDuringBeta: false,
+        joinedOrganization: false,
+      }),
+    ).toEqual({ eligible: false, reason: "not_beta_signup" });
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: { ...base, signupAutoCodeAudience: "allowed_domains" },
+        email: "a@other.com",
+        signedUpDuringBeta: true,
+        joinedOrganization: false,
+      }),
+    ).toEqual({ eligible: false, reason: "domain_not_allowed" });
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: { ...base, signupAutoCodeAudience: "allowed_domains" },
+        email: "CPA@cpafirm.com",
+        signedUpDuringBeta: false,
+        joinedOrganization: false,
+      }),
+    ).toEqual({ eligible: true });
+
+    expect(
+      evaluateSignupAutoCodeEligibility({
+        settings: { ...base, signupAutoCodeAudience: "all_signups" },
+        email: "anyone@example.com",
+        signedUpDuringBeta: false,
+        joinedOrganization: false,
+      }),
+    ).toEqual({ eligible: true });
+  });
+
+  it("rejects redeeming a code locked to another user ID with 403", async () => {
+    const lockClientQuery = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          id: "00000000-0000-4000-8000-000000000999",
+          code: "BETA-LOCKED12",
+          label: "Auto signup (Pro · 7d)",
+          plan_tier: "pro",
+          duration_days: 7,
+          max_redemptions: 1,
+          redemption_count: 0,
+          expires_at: null,
+          revoked_at: null,
+          assigned_user_id: "00000000-0000-4000-8000-0000000000aa",
+        },
+      ],
+    });
+    withTransactionMock.mockImplementationOnce(
+      async (
+        fn: (client: { query: typeof lockClientQuery }) => Promise<unknown>,
+      ) => fn({ query: lockClientQuery }),
+    );
+
+    await expect(
+      redeemAccessCodeForUser({
+        code: "BETA-LOCKED12",
+        userId: "00000000-0000-4000-8000-0000000000bb",
+        ipHash: "iphash",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("includes single-use trial code and Billing link inside welcome email", () => {
+    const msg = renderWelcomeAccountEmail({
+      to: "newuser@example.com",
+      firstName: "Sam",
+      workspaceUrl: "https://gateward.dev/app",
+      helpUrl: "https://gateward.dev/help",
+      trialCode: {
+        code: "BETA-7F3A9C12",
+        planTier: "pro",
+        durationDays: 7,
+        expiresAt: "2027-01-16T00:00:00.000Z",
+        redeemUrl: "https://gateward.dev/app/billing?code=BETA-7F3A9C12",
+      },
+    });
+    expect(msg.html).toContain("BETA-7F3A9C12");
+    expect(msg.html).toContain("7-day Pro trial code");
+    expect(msg.html).toContain(
+      "https://gateward.dev/app/billing?code=BETA-7F3A9C12",
+    );
+    expect(msg.text).toContain("BETA-7F3A9C12");
+    expect(msg.text).toContain(
+      "https://gateward.dev/app/billing?code=BETA-7F3A9C12",
+    );
+  });
+});
 
 describe("Sentinel Feedback Inbox, Partner Access Codes & Email Diagnostics", () => {
   beforeEach(() => {

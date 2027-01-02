@@ -27,6 +27,7 @@ import {
   type AnnouncementAudience,
   type AnnouncementLevel,
   type MaintenanceScope,
+  type SignupAutoCodeAudience,
   type SystemSettings,
   type SystemSettingsRow,
 } from "@/lib/operator/settings";
@@ -1225,6 +1226,15 @@ export interface UpdateSystemSettingsInput {
   beta_feedback_enabled?: boolean;
   access_codes_enabled?: boolean;
   early_access_requests_enabled?: boolean;
+  signup_auto_code_enabled?: boolean;
+  signup_auto_code_tier?: "pro" | "team";
+  signup_auto_code_duration_days?: number;
+  signup_auto_code_prefix?: string;
+  signup_auto_code_audience?: SignupAutoCodeAudience;
+  signup_auto_code_allowed_domains?: readonly string[];
+  signup_auto_code_claim_window_days?: number | null;
+  signup_auto_code_max_issued?: number | null;
+  signup_auto_code_skip_org_invites?: boolean;
   announcement_banner?: string | null;
   announcement_level?: AnnouncementLevel;
   announcement_audience?: AnnouncementAudience;
@@ -1383,6 +1393,10 @@ export async function updateSystemSettingsAction(params: {
       const setAnnouncementCtaLabel = input.announcement_cta_label !== undefined;
       const setAnnouncementCtaHref = input.announcement_cta_href !== undefined;
       const setAnnouncementExpiresAt = input.announcement_expires_at !== undefined;
+      const setSignupClaimWindow =
+        input.signup_auto_code_claim_window_days !== undefined;
+      const setSignupMaxIssued =
+        input.signup_auto_code_max_issued !== undefined;
 
       const res = await client.query<SystemSettingsRow>(
         `UPDATE system_settings
@@ -1406,6 +1420,15 @@ export async function updateSystemSettingsAction(params: {
              beta_feedback_enabled = COALESCE($35, beta_feedback_enabled),
              access_codes_enabled = COALESCE($36, access_codes_enabled),
              early_access_requests_enabled = COALESCE($37, early_access_requests_enabled),
+             signup_auto_code_enabled = COALESCE($38, signup_auto_code_enabled),
+             signup_auto_code_tier = COALESCE($39, signup_auto_code_tier),
+             signup_auto_code_duration_days = COALESCE($40, signup_auto_code_duration_days),
+             signup_auto_code_prefix = COALESCE($41, signup_auto_code_prefix),
+             signup_auto_code_audience = COALESCE($42, signup_auto_code_audience),
+             signup_auto_code_allowed_domains = COALESCE($43::text[], signup_auto_code_allowed_domains),
+             signup_auto_code_claim_window_days = CASE WHEN $44::boolean THEN $45::integer ELSE signup_auto_code_claim_window_days END,
+             signup_auto_code_max_issued = CASE WHEN $46::boolean THEN $47::integer ELSE signup_auto_code_max_issued END,
+             signup_auto_code_skip_org_invites = COALESCE($48, signup_auto_code_skip_org_invites),
              announcement_banner = CASE WHEN $6::boolean THEN $7 ELSE announcement_banner END,
              announcement_level = COALESCE($8, announcement_level),
              announcement_audience = COALESCE($26, announcement_audience),
@@ -1454,6 +1477,19 @@ export async function updateSystemSettingsAction(params: {
           input.beta_feedback_enabled ?? null,
           input.access_codes_enabled ?? null,
           input.early_access_requests_enabled ?? null,
+          input.signup_auto_code_enabled ?? null,
+          input.signup_auto_code_tier ?? null,
+          input.signup_auto_code_duration_days ?? null,
+          input.signup_auto_code_prefix ?? null,
+          input.signup_auto_code_audience ?? null,
+          input.signup_auto_code_allowed_domains !== undefined
+            ? [...input.signup_auto_code_allowed_domains]
+            : null,
+          setSignupClaimWindow,
+          input.signup_auto_code_claim_window_days ?? null,
+          setSignupMaxIssued,
+          input.signup_auto_code_max_issued ?? null,
+          input.signup_auto_code_skip_org_invites ?? null,
         ],
       );
 
@@ -1510,6 +1546,10 @@ export async function updateSystemSettingsAction(params: {
             beta_feedback_enabled: mapped.betaFeedbackEnabled,
             access_codes_enabled: mapped.accessCodesEnabled,
             early_access_requests_enabled: mapped.earlyAccessRequestsEnabled,
+            signup_auto_code_enabled: mapped.signupAutoCodeEnabled,
+            signup_auto_code_tier: mapped.signupAutoCodeTier,
+            signup_auto_code_duration_days: mapped.signupAutoCodeDurationDays,
+            signup_auto_code_audience: mapped.signupAutoCodeAudience,
             has_announcement: Boolean(mapped.announcementBanner),
             announcement_level: mapped.announcementLevel,
             announcement_audience: mapped.announcementAudience,
